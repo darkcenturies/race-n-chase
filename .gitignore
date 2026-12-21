@@ -1,0 +1,16 @@
+*.zip
+*.7z
+*.exe
+*.dll
+*.pdb
+*.dff
+*.txd
+*.img
+*.dat
+*.scm
+*.lnk
+__pycache__/
+build/
+.cache/
+outputs/
+.env
