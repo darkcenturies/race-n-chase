@@ -49,6 +49,31 @@ def verify_zip(path, repack=False):
     print(f"{len(hashes)} archive files verified")
 
 
+def check_player_and_effects(folder, report, require):
+    # The paired QA runs exercise the normal outfit, including both previews.
+    claude = (folder / "claude-smoke.txt").read_text().splitlines()
+    normal = "vertices=1279 head=220 materials=19 textureMask=7 PASS"
+    alex = "vertices=1936 head=298 materials=16 textureMask=16 PASS"
+    require(report.count("Claude default and Alex selection PASS") == 1 and claude == [
+        'saved=$$"" e3-player=1 model=player Alex selectable=1',
+        "preview " + normal,
+        "Alex preview " + alex,
+        "playerp " + normal,
+        "playerx vertices=1204 head=168 materials=20 textureMask=15 PASS",
+        "default " + normal,
+        "Alex " + alex,
+        "default " + normal,
+        'restored=$$"" PASS',
+    ], f"{folder.name} Claude or Alex selection, geometry or restoration changed")
+    checks = [line.split() for line in report if " initial=" in line]
+    for effect in ("e3-ambient-occlusion", "e3-colour-filter"):
+        # The host compares draw counters on both the changed and restored frames.
+        rendered = [field for row in checks if row[0] == effect
+                    for field in row if field.startswith("rendered=")]
+        require(rendered == ["rendered=1"], f"{folder.name} missing render proof for {effect}")
+    return checks
+
+
 def check_session(root):
     mounts = json.loads((HERE / "mounts.json").read_text(encoding="utf-8"))
     with (HERE / "switches.csv").open(newline="", encoding="utf-8") as file:
@@ -64,10 +89,12 @@ def check_session(root):
             require((digest(file) if file.is_file() else None) == hexdigest, f"{edition} {relative}")
         report = (folder / "live-smoke.txt").read_text().splitlines()
         require(report[-1] == "PASS", edition)
-        states = {row["Id"]: ("PASS" if row[edition] == "Live" else "RESTART")
-                  for row in switches if row[edition]}
-        checks = [line.split() for line in report if "restored=1" in line]
-        require(len(checks) == len(states) and {r[0]:r[-1] for r in checks} == states, "Switch result changed")
+        states = {row["Id"]: row[edition] for row in switches if row[edition]}
+        checks = check_player_and_effects(folder, report, require)
+        require(all("toggled=1" in r and "restored=1" in r and r[-1] == "PASS" for r in checks),
+                "A menu switch failed to change or restore")
+        observed = {r[0]: ("New Game" if "NEW_GAME" in r else "Live") for r in checks}
+        require(len(checks) == len(states) and observed == states, "Switch result changed")
         result = (folder / "verify-result.txt").read_text()
         require("capture=1" in result and "settings_match=1" in result and
                 float(result.split("distance=")[1].split()[0]) > 0.5, "Movement or capture failed")

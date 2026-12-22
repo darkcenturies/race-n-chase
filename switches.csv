@@ -1,46 +1,52 @@
 Menu,Demo,Story,Id
 Basic Fonts,Live,Live,e3-fonts
-Beta Cast,Restart,Restart,pack-beta-cast
+Beta Cast,Live,Live,pack-beta-cast
 Beta Claude,Live,Live,e3-player
 Beta HUD,Live,Live,e3-hud
-Beta Liberty City,Restart,Restart,pack-beta-city
+Beta Liberty City,Live,Live,pack-beta-city
 Beta Menu Colours,Live,Live,loose-vehicle-feb628078d9fbd6a89db
+Beta Timecycle,Live,Live,e3-weather
 Beta Vehicle Handling,Live,Live,e3-handling
-Beta Vehicles,Restart,Restart,pack-beta-vehicles
-Character Animations,Restart,Restart,pack-beta-animations
-E3 Demo Mission,Restart,,iii-beta-demo
+Beta Vehicles,Live,Live,pack-beta-vehicles
+Character Animations,Live,Live,pack-beta-animations
+E3 Demo Mission,New Game,,iii-beta-demo
 Effects / E3 Ambient Occlusion,Live,Live,e3-ambient-occlusion
-Effects / Mixed Lighting,Restart,Restart,beta-mixed-lighting
+Effects / E3 Color Filter,Live,Live,e3-colour-filter
+Effects / E3 Light Glows,Live,Live,e3-light-glows
+Effects / E3 Lit Tiles,Live,Live,e3-lit-tiles
+Effects / Mixed Lighting,Live,Live,beta-mixed-lighting
 Effects / No Camera Shake,Live,Live,beta-no-camera-shake
+Effects / No Light Streaks,Live,Live,beta-no-light-streaks
 FusionFix,Live,Live,fusionfix-re3
 Interface Artwork,Live,Live,pack-beta-interface
-Loading Screens and Menus,Restart,Live,pack-beta-loading
+Loading Screens and Menus,Live,Live,pack-beta-loading
 Manual Reload,Live,Live,extended-manual-reload
-Map / Bedford Avenue E3,Restart,Restart,beta-bedford-avenue-e3
-Map / Bedford Avenue Trees,Restart,Restart,beta-bedford-avenue-trees
-Map / Campus Courtyard,Restart,Restart,beta-campus-courtyard
-Map / Campus Ground,Restart,Restart,beta-campus-ground
-Map / Campus Materials,Restart,Restart,beta-campus-materials
-Map / Campus Roofs,Restart,Restart,beta-campus-roofs
-Map / Campus South,Restart,Restart,beta-campus-south
-Map / Campus Tower Roof,Restart,Restart,beta-campus-tower-roof
-Map / Campus district lighting,Restart,Restart,beta-cs12
-Map / Chinatown Brick Corner,Restart,Restart,beta-terrace-market
-Map / Twin Towers,Restart,Restart,beta-twin-towers
-Missions / Beta Paramedic,,Restart,beta-paramedic
-Missions / Darkel Missions,,Restart,beta-darkel
+Map / Bedford Avenue E3,Live,Live,beta-bedford-avenue-e3
+Map / Bedford Avenue Trees,Live,Live,beta-bedford-avenue-trees
+Map / Campus Courtyard,Live,Live,beta-campus-courtyard
+Map / Campus district lighting,Live,Live,beta-cs12
+Map / Campus Ground,Live,Live,beta-campus-ground
+Map / Campus Materials,Live,Live,beta-campus-materials
+Map / Campus Roofs,Live,Live,beta-campus-roofs
+Map / Campus South,Live,Live,beta-campus-south
+Map / Campus Tower Roof,Live,Live,beta-campus-tower-roof
+Map / Chinatown Brick Corner,Live,Live,beta-terrace-market
+Map / Twin Towers,Live,Live,beta-twin-towers
+Missions / Beta Credits,,Live,beta-credits
+Missions / Beta Paramedic,,Live,beta-paramedic
+Missions / Darkel Missions,,Live,beta-darkel
 Missions / Scene Skip,,Live,beta-scene-skip
-Oicho-Kabu Casino,Restart,Restart,loose-vehicle-234eb051e35f5d47fbd7
+Oicho-Kabu Casino,Live,Live,loose-vehicle-234eb051e35f5d47fbd7
 Pager Help Messages,Live,Live,beta-pager-help
-Pedestrians,Restart,Restart,pack-beta-peds
+Pedestrians,Live,Live,pack-beta-peds
 PixelGFX,Live,Live,pixelgfx
-Portland Final,Restart,Restart,pack-portland-final
-Radar,Restart,Restart,pack-beta-radar
-Radio and Dialogue,Restart,Restart,pack-beta-audio
-Sound Effects,Restart,Restart,pack-beta-sounds
-Story Mission Revisions,,Restart,pack-beta-story-cars
+Portland Final,Live,Live,pack-portland-final
+Radar,Live,Live,pack-beta-radar
+Radio and Dialogue,Live,Live,pack-beta-audio
+Sound Effects,Live,Live,pack-beta-sounds
+Story Mission Revisions,,Live,pack-beta-story-cars
 Street Musicians,Live,Live,valkyrie-buskers
 Trainer,Live,Live,valkyrie-trainer-settings
-Vegetation,Restart,Restart,pack-beta-vegetation
-Vehicle Finish,Restart,Restart,pack-beta-finish
-World Appearance,Restart,Restart,pack-beta-world
+Vegetation,Live,Live,pack-beta-vegetation
+Vehicle Finish,Live,Live,pack-beta-finish
+World Appearance,Live,Live,pack-beta-world

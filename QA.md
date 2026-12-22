@@ -1,30 +1,36 @@
-# Open Beta 1.0 RC1 verification
+# Open Beta 1.0 verification
 
-**The universal live-switch requirement remains open.** Automatic refresh is enabled in the packaged configuration and both mounted copies. We exercised the native menu command for every row and checked the temporary selection record in both directions. The engine acknowledged and restored 14 Demo and 16 Story switches in process. All other changes kept their pending marker. No relaunch was used to count a switch as live.
+The Windows x64 ZIP passed CRC, both relative shortcut checks and a readback of 1,929 files. The staged player passed the Microsoft Defender check. The isolated test used original classic PC data, a separate cache, Direct3D 9 and the null OpenAL driver. The release manifest excludes the game installation, local history and saves.
 
-| Test from the candidate ZIP | Demo | Story |
+| Check on the packaged player | Demo | Story |
 | --- | ---: | ---: |
-| Live menu entries | 14 | 16 |
-| Entries pending restart | 27 | 28 |
-| Menu rows exercised | 41 | 44 |
-| Player movement after first set of switches | 5.59 m | 5.50 m |
-| Movement on a second launch | 5.59 m | 5.51 m |
-| Selected mount paths verified | 1,099 | 1,101 |
-| Expected R31 files present | 420 | 420 |
-| Removed bridge overrides absent | 2 | 2 |
+| Rows toggled both ways and restored | 46 | 50 |
+| Apply during the current game | 45 | 50 |
+| Need confirmation of New Game | 1 | 0 |
+| Need a process restart | 0 | 0 |
+| Movement after exercising the menu | 5.39 m | 5.41 m |
+| Mounted paths checked | 1,110 | 1,112 |
+| Colour filter changed pixels on stable areas | 467,592 | 192,164 |
+| Ambient occlusion changed pixels on stable areas | 22 | 6,832 |
 
-The isolated x64 player passed the Collection's Defender checks. The ZIP is 688,592,614 bytes. Its CRCs, SHA-256, 1,919 file hashes, 235 explicit directories and both relative shortcut targets passed validation. There are 139 underlying component IDs. The two profiles group them into the [menu entries](switches.csv). Eight image recipes preserve directory order and 331 byte-range references resolve against the existing original installation.
+## Regression tests
 
-Both runs used the integrated host and the operating system's Direct3D 9 library. After preparing the selected profile, the same process entered gameplay, changed and restored the switches, advanced the player and captured the render target. The test did not control the desktop. Story rendered the main menu, changed four background sprites, refreshed the same numbered loading screen, accelerated the opening and returned control. Demo went directly to the Red Light District. Both kept the selected profile state. The visible HUD, pager, map and opening locations were inspected in the final captures.
+A Demo test on the earlier shared player stalled during a campus roof refresh. The game was waiting for a completion signal while the streaming worker had returned to its queue. The revised player uses a bounded wait, checks the amount still queued and waits for the worker to release the channel. The native Windows probe reproduced all 30 original failure cases. All 70 cases passed with the revised method, including missing and stale signals, delayed completion and a read error. The integrated build passed 83 production and 13 focused tests.
 
-The first candidate exposed two file-based toggles that failed on a reused Story mount. The revised player uses staged selectors and validates the loaded menu sprites and three handling flags. The review also caught the selected Steam folder's replacement font. For the matching HD input the player resolves a hash-checked clean import from the Collection, preserving the intended pager font and the two symbol masks. A different original game or a machine without that clean import can produce a different HUD.
+The first launch of the preceding candidate failed to create the Direct3D 9 device. Its unchanged retry succeeded. The cause was undetermined.
 
-A separate comparison of mounted gameplay files found zero differing files among the 1,575 in the Demo package and 1,594 in Story. This excludes optional inactive components from other editions, configuration, libraries and logs.
+## What was observed
 
-The current data and profile suite passed 85 tests. The installed map suite passed 41, and the production integration command passed its own 83 checks. These suites overlap. The original cinema and optional Twin Towers generators required historical donor files from before the Portland consolidation. Their 17 separate checks used pinned originals, including a reconstructed dictionary with the exact source digest.
+The hidden verifier calls the same menu handler as the player, reads the saved selections and checks live consumers. The tests restored the original choices and left user settings and saves unchanged. Both runs loaded system Direct3D 9 without a child game process. The test required a frame capture, movement and the automatic refresh setting. The script transition test separately went from 1 E3 mission to 80 regular missions and back in one process. It also switched radio, sound effects and animations both ways during the regular game.
+
+The filter and ambient occlusion tests checked shader execution after both changes. For the image check we selected pixels with a mean absolute RGB difference of at most two between the initial and restored frames, then counted pixels that differed by at least four levels from their midpoint on the changed frame. This reduces motion noise. These counts measure visible changes. Historical fidelity needs separate review.
+
+All eight supplied Claude files matched the release manifest byte for byte. All 18 Story outfit assets matched the previous candidate. The player check identified the supplied model by 1,279 vertices, 220 head vertices and 19 materials, and Alex by 1,936 vertices, 298 head vertices and 16 materials. It checked the default, both previews, the prison and opening variants, and restoration of the saved selection. Vehicle checks cover the seven two-level wheel templates and their selected rim and tyre materials.
+
+The Collection verified 459 private inputs, six Portland parts and 81 building decisions. The full Trenton block was checked in 15 Workshop views per edition. Two previously removed bridge overrides remain absent. The map ledger documents the E3 and July differences and inferred tower slope.
 
 The Alpha Humvee was introduced deliberately by [Collection #586](https://github.com/darkcenturies/race-n-chase-collection/pull/586) in slot 96. The older recording predates the override. The February view supports the square body, with the exact model and olive finish inferred. The earlier comparison also found Transit, school bus, Fire Truck and Securicar changes. These choices were preserved.
 
 ## Limits
 
-The menu test drives the game's toggle function and checks the selection receipt. It discards the test changes before they can touch user settings. It is not a manual navigation or long-save test. A live result means the relevant settings, asset readers, services or loaded resources switched and restored. It does not certify every visual effect, audible playback, existing vehicle instance or future third-party mod. The tests used null audio, no MSAA and supported depth. They did not cover a full campaign, live traffic through every junction, or a full pass over historical screenshots. The separate west sidewalk loop, E3 versus July differences and inferred tower slope are documented in the Collection.
+The switch checks exercise each bundled row individually. They do not prove every combination, future third-party mod, physical controller sequence or a full campaign. The tests used MSAA off, supported depth textures and silent OpenAL. They checked sound bank data and decoder activity without judging speaker output. An already running mission can finish with its loaded block. Reference-counted models can stay in use and traffic paths are built at world load. The historical photo review remains separate from technical release verification.
