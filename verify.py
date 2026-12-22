@@ -1,5 +1,6 @@
 """Verify the locked Open Beta pair without running it or changing a game."""
 import argparse
+import configparser
 import csv
 import hashlib
 import json
@@ -106,6 +107,13 @@ def check_city_defaults(folder, checks, require):
         require(len(counts) == 1 and counts[0] > 0, f"{folder.name} missing city {metric} evidence")
 
 
+def refresh_enabled(text):
+    # The loader rewrites the installed INI with spaces around the equals sign.
+    config = configparser.ConfigParser(interpolation=None, delimiters=("=",))
+    config.read_string(text)
+    return config.get("Config", "AutoRefresh", fallback="").casefold() == "true"
+
+
 def check_session(root):
     mounts = json.loads((HERE / "mounts.json").read_text(encoding="utf-8"))
     with (HERE / "switches.csv").open(newline="", encoding="utf-8") as file:
@@ -115,7 +123,8 @@ def check_session(root):
         require(digest(root / name) == manifest[name], name)
     for edition, expected in mounts.items():
         folder = root / ".cache/Beta" / edition
-        require("AutoRefresh=true" in (folder / "modloader/.data/config.ini").read_text(), "AutoRefresh")
+        settings = (folder / "modloader/.data/config.ini").read_text(encoding="utf-8-sig")
+        require(refresh_enabled(settings), f"{edition} requires AutoRefresh")
         for relative, hexdigest in expected.items():
             file = folder / relative
             require((digest(file) if file.is_file() else None) == hexdigest, f"{edition} {relative}")
