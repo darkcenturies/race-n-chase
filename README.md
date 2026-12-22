@@ -4,20 +4,22 @@ This private Windows x64 package runs GTA III Beta Demo and Story on one native 
 
 ## Mod menu
 
-Open **Options → Mod Loader → Modifications**. In the E3 pause menu press **Shift+Esc** to reach the full menu. Automatic refresh is on. The [switch list](switches.csv) records both directions of all 46 Demo and 50 Story entries. The 140 packaged components include the individual members of grouped switches.
+Open **Options → Mod Loader → Modifications**. In the E3 pause menu press **Shift+Esc** to reach the full menu. Automatic refresh is on. The [switch list](switches.csv) records both directions of all 30 Demo and 34 Story entries. Every one of the 132 packaged components belongs to a [named mod](components.json). The original file IDs keep saved selections compatible.
 
 **Save first when switching the Demo mission script.** E3 and regular missions use different mission tables. The game asks for New Game confirmation to switch between them in the running process. Toggle back to cancel. All other bundled rows can change without starting a new game.
 
-Ambient Occlusion and E3 Color Filter start enabled and can be switched independently. Leave MSAA off for depth effects. Some switches take a moment to load assets. Vehicles and characters can keep the model they already hold until it streams out. Story loading artwork appears on the next splash. Traffic paths initialize when the world loads.
+**City & Roads** controls the map, roads, railway, district lighting and Oicho-Kabu Casino in one switch. It remembers your selected variants. World Appearance controls water and particles. Mission scripts remain under Missions.
+
+**Beta Timecycle**, **Ambient Occlusion** and **E3 Color Filter** start on and can change independently. **No Light Streaks** starts off so the trails remain visible. **E3 Light Glows** starts off. Turn it on for larger halos around streetlights, signals, vehicle lights and billboards. Leave MSAA off for depth effects. Some switches take a moment to load assets. Vehicles and characters can keep the model they already hold until it streams out. Story loading artwork appears on the next splash. Traffic paths initialize when the world loads.
 
 ## Player and map
 
-The supplied jacket is the default with Beta Claude enabled. Select **Claude (Alex)** in Player Setup for the older model. Existing named choices and custom skins remain available. The map restores the entire Trenton building and distance model to retail while keeping the local vegetation. Story includes the switchable credits and ending mix.
+The supplied jacket is the default with Beta Claude enabled. Select **Claude (Alex)** in Player Setup for the older model. Player Setup retains the Beta 1 pair and the other named outfits and custom skins. The map restores the entire Trenton building and distance model to retail while keeping the local vegetation. Story includes the switchable credits and ending mix.
 
 ## Sources and evidence
 
-- The [Collection source](https://github.com/darkcenturies/race-n-chase-collection/tree/926ff0d8e54ec8496d12971f728299d815f85bde) owns the [engine integration and packaging](https://github.com/darkcenturies/race-n-chase-collection/blob/926ff0d8e54ec8496d12971f728299d815f85bde/docs/OPEN-BETA.md), map, profile and private assets. The [map ledger](https://github.com/darkcenturies/race-n-chase-collection/tree/926ff0d8e54ec8496d12971f728299d815f85bde/assets/editions/iii-beta/open-map) contains 382 historical reference records, 81 building decisions, measurements and the vehicle audit. [Workshop](https://github.com/darkcenturies/gta-workshop/pull/204) has the reusable mapping and comparison methods.
-- [Source lock](source-lock.json) pins the build and Workshop dependency separately from the later methods return. [Manifest](manifest.json) records each of the 1,929 archive files. The archive itself stays outside Git. [Mount checks](mounts.json) cover the review machine's selected source data, including explicit nulls for removed overrides.
+- The [Collection source](https://github.com/darkcenturies/race-n-chase-collection/tree/2d878c7f0df0e0499ead9567e0026ba1a737c483) owns the [engine integration and packaging](https://github.com/darkcenturies/race-n-chase-collection/blob/2d878c7f0df0e0499ead9567e0026ba1a737c483/docs/OPEN-BETA.md), map, profile and private assets. The [map ledger](https://github.com/darkcenturies/race-n-chase-collection/tree/2d878c7f0df0e0499ead9567e0026ba1a737c483/assets/editions/iii-beta/open-map) contains 382 historical reference records, 81 building decisions, measurements and the vehicle audit. [Workshop](https://github.com/darkcenturies/gta-workshop/pull/204) has the reusable mapping and comparison methods.
+- [Source lock](source-lock.json) pins the build and Workshop dependency separately from the later methods return. [Manifest](manifest.json) records each of the 1,820 archive files. The archive itself stays outside Git. [Mount checks](mounts.json) cover the review machine's selected source data, including explicit nulls for removed overrides.
 - [Verification](QA.md) records runtime observations, historical checks and limits. A successful smoke test does not constitute a complete campaign playthrough or historical sign-off.
 
 ## Recheck or assemble

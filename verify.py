@@ -26,6 +26,26 @@ def verify_zip(path, repack=False):
     manifest = HERE / "manifest.json"
     require(digest(manifest) == lock["manifest"], "Invalid manifest")
     hashes = json.loads(manifest.read_text(encoding="utf-8"))
+    groups = json.loads((HERE / "components.json").read_text(encoding="utf-8"))
+    with (HERE / "switches.csv").open(encoding="utf-8-sig", newline="") as stream:
+        switches = list(csv.DictReader(stream))
+    require(len(switches) == len(groups) == 35 and set(groups) == {row["Menu"] for row in switches},
+            "Component owners differ from the menu")
+    folders = [folder for group in groups.values() for folder in group]
+    require(all(groups.values()) and len(folders) == len(set(folders)) == 132,
+            "Missing or duplicate component owner")
+    # Native features such as Beta HUD have a directory and an XML
+    # registration. They need no replacement files under the directory.
+    listed = set(lock["directories"])
+    for folder in folders:
+        prefix = folder + "/"
+        require(prefix.startswith("modloader/") and
+                (prefix in listed or any(path.startswith(prefix) for path in hashes)),
+                f"Missing mod folder {folder}")
+    for member in hashes:
+        if member.startswith("modloader/") and not member.endswith("/collection-pack.xml"):
+            require(sum(member.startswith(folder + "/") for folder in folders) == 1,
+                    f"Missing or ambiguous mod owner for {member}")
     require(hashes[HOST] == lock["host"], "Host mismatch")
     if not repack:
         require(digest(path) == lock["archive"], "This ZIP differs from the tested build")
@@ -74,6 +94,18 @@ def check_player_and_effects(folder, report, require):
     return checks
 
 
+def check_city_defaults(folder, checks, require):
+    expected = {"pack-beta-city": 1, "e3-weather": 1, "beta-no-light-streaks": 0, "e3-light-glows": 0,
+                "e3-ambient-occlusion": 1, "e3-colour-filter": 1}
+    observed = {row[0]: row for row in checks}
+    for key, enabled in expected.items():
+        require(f"initial={enabled}" in observed.get(key, []), f"{folder.name} wrong default for {key}")
+    city = observed["pack-beta-city"]
+    for metric in ("streams", "instances", "col"):
+        counts = [int(field.split("=")[1]) for field in city if field.startswith(metric + "=")]
+        require(len(counts) == 1 and counts[0] > 0, f"{folder.name} missing city {metric} evidence")
+
+
 def check_session(root):
     mounts = json.loads((HERE / "mounts.json").read_text(encoding="utf-8"))
     with (HERE / "switches.csv").open(newline="", encoding="utf-8") as file:
@@ -91,6 +123,7 @@ def check_session(root):
         require(report[-1] == "PASS", edition)
         states = {row["Id"]: row[edition] for row in switches if row[edition]}
         checks = check_player_and_effects(folder, report, require)
+        check_city_defaults(folder, checks, require)
         require(all("toggled=1" in r and "restored=1" in r and r[-1] == "PASS" for r in checks),
                 "A menu switch failed to change or restore")
         observed = {r[0]: ("New Game" if "NEW_GAME" in r else "Live") for r in checks}
