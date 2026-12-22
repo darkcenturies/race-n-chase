@@ -1,0 +1,204 @@
+{
+  "Basic Fonts": [
+    "modloader/GTA III Beta/Beta HUD Fonts"
+  ],
+  "Beta Cast": [
+    "modloader/GTA 2000/Catalina TV Outfit",
+    "modloader/GTA III Beta Story/Beta Joey",
+    "modloader/GTA III Beta/8-Ball Plain Prison Outfit",
+    "modloader/GTA III Beta/Alpha Misty",
+    "modloader/GTA III Beta/Beta Donald Love",
+    "modloader/GTA III Beta/Keep Player Outfit",
+    "modloader/shared/Beta Characters",
+    "modloader/shared/Catalina Black Outfit"
+  ],
+  "Beta Claude": [
+    "modloader/GTA III Beta/Alex's Beta Claude"
+  ],
+  "Beta HUD": [
+    "modloader/GTA III Beta/Beta HUD"
+  ],
+  "Beta Menu Colours": [
+    "modloader/GTA III Beta/Beta Menu Colours"
+  ],
+  "Beta Timecycle": [
+    "modloader/GTA III Beta/E3 Weather"
+  ],
+  "Beta Vehicle Handling": [
+    "modloader/GTA III Beta/Beta Vehicle Handling"
+  ],
+  "Beta Vehicles": [
+    "modloader/GTA III Beta/Beta Vehicles/E3 Alpha Chopper",
+    "modloader/GTA III Beta/Beta Vehicles/E3 Alpha Humvee",
+    "modloader/GTA III Beta/Beta Vehicles/E3 Alpha School Bus",
+    "modloader/GTA III Beta/Beta Vehicles/E3 Alpha Taxi",
+    "modloader/GTA III Beta/Beta Vehicles/E3 Alpha Transit",
+    "modloader/GTA III Beta/Beta Vehicles/E3 Ambulance",
+    "modloader/GTA III Beta/Beta Vehicles/E3 Ariant",
+    "modloader/GTA III Beta/Beta Vehicles/E3 Blue Enforcer",
+    "modloader/GTA III Beta/Beta Vehicles/E3 Checker Cabbie",
+    "modloader/GTA III Beta/Beta Vehicles/E3 Diablo Infernus",
+    "modloader/GTA III Beta/Beta Vehicles/E3 Felly Tours Coach",
+    "modloader/GTA III Beta/Beta Vehicles/E3 Fire Truck",
+    "modloader/GTA III Beta/Beta Vehicles/E3 Hachura",
+    "modloader/GTA III Beta/Beta Vehicles/E3 Patrol Car",
+    "modloader/GTA III Beta/Beta Vehicles/E3 Pickup",
+    "modloader/GTA III Beta/Beta Vehicles/E3 Securicar",
+    "modloader/GTA III Beta/Beta Vehicles/E3 Space",
+    "modloader/GTA III Beta/Beta Vehicles/E3 Yellow Taxi Sign",
+    "modloader/GTA III Beta/Beta Vehicles/GTA3D Car Colors",
+    "modloader/GTA III Beta/E3 Dyablo",
+    "modloader/GTA III Beta/Red Tall-wing Dyablo",
+    "modloader/shared/Classic Wheels/Dark Wheels",
+    "modloader/shared/Classic Wheels/Sport Rims",
+    "modloader/shared/Long RC Antennas"
+  ],
+  "Character Animations": [
+    "modloader/GTA III Beta/GTA III Gang Sprint",
+    "modloader/GTA III Beta/Sideways Hand Animation"
+  ],
+  "City & Roads": [
+    "modloader/GTA III Beta/Bedford Avenue E3",
+    "modloader/GTA III Beta/Bedford Avenue Trees",
+    "modloader/GTA III Beta/Beta Liberty City/Bedford Point Roads",
+    "modloader/GTA III Beta/Beta Liberty City/Beta Liberty Campus",
+    "modloader/GTA III Beta/Beta Liberty City/Beta Liberty Memorial Coliseum",
+    "modloader/GTA III Beta/Beta Liberty City/Chinatown Streets",
+    "modloader/GTA III Beta/Beta Liberty City/Early City Props",
+    "modloader/GTA III Beta/Beta Liberty City/Early Subway Artwork",
+    "modloader/GTA III Beta/Beta Liberty City/Early Tree Textures",
+    "modloader/GTA III Beta/Beta Liberty City/Frozen Food Produce Sign",
+    "modloader/GTA III Beta/Beta Liberty City/Harwood Pumps and Saint Marks Streets",
+    "modloader/GTA III Beta/Beta Liberty City/Hepburn Heights and Red Light District",
+    "modloader/GTA III Beta/Beta Liberty City/Portland View Hospital and Streets",
+    "modloader/GTA III Beta/Beta Liberty City/Shoreside Scenery and Airport",
+    "modloader/GTA III Beta/Beta Liberty City/Staunton Waterfront and Buildings",
+    "modloader/GTA III Beta/Chinatown Brick Corner",
+    "modloader/GTA III Beta/Chinatown Green",
+    "modloader/GTA III Beta/Chinatown Terraces",
+    "modloader/GTA III Beta/E3 Ammu Nation Frontage",
+    "modloader/GTA III Beta/E3 Elevated Railway",
+    "modloader/GTA III Beta/E3 Silver Train",
+    "modloader/GTA III Beta/GTA 2000 Mask Statue",
+    "modloader/GTA III Beta/Mixed Lighting",
+    "modloader/GTA III Beta/Portland Final/Chinatown",
+    "modloader/GTA III Beta/Portland Final/City",
+    "modloader/GTA III Beta/Portland Final/Hepburn",
+    "modloader/GTA III Beta/Portland Final/Placement",
+    "modloader/GTA III Beta/Portland Final/St Marks",
+    "modloader/GTA III Beta/Portland Final/Streets",
+    "modloader/GTA III Beta/Torrington Police Headquarters",
+    "modloader/GTA III Beta/Yellow Street Newspaper",
+    "modloader/Oicho-Kabu Casino",
+    "modloader/shared/Campus Courtyard",
+    "modloader/shared/Campus Ground",
+    "modloader/shared/Campus Materials",
+    "modloader/shared/Campus Roofs",
+    "modloader/shared/Campus South",
+    "modloader/shared/Campus Tower Roof",
+    "modloader/shared/District"
+  ],
+  "E3 Demo Mission": [
+    "modloader/GTA III Beta/E3 Demo Mission"
+  ],
+  "Effects / E3 Ambient Occlusion": [
+    "modloader/GTA III Beta/E3 Ambient Occlusion"
+  ],
+  "Effects / E3 Color Filter": [
+    "modloader/GTA III Beta/E3 Color Filter"
+  ],
+  "Effects / E3 Light Glows": [
+    "modloader/GTA III Beta/E3 Light Glows"
+  ],
+  "Effects / E3 Lit Tiles": [
+    "modloader/GTA III Beta/E3 Lit Tiles"
+  ],
+  "Effects / No Camera Shake": [
+    "modloader/GTA III Beta/No Camera Shake"
+  ],
+  "Effects / No Light Streaks": [
+    "modloader/GTA III Beta/No Light Streaks"
+  ],
+  "FusionFix": [
+    "modloader/shared/FusionFix for re3"
+  ],
+  "Interface Artwork": [
+    "modloader/GTA III Beta/Beta Mission Portraits",
+    "modloader/GTA III Beta/Beta Pager",
+    "modloader/GTA III Beta/Beta Weapon Icons"
+  ],
+  "Loading Screens and Menus": [
+    "modloader/GTA III Beta Story/Blue Loading Screens",
+    "modloader/GTA III Beta/E3 Presentation/E3 Demo Startup and Pause",
+    "modloader/GTA III Beta/E3 Presentation/E3 GTA III Logo",
+    "modloader/GTA III Beta/E3 Presentation/Longer Loading Screens",
+    "modloader/GTA III Beta/E3 Presentation/Revival Loading Screen"
+  ],
+  "Manual Reload": [
+    "modloader/shared/Manual Reload"
+  ],
+  "Missions / Beta Credits": [
+    "modloader/GTA III Beta Story/Beta Credits"
+  ],
+  "Missions / Beta Paramedic": [
+    "modloader/GTA III Beta Story/Beta Paramedic"
+  ],
+  "Missions / Darkel Missions": [
+    "modloader/GTA III Beta Story/Darkel Missions"
+  ],
+  "Missions / Scene Skip": [
+    "modloader/GTA III Beta Story/Scene Skip"
+  ],
+  "Pager Help Messages": [
+    "modloader/GTA III Beta/Pager Help Messages"
+  ],
+  "Pedestrians": [
+    "modloader/GTA III Beta/Beta Fireman",
+    "modloader/GTA III Beta/E3 Patrol Officer",
+    "modloader/GTA III Beta/Early Colombians",
+    "modloader/GTA III Beta/Early Diablos",
+    "modloader/GTA III Beta/Early Mafia",
+    "modloader/GTA III Beta/GTA 3D Peds",
+    "modloader/GTA III Beta/Pink Jacket and Heels",
+    "modloader/GTA III Beta/Pre-release FBI Agents",
+    "modloader/GTA III Beta/Zaibatsu"
+  ],
+  "Radar": [
+    "modloader/GTA III Beta/E3 City Radar Map",
+    "modloader/GTA III Beta/Gray Radar Rim",
+    "modloader/GTA III Beta/Orange Radar Map"
+  ],
+  "Radio and Dialogue": [
+    "modloader/GTA III Beta Story/PS2 Cutscene Dialogue",
+    "modloader/GTA III Beta/Beta Radios Lite",
+    "modloader/GTA III Beta/PS2 Police Radio"
+  ],
+  "Sound Effects": [
+    "modloader/GTA III Beta/Beta Sound Effects",
+    "modloader/GTA III Beta/Teaser Sound Effects"
+  ],
+  "Story Mission Revisions": [
+    "modloader/GTA III Beta Story/Beta Story Cars",
+    "modloader/GTA III Beta Story/Campus Story Heights",
+    "modloader/GTA III Beta Story/Donald Love's Butler",
+    "modloader/GTA III Beta Story/Luigi's Girls",
+    "modloader/GTA III Beta Story/Marty Chonks Payphone"
+  ],
+  "Street Musicians": [
+    "modloader/shared/Street Musicians"
+  ],
+  "Trainer": [
+    "modloader/shared/Trainer"
+  ],
+  "Vehicle Finish": [
+    "modloader/GTA III Beta/Beta Vehicle Lighting",
+    "modloader/GTA III Beta/Dark Vehicle Glass",
+    "modloader/GTA III Beta/E3 Flat Vehicle Paint",
+    "modloader/GTA III Beta/GTA3D Car Reflections"
+  ],
+  "World Appearance": [
+    "modloader/GTA III Beta/Beta Particles",
+    "modloader/GTA III Beta/Beta Water",
+    "modloader/shared/Early Weather"
+  ]
+}
