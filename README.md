@@ -10,7 +10,7 @@ Open **Options → Mod Loader → Modifications**. In the E3 pause menu press **
 
 **City & Roads** controls the map, roads, railway, district lighting and Oicho-Kabu Casino in one switch. It remembers your selected variants. World Appearance controls water and particles. Mission scripts remain under Missions.
 
-**Beta Timecycle**, **Ambient Occlusion** and **E3 Color Filter** start on and can change independently. **No Light Streaks** starts off so the trails remain visible. **E3 Light Glows** starts off. Turn it on for larger halos around streetlights, signals, vehicle lights and billboards. Leave MSAA off for depth effects. Some switches take a moment to load assets. Vehicles and characters can keep the model they already hold until it streams out. Story loading artwork appears on the next splash. Traffic paths initialize when the world loads.
+**Beta Timecycle**, **Ambient Occlusion** and **E3 Color Filter** start on and can change independently. **No Light Streaks** starts off so the trails remain visible. **E3 Light Glows** starts on for larger halos around streetlights, signals, vehicle lights and billboards. **Manual Reload** starts on in both editions. Press **R** to reload a supported weapon. Demo and Story remember separate reload choices. Leave MSAA off for depth effects. Some switches take a moment to load assets. Vehicles and characters can keep the model they already hold until it streams out. Story loading artwork appears on the next splash. Traffic paths initialize when the world loads.
 
 ## Player and map
 

@@ -10,8 +10,12 @@ The Windows x64 ZIP passed CRC, both relative shortcut checks and a readback of 
 | Need a process restart | 0 | 0 |
 | Movement after exercising the menu | 5.39 m | 5.41 m |
 | Mounted paths checked | 1,111 | 1,133 |
-| Colour filter changed pixels on stable areas | 447,829 | 109,138 |
-| Ambient occlusion changed pixels on stable areas | 60 | 366 |
+| Colour filter changed pixels on stable areas | 455,036 | 295,708 |
+| Ambient occlusion changed pixels on stable areas | 39 | 215 |
+
+## Startup settings
+
+Demo and Story both started with E3 Light Glows and Manual Reload enabled. The installed player and the clean extraction switched each off and back on in gameplay. Manual Reload changed the live feature flag. The test did not simulate pressing R. No Light Streaks remained off. Windows resolved both extracted shortcuts to the packaged player with the intended profile arguments. Only the preset and regenerated Windows shortcuts changed in this ZIP.
 
 ## City and graphics
 
@@ -27,7 +31,7 @@ The first launch of the preceding candidate failed to create the Direct3D 9 devi
 
 ## What was observed
 
-The hidden verifier calls the same menu handler as the player, reads the saved selections and checks live consumers. The tests restored the original choices and left user settings and saves unchanged. Both runs loaded system Direct3D 9 without a child game process. The test required a frame capture, movement and the automatic refresh setting. The script transition test separately went from 1 E3 mission to 80 regular missions and back in one process. It also switched radio, sound effects and animations both ways during the regular game.
+The hidden verifier calls the same menu handler as the player, reads the saved selections and checks live consumers. The tests restored the original choices and left user settings and saves unchanged. Both runs loaded system Direct3D 9 without a child game process. The test required a frame capture, movement and the automatic refresh setting. The script transition test on this same executable before the preset change went from 1 E3 mission to 80 regular missions and back in one process. It also switched radio, sound effects and animations both ways during the regular game.
 
 The filter and ambient occlusion tests checked shader execution after both changes. For the image check we selected pixels with a mean absolute RGB difference of at most two between the initial and restored frames, then counted pixels that differed by at least four levels from their midpoint on the changed frame. This reduces motion noise. These counts measure visible changes. Historical fidelity needs separate review.
 

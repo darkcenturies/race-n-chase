@@ -96,7 +96,8 @@ def check_player_and_effects(folder, report, require):
 
 
 def check_city_defaults(folder, checks, require):
-    expected = {"pack-beta-city": 1, "e3-weather": 1, "beta-no-light-streaks": 0, "e3-light-glows": 0,
+    expected = {"pack-beta-city": 1, "e3-weather": 1, "beta-no-light-streaks": 0,
+                "e3-light-glows": 1, "extended-manual-reload": 1,
                 "e3-ambient-occlusion": 1, "e3-colour-filter": 1}
     observed = {row[0]: row for row in checks}
     for key, enabled in expected.items():
