@@ -9,7 +9,7 @@ import zipfile
 
 
 HERE = Path(__file__).resolve().parent
-HOST = "runtime/re3/re3.exe"
+HOST = "runtime/re3/gta3.exe"
 
 
 def digest(path):
@@ -30,10 +30,10 @@ def verify_zip(path, repack=False):
     groups = json.loads((HERE / "components.json").read_text(encoding="utf-8"))
     with (HERE / "switches.csv").open(encoding="utf-8-sig", newline="") as stream:
         switches = list(csv.DictReader(stream))
-    require(len(switches) == len(groups) == 35 and set(groups) == {row["Menu"] for row in switches},
+    require(len(switches) == len(groups) == 36 and set(groups) == {row["Menu"] for row in switches},
             "Component owners differ from the menu")
     folders = [folder for group in groups.values() for folder in group]
-    require(all(groups.values()) and len(folders) == len(set(folders)) == 132,
+    require(all(groups.values()) and len(folders) == len(set(folders)) == 133,
             "Missing or duplicate component owner")
     # Native features such as Beta HUD have a directory and an XML
     # registration. They need no replacement files under the directory.
@@ -62,7 +62,8 @@ def verify_zip(path, repack=False):
                 # Windows records volatile shell-link information. Check both targets.
                 data = archive.read(info)
                 profile = "GTA III Beta" + (" Story" if "Story" in name else "")
-                require(r".\runtime\re3\re3.exe".encode("utf-16le") in data and
+                target = ".\\" + HOST.replace("/", "\\")
+                require(target.encode("utf-16le") in data and
                         ('-modprof "' + profile + '"').encode("utf-16le") in data, name)
                 continue
             with archive.open(info) as stream:
@@ -97,7 +98,7 @@ def check_player_and_effects(folder, report, require):
 
 def check_city_defaults(folder, checks, require):
     expected = {"pack-beta-city": 1, "e3-weather": 1, "beta-no-light-streaks": 0,
-                "e3-light-glows": 1, "extended-manual-reload": 1,
+                "e3-light-glows": 1, "extended-manual-reload": 1, "beta-blips": 1,
                 "e3-ambient-occlusion": 1, "e3-colour-filter": 1}
     observed = {row[0]: row for row in checks}
     for key, enabled in expected.items():

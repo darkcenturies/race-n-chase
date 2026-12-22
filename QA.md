@@ -1,17 +1,23 @@
 # Open Beta 1.0 verification
 
-The Windows x64 ZIP passed CRC, both relative shortcut checks and a readback of 1,820 files. The staged player passed the Microsoft Defender check. The isolated test used original classic PC data, a separate cache, Direct3D 9 and the null OpenAL driver. The release manifest excludes the game installation, local history and saves.
+The Windows x64 ZIP passed CRC, both relative shortcut checks and a readback of 1,821 files. The staged player passed the Microsoft Defender check. The isolated test used original classic PC data, a separate cache, Direct3D 9 and the null OpenAL driver. The release manifest excludes the game installation, local history and saves.
 
 | Check on the packaged player | Demo | Story |
 | --- | ---: | ---: |
-| Rows toggled both ways and restored | 30 | 34 |
-| Apply during the current game | 29 | 34 |
+| Rows toggled both ways and restored | 31 | 35 |
+| Apply during the current game | 30 | 35 |
 | Need confirmation of New Game | 1 | 0 |
 | Need a process restart | 0 | 0 |
 | Movement after exercising the menu | 5.39 m | 5.41 m |
 | Mounted paths checked | 1,111 | 1,133 |
-| Colour filter changed pixels on stable areas | 455,036 | 295,708 |
-| Ambient occlusion changed pixels on stable areas | 39 | 215 |
+| Colour filter changed pixels on stable areas | 412,106 | 142,588 |
+| Ambient occlusion changed pixels on stable areas | 94 | 863 |
+
+## Launch measurements
+
+The median time to the first 640 × 480 game window fell from 1.266 s to 0.841 s in Demo and from 1.273 s to 0.837 s in Story. The reference package measured 0.634 s with its separate preparation check included. Windows timings used three earlier launches and ten new launches per profile on the same PC. The two new batches differed by about 0.24 s. These measurements exclude first setup, loading a save and the time until gameplay.
+
+The player checked the original game on every launch. All 20 timed launches reused the existing files, including 16 after intentionally interrupted starts. In a separate preparation test, toggling ambient occlusion preserved the inventory in both directions. Switching vehicle handling changed the handling data and retained the identities of 1,044 streamed files per profile. All streamed bytes matched before and after the change. Preparation took 1.24 to 1.41 s with a handling change. One preliminary unchanged preparation took 4.20 s without rebuilding. Its cause is unknown.
 
 ## Startup settings
 
@@ -19,19 +25,21 @@ Demo and Story both started with E3 Light Glows and Manual Reload enabled. The i
 
 ## City and graphics
 
-The installed player and the clean extraction each passed all 64 edition checks. Comparing 1,490 mounted Demo files and 1,508 Story files yielded identical contents. Four native components have XML registrations and empty directories in the ZIP. These cover the HUD, Demo startup and pause, longer loading screens and manual reload. City & Roads groups 39 components. Each edition registered 887 changed stream entries, 1,029 placement changes and 373 collision updates on the first toggle. The verifier checked the casino collision, garden draw distance, fixture counts, active components, timecycle and restoration. It did not drive a full island circuit.
+The installed player and the clean extraction each passed all 66 edition checks. The ZIP includes the Blinking Blips registration. Its live switch started enabled and restored correctly. The verifier checks the E3 weather table under data/timecyc.dat and confirms the temporary live copy was removed at shutdown. City & Roads groups 39 components. Each edition registered 887 changed stream entries, 1,029 placement changes and 373 collision updates on the first toggle. The verifier checked the casino collision, garden draw distance, fixture counts, active components, timecycle and restoration. It did not drive a full island circuit.
 
-Both editions loaded the E3 Weather table at priority 100 over the Portland table at 99. The launch table and the table after live restoration matched the packaged E3 file. The Demo night frames show larger blue streetlight and yellow billboard halos with E3 Light Glows enabled. No Light Streaks starts off. PixelGFX, Twin Towers, vegetation removal and the unrelated character packs are absent from this package.
+Both editions loaded the E3 Weather table at priority 100 over the Portland table at 99. The persistent table matched the packaged E3 file after the switch checks. The Demo night frames show larger blue streetlight and yellow billboard halos with E3 Light Glows enabled. No Light Streaks starts off. PixelGFX, Twin Towers, vegetation removal and the unrelated character packs are absent from this package.
 
 ## Regression tests
 
-A Demo test on the earlier shared player stalled during a campus roof refresh. The game was waiting for a completion signal while the streaming worker had returned to its queue. The revised player uses a bounded wait, checks the amount still queued and waits for the worker to release the channel. The native Windows probe reproduced all 30 original failure cases. All 70 cases passed with the revised method, including missing and stale signals, delayed completion and a read error. The integrated build passed 83 production and 22 focused tests.
+This revision passed 111 regression tests and 83 Workshop production checks. The integrated player completed three Demo to regular campaign to Demo round trips in isolation, then another from the clean ZIP extraction. Each ran in a single process. Resetting garage references prevented a crash on return to the smaller Demo world. Removing temporary audio links at the next launch allowed the decoder to finish closing on exit.
+
+A Demo test on the earlier shared player stalled during a campus roof refresh. The game was waiting for a completion signal while the streaming worker had returned to its queue. The revised player uses a bounded wait, checks the amount still queued and waits for the worker to release the channel. The native Windows probe reproduced all 30 original failure cases. All 70 cases passed with the revised method, including missing and stale signals, delayed completion and a read error. That earlier build passed 83 production and 22 focused tests.
 
 The first launch of the preceding candidate failed to create the Direct3D 9 device. Its unchanged retry succeeded. The cause was undetermined.
 
 ## What was observed
 
-The hidden verifier calls the same menu handler as the player, reads the saved selections and checks live consumers. The tests restored the original choices and left user settings and saves unchanged. Both runs loaded system Direct3D 9 without a child game process. The test required a frame capture, movement and the automatic refresh setting. The script transition test on this same executable before the preset change went from 1 E3 mission to 80 regular missions and back in one process. It also switched radio, sound effects and animations both ways during the regular game.
+The hidden verifier calls the same menu handler as the player, reads the saved selections and checks live consumers. The tests restored the original choices and left user settings and saves unchanged. Both runs loaded system Direct3D 9 without a child game process. The test required a frame capture, movement and the automatic refresh setting. The script transition test from the extracted player went from 1 E3 mission to 80 regular missions and back in one process. It also switched radio, sound effects and animations both ways during the regular game.
 
 The filter and ambient occlusion tests checked shader execution after both changes. For the image check we selected pixels with a mean absolute RGB difference of at most two between the initial and restored frames, then counted pixels that differed by at least four levels from their midpoint on the changed frame. This reduces motion noise. These counts measure visible changes. Historical fidelity needs separate review.
 
