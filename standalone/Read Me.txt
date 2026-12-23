@@ -1,8 +1,8 @@
 Race'n'Chase with Open Beta | Private Windows x64 playtest
 
 Extract the entire ZIP into a new local folder. Keep modloader beside gta3.exe.
-Start gta3.exe for the classic framework, or choose Open Beta - Story
-or Open Beta - Demo. Select your clean classic PC GTA III installation once.
+Choose Race'n'Chase for the classic game, GTA III Beta for Story,
+or GTA III Beta Demo for the E3 demo. Select your clean classic PC GTA III installation once.
 The first launch rebuilds changed files and decodes the radio tracks. Allow
 several minutes and at least 4 GB of free space. Requires .NET Framework 4.
 
