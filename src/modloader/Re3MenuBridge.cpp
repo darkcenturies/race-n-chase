@@ -51,21 +51,27 @@ class Re3ModMenuBridge {
         for(auto& ref:loader.mods.GetModsByName())if(!modloader::compare(ref.get().GetName(),name,false))return &ref.get();
         return nullptr;
     }
-    static bool HasNativeModule(const std::string& directory,unsigned depth){
-        if(depth>32)return true; // Unknown deep content must not be hot-swapped.
+    // Hot reload requires a complete scan of a plain data folder. A missing
+    // directory, partial enumeration or link cannot establish that it is safe.
+    static bool RequiresRestart(const std::string& directory,unsigned depth){
+        if(depth>32)return true;
+        const auto attributes=GetFileAttributesA(directory.c_str());
+        if(attributes==INVALID_FILE_ATTRIBUTES || !(attributes&FILE_ATTRIBUTE_DIRECTORY) ||
+           (attributes&FILE_ATTRIBUTE_REPARSE_POINT))return true;
         WIN32_FIND_DATAA data{};auto handle=FindFirstFileA((directory+"\\*").c_str(),&data);
-        if(handle==INVALID_HANDLE_VALUE)return false;
-        bool native=false;
+        if(handle==INVALID_HANDLE_VALUE)return true;
+        struct CloseSearch { HANDLE h; ~CloseSearch(){FindClose(h);} } close{handle};
         do{
             const std::string name=data.cFileName;if(name=="." || name=="..")continue;
+            if(data.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT)return true;
             if(data.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY){
-                if((data.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT) || HasNativeModule(directory+"\\"+name,depth+1)){native=true;break;}
-            }else if(name.size()>=4 && !_stricmp(name.c_str()+name.size()-4,".val")){native=true;break;}
+                if(RequiresRestart(directory+"\\"+name,depth+1))return true;
+            }else if(name.size()>=4 && !_stricmp(name.c_str()+name.size()-4,".val"))return true;
         }while(FindNextFileA(handle,&data));
-        FindClose(handle);return native;
+        return GetLastError()!=ERROR_NO_MORE_FILES;
     }
-    static bool NativeModule(const Loader::ModInformation& mod){
-        return HasNativeModule(loader.gamePath+mod.GetPath(),0);
+    static bool RequiresRestart(const Loader::ModInformation& mod){
+        return Resource(mod.GetName().c_str()) || RequiresRestart(loader.gamePath+mod.GetPath(),0);
     }
     static bool Required(const Loader::ModInformation& mod){
         const auto& name=mod.GetName();
@@ -97,7 +103,7 @@ public:
         const bool required=Required(mod);
         *priority=profile.GetPriority(value);
         *enabled=required || (!profile.IsIgnored(value) && *priority>0);
-        *restart=required?2:(Resource(value.c_str()) || NativeModule(mod))?1:0;
+        *restart=required?2:RequiresRestart(mod)?1:0;
         return true;
     }
     static bool Change(const char* name,int enabled,int priority){
@@ -119,7 +125,7 @@ public:
         auto& profile=mod->Parent().Profile();if(enabled)profile.UnignoreMod(name);else profile.IgnoreMod(name);
         profile.SetPriority(name,priority);loader.SaveFolderConfig();
         // Code modules cannot be safely hot-swapped by the re3 backend.
-        if(!Resource(name) && !NativeModule(*mod)){Loader::Journal changes;changes.emplace(mod->GetName(),Loader::Status::Updated);loader.UpdateFromJournal(changes);}
+        if(!RequiresRestart(*mod)){Loader::Journal changes;changes.emplace(mod->GetName(),Loader::Status::Updated);loader.UpdateFromJournal(changes);}
         return true;
     }
     static bool AssetEnabled(const char* name){
