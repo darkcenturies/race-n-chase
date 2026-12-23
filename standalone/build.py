@@ -30,6 +30,7 @@ GROUPS.update({name: ["modloader/GTA III Beta/" + name] for name in ADDED})
 GROUPS["Petrol Advertising"] = ["modloader/Petrol Advertising"]
 LAUNCH = {BASE: "--stock", "Open Beta - Demo.lnk": "--demo", "Open Beta - Story.lnk": "--story"}
 DATA = "modloader/.data/"
+HUD_NOTE = b"Beta HUD is built into the player. Toggle it under Mod Loader > Modifications.\r\n"
 
 
 def layout():
@@ -112,6 +113,7 @@ def stage(archive, base, root, work):
         ET.SubElement(manifest, "file", path=name, src=dest, sha=sha(data))
     for group in GROUPS:
         ET.SubElement(manifest, "mod", name=group.split(" / ")[-1])
+    save("modloader/Beta HUD/Read Me.txt", HUD_NOTE)
     save("modloader/Manual Reload/Read Me.txt", b"Press R to reload. Toggle Manual Reload in Modifications.\r\n")
     save("modloader/modloader.ini", candidate_preset(archive.read(PRESET)))
     save("Read Me.txt", (SOURCE / "Read Me.txt").read_bytes())
@@ -157,6 +159,7 @@ def verify_tree(root):
             "Unexpected standalone root")
     visible = {p.name for p in (root / "modloader").iterdir() if p.is_dir() and p.name != ".data"}
     require(visible == {k.split(" / ")[-1] for k in GROUPS}, "Mod folders differ from switches")
+    check_mod_files(f.relative_to(root).as_posix() for f in root.rglob("*") if f.is_file())
     require(digest(root / DATA / "engine/gta3.exe") == PLAYER, "Game changed")
     require(not any(p.name.lower() in OMIT for p in root.rglob("*.dll")), "Unused runtime dependency")
     for name, args in LAUNCH.items():
@@ -168,6 +171,12 @@ def verify_tree(root):
             require(raw.startswith(field, offset), name)
             offset += len(field)
         require(raw[offset:] == bytes(4), name)
+
+
+def check_mod_files(names):
+    # The ZIP writer includes files only. Native features can have no external assets.
+    members = {n.split("/")[1] for n in names if n.startswith("modloader/") and n.count("/") >= 2}
+    require(members == {k.split(" / ")[-1] for k in GROUPS} | {".data"}, "Missing or unexpected archived mod folder")
 
 
 def build(pair, base, header, root, output):
@@ -192,6 +201,7 @@ def build(pair, base, header, root, output):
         for name in sorted(files):
             z.write(root / name, name)
     with ZipFile(output) as z:
+        check_mod_files(z.namelist())
         require(len(files) == len(z.infolist()) and all(sha(z.read(k)) == v for k,v in files.items()), "ZIP mismatch")
     with output.with_suffix(".zip.sha256").open("x", encoding="ascii") as f:
         f.write(digest(output) + "  " + output.name + "\n")

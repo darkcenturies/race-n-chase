@@ -2,7 +2,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from standalone.build import DATA, GROUPS, OMIT, destination, layout
+from standalone.build import DATA, GROUPS, OMIT, check_mod_files, destination, layout
 from standalone.recipes import Recipes, spans
 
 
@@ -28,6 +28,14 @@ class StandaloneTests(unittest.TestCase):
             destination("modloader/shared/Unknown/mod.xml", routes)
         self.assertFalse({"vcruntime140.dll", "msvcp140.dll", "vcruntime140_1.dll",
                           "msvcp140_codecvt_ids.dll"} & OMIT)
+
+    def test_native_folders_survive_zip_extraction(self):
+        names = {"modloader/" + group.split(" / ")[-1] + "/Read Me.txt" for group in GROUPS}
+        names.add(DATA + "Flac.dll")
+        check_mod_files(names)
+        names.remove("modloader/Beta HUD/Read Me.txt")
+        with self.assertRaises(ValueError):
+            check_mod_files(names)
 
     def test_only_differences_in_script_patch(self):
         source = bytes(range(200))
