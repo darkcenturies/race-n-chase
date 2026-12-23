@@ -38,12 +38,13 @@ namespace GtaCollection
             }
         }
 
-        static string CheckedPath(string root, string relative)
+        internal static string CheckedPath(string root, string relative)
         {
             string path = root;
             foreach (string part in relative.Split('/'))
             {
-                if (part.Length == 0 || part == ".." || part == "." || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                if (part.Length == 0 || part.EndsWith(".", StringComparison.Ordinal) ||
+                    part.EndsWith(" ", StringComparison.Ordinal) || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
                     throw new InvalidDataException("Invalid package path " + relative);
                 path = Path.Combine(path, part);
                 if ((File.Exists(path) || Directory.Exists(path)) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
@@ -144,12 +145,12 @@ namespace GtaCollection
 #endif
         internal static void Build(string root, string original, string user, string package)
         {
-            using (File.Open(Path.Combine(user, "assets.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            using (File.Open(CheckedPath(user, "assets.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
             {
                 var xml = XElement.Load(new MemoryStream(Resource("recipes")));
                 var sources = xml.Elements("source").ToDictionary(e => (string)e.Attribute("path"));
                 var inputs = new Dictionary<string, byte[]>();
-                string receipt = Path.Combine(user, "verified-assets.txt");
+                string receipt = CheckedPath(user, "verified-assets.txt");
                 var previous = File.Exists(receipt) ? new HashSet<string>(File.ReadAllLines(receipt)) : new HashSet<string>();
                 var current = new HashSet<string>();
                 byte[] changes = null;

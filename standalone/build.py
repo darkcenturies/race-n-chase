@@ -13,7 +13,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from .source import binaries, inputs
 from . import additions
 from shortcuts import BASE
-from tools.collection.build import check_player_hold, verify_re3_release, write_profile_shortcuts
+from tools.collection.build import check_player_hold, scan_defender, verify_re3_release, write_profile_shortcuts
 from verify import HERE, ICON_SOURCE, PRESET, digest, require
 from .recipes import Recipes, digest as sha
 
@@ -149,7 +149,8 @@ def compile_player(root, work, header, notices):
                     "/define:STANDALONE", "/reference:System.Xml.Linq.dll", "/reference:Microsoft.CSharp.dll",
                     "/win32icon:" + str(ICON_SOURCE), "/out:" + str(root / "gta3.exe"),
                     "/resource:recipes.gz,recipes.gz", "/resource:layout.gz,layout.gz",
-                    SOURCE / "Launcher.cs", SOURCE / "SetupGuard.cs", HERE.parent / "tools/collection/BetaAssets.cs"], cwd=work, check=True)
+                    SOURCE / "Launcher.cs", SOURCE / "SetupGuard.cs", SOURCE / "RetailData.cs",
+                    HERE.parent / "tools/collection/BetaAssets.cs"], cwd=work, check=True)
     with TemporaryDirectory(dir=root.anchor, prefix=".rnc-") as directory:
         folder = Path(directory)
         write_profile_shortcuts(folder, LAUNCH, portable_target="gta3.exe")
@@ -183,6 +184,23 @@ def check_mod_files(names):
     require(members == {k.split(" / ")[-1] for k in GROUPS} | {".data"}, "Missing or unexpected archived mod folder")
 
 
+def scan_staging(root, player):
+    """Bind the entire staged tree to the bytes checked before creating the ZIP."""
+    check_player_hold(player)
+
+    def snapshot():
+        return {f.relative_to(root).as_posix(): digest(f) for f in root.rglob("*") if f.is_file()}
+
+    files = snapshot()
+    require(files.get(DATA + "engine/gta3.exe") == player, "Staged engine changed")
+    for name, value in files.items():
+        if name.lower().endswith((".exe", ".dll", ".asi")):
+            check_player_hold(value)
+    scan_defender(root)
+    require(snapshot() == files, "Staged files changed during Defender scan")
+    return files
+
+
 def build(pair, base, header, root, output, source_work=None, collection=None):
     if source_work is None:
         # Legacy tester-only invocations remain blocked before any file access.
@@ -209,7 +227,7 @@ def build(pair, base, header, root, output, source_work=None, collection=None):
     verify_re3_release(root / DATA / "engine/gta3.exe", player)
     verify_re3_release(root / "gta3.exe", digest(root / "gta3.exe"))
     verify_re3_release(root / DATA / "Flac.dll", digest(root / DATA / "Flac.dll"))
-    files = {f.relative_to(root).as_posix(): digest(f) for f in root.rglob("*") if f.is_file()}
+    files = scan_staging(root, player)
     with ZipFile(output, "x", ZIP_DEFLATED, compresslevel=5) as z:
         for name in sorted(files):
             z.write(root / name, name)
