@@ -3,6 +3,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from standalone.build import SOURCE, build
 from tools.collection.build import verify_re3_release
@@ -17,6 +18,14 @@ class SetupTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Release held"):
                 verify_re3_release(path, "7C11B4F279AEBA6B7AA6D2ADE5625A04D90AC3BB6322F37087CF8008892D65CA")
             self.assertFalse(path.exists())
+
+    def test_local_review_hold_precedes_engine_access(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"LOCALAPPDATA": temp}):
+            root = Path(temp) / "Race-n-Chase"
+            root.mkdir()
+            (root / "held-players.txt").write_text("AB" * 32 + "\n", encoding="utf-8-sig")
+            with self.assertRaisesRegex(ValueError, "Release held"):
+                verify_re3_release(root / "absent.exe", "ab" * 32)
 
     @unittest.skipUnless(os.name == "nt", "Windows sharing violations")
     def test_session_and_security_messages(self):
