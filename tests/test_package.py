@@ -11,10 +11,10 @@ from verify import HERE, verify_link
 
 
 class PackageTests(unittest.TestCase):
-    def test_registered_mods_and_default_profile(self):
+    def test_registered_mods_and_credits(self):
         manifest = json.loads((HERE / "manifest.json").read_bytes())
         root = HERE.parent
-        for path in [*root.glob("modloader/**/*.xml"), root / "profiles/Beta.ini", root / "docs/credits.txt"]:
+        for path in [*root.glob("modloader/**/*.xml"), root / "docs/credits.txt"]:
             key = path.relative_to(root).as_posix() if path.name != "credits.txt" else path.name
             self.assertEqual(sha256(path.read_bytes()).hexdigest(), manifest[key], key)
             if path.suffix == ".xml":
@@ -27,12 +27,30 @@ class PackageTests(unittest.TestCase):
             rows = list(csv.DictReader(file))
         guide = (HERE.parent / "README.md").read_text(encoding="utf-8")
         catalogue = (HERE.parent / "docs/COMPONENTS.md").read_text(encoding="utf-8")
+        self.assertNotIn("demo", guide.lower())
+        rows = [row for row in rows if row["Story"]]
+        self.assertEqual(len(rows), 35)
         for row in rows:
             self.assertIn(row["Menu"].split(" / ")[-1], guide)
             self.assertIn("**" + row["Menu"] + "**", catalogue)
-        for group in json.loads((HERE / "components.json").read_bytes()).values():
-            for component in group:
-                self.assertIn(component.split("/")[-1], catalogue)
+        listed = 0
+        for group, parts in json.loads((HERE / "components.json").read_bytes()).items():
+            for component in parts:
+                name = component.split("/")[-1]
+                self.assertIn(name, catalogue)
+                if group == "E3 Demo Mission" or "/E3 Presentation/" in component:
+                    continue
+                self.assertIn(name, guide)
+                listed += 1
+        self.assertEqual(listed, 128)
+
+    def test_shared_preset(self):
+        preset = (HERE.parent / "profiles/Beta.ini").read_text()
+        self.assertNotIn("[Profiles.Demo.", preset)
+        self.assertNotIn("iii-beta-demo", preset)
+        self.assertEqual(preset.count("extended-manual-reload"), 1)
+        self.assertIn("extended-manual-reload", preset.split("[Profiles.Beta.Priority]")[0])
+        self.assertIn("beta-darkel", preset)
 
     @unittest.skipUnless(os.name == "nt", "Windows shell links")
     def test_shortcuts(self):

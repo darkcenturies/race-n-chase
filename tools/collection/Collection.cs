@@ -177,6 +177,18 @@ namespace GtaCollection
             return result;
         }
 
+        // Both shortcuts must use the exact same discovery, menu, priorities,
+        // saved selections and native features. Only the mission and save
+        // directory depend on the original shortcut.
+        internal static Edition ContentEdition(Edition launch)
+        {
+#if INTEGRATED_BETA
+            if (launch.Name == "GTA III Beta" && PortableBeta.Active(launch))
+                return Editions.Single(e => e.IsBetaStory);
+#endif
+            return launch;
+        }
+
         static int Run(string[] args, string engineName)
         {
             Application.EnableVisualStyles();
@@ -200,6 +212,8 @@ namespace GtaCollection
                 if (edition.ContentPreset != "GTA III Beta") throw new ArgumentException("Choose Demo or Story.");
                 PortableBeta.Prepare(edition);
 #endif
+                Edition launch = edition;
+                edition = ContentEdition(launch);
                 if (args.Length == 3 && args[2] == "--priorities")
                 {
 #if PORTABLE_BETA
@@ -301,7 +315,7 @@ namespace GtaCollection
                 if (selected.ReviewedStart != null && !configure)
                     InitializeReviewed(edition, selected.ReviewedStart);
                 reportToProfile = true;
-                return StartGame(edition, mods, enabled, selected, vulkan, configure, stock, spawnCar, prepareOnly);
+                return StartGame(edition, mods, enabled, selected, vulkan, configure, stock, spawnCar, prepareOnly, launch != edition && !stock && !configure);
             }
             catch (Exception error)
             {
@@ -1266,7 +1280,7 @@ namespace GtaCollection
 
         static int StartGame(Edition edition, List<Mod> available, List<Mod> enabled, LaunchProfile selected,
                              bool vulkan, bool configure, bool stock, string spawnCar, bool prepareOnly,
-                             ProcessStartInfo live = null)
+                             bool delivery, ProcessStartInfo live = null)
         {
             string baseline = BasePath(edition.Engine);
             string variant = enabled.Select(mod => mod.GameVariant).FirstOrDefault(value => value.Length > 0) ?? "classic";
@@ -1292,13 +1306,19 @@ namespace GtaCollection
 #if PORTABLE_BETA
             string editionProfile = PortableBeta.Folder(stock ? "Clean " + edition.Engine : edition.Name);
 #else
-            string editionProfile = Path.Combine(Root, "profiles", stock ? "Clean " + edition.Engine : edition.Name);
+            string editionProfile = Path.Combine(Root, "profiles", stock ? "Clean " + edition.Engine :
+                delivery ? "GTA III Beta" : edition.Name);
 #endif
 #if INTEGRATED_BETA
             if (DirectBeta.Verify) variant = "verify-native-d3d9";
 #endif
+            string modProfile = delivery ? Path.GetDirectoryName(ProfilePath(edition)) : editionProfile;
             string profile = Path.Combine(editionProfile, variant);
-            if (live == null) Directory.CreateDirectory(profile);
+            if (live == null)
+            {
+                Directory.CreateDirectory(profile);
+                if (delivery) Directory.CreateDirectory(modProfile);
+            }
 #if PORTABLE_BETA
             string scratch = Path.Combine(PortableBeta.User, "Sessions", stock ? "Clean" : edition.IsBetaStory ? "Story" : "Demo");
 #else
@@ -1312,7 +1332,7 @@ namespace GtaCollection
 #endif
             if (prepareOnly && !direct)
                 throw new InvalidOperationException("Preparing a Beta requires the streaming plugin and a normal profile.");
-            if (direct) scratch = Path.Combine(Root, ".cache", "Beta", edition.IsBetaStory ? "Story" : "Demo");
+            if (direct) scratch = Path.Combine(Root, ".cache", "Beta", edition.IsBetaStory && !delivery ? "Story" : "Demo");
             if (live != null)
             {
                 if (!direct || !prepareOnly || !BetaMount.IsAlternate(scratch, live.WorkingDirectory))
@@ -1357,7 +1377,7 @@ namespace GtaCollection
             using (live == null ? BetaSession.Lock(legacy) : null)
 #endif
             // A live pass is nested inside the original session and its locks.
-            using (live == null ? File.Open(Path.Combine(editionProfile, "session.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None) : null)
+            using (live == null ? File.Open(Path.Combine(modProfile, "session.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None) : null)
             {
 #if PORTABLE_BETA
                 if (live == null) BetaSession.Recover(legacy, editionProfile);
@@ -1433,7 +1453,7 @@ namespace GtaCollection
                     files["d3d9.dll"] = translator;
                 }
                 const string configPath = @"modloader\.data\config.ini";
-                string savedLoaderConfig = Path.Combine(editionProfile, "modloader.ini");
+                string savedLoaderConfig = Path.Combine(modProfile, "modloader.ini");
                 if (!stock && File.Exists(savedLoaderConfig)) files[configPath] = savedLoaderConfig;
                 var modFiles = new Dictionary<string, string>(Paths);
                 var owners = new Dictionary<string, Mod>(Paths);
@@ -1653,7 +1673,7 @@ namespace GtaCollection
                 BetaMount mount = direct ? new BetaMount(scratch, editionProfile, live != null) : null;
                 try
                 {
-                    bool reuse = direct && mount.Open(files, available, enabled, editionProfile, handles, out betaWeaponHudStaged,
+                    bool reuse = direct && mount.Open(files, available, enabled, modProfile, handles, out betaWeaponHudStaged,
                         String.Join("|", interfaceParts.Select(m => m.Id)));
 #if PORTABLE_BETA
                     if (reuse && !prepareOnly && edition.IsBetaStory && active.Contains(StoryLoading.Id) &&
@@ -1908,7 +1928,11 @@ namespace GtaCollection
                         if (bare != null) BareStaunton(scratch, bare, enabled);
                         // Campus Story Heights supplies the final SCM through a drop-in.
                         if (edition.IsBetaStory && !stock && !configure)
+                        {
                             BetaJobs.StageScript(scratch, enabled);
+                            if (delivery)
+                                BetaJobs.StageDelivery(scratch, available.Single(m => m.Id == "iii-beta-demo").AssetRoot);
+                        }
 #if PORTABLE_BETA
                         // Only the resolved native mounts belong in the session.
                         File.WriteAllLines(Path.Combine(scratch, @"modloader\modloader.ini"),
@@ -1927,6 +1951,7 @@ namespace GtaCollection
                     var start = live ?? new ProcessStartInfo(Path.Combine(scratch, executable)) {
                         WorkingDirectory = scratch, UseShellExecute = false, Arguments = spawnCar == null ? "" : "-spawncar " + spawnCar
                     };
+                    start.EnvironmentVariables["GTA_COLLECTION_DELIVERY"] = delivery ? "1" : "0";
                     start.EnvironmentVariables["GTA_COLLECTION_LINKED_BETA"] = direct ? "1" : "0";
                     start.EnvironmentVariables["GTA_COLLECTION_BETA_STORY"] = edition.IsBetaStory && !stock && !configure ? "1" : "0";
                     // Resolve the voice even on an off launch so the live switch can enable it.
@@ -2049,7 +2074,7 @@ namespace GtaCollection
                         string module = Path.Combine(folder, "trainer-" + edition.Engine + ".dll");
                         if (active.Contains(TrainerId) && !File.Exists(module))
                             throw new FileNotFoundException("Missing shared Trainer module.", module);
-                        string trainerProfile = editionProfile;
+                        string trainerProfile = modProfile;
 #if INTEGRATED_BETA
                         // Trainer shutdown can save settings. Keep verification
                         // toggles confined to this session's scratch directory.
@@ -2073,7 +2098,7 @@ namespace GtaCollection
                         exitCode = DirectBeta.Play(start, alternate => {
                             var next = CollectionModProfile.MenuSelection(scratch, edition, available, selected);
                             var resolved = Resolve(edition, available, next.Mods);
-                            StartGame(edition, available, resolved, next, vulkan, false, false, null, true, alternate);
+                            StartGame(edition, available, resolved, next, vulkan, false, false, null, true, delivery, alternate);
                         });
                     else
 #endif

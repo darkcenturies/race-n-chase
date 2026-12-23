@@ -27,7 +27,15 @@ cmake --build build/modloader --config Release --parallel 4
 
 Edit [native services](../src), [profile code and engine patches](../tools/collection), [mission generators](../tools/editions), [mod registrations](../modloader) and the [preset](../profiles/Beta.ini) here for changes that should survive regeneration. The shader sources accompany the checked-in shader arrays. Editing HLSL alone does not regenerate those arrays. Shared engine hooks for other Collection titles remain in the source. Those games are outside this package.
 
-## Player package
+## Shared mod selection in the source build
+
+Both Open Beta shortcuts resolve the same Story mod list, loader priorities, trainer settings and outfit folders. Existing installations use Story’s previous choices, including Manual Reload. The next edit writes Manual Reload to the shared parent. The shortcut determines which mission script to stage and keeps a separate save directory. Campaign jobs require the campaign script.
+
+The [source preset](../profiles/Beta.ini) requires the updated host. Keep it out of older installations. Set **OPEN_BETA_ROOT** to a clean extracted package to exercise both menu paths, the 35 switches in both directions and the mission overlay with real assets in a temporary test profile. The managed tests do not launch the game. See [current verification limits](QA.md).
+
+## Original 1.0 player package
+
+The following packaging commands reproduce the earlier private build with its original executable and preset. They do not package the new shared selection. A replacement player needs security clearance, complete runtime checks and a new release lock before packaging.
 
 A compiled engine alone does not supply game data, runtime resources, the trainer or all Open Beta art and audio. The private candidate uses the exact previously tested player. With the verified original two-shortcut package, run
 

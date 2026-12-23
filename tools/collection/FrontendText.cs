@@ -127,16 +127,19 @@ namespace GtaCollection
 
         // Preserve the retail dialogue for shared mission keys, with the selected
         // overlay's frontend labels and its own additional keys.
-        internal static void MergeRetailStory(string original, string overlay, string destination)
+        internal static void MergeRetailStory(string original, string overlay, string destination, string onlyKey = null)
         {
             var retail = new MainTable(File.ReadAllBytes(original));
             var selected = new MainTable(File.ReadAllBytes(overlay));
+            if (onlyKey != null && !selected.Keys.ContainsKey(onlyKey))
+                throw new InvalidDataException("Missing mission text " + onlyKey);
             int originalKeys = retail.Keys.Count;
             using (var texts = new MemoryStream())
             {
                 texts.Write(retail.Bytes, retail.TextOffset, retail.TextLength);
                 foreach (string key in selected.Keys.Keys)
                 {
+                    if (onlyKey != null && key != onlyKey) continue;
                     bool exists = retail.Keys.ContainsKey(key);
                     if (exists && !key.StartsWith("FE", StringComparison.Ordinal)) continue;
                     int offset = (int)texts.Position;
@@ -145,6 +148,7 @@ namespace GtaCollection
                     if (retail.Bytes.Length - retail.TextLength + texts.Position +
                         (retail.Keys.Count - originalKeys + (exists ? 0 : 1)) * 12 > 0x40000)
                     {
+                        if (onlyKey != null) throw new InvalidDataException("Mission text exceeds the GXT limit.");
                         texts.SetLength(offset);
                         texts.Position = offset;
                         continue;

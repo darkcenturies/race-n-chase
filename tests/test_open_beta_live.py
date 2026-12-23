@@ -156,6 +156,82 @@ class Probe {
             "[Profiles.Beta.PausedMods]\nbeta-sideways-hand\n" +
             "[Profiles.Demo.Config]\nParents=Beta\n[Profiles.Story.Config]\nParents=Beta\n";
         File.WriteAllText(ini, saved);
+        var story = Collection.Editions.Single(e => e.IsBetaStory);
+        var delivery = Collection.ContentEdition(Collection.Editions.Single(e => e.Name == "GTA III Beta"));
+        Check(delivery == story, "shortcuts resolved to different content");
+        const string reload = "extended-manual-reload";
+        var sample = new List<Mod> { Part(reload), Part("beta-darkel") };
+        File.WriteAllText(ini, saved + "[Profiles.Demo.IncludeMods]\n" + reload + "\n");
+        Check(!PortableBeta.Selection(delivery, sample, true).Mods.Contains(reload),
+              "legacy shortcut overrode the disabled Story setting");
+        File.WriteAllText(ini, saved + "[Profiles.Story.IncludeMods]\nbeta-darkel\n" + reload + "\n");
+        var choices = PortableBeta.Selection(delivery, sample, true).Mods;
+        Check(choices.Remove(reload) && choices.Contains("beta-darkel"), "lost existing Story selections");
+        PortableBeta.Save(delivery, choices, sample);
+        Check(PortableBeta.Selection(story, sample, true).Mods.SetEquals(choices), "reload off not shared");
+        choices.Add(reload);
+        PortableBeta.Save(story, choices, sample);
+        Check(PortableBeta.Selection(delivery, sample, true).Mods.SetEquals(choices), "reload on not shared");
+        if (args.Length == 3) {
+            File.Copy(args[2], ini, true);
+            File.Copy(Path.Combine(args[1], "runtime", "bundled-mods.xml"),
+                      Path.Combine(Collection.Root, "runtime", "bundled-mods.xml"));
+            string[] previous = null;
+            foreach (var launch in Collection.Editions.Where(e => e.ContentPreset == "GTA III Beta")) {
+                var content = Collection.ContentEdition(launch);
+                var mods = Collection.Discover(content, args[1]);
+                ModPriorities.Load(content, mods);
+                var selection = Collection.ReadProfile(content, mods, false);
+                var enabled = Collection.Resolve(content, mods, selection.Mods).Select(m => m.Id).ToArray();
+                Check(enabled.Contains(reload) && enabled.Contains("beta-darkel") &&
+                      !enabled.Contains("iii-beta-demo"), "wrong common selection");
+                string stage = Path.Combine(Collection.Root, "catalogue", launch.Name);
+                Directory.CreateDirectory(stage);
+                CollectionModProfile.Stage(stage, content, mods, selection);
+                var menu = File.ReadAllLines(Path.Combine(stage, "collection-mod-catalog.txt"));
+                Check(menu.Count(line => line.StartsWith("mod\t")) == 35, "wrong menu size");
+                var current = menu.Concat(enabled).ToArray();
+                Check(previous == null || previous.SequenceEqual(current), "different enabled mods or menus");
+                previous = current;
+                var other = launch == story ? delivery : story;
+                var rows = menu.Where(line => line.StartsWith("mod\t")).Select(line => line.Split('\t'));
+                var switches = new HashSet<string>(rows.Where(row => row[2] == "1").Select(row => row[1]));
+                var changes = Path.Combine(stage, "collection-mod-changes.txt");
+                foreach (var row in rows) {
+                    var changed = new HashSet<string>(switches);
+                    if (!changed.Remove(row[1])) changed.Add(row[1]);
+                    File.WriteAllLines(changes, changed.Concat(new [] { "# complete" }));
+                    Check(CollectionModProfile.Commit(stage, content, mods), "missing edit " + row[1]);
+                    var readback = Collection.ReadProfile(other, mods, false);
+                    CollectionModProfile.Stage(stage, other, mods, readback);
+                    var actual = File.ReadAllLines(Path.Combine(stage, "collection-mod-catalog.txt"))
+                        .Where(line => line.StartsWith("mod\t")).Select(line => line.Split('\t'))
+                        .Where(fields => fields[2] == "1").Select(fields => fields[1]);
+                    Check(changed.SetEquals(actual), "switch did not carry over: " + row[1]);
+                    File.WriteAllLines(changes, switches.Concat(new [] { "# complete" }));
+                    Check(CollectionModProfile.Commit(stage, other, mods), "missing reset " + row[1]);
+                    Check(selection.Mods.SetEquals(Collection.ReadProfile(content, mods, false).Mods),
+                          "different components after restore: " + row[1]);
+                }
+                if (launch != content) {
+                    Directory.CreateDirectory(Path.Combine(stage, "data"));
+                    Directory.CreateDirectory(Path.Combine(stage, "TEXT"));
+                    var mission = mods.Single(m => m.Id == "iii-beta-demo").AssetRoot;
+                    string script = Path.Combine(stage, "data", "main.scm");
+                    File.WriteAllText(script, "campaign");
+                    var dialogue = Path.Combine(mods.Single(m => m.Id == "beta-ps2-dialogue").AssetRoot,
+                                                "TEXT", "american.gxt");
+                    var text = Path.Combine(stage, "TEXT", "american.gxt");
+                    File.Copy(dialogue, text);
+                    BetaJobs.StageDelivery(stage, mission);
+                    Check(System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(text)).Contains("E3PASS"),
+                          "missing completion message");
+                    Check(new FileInfo(script).Length == 1332, "wrong delivery script");
+                }
+            }
+            File.Delete(Path.Combine(Collection.Root, "runtime", "bundled-mods.xml"));
+        }
+        File.WriteAllText(ini, saved);
         foreach (var edition in Collection.Editions.Where(e => e.ContentPreset == "GTA III Beta")) {
             string scratch = Path.Combine(Collection.Root, ".cache", "Beta", edition.IsBetaStory ? "Story" : "Demo");
             string alternate = Path.Combine(Path.GetDirectoryName(scratch), "L0123456789ab");
@@ -319,7 +395,10 @@ class LiveProfileTest(unittest.TestCase):
             subprocess.run([csc, "/nologo", "/warnaserror+", "/platform:x64",
                             f"/addmodule:{binary / 'Collection.netmodule'}", f"/out:{exe}", probe],
                            check=True, cwd=binary, creationflags=subprocess.CREATE_NO_WINDOW)
-            subprocess.run([exe, root], check=True, timeout=15, cwd=binary,
+            inputs = []
+            if os.environ.get("OPEN_BETA_ROOT"):
+                inputs = [Path(os.environ["OPEN_BETA_ROOT"]).resolve(), SOURCE.parents[1] / "profiles/Beta.ini"]
+            subprocess.run([exe, root, *inputs], check=True, timeout=45, cwd=binary,
                            creationflags=subprocess.CREATE_NO_WINDOW)
 
 

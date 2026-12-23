@@ -30,7 +30,7 @@ namespace GtaCollection
         static readonly HashSet<string> Local = new HashSet<string> {
             "iii-beta-demo", "e3-startup", "e3-logo", "beta-joey", "beta-darkel", "beta-marty", "beta-scene-skip", "beta-credits",
             "beta-paramedic", "beta-campus-heights", "beta-love-butler", "beta-luigis-girls",
-            "beta-ps2-dialogue", "beta-story-cars", "extended-manual-reload", "e3-loading", "story-blue-loading"
+            "beta-ps2-dialogue", "beta-story-cars", "e3-loading", "story-blue-loading"
         };
 
 #if INTEGRATED_BETA
@@ -139,6 +139,12 @@ namespace GtaCollection
                     if (RetiredPart(id)) continue;
                     if (id == CollectionModProfile.MenuColours) id = Collection.BetaMenuColours;
 #endif
+                    // Accept the old child entry on upgrade. Save writes it to Beta.
+                    if (id == "extended-manual-reload" && scope != "Beta")
+                    {
+                        ids.Add(id);
+                        continue;
+                    }
                     // Earlier paired INIs stored the E3 override in the shared parent.
                     if (scope == "Beta" && id == "e3-loading")
                     {
