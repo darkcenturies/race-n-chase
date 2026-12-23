@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -6,11 +7,20 @@ import json
 from standalone import source, additions
 from verify import HOST, digest
 
-from standalone.build import DATA, GROUPS, OMIT, check_mod_files, destination, layout
+from standalone.build import LAUNCH, SOURCE, DATA, GROUPS, OMIT, check_mod_files, destination, layout
 from standalone.recipes import Recipes, spans
 
 
 class StandaloneTests(unittest.TestCase):
+    def test_profile_names_match_icon_setup(self):
+        self.assertEqual(LAUNCH, {
+            "Race'n'Chase.lnk": "--stock",
+            "GTA III Beta Demo.lnk": "--demo",
+            "GTA III Beta.lnk": "--story",
+        })
+        launcher = (SOURCE / "Launcher.cs").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r'"([^"]+\.lnk)"', launcher), list(LAUNCH))
+
     def test_source_bundle_requires_all_compiled_targets(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)
