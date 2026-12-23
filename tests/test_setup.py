@@ -1,4 +1,5 @@
 import gzip
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -6,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from standalone.build import SOURCE, build, scan_staging
+from standalone.build import LAUNCH, SOURCE, build, build_setup, scan_staging, write_links
 from tools.collection.build import scan_defender, verify_re3_release
 from verify import digest
 
@@ -15,11 +16,10 @@ class SetupTests(unittest.TestCase):
     def test_defender_scans_full_stage_and_rejects_changes(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            player = root / "modloader/.data/engine/gta3.exe"
-            player.parent.mkdir(parents=True)
+            player = root / "re3.exe"
             player.write_bytes(b"fixture")
             plugin = root / "modloader/Trainer/trainer-re3.dll"
-            plugin.parent.mkdir()
+            plugin.parent.mkdir(parents=True)
             plugin.write_bytes(b"fixture plugin")
             with patch("standalone.build.scan_defender") as scan:
                 snapshots = scan_staging(root, digest(player))
@@ -73,15 +73,19 @@ class StageTest {
         try { BetaAssets.CheckedPath(".", "linked/data/main.scm"); return 8; }
         catch (InvalidDataException) {}
         Directory.CreateDirectory("cache/profiles");
-        string original = Launcher.Original("cache", @"..\retail");
+        int prompts = 0;
+        Func<string, string> choose = reason => { prompts++; return @"..\retail"; };
+        if (FirstLaunch.Original("cache", null, _ => null) != null ||
+            File.Exists("re3betamod.ini")) return 5;
+        string original = FirstLaunch.Original("cache", null, choose);
         if (File.ReadAllText("cache/profiles/GTA III.path").Trim() != original ||
-            Directory.GetFiles(original, "*", SearchOption.AllDirectories).Length != 1) return 5;
+            original != Path.GetFullPath(@"..\retail") || Directory.Exists("GTA III") ||
+            File.ReadAllText("re3betamod.ini") != "[Game]\r\nDataPath=" + original + "\r\n") return 6;
+        if (FirstLaunch.Original("cache", null, choose) != original || prompts != 1) return 7;
+        File.WriteAllText("re3betamod.ini", "[Game]\r\nDataPath=X:\\missing\\missing\r\n");
+        if (FirstLaunch.Original("cache", null, choose) != original || prompts != 2) return 9;
         File.WriteAllText(@"..\retail\data\main.scm", "different");
-        if (Launcher.Original("cache", @"..\missing") != original ||
-            File.ReadAllText(Path.Combine(original, "data/main.scm")) != "fixture") return 6;
-        File.WriteAllText(Path.Combine(original, "data/main.scm"), "invalid");
-        try { Launcher.Original("cache", null); return 7; }
-        catch (InvalidDataException) {}
+        if (FirstLaunch.Original("cache", null, _ => null) != null) return 10;
         Directory.CreateDirectory("modloader/Custom");
         File.WriteAllText("modloader/Custom/data.txt", "user mod");
         Directory.CreateDirectory("cache/modloader/Old");
@@ -94,7 +98,7 @@ class StageTest {
             @"Old\data.txt", @"shared\data.txt", @"trainer\data.txt", @"..\outside.txt"
         });
         var map = XElement.Parse("<layout><mod name='Trainer'/></layout>");
-        Launcher.Stage("cache", map);
+        FirstLaunch.Stage("cache", map);
         if (File.Exists("cache/modloader/Old/data.txt") ||
             File.ReadAllText("cache/modloader/shared/data.txt") != "shared" ||
             File.ReadAllText("cache/modloader/Trainer/data.txt") != "bundled" ||
@@ -104,7 +108,7 @@ class StageTest {
             catch (InvalidDataException) {}
         }
         File.WriteAllText("modloader/Custom/unverified.asi", "inert fixture");
-        try { Launcher.Stage("cache", map); return 3; }
+        try { FirstLaunch.Stage("cache", map); return 3; }
         catch (InvalidDataException) {}
         return File.Exists("cache/modloader/Custom/unverified.asi") ? 4 : 0;
     }
@@ -113,9 +117,85 @@ class StageTest {
             subprocess.run([compiler, "/nologo", "/warnaserror+", "/define:STANDALONE",
                             "/reference:System.Xml.Linq.dll", "/reference:Microsoft.CSharp.dll",
                             "/resource:recipes.gz,recipes.gz",
-                            "/main:StageTest", probe, SOURCE / "Launcher.cs", SOURCE / "SetupGuard.cs", SOURCE / "RetailData.cs",
+                            "/main:StageTest", probe, SOURCE / "FirstLaunch.cs", SOURCE / "SetupGuard.cs",
                             SOURCE.parent / "tools/collection/BetaAssets.cs"], cwd=root, check=True)
             subprocess.run([probe.with_suffix(".exe")], cwd=root, check=True, timeout=15)
+
+    @unittest.skipUnless(os.name == "nt", "Windows shell and .NET profile host")
+    def test_moved_links_and_game_process(self):
+        from tools.collection.build import build_profile_library
+        compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "Initial"
+            root.mkdir()
+            write_links(root)
+            root = root.rename(Path(temp) / "Race'n'Chase & profiles")
+            # Exercise the real profile module reference and resource library with
+            # an inert callback instead of a game, an ASI or a licensed asset.
+            build_profile_library(root, integrated=True, standalone=True)
+            probe = root / "ProfileProbe.cs"
+            probe.write_text(r"""
+using System;
+using GtaCollection;
+class ProfileProbe {
+    [STAThread] static int Main(string[] args) {
+        return FirstLaunch.Run(args, profile => {
+            if (Collection.Root != FirstLaunch.Cache(args)) return 8;
+            if (args[1] != "--session") return 11;
+            System.IO.File.WriteAllText("profile.txt",
+                System.Diagnostics.Process.GetCurrentProcess().Id + "|" + String.Join("|", profile));
+            return 0;
+        });
+    }
+}
+""", encoding="ascii")
+            subprocess.run([compiler, "/nologo", "/warnaserror+", "/platform:x64",
+                            "/addmodule:Collection.netmodule", "/reference:RaceNChase.Setup.dll",
+                            "/out:re3.exe", probe], cwd=root, check=True)
+            retail = Path(temp) / "Retail"
+            retail.mkdir()
+            (retail / "fixture.dat").write_bytes(b"fixture")
+            mods = root / "modloader"
+            (mods / ".data").mkdir(parents=True)
+            (mods / "modloader.ini").write_bytes(b"fixture")
+            decoder = mods / ".data/Flac.dll"
+            decoder.write_bytes(b"inert")
+            asi = root / "modloader.asi"
+            asi.write_bytes(b"inert")
+            layout = (f'<layout player="{digest(root / "re3.exe")}" decoder="{digest(decoder)}">'
+                      f'<file path="runtime/re3/modloader.asi" src="modloader.asi" sha="{digest(asi)}"/></layout>')
+            recipe = f'<assets><source path="fixture.dat" sha="{digest(retail / "fixture.dat")}"/></assets>'
+            for name, value in (("layout.gz", layout), ("recipes.gz", recipe)):
+                (root / name).write_bytes(gzip.compress(value.encode()))
+            build_setup(root, root)
+            shell = """$ErrorActionPreference='Stop'
+$shell = New-Object -ComObject Shell.Application
+$dir = $shell.Namespace((Get-Location).Path)
+$links = @{}
+foreach ($file in Get-ChildItem *.lnk) {
+    $link = $dir.ParseName($file.Name).GetLink
+    $link.Resolve(1)
+    $links[$file.Name] = @($link.Path, $link.Arguments)
+}
+ConvertTo-Json -InputObject $links -Compress"""
+            links = json.loads(subprocess.check_output(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", shell], cwd=root))
+            self.assertEqual(links, {k: [str(root / "re3.exe"), v] for k, v in LAUNCH.items()})
+            profiles = {"--stock": "Clean re3", "--story": "GTA III Beta Story", "--demo": "GTA III Beta"}
+            for target, mode in links.values():
+                with subprocess.Popen([target, mode, "--test", retail, "play"], cwd=temp) as parent:
+                    self.assertEqual(parent.wait(timeout=15), 0)
+                    pid, profile = (root / "profile.txt").read_text().split("|", 1)
+                    self.assertNotEqual(int(pid), parent.pid)
+                    self.assertEqual(profile, "-modprof|" + profiles[mode])
+                    (root / "profile.txt").unlink()
+            self.assertFalse(list((root / ".test").rglob("*.exe")))
+            self.assertFalse(list((root / ".test").rglob("*.asi")))
+            self.assertFalse((root / "re3betamod.ini").exists())
+            asi.write_bytes(b"changed")
+            self.assertEqual(subprocess.call([root / "re3.exe", "--stock", "--test", retail, "play"],
+                                             cwd=temp, timeout=15), 1)
+            self.assertIn("Unverified program file", (root / ".test/error.log").read_text())
 
     def test_quarantined_input_is_rejected_before_staging(self):
         with tempfile.TemporaryDirectory() as temp:

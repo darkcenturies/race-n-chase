@@ -55,7 +55,7 @@ static int RunGame(HINSTANCE instance, CMDSTR cmdLine, int cmdShow)
     startup.write_bytes(("extern bool CollectionProfileRunning();\n" + code).encode("latin-1"))
     folder = engine / "src/profile"
     folder.mkdir(exist_ok=True)
-    build_profile_library(folder, integrated=True)
+    build_profile_library(folder, integrated=True, standalone=True)
     shutil.copyfile(SOURCE / "menu-labels.xml", folder / "menu-labels.xml")
     # Minimal Build Tools installations may only have the CLR hosting headers.
     (folder / "mscoree.def").write_text("LIBRARY mscoree.dll\nEXPORTS\n_CorExeMain\n_CorDllMain\n", encoding="ascii")
@@ -71,7 +71,7 @@ add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/mscoree.lib"
     DEPENDS "${profile_dir}/mscoree.def" VERBATIM)
 add_custom_target(CollectionCLR DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/mscoree.lib")
 add_dependencies(${EXECUTABLE} CollectionCLR)
-target_compile_definitions(${EXECUTABLE} PRIVATE INTEGRATED_BETA)
+target_compile_definitions(${EXECUTABLE} PRIVATE INTEGRATED_BETA RNC_STANDALONE)
 target_link_directories(${EXECUTABLE} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_options(${EXECUTABLE} PRIVATE /LTCG /INCREMENTAL:NO
     "${profile_dir}/Collection.netmodule" "/ASSEMBLYRESOURCE:${profile_dir}/menu-labels.xml,menu-labels.xml")

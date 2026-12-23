@@ -117,15 +117,21 @@ foreach ($entry in $shortcuts.PSObject.Properties) {
             (Path(temp) / name).replace(destination / name)
 
 
-def build_profile_library(destination, metadata=None, *, portable=False, integrated=False):
+def build_profile_library(destination, metadata=None, *, portable=False, integrated=False, standalone=False):
     compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    setup = []
+    if standalone:
+        if not integrated:
+            raise ValueError("Standalone setup requires an integrated engine")
+        from standalone.build import build_setup
+        setup = ["/define:RNC_STANDALONE", f"/reference:{build_setup(destination)}"]
     launch = destination / ("BetaProfiles.dll" if portable else PROFILE_LIBRARY)
     if integrated:
         if portable or metadata:
             raise ValueError("The integrated module targets the desktop Collection")
         launch = destination / "Collection.netmodule"
     subprocess.run(
-        [str(compiler), "/nologo", "/warnaserror+", "/optimize+",
+        [str(compiler), "/nologo", "/warnaserror+", "/optimize+", *setup,
          *(["/platform:anycpu", "/target:module", "/define:INTEGRATED_BETA"] if integrated else
            ["/platform:x64", "/target:library", f"/resource:{SOURCE / 'menu-labels.xml'},menu-labels.xml"]),
          "/reference:System.Xml.Linq.dll", f"/out:{launch}",

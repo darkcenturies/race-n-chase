@@ -1,5 +1,4 @@
-// Linked into the Windows Collection host. Both Beta shortcuts use the same
-// module. Non-Beta editions continue to use their existing launcher.
+// Native game entry and optional live resource callback for a prepared session.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -182,7 +181,7 @@ namespace GtaCollection
                 Environment.SetEnvironmentVariable("GTA_COLLECTION_III_BETA", active.Contains("iii-beta-demo") ? "1" : "0");
         }
 
-        internal static int Play(ProcessStartInfo settings, Func<string, string> resolve)
+        internal static int EnterGame(ProcessStartInfo settings, Func<string, string> resolve)
         {
             var play = (PlayGame)HostExport("CollectionPlay", typeof(PlayGame));
             var register = (RegisterLive)HostExport("CollectionRegisterLive", typeof(RegisterLive));
@@ -208,7 +207,7 @@ namespace GtaCollection
             // until the native game returns to the same launcher stack.
             try
             {
-                register(prepare);
+                register(resolve == null ? null : prepare);
                 Environment.CurrentDirectory = settings.WorkingDirectory;
                 foreach (string key in settings.EnvironmentVariables.Keys)
                     if (key.StartsWith("GTA_COLLECTION_", StringComparison.OrdinalIgnoreCase))

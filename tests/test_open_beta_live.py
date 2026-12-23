@@ -609,7 +609,7 @@ class LiveEngineTest(unittest.TestCase):
         self.assertLess(launcher.index("if (DirectBeta.Verify) return 0;"),
                         launcher.index("CollectionModProfile.Commit("))
         self.assertNotIn("IsAlternate", source("BetaMount.cs"))
-        block = launcher.split("DirectBeta.Play(start,", 1)[1].split("});", 1)[0]
+        block = launcher.split("Func<string, string> refresh = id => {", 1)[1].split("};", 1)[0]
         self.assertNotIn("StartGame(", block)
         self.assertIn("DirectBeta.ResolveFiles(", block)
         self.assertIn("CollectionModProfile.LiveMembers(", block)

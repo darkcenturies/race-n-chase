@@ -53,9 +53,21 @@ Use the private Collection installation for **$collection** and the [pinned titl
 
 [Source preparation](../standalone/source.py) compiles the game, menu, Mod Loader and eight plugins and records their hashes and source revision in **compiled.json**. Keep this local record with the ZIP, SHA-256 sidecar and per-file manifest. The [packager](../standalone/build.py) requires all eleven outputs. It uses the repository preset and reads mod assets, the trainer and required runtime libraries from the locked archive. It checks Defender Antivirus and real-time protection before and after each scan, scans the complete staging folder and compares its contents before ZIP creation. A passing build is only a private candidate. Follow the [release checklist](../PUBLISHING.md) and stop on any detection.
 
-On first launch the [importer](../standalone/RetailData.cs) copies approved game data types from the owner's PC installation into **GTA III** beside the launcher. Setup verifies the core files and reconstruction inputs before publishing the local copy. Later launches use the copy directly. The original installation can remain read-only. Keep the installation separate from the packaging directory and never distribute an imported game folder.
+### Standalone startup
 
-The root **gta3.exe** launches the source-built game. The **modloader** directory contains 53 shared features, the E3 mission and a private **.data** directory. Both Open Beta modes use the same mod selection and separate saves. The classic shortcut uses the embedded Clean re3 profile. Its mod selection starts empty. Shared framework switches and user folders remain available in Mod Loader. The classic profile saves changes independently of Open Beta. First launch resolves shortcut icons and initializes settings under **%LOCALAPPDATA%/Race-n-Chase/Open Beta**. An untouched preset from the tester or the 35-switch standalone is replaced with the source preset. Customized settings are preserved.
+The root **re3.exe** is the source-built game. **modloader.asi**, **ModLoaderMenu.dll**, **RaceNChase.Setup.dll** and the runtime DLLs sit beside it. The setup library contains the matching layout and reconstruction recipes. The copy compiled during source preparation supplies the managed reference only. Packaging builds the final library with the resources for that exact engine.
+
+| Shortcut | Argument | Profile |
+| --- | --- | --- |
+| Race'n'Chase | `--stock` or no argument | Classic |
+| GTA III Beta Demo | `--demo` | E3 demo |
+| GTA III Beta | `--story` | Story |
+
+Following [FulGer's first-launch convention](https://github.com/FulGerNet/III-beta/blob/v0.2.0/README.md), choose the classic GTA III root once. Keep the installation available. The engine saves `DataPath` under `[Game]` in `re3betamod.ini` beside the executable and asks again for missing or incompatible data. Canceling leaves the saved selection intact.
+
+Each shortcut opens the same executable. After folder selection the first instance calls `Process.Start` once for a game instance of the same root executable and waits for its exit code. The game instance stages data, owns the session lock, initializes Mod Loader and runs the native game. Beta contributes the mod selection and missions. Live resource changes stay in the game process.
+
+The **modloader** directory contains 53 shared features, the E3 mission and a private **.data** directory. Both Open Beta modes use the same mod selection and separate saves. The classic shortcut uses the embedded Clean re3 profile. Its mod selection starts empty. Shared framework switches and user folders remain available in Mod Loader. The classic profile saves changes independently of Open Beta. First launch resolves shortcut icons and initializes settings under **%LOCALAPPDATA%/Race-n-Chase/Open Beta**. An untouched preset from the tester or the 35-switch standalone is replaced with the source preset. Customized settings are preserved.
 
 ### Mod priorities
 
