@@ -1,0 +1,207 @@
+"""Lossless derived-asset recipes for the paired private Beta export."""
+from collections import defaultdict
+import gzip
+import hashlib
+from pathlib import Path
+import struct
+import subprocess
+from xml.etree import ElementTree as ET
+
+TRACKS = ("head.wav", "lips.wav", "police.wav")
+BANK = "/files/audio/sfx."
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def textures(data):
+    if data[:4] != b'\x16\0\0\0':
+        return
+    offset = 12
+    while offset + 12 <= len(data):
+        tag, length = struct.unpack_from("<II", data, offset)
+        end = offset + length + 12
+        if end > len(data):
+            raise ValueError("Invalid texture dictionary")
+        if tag == 21:
+            yield offset, data[offset:end]
+        offset = end
+
+
+def image(index):
+    for sector, length, name in struct.iter_unpack("<II24s", index):
+        if not length:
+            continue
+        yield sector * 2048, length * 2048, name.rstrip(b"\0").decode("ascii").lower()
+
+
+def spans(base, data):
+    """Match unaligned TKEY/TDAT sections as well as fixed-position edits."""
+    blocks = {base[i:i+24]: i for i in range(0, len(base)-23, 24)}
+    pos = 0
+    while pos + 24 <= len(data):
+        start = blocks.get(data[pos:pos+24])
+        if start is None:
+            pos += 1
+            continue
+        length = 24
+        while start+length < len(base) and pos+length < len(data) and base[start+length] == data[pos+length]:
+            length += 1
+        yield pos, start, length
+        pos += length
+
+
+class Recipes:
+    def __init__(self, base, archive):
+        self.base, self.archive = Path(base), archive
+        self.xml = ET.Element("assets")
+        self.sources, self.chunks, self.models = {}, {}, {}
+        self.literal = bytearray()
+        self.audio = {}
+        self.delivered = {}
+        self.counts = defaultdict(int)
+        img = self.source("models/gta3.img")
+        for off, size, name in image(self.source("models/gta3.dir")):
+            part = img[off:off+size]
+            if name.endswith(".dff"):
+                self.model(part, off)
+            elif name.endswith(".txd"):
+                self.dictionary("models/gta3.img", part, off)
+        for file in self.base.rglob("*.txd"):
+            key = file.relative_to(self.base).as_posix()
+            self.dictionary(key, self.source(key), 0)
+
+    def source(self, key):
+        if key not in self.sources:
+            self.sources[key] = (self.base / key).read_bytes()
+        return self.sources[key]
+
+    def model(self, data, offset):
+        length = 12 + struct.unpack_from("<I", data, 4)[0]
+        if length <= len(data):
+            self.models[digest(data[:length])] = (offset, length)
+
+    def dictionary(self, key, data, origin):
+        for off, part in textures(data):
+            self.chunks.setdefault(digest(part), (key, origin + off, len(part)))
+
+    def literal_part(self, node, b):
+        if b:
+            ET.SubElement(node, "literal", start=str(len(self.literal)), size=str(len(b)))
+            self.literal.extend(b)
+
+    def track(self, node, name, data):
+        pos = data.index(b"data") + 8
+        length = struct.unpack_from("<I", data, pos-4)[0]
+        fmt, channels, hz = struct.unpack_from("<HHI", data, 20)
+        if fmt != 1 or data[34:36] != b"\x10\x00" or length % (channels*2):
+            raise ValueError("Expected 16-bit PCM")
+        args = ["ffmpeg", "-v", "error", "-i", "pipe:0", "-map_metadata", "-1", "-threads", "2"]
+        flac = subprocess.run(args + ["-f", "flac", "pipe:1"], input=data,
+                              check=True, stdout=subprocess.PIPE).stdout
+        decoded = subprocess.run(args + ["-f", "s16le", "pipe:1"], input=flac,
+                                 check=True, stdout=subprocess.PIPE).stdout
+        if decoded != data[pos:pos+length]:
+            raise ValueError("FLAC round trip failed for " + name)
+        file = name[:-3] + "flac"
+        self.audio[file] = flac
+        self.literal_part(node, data[:pos])
+        ET.SubElement(node, "flac", path=file, sha=digest(flac), size=str(length),
+                      rate=str(hz), channels=str(channels))
+        self.literal_part(node, data[pos+length:])
+        self.counts["tracks"] += 1
+
+    def copies(self, name, data):
+        lower = name.lower()
+        if name.endswith(BANK + "SDT"):
+            original = self.source("audio/sfx.SDT")
+            if len(original) != len(data) or len(data) % 20:
+                raise ValueError("Unexpected sound table")
+            for pos in range(0, len(data), 20):
+                start = pos + (4 if original[pos:pos+4] != data[pos:pos+4] else 0)
+                if original[start:pos+20] == data[start:pos+20]:
+                    yield start, "audio/sfx.SDT", start, pos + 20 - start
+        elif name.endswith(BANK + "RAW"):
+            source = self.source("audio/sfx.RAW")
+            old = list(struct.iter_unpack("<5I", self.source("audio/sfx.SDT")))
+            new = list(struct.iter_unpack("<5I", self.archive.read(name[:-3] + "SDT")))
+            if len(old) != len(new):
+                raise ValueError("Unexpected sound index")
+            for (p, size, *_), (q, n, *_) in zip(old, new):
+                if size == n and data[q:q+n] == source[p:p+size]:
+                    self.counts["sounds"] += 1
+                    yield q, "audio/sfx.RAW", p, n
+        elif lower.endswith(".img"):
+            for pos, size, key in image(self.archive.read(name[:-3] + "dir")):
+                if key.endswith(".dff"):
+                    n = 12 + struct.unpack_from("<I", data, pos+4)[0]
+                    part = self.models.get(digest(data[pos:pos+n]))
+                    if part and n <= size:
+                        self.counts["models"] += 1
+                        yield pos, "models/gta3.img", *part
+                elif key.endswith(".txd"):
+                    yield from self.texture_copies(data[pos:pos+size], pos)
+        elif lower.endswith(".dff"):
+            hit = self.models.get(digest(data))
+            if hit:
+                yield 0, "models/gta3.img", *hit
+        elif lower.endswith(".txd"):
+            yield from self.texture_copies(data, 0)
+        elif lower.endswith(("/sfx.sdt", "/ped.ifp", "/main.scm", ".gxt", "/particle.cfg", "/main_d.scm")) and not name.endswith("/E3 Demo Mission/files/data/main.scm"):
+            yield from self.file_copies(name, data)
+
+    def file_copies(self, name, data):
+        key = "/".join(name.split("/")[-2:])
+        if key.lower() == "data/main_d.scm":
+            key = "data/main.scm"
+        if key.lower() == "text/english.gxt" and not (self.base / key).exists():
+            key = "text/american.gxt"
+        if (self.base / key).is_file():
+            for pos, start, size in spans(self.source(key), data):
+                yield pos, key, start, size
+
+    def texture_copies(self, data, start):
+        for pos, part in textures(data):
+            hit = self.chunks.get(digest(part))
+            if hit:
+                self.counts["textures"] += 1
+                yield start + pos, *hit
+
+    def encode(self, name, dest, data):
+        target = ET.Element("file", path=dest, sha=digest(data), size=str(len(data)))
+        prior = self.delivered.get(target.get("sha"))
+        if data and prior and not name.lower().endswith((".exe", ".dll", ".asi")):
+            ET.SubElement(target, "reuse", path=prior, sha=digest(data), start="0", size=str(len(data)))
+            self.counts["duplicates"] += 1
+        elif "/PS2 Cutscene Dialogue/files/TEXT/" in name:
+            key = "TEXT/" + Path(name).name
+            source = self.archive.read("runtime/re3/" + key)
+            last = 0
+            for pos, start, size in spans(source, data):
+                self.literal_part(target, data[last:pos])
+                ET.SubElement(target, "reuse", path="runtime/re3/" + key, sha=digest(source), start=str(start), size=str(size))
+                last = pos + size
+            self.literal_part(target, data[last:])
+        elif name.endswith(TRACKS) and name.startswith("modloader/"):
+            self.track(target, name, data)
+        else:
+            parts = list(self.copies(name, data))
+            if not parts:
+                self.delivered[target.get("sha")] = dest
+                return False
+            last = 0
+            for pos, key, start, length in parts:
+                if pos < last or data[pos:pos+length] != self.source(key)[start:start+length]:
+                    raise ValueError("Bad original span in " + name)
+                self.literal_part(target, data[last:pos])
+                ET.SubElement(target, "copy", source=key, start=str(start), size=str(length))
+                last = pos + length
+            self.literal_part(target, data[last:])
+        self.xml.append(target)
+        return True
+
+    def write(self, folder):
+        for k in sorted({c.get("source") for c in self.xml.iter("copy")}):
+            ET.SubElement(self.xml, "source", path=k, sha=digest(self.source(k)))
+        (folder / "recipes.gz").write_bytes(gzip.compress(ET.tostring(self.xml, encoding="utf-8"), mtime=0))

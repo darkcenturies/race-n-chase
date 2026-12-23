@@ -13,6 +13,11 @@ namespace GtaCollection
     // Recipes are embedded in the paired build. Never patch the player's import.
     static class BetaAssets
     {
+#if STANDALONE
+        [DllImport(@"modloader\.data\Flac.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "BetaDecodeFlac")]
+        [return: MarshalAs(UnmanagedType.I1)]
+        static extern bool DecodeTrack([In] byte[] input, uint length, [Out] byte[] pcm, uint samples, uint channels, uint rate);
+#else
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
         static extern IntPtr GetModuleHandle(string name);
         [DllImport("kernel32.dll", ExactSpelling = true)]
@@ -21,6 +26,7 @@ namespace GtaCollection
         [return: MarshalAs(UnmanagedType.I1)]
         delegate bool Decode([In] byte[] input, uint length, [Out] byte[] pcm, uint samples, uint channels, uint rate);
 
+#endif
         static byte[] Resource(string name)
         {
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name + ".gz"))
@@ -108,9 +114,13 @@ namespace GtaCollection
         {
             byte[] input = Read(root, entry);
             byte[] pcm = new byte[length];
+#if STANDALONE
+            Func<byte[],uint,byte[],uint,uint,uint,bool> decode = DecodeTrack;
+#else
             IntPtr address = GetProcAddress(GetModuleHandle(null), "BetaDecodeFlac");
             if (address == IntPtr.Zero) throw new InvalidOperationException("Missing Beta FLAC decoder.");
             var decode = (Decode)Marshal.GetDelegateForFunctionPointer(address, typeof(Decode));
+#endif
             if (!decode(input, (uint)input.Length, pcm, (uint)length / 2,
                     (uint)entry.Attribute("channels"), (uint)entry.Attribute("rate")))
                 throw new InvalidDataException("Unable to decode " + entry.Attribute("path").Value);
@@ -126,14 +136,20 @@ namespace GtaCollection
                     Verify(stream, source);
         }
 
+#if !STANDALONE
         internal static void Build(string root, string original)
         {
-            using (File.Open(Path.Combine(PortableBeta.User, "assets.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            Build(root, original, PortableBeta.User, root);
+        }
+#endif
+        internal static void Build(string root, string original, string user, string package)
+        {
+            using (File.Open(Path.Combine(user, "assets.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
             {
                 var xml = XElement.Load(new MemoryStream(Resource("recipes")));
                 var sources = xml.Elements("source").ToDictionary(e => (string)e.Attribute("path"));
                 var inputs = new Dictionary<string, byte[]>();
-                string receipt = Path.Combine(PortableBeta.User, "verified-assets.txt");
+                string receipt = Path.Combine(user, "verified-assets.txt");
                 var previous = File.Exists(receipt) ? new HashSet<string>(File.ReadAllLines(receipt)) : new HashSet<string>();
                 var current = new HashSet<string>();
                 byte[] changes = null;
@@ -145,15 +161,21 @@ namespace GtaCollection
                         using (var existing = File.OpenRead(path)) CheckGenerated(existing, file, previous, current);
                         continue;
                     }
+#if STANDALONE
+                    XElement patch = file.Element("patch");
+                    changes = patch == null ? null : Read(package, patch);
+#else
                     if (changes == null) changes = Resource("changes");
+#endif
                     Directory.CreateDirectory(Path.GetDirectoryName(path));
-                    string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                    string temp = Path.Combine(Path.GetDirectoryName(path), Guid.NewGuid().ToString("N") + ".tmp");
                     try
                     {
                         using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
                         {
                             foreach (var part in file.Elements())
                             {
+                                if (part.Name == "patch") continue;
                                 int size = (int)part.Attribute("size");
                                 byte[] data = changes;
                                 if (part.Name == "copy")
@@ -168,7 +190,7 @@ namespace GtaCollection
                                     if (!inputs.TryGetValue("package/" + key, out data))
                                         inputs["package/" + key] = data = Read(root, part);
                                 }
-                                else if (part.Name == "flac") data = Track(root, part, size);
+                                else if (part.Name == "flac") data = Track(package, part, size);
                                 else if (part.Name != "literal") throw new InvalidDataException("Unknown Beta recipe.");
                                 output.Write(data, (int?)part.Attribute("start") ?? 0, size);
                             }

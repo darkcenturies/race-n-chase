@@ -37,7 +37,21 @@ The [source preset](../profiles/Beta.ini) requires the updated host. Keep it out
 
 Source preparation copies [the game icon](../assets/race-n-chase.ico) into the integrated engine’s Windows resources. The source preset leaves Beta Menu Colours off and retains the overlay in KnownFolders so players can enable it in Modifications.
 
-## Original 1.0 player package
+## Standalone Windows package
+
+Run the following on clean merged main with the December 23 private tester, a clean classic PC installation and [the pinned dr_flac header](https://github.com/mackron/dr_libs/blob/dfbebc36e7a17a0f9511798c1bd77d96f0e74413/dr_flac.h). Install FFmpeg on PATH for the lossless PCM round trip and MSVC x64 for the decoder. No Collection checkout is needed. Use fresh output paths outside the game.
+
+```powershell
+python -B -m standalone.build $tester $game $header $folder $zip
+```
+
+The [builder](../standalone/build.py) pins the input ZIP and player separately. Its [recipe generator](../standalone/recipes.py) adapts the [earlier portable exporter](https://github.com/darkcenturies/race-n-chase-collection/pull/565) to this tester. It stores differences against the clean PC game, removes duplicates and encodes the three radio tracks losslessly. Changes to each mod travel with that folder. The original game is read-only. Defender checks the player, launcher and decoder. Keep the ZIP, SHA-256 sidecar and per-file manifest together for review.
+
+The only top-level directory is **modloader**. Each of the 46 bundled mods has one folder there. The engine, required libraries, plugins and engine resources live in **modloader/.data**. The root **gta3.exe** is a launcher with the Claude icon. It starts the unmodified tester player using a private working layout in **%LOCALAPPDATA%/Race-n-Chase/Open Beta**. The player still requires internal profile and asset paths there. The first launch initializes settings from **modloader/modloader.ini**. It also resolves icons for the local Windows shortcuts. Add loose mods under modloader and use the game menu to enable or disable bundled features.
+
+The two Beta modes retain the tester’s distinct mission sets. Cartel Summer D, Canopy Shadows and Petrol Advertising require a restart. The player’s all-live check reports failure for a restart-only switch even when its preference changes and restores. Verify the mode-specific results and the clean game separately. Keep the output private under [the release checklist](../PUBLISHING.md).
+
+## Legacy three-shortcut package
 
 The private candidate keeps the original executable and its two profile sections. It disables Beta Menu Colours by removing just that entry from the enabled list. The overlay remains available. The three shortcuts use the bundled Claude icon independently of the executable’s embedded artwork. A replacement player needs security clearance, complete runtime checks and a new release lock before packaging.
 
