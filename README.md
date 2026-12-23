@@ -13,7 +13,7 @@
 
 ## Open Beta modpack
 
-Open Beta recreates earlier versions of Liberty City using pre-release footage, screenshots, [FulGerNet’s Beta III][fulger] and [GTA3D’s *Back to the Streets*](CREDITS.md#community-contributions). It combines community work with our own map edits, characters and scripts. Some details, including Darkel’s jobs, are our interpretations.
+Open Beta recreates earlier versions of Liberty City from pre-release footage and screenshots. We built on Portland scenery and pedestrian models from [GTA3D’s *Back to the Streets*][gta3d] and [other community work](CREDITS.md#community-contributions). We added map edits, characters and scripts, including our take on Darkel’s jobs.
 
 ### Missions and gameplay
 
@@ -93,12 +93,12 @@ Open Beta recreates earlier versions of Liberty City using pre-release footage, 
 
 </details>
 
-Special thanks to **Norbi (restoredguy)**, **Alex Moreau**, **RomanianDavid**, **FulGer**, the **re3** and **GTA3D** teams and [everyone who contributed](CREDITS.md). [Full credits and notices](docs/credits.txt)
+Special thanks to **Norbi (restoredguy)**, **Alex Moreau**, **RomanianDavid**, the **re3** and **GTA3D** teams, and [everyone who contributed](CREDITS.md). [Full credits and notices](docs/credits.txt)
 
 [hez]: https://github.com/Hezkore/hez-gta-re3
 [extended]: https://github.com/x87/gta-extended-2025
 [rw]: https://github.com/aap/librw
 [loader]: https://github.com/Cowboy-69/modloader
 [ml]: https://github.com/thelink2012/modloader
-[fulger]: https://github.com/FulGerNet/III-beta/tree/v0.2.0
+[gta3d]: https://www.moddb.com/mods/grand-theft-auto-3d/downloads/build-1-back-to-the-streets
 [fusion]: https://github.com/ThirteenAG/WidescreenFixesPack/tree/35ba25ecf47c81332fdbd2c60e3facf5a7cb2c08/source/GTA3.FusionFix

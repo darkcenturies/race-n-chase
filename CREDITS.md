@@ -23,10 +23,10 @@ The private [Race'n'Chase Collection](https://github.com/darkcenturies/race-n-ch
 
 ## Community contributions
 
-- **FulGerNet (FulGer)** distributed [Beta III v0.2.0](https://github.com/FulGerNet/III-beta/releases/tag/v0.2.0). We used work from that package for Portland, the GTA3D pedestrian selection, Maria and Luigi, an alternate Claude, 8-Ball’s face and audio. See [Beta III’s original author credits](https://github.com/FulGerNet/III-beta/blob/v0.2.0/CREDITS.md). The package is a source for these contributions. Individual authors retain credit for their work.
-- **Mr. Jago and the GTA3D team** created *Back to the Streets*, Public Build 1 (2019). Thanks to The Hero, Fire_Head, Kalvin, guard3, DimZet, Derrick Keno, Dwaine013, Jinx, Son Of Big Boss and the rest of the team for world, code, texture, pedestrian, vehicle and scripting work. Thanks also to the GTA3 Alpha Version and Alpha Edition teams.
+- **Mr. Jago and the GTA3D team** created [*Back to the Streets*, Public Build 1 (2019)](https://www.moddb.com/mods/grand-theft-auto-3d/downloads/build-1-back-to-the-streets). Open Beta uses their Portland scenery and pedestrian models. Thanks to The Hero, Fire_Head, Kalvin, guard3, DimZet, Derrick Keno, Dwaine013, Jinx, Son Of Big Boss and the rest of the team for world, code, texture, pedestrian, vehicle and scripting work. Thanks also to the GTA3 Alpha Version and Alpha Edition teams.
 - **Filip454 (Filipcreate)** contributed weather, water, particle, handling and sound work. **GrimRipper** created the 2010 Beta Player Model. Some supplied character models still have uncertain authorship. Their inclusion does not establish a date or creator.
 - **VillageIdiot (ViIIageldiot)** created *GTA 3 Audio Restoration*, including the PS2 police scanner and Asuka and Catalina lines. **Pedro Alvarez (Pedro1601)** created *GTA 3 Beta Radios Lite*. Thanks to ITRAVIC and ZomBear for radio edits. The new Darkel lines use Qwen3-TTS. Bill Fiore’s original game credit is separate from these new recordings.
+- **FulGerNet (FulGer)** selected and packaged GTA3D pedestrians for [Beta III v0.2.0](https://github.com/FulGerNet/III-beta/releases/tag/v0.2.0). See [Beta III’s contributor credits](https://github.com/FulGerNet/III-beta/blob/v0.2.0/CREDITS.md).
 
 ## Special thanks
 
