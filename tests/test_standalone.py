@@ -18,6 +18,8 @@ class StandaloneTests(unittest.TestCase):
             "modloader/GTA 2000/Catalina TV Outfit/mod.xml": "modloader/Beta Cast/Catalina TV Outfit/mod.xml",
             "profiles/GTA III Beta Story/claude/a.dff": "modloader/Beta Claude/Outfits/a.dff",
             "modloader/Oicho-Kabu Casino/casino.dff": "modloader/City & Roads/Oicho-Kabu Casino/casino.dff",
+            "modloader/shared/Classic Wheels/Dark Wheels/variants/GTA III Beta/texture-overlays/models/misc.txd":
+                "modloader/Beta Vehicles/Dark Wheels/variants/Beta/texture-overlays/models/misc.txd",
             "runtime/re3/models/menu.txd": DATA + "resources/models/menu.txd",
             "runtime/re3/modloader/.data/plugins/gta3/std.fx.dll": DATA + "plugins/gta3/std.fx.dll",
         }.items():
