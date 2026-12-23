@@ -11,6 +11,7 @@ from xml.etree import ElementTree as ET
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from .source import binaries, inputs
+from . import additions
 from shortcuts import BASE
 from tools.collection.build import check_player_hold, verify_re3_release, write_profile_shortcuts
 from verify import HERE, ICON_SOURCE, PRESET, digest, require
@@ -22,6 +23,7 @@ HEADER = "bd569c910a7c465e481fd50af84e2871e81e2154e30ac510d98f953cc0d5a546"
 OMIT = {"concrt140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "msvcp140_atomic_wait.dll",
         "vccorlib140.dll", "vcruntime140_threads.dll"}
 GROUPS = json.loads((HERE / "components.json").read_bytes())
+GROUPS.update({label: [item["path"]] for label, item in additions.EXTRA.items()})
 LAUNCH = {BASE: "--stock", "Open Beta - Demo.lnk": "--demo", "Open Beta - Story.lnk": "--story"}
 DATA = "modloader/.data/"
 HUD_NOTE = b"Beta HUD is built into the player. Toggle it under Mod Loader > Modifications.\r\n"
@@ -64,7 +66,7 @@ def destination(name, routes):
     raise ValueError("Unassigned mod file " + name)
 
 
-def stage(archive, base, root, work, compiled, player):
+def stage(archive, base, root, work, compiled, player, extra):
     check_player_hold(player)
     require(set(compiled) == set(binaries(Path())) | {PRESET}, "Incomplete source build")
     require(set(compiled) <= set(archive.namelist()), "Source components missing from layout")
@@ -82,7 +84,8 @@ def stage(archive, base, root, work, compiled, player):
 
     for folder in routes.values():
         (root / folder).mkdir(parents=True, exist_ok=True)
-    for name in sorted(archive.namelist(), key=lambda n: not n.startswith("runtime/")):
+    require(not set(extra).intersection(archive.namelist()), "Overlapping mod inputs")
+    for name in sorted([*archive.namelist(), *extra], key=lambda n: not n.startswith("runtime/")):
         if name.endswith("/"):
             if name.startswith("modloader/"):
                 ET.SubElement(manifest, "directory", path=name.rstrip("/"))
@@ -90,7 +93,12 @@ def stage(archive, base, root, work, compiled, player):
         if "/" not in name or name == PRESET or name.removeprefix("runtime/re3/") in OMIT:
             continue
         dest = destination(name, routes)
-        data = compiled[name].read_bytes() if name in compiled else archive.read(name)
+        if name in compiled:
+            data = compiled[name].read_bytes()
+        elif name in extra:
+            data = extra[name]
+        else:
+            data = archive.read(name)
         if not name.endswith((".exe", ".dll", ".asi", ".ini", ".xml")) and recipes.encode(name, name, data):
             node = recipes.xml[-1]
             if recipes.literal:
@@ -109,7 +117,7 @@ def stage(archive, base, root, work, compiled, player):
         ET.SubElement(manifest, "mod", name=group.split(" / ")[-1])
     save("modloader/Beta HUD/Read Me.txt", HUD_NOTE)
     save("modloader/Manual Reload/Read Me.txt", b"Press R to reload. Toggle Manual Reload in Modifications.\r\n")
-    save("modloader/modloader.ini", compiled[PRESET].read_bytes())
+    save("modloader/modloader.ini", additions.preset(compiled[PRESET].read_bytes()))
     save("Read Me.txt", (SOURCE / "Read Me.txt").read_bytes())
     recipes.write(work)
     (work / "layout.gz").write_bytes(gzip.compress(ET.tostring(manifest, encoding="utf-8"), mtime=0))
@@ -121,6 +129,7 @@ def compile_player(root, work, header, notices):
     require(digest(header) == HEADER, "Use the pinned dr_flac.h")
     notice = header.read_text(encoding="utf-8").split("ALTERNATIVE 2 - MIT No Attribution")[-1].split("*/")[0]
     require("Permission is hereby granted" in notice and len(notice) < 3000, "Missing dr_flac notice")
+    notices += (SOURCE / "additions-notices.txt").read_bytes()
     (root / "credits.txt").write_bytes(notices + ("\r\n\r\ndr_flac (MIT No Attribution)\r\n" + notice).encode())
     vswhere = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
     vs = subprocess.check_output([vswhere, "-latest", "-products", "*", "-property", "installationPath"],
@@ -174,14 +183,19 @@ def check_mod_files(names):
     require(members == {k.split(" / ")[-1] for k in GROUPS} | {".data"}, "Missing or unexpected archived mod folder")
 
 
-def build(pair, base, header, root, output, source_work=None):
+def build(pair, base, header, root, output, source_work=None, collection=None):
     if source_work is None:
         # Legacy tester-only invocations remain blocked before any file access.
         check_player_hold(HELD_TESTER)
         raise ValueError("A fresh source build is required")
     require(not output.with_suffix(".zip.sha256").exists() and not output.with_suffix(".manifest.json").exists(),
             "Choose a fresh manifest and checksum name")
+    require(collection is not None, "Supply the local Collection assets")
     compiled, player = inputs(source_work, pair)
+    require(digest(source_work / "source/engine/src/modelinfo/BetaTitle.inc") ==
+            "1bca639edf8cec4a77fde3d30d3514324c9f04c2d003fa47f782a2bb57643b77",
+            "Rebuild with the locked magazine artwork")
+    extra = additions.files(collection)
     require(not root.exists() and not output.exists() and output.suffix == ".zip", "Use new output paths")
     require(not output.is_relative_to(root) and not root.is_relative_to(base) and not output.is_relative_to(base),
             "Keep builds outside game data")
@@ -189,7 +203,7 @@ def build(pair, base, header, root, output, source_work=None):
     root.mkdir()
     with TemporaryDirectory(dir=root.parent) as temp, ZipFile(pair) as archive:
         work = Path(temp)
-        stage(archive, base, root, work, compiled, player)
+        stage(archive, base, root, work, compiled, player, extra)
         compile_player(root, work, header, archive.read("credits.txt"))
     verify_tree(root, player)
     verify_re3_release(root / DATA / "engine/gta3.exe", player)
@@ -214,4 +228,5 @@ if __name__ == "__main__":
     for key in ("pair", "base", "header", "root", "output"):
         cli.add_argument(key, type=Path)
     cli.add_argument("--source-work", type=Path)
+    cli.add_argument("--collection", type=Path)
     build(*(p.resolve() if p else None for p in vars(cli.parse_args()).values()))

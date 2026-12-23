@@ -1,7 +1,7 @@
 Race'n'Chase with Open Beta | Private Windows x64 playtest
 
 Extract the entire ZIP into a new local folder. Keep modloader beside gta3.exe.
-Start gta3.exe for classic GTA III without mods, or choose Open Beta - Story
+Start gta3.exe for the classic framework, or choose Open Beta - Story
 or Open Beta - Demo. Select your clean classic PC GTA III installation once.
 The first launch rebuilds changed files and decodes the radio tracks. Allow
 several minutes and at least 4 GB of free space. Requires .NET Framework 4.
@@ -10,7 +10,10 @@ Use Options > Mod Loader > Modifications to change your selection. In the
 demo press Shift+Esc for the full menu. Save before switching missions.
 Each folder under modloader is one mod. Add your own loose mods in new
 folders while the game is closed. Keep .data intact. The supplied INI sets
-the initial choices.
+the initial choices. The classic game starts with all mods off. Its Extended
+controls and Mod Loader remain available. Enable your own folders there.
+Open Beta has 53 switches shared across its two shortcuts. Restart when a
+change is marked pending. Canopy Shadows needs City & Roads enabled.
 Saves and settings live in %LOCALAPPDATA%\Race-n-Chase\Open Beta.
 The modes use separate saves. Menu Colours starts off.
 

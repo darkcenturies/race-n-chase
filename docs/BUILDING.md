@@ -42,14 +42,18 @@ Source preparation copies [the game icon](../assets/race-n-chase.ico) into the i
 The December 23 tester [remains on hold](QA.md#standalone-build-on-hold). Its ZIP and player are excluded from this workflow. Build a private candidate on clean, fetched main with the locked 1.0 asset archive, a clean classic PC installation and [the pinned dr_flac header](https://github.com/mackron/dr_libs/blob/dfbebc36e7a17a0f9511798c1bd77d96f0e74413/dr_flac.h). Install FFmpeg on PATH and use fresh output paths outside the game.
 
 ```powershell
+New-Item -ItemType Directory -Path "$work/cache" -Force
+Copy-Item -LiteralPath $title -Destination "$work/cache/title.ppm"
 python -B -m standalone.source --work $work
 python -B missions.py --work $work --game $game
-python -B -m standalone.build $assets $game $header $folder $zip --source-work $work
+python -B -m standalone.build $assets $game $header $folder $zip --source-work $work --collection $collection
 ```
+
+Use the private Collection installation for **$collection** and the [pinned title artwork](https://github.com/darkcenturies/race-n-chase-collection/blob/3c7a9792f67939570727e1d81ccf19ae400cb992/assets/editions/iii-beta/magazine/title.ppm) for **$title**. The private builder requires the generated magazine title. Ordinary source builds without the artwork omit that replacement. The [supplement](../standalone/additions.json) names the 148 permitted model and texture inputs and pins each hash. The Collection executable, profiles and other files are excluded.
 
 [Source preparation](../standalone/source.py) compiles the game, menu, Mod Loader and eight plugins and records their hashes and source revision in **compiled.json**. Keep this local record with the ZIP, SHA-256 sidecar and per-file manifest. The [packager](../standalone/build.py) requires all eleven outputs. It uses the repository preset and reads mod assets, the trainer and required runtime libraries from the locked archive. It reconstructs unchanged data from the owner's game during setup. Defender checks the player, launcher and decoder. A passing build is only a private candidate. Follow the [release checklist](../PUBLISHING.md) and stop on any detection.
 
-The root **gta3.exe** launches the source-built game. The **modloader** directory contains 35 shared features, the E3 mission and a private **.data** directory. Both Open Beta modes use the same mod selection and separate saves. The classic shortcut loads no mods. First launch resolves shortcut icons and initializes settings under **%LOCALAPPDATA%/Race-n-Chase/Open Beta**. An untouched preset from interrupted tester setup is replaced with the source preset. Customized settings are preserved.
+The root **gta3.exe** launches the source-built game. The **modloader** directory contains 53 shared features, the E3 mission and a private **.data** directory. Both Open Beta modes use the same mod selection and separate saves. The classic shortcut uses the embedded Clean re3 profile. Its mod selection starts empty. Shared framework switches and user folders remain available in Mod Loader. The classic profile saves changes independently of Open Beta. First launch resolves shortcut icons and initializes settings under **%LOCALAPPDATA%/Race-n-Chase/Open Beta**. An untouched preset from the tester or the 35-switch standalone is replaced with the source preset. Customized settings are preserved.
 
 ## Legacy three-shortcut package
 
