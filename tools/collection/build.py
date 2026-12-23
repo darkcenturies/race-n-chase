@@ -35,15 +35,30 @@ def verify_re3_release(path, expected):
     if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
         raise ValueError(f"Staged engine differs from build input: {path}")
     print(f"Checking {path.name} SHA256 {expected} with Microsoft Defender", flush=True)
+    scan_defender(path)
+    if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+        raise ValueError(f"Engine removed or changed during scan. Release stopped: {path}")
+
+
+def scan_defender(path):
+    """Scan a file or the entire staging directory with real-time protection active."""
+    path = path.resolve(strict=True)
     shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     # MpCmdRun can return success after remediation. Check detections and bytes too.
     command = r"""
 $ErrorActionPreference = 'Stop'
 $file = $env:COLLECTION_SCAN_FILE
-if (!(Get-MpComputerStatus).AntivirusEnabled) { throw 'Defender Antivirus is unavailable' }
+function Assert-ReleaseProtection {
+    $status = Get-MpComputerStatus
+    if (!$status.AntivirusEnabled -or !$status.RealTimeProtectionEnabled) {
+        throw 'Defender Antivirus and real-time protection must both be enabled'
+    }
+}
+Assert-ReleaseProtection
 $start = (Get-Date).AddSeconds(-1)
 & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File $file
 if ($LASTEXITCODE -ne 0) { throw "Defender scan failed ($LASTEXITCODE)" }
+Assert-ReleaseProtection
 foreach ($hit in Get-MpThreatDetection) {
     if ($hit.InitialDetectionTime -ge $start -and
         ($hit.Resources -join " ").IndexOf($file, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
@@ -52,9 +67,8 @@ foreach ($hit in Get-MpThreatDetection) {
 }
 """
     subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", command],
-                   env={**os.environ, "COLLECTION_SCAN_FILE": str(path)}, check=True, timeout=180)
-    if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
-        raise ValueError(f"Engine removed or changed during scan. Release stopped: {path}")
+                   env={**os.environ, "COLLECTION_SCAN_FILE": str(path)}, check=True,
+                   timeout=900 if path.is_dir() else 180)
 
 
 PROFILE_LIBRARY = "GTA Forever Collection.dll"
@@ -103,15 +117,21 @@ foreach ($entry in $shortcuts.PSObject.Properties) {
             (Path(temp) / name).replace(destination / name)
 
 
-def build_profile_library(destination, metadata=None, *, portable=False, integrated=False):
+def build_profile_library(destination, metadata=None, *, portable=False, integrated=False, standalone=False):
     compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    setup = []
+    if standalone:
+        if not integrated:
+            raise ValueError("Standalone setup requires an integrated engine")
+        from standalone.build import build_setup
+        setup = ["/define:RNC_STANDALONE", f"/reference:{build_setup(destination)}"]
     launch = destination / ("BetaProfiles.dll" if portable else PROFILE_LIBRARY)
     if integrated:
         if portable or metadata:
             raise ValueError("The integrated module targets the desktop Collection")
         launch = destination / "Collection.netmodule"
     subprocess.run(
-        [str(compiler), "/nologo", "/warnaserror+", "/optimize+",
+        [str(compiler), "/nologo", "/warnaserror+", "/optimize+", *setup,
          *(["/platform:anycpu", "/target:module", "/define:INTEGRATED_BETA"] if integrated else
            ["/platform:x64", "/target:library", f"/resource:{SOURCE / 'menu-labels.xml'},menu-labels.xml"]),
          "/reference:System.Xml.Linq.dll", f"/out:{launch}",

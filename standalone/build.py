@@ -12,8 +12,8 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 from .source import binaries, inputs
 from . import additions
-from tools.collection.build import check_player_hold, verify_re3_release, write_profile_shortcuts
-from verify import HERE, ICON_SOURCE, PRESET, digest, require
+from tools.collection.build import check_player_hold, scan_defender, verify_re3_release, write_profile_shortcuts
+from verify import HERE, HOST, PRESET, digest, require
 from .recipes import Recipes, digest as sha
 
 SOURCE = Path(__file__).parent.resolve()
@@ -50,6 +50,8 @@ def layout():
 
 
 def destination(name, routes):
+    if name == HOST:
+        return "re3.exe"
     if name.startswith("runtime/"):
         relative = name.removeprefix("runtime/").removeprefix("re3/")
         if relative.startswith("modloader/.data/"):
@@ -57,7 +59,8 @@ def destination(name, routes):
         if relative.startswith("modloader/"):
             return DATA + "defaults/" + Path(relative).name
         if relative.endswith((".dll", ".exe", ".asi")):
-            return DATA + "engine/" + relative
+            require("/" not in relative and not relative.endswith(".exe"), "Unexpected program " + name)
+            return relative
         return DATA + "resources/" + relative
     if name.endswith("/collection-pack.xml"):
         return DATA + "packs/" + name.split("/")[-2] + ".xml"
@@ -115,7 +118,8 @@ def stage(archive, base, root, work, compiled, player, extra):
                 save(track.get("path"), audio)
             continue
         save(dest, data)
-        ET.SubElement(manifest, "file", path=name, src=dest, sha=sha(data))
+        if name != HOST:  # Never copy the running executable into the user cache.
+            ET.SubElement(manifest, "file", path=name, src=dest, sha=sha(data))
     for group in GROUPS:
         ET.SubElement(manifest, "mod", name=group.split(" / ")[-1])
     save("modloader/Beta HUD/Read Me.txt", HUD_NOTE)
@@ -127,8 +131,21 @@ def stage(archive, base, root, work, compiled, player, extra):
     print(len(recipes.xml.findall("file")), "reconstructed files", dict(recipes.counts), flush=True)
 
 
-def compile_player(root, work, header, notices):
-    # Only the small launcher and lossless decoder are built here. The game stays byte-identical.
+def build_setup(output, resources=None):
+    """Build the same managed API for engine compilation and the final data-bearing library."""
+    csc = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    library = output / "RaceNChase.Setup.dll"
+    subprocess.run([csc, "/nologo", "/target:library", "/optimize+", "/warnaserror+",
+                    "/define:STANDALONE", "/reference:System.Xml.Linq.dll", "/reference:Microsoft.CSharp.dll",
+                    "/out:" + str(library),
+                    *([f"/resource:{resources / name},{name}" for name in ("recipes.gz", "layout.gz")]
+                      if resources else []),
+                    SOURCE / "FirstLaunch.cs", SOURCE / "SetupGuard.cs",
+                    HERE.parent / "tools/collection/BetaAssets.cs"], check=True)
+    return library
+
+
+def compile_support(root, work, header, notices):
     require(digest(header) == HEADER, "Use the pinned dr_flac.h")
     notice = header.read_text(encoding="utf-8").split("ALTERNATIVE 2 - MIT No Attribution")[-1].split("*/")[0]
     require("Permission is hereby granted" in notice and len(notice) < 3000, "Missing dr_flac notice")
@@ -147,33 +164,36 @@ def compile_player(root, work, header, notices):
     metadata = ET.fromstring(gzip.decompress(layout_file.read_bytes()))
     metadata.set("decoder", digest(root / DATA / "Flac.dll"))
     layout_file.write_bytes(gzip.compress(ET.tostring(metadata, encoding="utf-8"), mtime=0))
-    csc = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-    subprocess.run([csc, "/nologo", "/platform:x64", "/optimize+", "/warnaserror+", "/target:winexe",
-                    "/define:STANDALONE", "/reference:System.Xml.Linq.dll", "/reference:Microsoft.CSharp.dll",
-                    "/win32icon:" + str(ICON_SOURCE), "/out:" + str(root / "gta3.exe"),
-                    "/resource:recipes.gz,recipes.gz", "/resource:layout.gz,layout.gz",
-                    SOURCE / "Launcher.cs", SOURCE / "SetupGuard.cs", HERE.parent / "tools/collection/BetaAssets.cs"], cwd=work, check=True)
+    build_setup(root, work)
+    write_links(root)
+
+
+def write_links(root):
     with TemporaryDirectory(dir=root.anchor, prefix=".rnc-") as directory:
         folder = Path(directory)
-        write_profile_shortcuts(folder, LAUNCH, portable_target="gta3.exe")
+        write_profile_shortcuts(folder, LAUNCH, portable_target="re3.exe")
         for name in LAUNCH:
             shutil.move(folder / name, root / name)
 
 
 def verify_tree(root, player):
     check_player_hold(player)
-    require({p.name for p in root.iterdir()} == set(LAUNCH) | {"Read Me.txt", "credits.txt", "gta3.exe", "modloader"},
+    require({p.name for p in root.iterdir()} == set(LAUNCH) | {
+                "Read Me.txt", "credits.txt", "re3.exe", "modloader", "modloader.asi",
+                "RaceNChase.Setup.dll", "OpenAL32.dll", "libmpg123-0.dll", "ModLoaderMenu.dll",
+                "msvcp140.dll", "msvcp140_codecvt_ids.dll", "vcruntime140.dll", "vcruntime140_1.dll"},
             "Unexpected standalone root")
+    require(list(root.rglob("*.exe")) == [root / "re3.exe"], "Unexpected additional executable")
     visible = {p.name for p in (root / "modloader").iterdir() if p.is_dir() and p.name != ".data"}
     require(visible == {k.split(" / ")[-1] for k in GROUPS}, "Mod folders differ from switches")
     check_mod_files(f.relative_to(root).as_posix() for f in root.rglob("*") if f.is_file())
-    require(digest(root / DATA / "engine/gta3.exe") == player, "Game changed")
+    require(digest(root / "re3.exe") == player, "Game changed")
     require(not any(p.name.lower() in OMIT for p in root.rglob("*.dll")), "Unused runtime dependency")
     for name, args in LAUNCH.items():
         raw = (root / name).read_bytes()
         require(int.from_bytes(raw[20:24], "little") == 0xA9, name)
         offset = 78 + int.from_bytes(raw[76:78], "little")
-        for value in (r".\gta3.exe", args):
+        for value in (r".\re3.exe", args):
             field = len(value).to_bytes(2, "little") + value.encode("utf-16le")
             require(raw.startswith(field, offset), name)
             offset += len(field)
@@ -184,6 +204,23 @@ def check_mod_files(names):
     # The ZIP writer includes files only. Native features can have no external assets.
     members = {n.split("/")[1] for n in names if n.startswith("modloader/") and n.count("/") >= 2}
     require(members == {k.split(" / ")[-1] for k in GROUPS} | {".data"}, "Missing or unexpected archived mod folder")
+
+
+def scan_staging(root, player):
+    """Bind the entire staged tree to the bytes checked before creating the ZIP."""
+    check_player_hold(player)
+
+    def snapshot():
+        return {f.relative_to(root).as_posix(): digest(f) for f in root.rglob("*") if f.is_file()}
+
+    files = snapshot()
+    require(files.get("re3.exe") == player, "Staged engine changed")
+    for name, value in files.items():
+        if name.lower().endswith((".exe", ".dll", ".asi")):
+            check_player_hold(value)
+    scan_defender(root)
+    require(snapshot() == files, "Staged files changed during Defender scan")
+    return files
 
 
 def build(pair, base, header, root, output, source_work=None, collection=None):
@@ -207,12 +244,12 @@ def build(pair, base, header, root, output, source_work=None, collection=None):
     with TemporaryDirectory(dir=root.parent) as temp, ZipFile(pair) as archive:
         work = Path(temp)
         stage(archive, base, root, work, compiled, player, extra)
-        compile_player(root, work, header, archive.read("credits.txt"))
+        compile_support(root, work, header, archive.read("credits.txt"))
     verify_tree(root, player)
-    verify_re3_release(root / DATA / "engine/gta3.exe", player)
-    verify_re3_release(root / "gta3.exe", digest(root / "gta3.exe"))
+    verify_re3_release(root / "re3.exe", player)
+    verify_re3_release(root / "RaceNChase.Setup.dll", digest(root / "RaceNChase.Setup.dll"))
     verify_re3_release(root / DATA / "Flac.dll", digest(root / DATA / "Flac.dll"))
-    files = {f.relative_to(root).as_posix(): digest(f) for f in root.rglob("*") if f.is_file()}
+    files = scan_staging(root, player)
     with ZipFile(output, "x", ZIP_DEFLATED, compresslevel=5) as z:
         for name in sorted(files):
             z.write(root / name, name)

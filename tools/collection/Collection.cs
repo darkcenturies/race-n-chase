@@ -137,7 +137,9 @@ namespace GtaCollection
             new Edition("Clean re3", "re3", null),
             new Edition("Clean reVC", "reVC", null),
         };
-#if PORTABLE_BETA || INTEGRATED_BETA
+#if RNC_STANDALONE
+        internal static readonly string Root = FirstLaunch.Cache(Environment.GetCommandLineArgs().Skip(1).ToArray());
+#elif PORTABLE_BETA || INTEGRATED_BETA
         internal static readonly string Root = Path.GetFullPath(Path.Combine(
             Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), @"..\.."));
 #else
@@ -173,7 +175,11 @@ namespace GtaCollection
 #if PORTABLE_BETA
             if (args.Length == 0) args = new[] { "-modprof", "GTA III Beta Story" };
 #endif
+#if RNC_STANDALONE
+            var thread = new Thread(() => result = FirstLaunch.Run(args, profile => Run(profile, engine)));
+#else
             var thread = new Thread(() => result = Run(args, engine));
+#endif
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
             thread.Join();
@@ -326,6 +332,8 @@ namespace GtaCollection
                 if (unattended) Console.Error.WriteLine(error.Message);
 #if PORTABLE_BETA
                 else MessageBox.Show(error.Message, "GTA III Beta", MessageBoxButtons.OK, MessageBoxIcon.Error);
+#elif RNC_STANDALONE
+                else MessageBox.Show(error.Message, "Race'n'Chase", MessageBoxButtons.OK, MessageBoxIcon.Error);
 #else
                 else MessageBox.Show(error.Message, "GTA Forever Collection", MessageBoxButtons.OK, MessageBoxIcon.Error);
 #endif
@@ -1346,6 +1354,10 @@ namespace GtaCollection
             bool direct = edition.ContentPreset == "GTA III Beta" && !configure && !stock &&
                 BetaMount.Supported(Root, edition.Engine);
 #if INTEGRATED_BETA
+#if RNC_STANDALONE
+            if (!direct && !edition.IsClean && !configure)
+                throw new InvalidOperationException("The selected game requires the streaming plugin.");
+#endif
             if (DirectBeta.Verify && !direct) throw new InvalidOperationException("Verification requires the Beta mount.");
 #endif
             if (prepareOnly && !direct)
@@ -1372,7 +1384,11 @@ namespace GtaCollection
                 executable = Path.GetFileName(Assembly.GetExecutingAssembly().Location);
 #endif
 #endif
+#if RNC_STANDALONE
+            if (!File.Exists(Assembly.GetExecutingAssembly().Location))
+#else
             if (!File.Exists(Path.Combine(runtime, executable)))
+#endif
                 throw new FileNotFoundException("Missing pinned engine: " + executable);
             bool useNativeReload = enabled.Any(mod => mod.NativeFeature == "manual-reload");
             bool useBeta = enabled.Any(mod => mod.NativeFeature == "iii-beta-demo");
@@ -1436,7 +1452,14 @@ namespace GtaCollection
                         files.Remove(path);
                 }
 #if INTEGRATED_BETA
+#if RNC_STANDALONE
+                // Ignore stale top-level binaries in caches made by the older launcher.
+                foreach (string key in files.Keys.Where(k => Path.GetFileName(k) == k &&
+                    new[] { ".exe", ".asi", ".dll" }.Contains(Path.GetExtension(k), Paths)).ToList())
+                    files.Remove(key);
+#else
                 if (direct) files.Remove(executable);
+#endif
                 string symbolSheet = null;
                 string sourceFont;
                 // Some Steam installs have an HD replacement. Look only for the
@@ -2112,14 +2135,21 @@ namespace GtaCollection
                         RecordingMode.Prepare(sessionIni, edition.Engine) : 0;
                     int exitCode;
 #if INTEGRATED_BETA
-                    if (direct)
-                        exitCode = DirectBeta.Play(start, alternate => {
-                            var next = CollectionModProfile.MenuSelection(scratch, edition, available, selected);
-                            var resolved = Resolve(edition, available, next.Mods);
-                            StartGame(edition, available, resolved, next, vulkan, false, false, null, true, delivery, alternate);
-                        });
+                    Action<ProcessStartInfo> refresh = alternate => {
+                        var next = CollectionModProfile.MenuSelection(scratch, edition, available, selected);
+                        var resolved = Resolve(edition, available, next.Mods);
+                        StartGame(edition, available, resolved, next, vulkan, false, false, null, true, delivery, alternate);
+                    };
+#if RNC_STANDALONE
+                    // FirstLaunch already started this game process. Only the live
+                    // resource callback depends on the selected modpack.
+                    exitCode = DirectBeta.EnterGame(start, direct ? refresh : null);
+#else
+                    if (direct) exitCode = DirectBeta.EnterGame(start, refresh);
                     else
 #endif
+#endif
+#if !RNC_STANDALONE
                     using (var game = Process.Start(start))
                     {
 #if PORTABLE_BETA
@@ -2130,6 +2160,7 @@ namespace GtaCollection
 #endif
                         exitCode = game.ExitCode;
                     }
+#endif
                     RecordingMode.Restore(sessionIni, recordingMode);
                     if (File.Exists(sessionIni))
                         ReplaceFile(sessionIni, oldIni);

@@ -18,13 +18,19 @@ int CollectionStartPreset(const wchar_t* engine)
     int argc = 0;
     auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv) return 1;
+#ifdef RNC_STANDALONE
+    // Every shortcut and a bare re3.exe enter the same integrated profile host.
+    const bool preset = true;
+    const bool embedded = true;
+#else
     const bool preset = argc > 1 && wcscmp(argv[1], L"-modprof") == 0;
 #ifdef INTEGRATED_BETA
     const bool embedded = preset && argc >= 3 && (!_wcsicmp(argv[2], L"GTA III Beta") ||
         !_wcsicmp(argv[2], L"GTA III Beta Story") || !_wcsicmp(argv[2], L"Clean re3"));
 #endif
+#endif
     bool unattended = false;
-    for (int i = 2; i < argc; ++i) unattended |= wcscmp(argv[i], L"--base-game") == 0 ||
+    for (int i = 2; i < argc; ++i) unattended |= wcscmp(argv[i], L"--test") == 0 || wcscmp(argv[i], L"--base-game") == 0 ||
         wcscmp(argv[i], L"--prepare-only") == 0 || wcscmp(argv[i], L"--verify-beta") == 0;
     LocalFree(argv);
 #ifndef PORTABLE_BETA
