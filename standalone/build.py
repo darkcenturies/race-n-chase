@@ -64,7 +64,7 @@ def destination(name, routes):
     for origin, target in routes.items():
         if name.startswith(origin):
             rel = name[len(origin):].removeprefix("files/").replace("collection-live/", "live/")
-            rel = rel.replace("variants/GTA III Beta/", "")
+            rel = rel.replace("variants/GTA III Beta/", "variants/Beta/")
             return target + rel
     raise ValueError("Unassigned mod file " + name)
 
