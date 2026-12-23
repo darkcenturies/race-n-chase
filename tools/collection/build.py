@@ -50,10 +50,13 @@ PRIORITY_SHORTCUT = {"Mod Priorities.lnk": '-modprof "GTA III Beta" --priorities
 def write_profile_shortcuts(destination, shortcuts, *, portable_target=None, beta_host=None, icon=None):
     links = {}
     for filename, arguments in shortcuts.items():
+        if portable_target:
+            links[filename] = {"target": portable_target, "arguments": arguments}
+            continue
         edition = arguments.split('"')[1]
         engine = "reVC" if edition in ("GTA Forever", "GTA Vice City Beta", "Clean reVC") else "re3"
         beta = beta_host if edition in SHORTCUT_NAMES and filename not in PRIORITY_SHORTCUT else None
-        links[filename] = {"target": portable_target or beta or f"runtime/{engine}/{engine}.exe", "arguments": arguments}
+        links[filename] = {"target": beta or f"runtime/{engine}/{engine}.exe", "arguments": arguments}
     # Give Windows a sibling target that never exists at the saved absolute
     # path. The links resolve the engine in each extracted copy.
     with TemporaryDirectory(prefix=".links-", dir=destination) as temp:

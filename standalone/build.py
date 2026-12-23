@@ -1,0 +1,207 @@
+"""Build the standalone private package from the reviewed 23 December tester."""
+import argparse
+import gzip
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile, ZIP_DEFLATED
+
+from package import candidate_preset
+from shortcuts import BASE
+from tools.collection.build import verify_re3_release, write_profile_shortcuts
+from verify import HERE, HOST, ICON_SOURCE, PRESET, digest, require
+from .recipes import Recipes, digest as sha
+
+SOURCE = Path(__file__).parent.resolve()
+PAIR = "a4dd6b21aa1095ea7b9f331846bd7308572f319f4fe6f60691fab139f902cabb"
+PLAYER = "7c11b4f279aeba6b7aa6d2ade5625a04d90ac3bb6322f37087cf8008892d65ca"
+HEADER = "bd569c910a7c465e481fd50af84e2871e81e2154e30ac510d98f953cc0d5a546"
+OMIT = {"concrt140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "msvcp140_atomic_wait.dll",
+        "vccorlib140.dll", "vcruntime140_threads.dll"}
+ADDED = ("Alpha Colt and Uzi", "Blood Splatter", "Canopy Shadows", "Cartel Summer D",
+         "Explosion Lighting", "Headlight Lens Flares", "Player Walk", "Police Door Cover",
+         "Weapon Recoil")
+GROUPS = json.loads((HERE / "components.json").read_bytes())
+GROUPS.update({name: ["modloader/GTA III Beta/" + name] for name in ADDED})
+GROUPS["Petrol Advertising"] = ["modloader/Petrol Advertising"]
+LAUNCH = {BASE: "--stock", "Open Beta - Demo.lnk": "--demo", "Open Beta - Story.lnk": "--story"}
+DATA = "modloader/.data/"
+
+
+def layout():
+    """Each menu switch owns one folder. Preserve subcomponents within that folder."""
+    routes = {}
+    for menu, parts in GROUPS.items():
+        name = menu.split(" / ")[-1]
+        for part in parts:
+            child = part.split("/")[-1] if len(parts) > 1 else ""
+            if "/Portland Final/" in part:
+                child = "Portland/" + child
+            if child == "GTA 2000 Mask Statue":
+                child = "Mask Statue"
+            routes[part + "/"] = "modloader/" + name + "/" + (child + "/" if child else "")
+    routes["profiles/GTA III Beta Story/claude/"] = "modloader/Beta Claude/Outfits/"
+    require(len(routes) == len(set(routes.values())), "Duplicate mod destination")
+    return routes
+
+
+def destination(name, routes):
+    if name.startswith("runtime/"):
+        relative = name.removeprefix("runtime/").removeprefix("re3/")
+        if relative.startswith("modloader/.data/"):
+            return relative
+        if relative.startswith("modloader/"):
+            return DATA + "defaults/" + Path(relative).name
+        if relative.endswith((".dll", ".exe", ".asi")):
+            return DATA + "engine/" + relative
+        return DATA + "resources/" + relative
+    if name.endswith("/collection-pack.xml"):
+        return DATA + "packs/" + name.split("/")[-2] + ".xml"
+    for origin, target in routes.items():
+        if name.startswith(origin):
+            rel = name[len(origin):].removeprefix("files/").replace("collection-live/", "live/")
+            rel = rel.replace("variants/GTA III Beta/", "")
+            return target + rel
+    raise ValueError("Unassigned mod file " + name)
+
+
+def stage(archive, base, root, work):
+    routes = layout()
+    recipes = Recipes(base, archive)
+    manifest = ET.Element("layout", player=PLAYER)
+    used = set()
+
+    def save(name, data):
+        require(name.casefold() not in used, "Duplicate file " + name)
+        used.add(name.casefold())
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+    for folder in routes.values():
+        (root / folder).mkdir(parents=True, exist_ok=True)
+    for name in sorted(archive.namelist(), key=lambda n: not n.startswith("runtime/")):
+        if name.endswith("/"):
+            if name.startswith("modloader/"):
+                ET.SubElement(manifest, "directory", path=name.rstrip("/"))
+            continue
+        if "/" not in name or name == PRESET or name.removeprefix("runtime/re3/") in OMIT:
+            continue
+        dest = destination(name, routes)
+        data = archive.read(name)
+        if dest == "modloader/Canopy Shadows/mod.xml":
+            # The canopy overlay references courtpark0.dff from the Portland city pack.
+            data = data.replace(b'layout="replacements"', b'layout="replacements" needs="beta-fulger-portland"')
+        if not name.endswith((".exe", ".dll", ".asi", ".ini", ".xml")) and recipes.encode(name, name, data):
+            node = recipes.xml[-1]
+            if recipes.literal:
+                patch = bytes(recipes.literal)
+                save(dest + ".patch", patch)
+                ET.SubElement(node, "patch", path=dest + ".patch", sha=sha(patch))
+                recipes.literal.clear()
+            for track in node.iter("flac"):
+                audio = recipes.audio.pop(track.get("path"))
+                track.set("path", dest[:-3] + "flac")
+                save(track.get("path"), audio)
+            continue
+        save(dest, data)
+        ET.SubElement(manifest, "file", path=name, src=dest, sha=sha(data))
+    for group in GROUPS:
+        ET.SubElement(manifest, "mod", name=group.split(" / ")[-1])
+    save("modloader/Manual Reload/Read Me.txt", b"Press R to reload. Toggle Manual Reload in Modifications.\r\n")
+    save("modloader/modloader.ini", candidate_preset(archive.read(PRESET)))
+    save("Read Me.txt", (SOURCE / "Read Me.txt").read_bytes())
+    recipes.write(work)
+    (work / "layout.gz").write_bytes(gzip.compress(ET.tostring(manifest, encoding="utf-8"), mtime=0))
+    print(len(recipes.xml.findall("file")), "reconstructed files", dict(recipes.counts), flush=True)
+
+
+def compile_player(root, work, header, notices):
+    # Only the small launcher and lossless decoder are built here. The game stays byte-identical.
+    require(digest(header) == HEADER, "Use the pinned dr_flac.h")
+    notice = header.read_text(encoding="utf-8").split("ALTERNATIVE 2 - MIT No Attribution")[-1].split("*/")[0]
+    require("Permission is hereby granted" in notice and len(notice) < 3000, "Missing dr_flac notice")
+    (root / "credits.txt").write_bytes(notices + ("\r\n\r\ndr_flac (MIT No Attribution)\r\n" + notice).encode())
+    vswhere = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
+    vs = subprocess.check_output([vswhere, "-latest", "-products", "*", "-property", "installationPath"],
+                                 text=True).strip()
+    vc = Path(vs) / "VC/Auxiliary/Build/vcvars64.bat"
+    shutil.copyfile(SOURCE / "BetaFlac.cpp", work / "BetaFlac.cpp")
+    shutil.copyfile(header, work / "dr_flac.h")
+    subprocess.run('call "' + str(vc) + '" >nul && cl /nologo /O2 /MT /LD BetaFlac.cpp /Fe:Flac.dll',
+                   cwd=work, shell=True, check=True)
+    shutil.copyfile(work / "Flac.dll", root / DATA / "Flac.dll")
+    layout_file = work / "layout.gz"
+    metadata = ET.fromstring(gzip.decompress(layout_file.read_bytes()))
+    metadata.set("decoder", digest(root / DATA / "Flac.dll"))
+    layout_file.write_bytes(gzip.compress(ET.tostring(metadata, encoding="utf-8"), mtime=0))
+    csc = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    subprocess.run([csc, "/nologo", "/platform:x64", "/optimize+", "/warnaserror+", "/target:winexe",
+                    "/define:STANDALONE", "/reference:System.Xml.Linq.dll", "/reference:Microsoft.CSharp.dll",
+                    "/win32icon:" + str(ICON_SOURCE), "/out:" + str(root / "gta3.exe"),
+                    "/resource:recipes.gz,recipes.gz", "/resource:layout.gz,layout.gz",
+                    SOURCE / "Launcher.cs", HERE.parent / "tools/collection/BetaAssets.cs"], cwd=work, check=True)
+    with TemporaryDirectory(dir=root.anchor, prefix=".rnc-") as directory:
+        folder = Path(directory)
+        write_profile_shortcuts(folder, LAUNCH, portable_target="gta3.exe")
+        for name in LAUNCH:
+            shutil.move(folder / name, root / name)
+
+
+def verify_tree(root):
+    require({p.name for p in root.iterdir()} == set(LAUNCH) | {"Read Me.txt", "credits.txt", "gta3.exe", "modloader"},
+            "Unexpected standalone root")
+    visible = {p.name for p in (root / "modloader").iterdir() if p.is_dir() and p.name != ".data"}
+    require(visible == {k.split(" / ")[-1] for k in GROUPS}, "Mod folders differ from switches")
+    require(digest(root / DATA / "engine/gta3.exe") == PLAYER, "Game changed")
+    require(not any(p.name.lower() in OMIT for p in root.rglob("*.dll")), "Unused runtime dependency")
+    for name, args in LAUNCH.items():
+        raw = (root / name).read_bytes()
+        require(int.from_bytes(raw[20:24], "little") == 0xA9, name)
+        offset = 78 + int.from_bytes(raw[76:78], "little")
+        for value in (r".\gta3.exe", args):
+            field = len(value).to_bytes(2, "little") + value.encode("utf-16le")
+            require(raw.startswith(field, offset), name)
+            offset += len(field)
+        require(raw[offset:] == bytes(4), name)
+
+
+def build(pair, base, header, root, output):
+    require(not output.with_suffix(".zip.sha256").exists() and not output.with_suffix(".manifest.json").exists(),
+            "Choose a fresh manifest and checksum name")
+    require(digest(pair) == PAIR, "Expected the reviewed December 23 tester ZIP")
+    require(not root.exists() and not output.exists() and output.suffix == ".zip", "Use new output paths")
+    require(not output.is_relative_to(root) and not root.is_relative_to(base) and not output.is_relative_to(base),
+            "Keep builds outside game data")
+    require(shutil.disk_usage(root.parent).free > 104_000_000_000, "Keep 100 GB free")
+    root.mkdir()
+    with TemporaryDirectory(dir=root.parent) as temp, ZipFile(pair) as archive:
+        work = Path(temp)
+        stage(archive, base, root, work)
+        compile_player(root, work, header, archive.read("credits.txt"))
+    verify_tree(root)
+    verify_re3_release(root / DATA / "engine/gta3.exe", PLAYER)
+    verify_re3_release(root / "gta3.exe", digest(root / "gta3.exe"))
+    verify_re3_release(root / DATA / "Flac.dll", digest(root / DATA / "Flac.dll"))
+    files = {f.relative_to(root).as_posix(): digest(f) for f in root.rglob("*") if f.is_file()}
+    with ZipFile(output, "x", ZIP_DEFLATED, compresslevel=5) as z:
+        for name in sorted(files):
+            z.write(root / name, name)
+    with ZipFile(output) as z:
+        require(len(files) == len(z.infolist()) and all(sha(z.read(k)) == v for k,v in files.items()), "ZIP mismatch")
+    with output.with_suffix(".zip.sha256").open("x", encoding="ascii") as f:
+        f.write(digest(output) + "  " + output.name + "\n")
+    with output.with_suffix(".manifest.json").open("x", encoding="utf8") as f:
+        json.dump(files, f, indent=2, sort_keys=True)
+    print(len(files), "files", output.stat().st_size, "bytes", digest(output))
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    for key in ("pair", "base", "header", "root", "output"):
+        cli.add_argument(key, type=Path)
+    build(*(p.resolve() for p in vars(cli.parse_args()).values()))

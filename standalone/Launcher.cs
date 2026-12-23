@@ -1,0 +1,202 @@
+// Standalone front end for the reviewed Windows player. No writes to the original game.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Windows.Forms;
+using System.Xml.Linq;
+
+namespace GtaCollection
+{
+    static class Launcher
+    {
+        static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
+        static readonly string Mods = Path.Combine(Root, "modloader");
+        static readonly string[] Links = { "Race'n'Chase (GTA III).lnk", "Open Beta - Demo.lnk", "Open Beta - Story.lnk" };
+        static readonly string[] Modes = { "--stock", "--demo", "--story" };
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        static extern bool CreateHardLink(string link, string existing, IntPtr reserved);
+
+        static string Hash(string path)
+        {
+            using (var file = File.OpenRead(path))
+            using (var sha = SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "").ToLowerInvariant();
+        }
+
+        static void SetIcons()
+        {
+            // Explorer caches an absolute icon path. Refresh only our three local links.
+            try
+            {
+                dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+                string exe = Path.Combine(Root, "gta3.exe");
+                for (int i = 0; i < Links.Length; ++i)
+                {
+                    string path = Path.Combine(Root, Links[i]);
+                    if (!File.Exists(path)) continue;
+                    dynamic link = shell.CreateShortcut(path);
+                    if (link.Arguments != Modes[i] || link.IconLocation == exe + ",0") continue;
+                    link.TargetPath = exe;
+                    link.IconLocation = exe + ",0";
+                    link.Save();
+                }
+            }
+            catch (COMException) { } // Read-only package or shell automation unavailable.
+            catch (UnauthorizedAccessException) { }
+        }
+
+        static void Plain(string path)
+        {
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Unexpected linked path " + path);
+        }
+
+        static void Mount(string source, string target, string expected)
+        {
+            Plain(source);
+            bool binary = new[] { ".dll", ".exe", ".asi" }.Contains(Path.GetExtension(source).ToLowerInvariant());
+            if (binary && (expected == null || Hash(source) != expected))
+                throw new InvalidDataException("Unverified program file " + source);
+            Directory.CreateDirectory(Path.GetDirectoryName(target));
+            if (File.Exists(target))
+            {
+                Plain(target);
+                if (new FileInfo(target).Length == new FileInfo(source).Length &&
+                    File.GetLastWriteTimeUtc(target) == File.GetLastWriteTimeUtc(source) &&
+                    (!binary || Hash(target) == expected)) return;
+                File.Delete(target);
+            }
+            if (!CreateHardLink(target, source, IntPtr.Zero)) File.Copy(source, target);
+        }
+
+        static IEnumerable<string> LooseFiles(string folder)
+        {
+            Plain(folder);
+            foreach (string file in Directory.EnumerateFiles(folder)) yield return file;
+            foreach (string child in Directory.EnumerateDirectories(folder))
+                foreach (string file in LooseFiles(child)) yield return file;
+        }
+
+        static void Stage(string cache, XElement map)
+        {
+            foreach (XElement dir in map.Elements("directory"))
+                Directory.CreateDirectory(Path.Combine(cache, (string)dir.Attribute("path")));
+            foreach (XElement file in map.Elements("file"))
+                Mount(Path.Combine(Root, (string)file.Attribute("src")), Path.Combine(cache, (string)file.Attribute("path")),
+                      (string)file.Attribute("sha"));
+
+            var reserved = new HashSet<string>(map.Elements("mod").Select(m => (string)m.Attribute("name")),
+                                               StringComparer.OrdinalIgnoreCase);
+            string library = Path.Combine(cache, "modloader");
+            var owned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string dir in Directory.GetDirectories(Mods))
+            {
+                string name = Path.GetFileName(dir);
+                if (name.StartsWith(".") || reserved.Contains(name)) continue;
+                if (new[] { "GTA 2000", "GTA III Beta", "GTA III Beta Story", "shared", "Oicho-Kabu Casino" }
+                    .Contains(name, StringComparer.OrdinalIgnoreCase)) throw new IOException("Choose a different add-on name for " + name);
+                foreach (string file in LooseFiles(dir))
+                {
+                    string rel = file.Substring(Mods.Length + 1);
+                    Mount(file, Path.Combine(library, rel), null);
+                    owned.Add(rel);
+                }
+            }
+            string list = Path.Combine(cache, "add-ons.txt");
+            if (File.Exists(list))
+                foreach (string rel in File.ReadAllLines(list))
+                {
+                    if (owned.Contains(rel) || Path.IsPathRooted(rel) || rel.Contains("..") || rel.Contains(":") ||
+                        rel.Contains("/") || !rel.Contains("\\") || rel.StartsWith(".")) continue;
+                    string path = Path.Combine(library, rel);
+                    if (File.Exists(path)) File.Delete(path);
+                }
+            File.WriteAllLines(list, owned);
+        }
+
+        static string Original(string cache, string supplied)
+        {
+            string saved = Path.Combine(cache, @"profiles\GTA III.path");
+            string original = supplied;
+            if (original == null && File.Exists(saved)) original = File.ReadAllText(saved).Trim();
+            if (original == null || !Directory.Exists(original))
+            {
+                if (supplied != null) throw new DirectoryNotFoundException(supplied);
+                using (var picker = new FolderBrowserDialog())
+                {
+                    picker.Description = "Select your clean classic PC Grand Theft Auto III installation.";
+                    picker.ShowNewFolderButton = false;
+                    if (picker.ShowDialog() != DialogResult.OK) return null;
+                    original = picker.SelectedPath;
+                }
+            }
+            original = Path.GetFullPath(original);
+            BetaAssets.ValidateImport(original);
+            if (!File.Exists(saved) || File.ReadAllText(saved).Trim() != original)
+                File.WriteAllText(saved, original + Environment.NewLine);
+            return original;
+        }
+
+        [STAThread]
+        static int Main(string[] args)
+        {
+            Directory.SetCurrentDirectory(Root);
+            string mode = args.Length == 0 ? "--stock" : args[0];
+            bool test = args.Length == 4 && args[1] == "--test";
+            string cache = test ? Path.Combine(Root, ".test") : Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Race-n-Chase", "Open Beta");
+            try
+            {
+                if (mode == "--icons" && args.Length == 1) { SetIcons(); return 0; }
+                if (!Modes.Contains(mode) || (args.Length > 1 && !test)) throw new ArgumentException("Choose a game shortcut.");
+                if (!test) SetIcons();
+                Directory.CreateDirectory(cache);
+                Plain(cache);
+                using (File.Open(Path.Combine(cache, "session.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+                {
+                    string profiles = Path.Combine(cache, "profiles");
+                    Directory.CreateDirectory(profiles);
+                    string original = Original(cache, test ? args[2] : null);
+                    if (original == null) return 0;
+                    XElement map;
+                    using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("layout.gz"))
+                    using (var inflater = new GZipStream(stream, CompressionMode.Decompress))
+                        map = XElement.Load(inflater);
+                    if (Hash(Path.Combine(Mods, @".data\Flac.dll")) != (string)map.Attribute("decoder"))
+                        throw new InvalidDataException("The audio decoder does not match this build.");
+                    string ini = Path.Combine(profiles, "Beta.ini");
+                    if (!File.Exists(ini)) File.Copy(Path.Combine(Mods, "modloader.ini"), ini);
+                    Stage(cache, map);
+                    BetaAssets.Build(cache, original, cache, Root);
+                    string cli = "-modprof \"GTA III Beta" + (mode == "--demo" ? "" : " Story") + "\"";
+                    if (mode == "--stock") cli += " --stock";
+                    if (test && args[3] == "prepare") cli += " --prepare-only";
+                    else if (test && args[3] == "verify" && mode != "--stock") cli += " --verify-beta";
+                    var start = new ProcessStartInfo(Path.Combine(cache, @"runtime\re3\gta3.exe"), cli);
+                    start.WorkingDirectory = cache;
+                    start.UseShellExecute = false;
+                    if (test) start.WindowStyle = ProcessWindowStyle.Hidden;
+                    using (var player = Process.Start(start))
+                    {
+                        player.WaitForExit();
+                        return player.ExitCode;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                if (test) File.WriteAllText(Path.Combine(cache, "error.log"), ex.ToString());
+                else MessageBox.Show(ex.Message, "Race'n'Chase", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return 1;
+            }
+        }
+    }
+}
