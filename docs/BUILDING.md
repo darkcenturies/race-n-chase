@@ -33,9 +33,13 @@ Both Open Beta shortcuts resolve the same Story mod list, loader priorities, tra
 
 The [source preset](../profiles/Beta.ini) requires the updated host. Keep it out of older installations. Set **OPEN_BETA_ROOT** to a clean extracted package to exercise both menu paths, the 35 switches in both directions and the mission overlay with real assets in a temporary test profile. The managed tests do not launch the game. See [current verification limits](QA.md).
 
+## Windows icon and menu defaults
+
+Source preparation copies [the game icon](../assets/race-n-chase.ico) into the integrated engine’s Windows resources. Windows can use the executable icon for the three relative shortcuts. The source preset leaves Beta Menu Colours off and retains the overlay in KnownFolders so players can enable it in Modifications.
+
 ## Original 1.0 player package
 
-The following packaging commands reproduce the earlier private build with its original executable and preset. They do not package the new shared selection. A replacement player needs security clearance, complete runtime checks and a new release lock before packaging.
+The following packaging commands reproduce the earlier private build with its original executable and preset. They retain the old icon, menu defaults and mod selections. A replacement player needs security clearance, complete runtime checks and a new release lock before packaging.
 
 A compiled engine alone does not supply game data, runtime resources, the trainer or all Open Beta art and audio. The private candidate uses the exact previously tested player. With the verified original two-shortcut package, run
 

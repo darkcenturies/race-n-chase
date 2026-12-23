@@ -2,6 +2,7 @@ import csv
 from hashlib import sha256
 import json
 import os
+import struct
 from pathlib import Path
 import unittest
 from xml.etree import ElementTree
@@ -31,7 +32,7 @@ class PackageTests(unittest.TestCase):
         rows = [row for row in rows if row["Story"]]
         self.assertEqual(len(rows), 35)
         for row in rows:
-            self.assertIn(row["Menu"].split(" / ")[-1], guide)
+            self.assertIn("**" + row["Menu"].split(" / ")[-1] + "**", guide.split("<details>")[0])
             self.assertIn("**" + row["Menu"] + "**", catalogue)
         listed = 0
         for group, parts in json.loads((HERE / "components.json").read_bytes()).items():
@@ -44,6 +45,28 @@ class PackageTests(unittest.TestCase):
                 listed += 1
         self.assertEqual(listed, 128)
 
+    def test_development_features(self):
+        guide = (HERE.parent / "README.md").read_text(encoding="utf-8").split("<details>")[0]
+        for name in ("Police Door Cover", "Blood Splatter", "Detached Heads", "Explosion Lighting",
+                     "Weapon Recoil", "Alpha Colt and Uzi", "Player Walk", "E3 Space Paint",
+                     "Manana Horn", "Yakuza Stinger Trim", "Liberty City Plates", "Headlight Lens Flares",
+                     "Big Ass Bagels", "Gold Bullion", "Donkey Does Dallas", "Canopy Shadows",
+                     "Cartel Summer D", "Petrol Advertising", "Esperanto hydraulics"):
+            self.assertIn(f"**{name}**", guide)
+        for text in ("Blista", "coffee stand", "I Scream, You Scream", "Bad Business"):
+            self.assertIn(text, guide)
+
+    def test_windows_icon(self):
+        data = (HERE.parent / "assets/race-n-chase.ico").read_bytes()
+        sizes = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
+        self.assertEqual(struct.unpack_from("<HHH", data), (0, 1, len(sizes)))
+        for i, size in enumerate(sizes):
+            w, h, _, _, planes, bits, length, offset = struct.unpack_from("<BBBBHHII", data, 6 + 16*i)
+            self.assertEqual((w or 256, h or 256, planes, bits), (size, size, 1, 32))
+            self.assertLessEqual(offset + length, len(data))
+            self.assertEqual(data[offset:offset+8], bytes.fromhex("89504e470d0a1a0a"))
+            self.assertEqual(struct.unpack_from(">II", data, offset + 16), (size, size))
+
     def test_shared_preset(self):
         preset = (HERE.parent / "profiles/Beta.ini").read_text()
         self.assertNotIn("[Profiles.Demo.", preset)
@@ -51,6 +74,10 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(preset.count("extended-manual-reload"), 1)
         self.assertIn("extended-manual-reload", preset.split("[Profiles.Beta.Priority]")[0])
         self.assertIn("beta-darkel", preset)
+        colours = "loose-vehicle-feb628078d9fbd6a89db"
+        self.assertNotIn("beta-menu-colours", preset)
+        self.assertEqual(preset.splitlines().count(colours), 1)
+        self.assertIn(colours, preset.split("[Profiles.Beta.KnownFolders]")[1].split("[")[0].splitlines())
 
     @unittest.skipUnless(os.name == "nt", "Windows shell links")
     def test_shortcuts(self):

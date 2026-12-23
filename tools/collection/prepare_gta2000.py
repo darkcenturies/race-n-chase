@@ -241,6 +241,9 @@ def prepare(cache, engine, librw, ancestor, output, *, collection_host=False, in
                 add_verification(engine_root)
                 from tools.collection.beta_live import patch as patch_live
                 patch_live(engine_root)
+                # The window, taskbar and portable links use the same executable resource.
+                icon = SOURCE.parents[1] / "assets/race-n-chase.ico"
+                (engine_root / "src/skel/win/gta3.ico").write_bytes(icon.read_bytes())
         write_sources(tree / "modloader", loader)
         receipt = {"hezkore": ENGINE, "librw": LIBRW, "engine_ancestor": ANCESTOR,
                    "extended": revision, "backend": "D3D9", "integrated_beta": integrated_beta,
