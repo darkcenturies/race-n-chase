@@ -1,5 +1,7 @@
 # Release checklist
 
+**The December 23 standalone package is on hold after a [Defender quarantine](docs/QA.md#standalone-build-on-hold). Do not install or distribute it.**
+
 Build privately from verified main. The owner controls publication. Keep the GitHub repository private and the ZIP a review candidate until explicitly cleared.
 
 1. Prepare the engine in a clean checkout using [the build guide](docs/BUILDING.md). Check the original [upstream links and special thanks](CREDITS.md), per-component authors, notices, license terms and source obligations. Track each third-party file as cleared, locally reconstructed, separately obtained or excluded. Resolve missing authors and private-only assets before distribution. Review the full Git history before any visibility change.

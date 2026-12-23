@@ -39,6 +39,8 @@ Source preparation copies [the game icon](../assets/race-n-chase.ico) into the i
 
 ## Standalone Windows package
 
+**Release on hold.** The current engine was [quarantined during setup](QA.md#standalone-build-on-hold). The builder rejects it before opening the input archive. The following instructions document the workflow for a future reviewed build.
+
 Run the following on clean merged main with the December 23 private tester, a clean classic PC installation and [the pinned dr_flac header](https://github.com/mackron/dr_libs/blob/dfbebc36e7a17a0f9511798c1bd77d96f0e74413/dr_flac.h). Install FFmpeg on PATH for the lossless PCM round trip and MSVC x64 for the decoder. No Collection checkout is needed. Use fresh output paths outside the game.
 
 ```powershell

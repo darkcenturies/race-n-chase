@@ -11,8 +11,15 @@ from tempfile import TemporaryDirectory
 SOURCE = Path(__file__).parent
 
 
+def check_player_hold(expected):
+    # A later real-time detection supersedes an earlier clean packaging scan.
+    if expected.lower() == "7c11b4f279aeba6b7aa6d2ade5625a04d90ac3bb6322f37087cf8008892d65ca":
+        raise ValueError("Release held after Microsoft Defender quarantine. See docs/QA.md.")
+
+
 def verify_re3_release(path, expected):
     """Scan the staged Windows host before publishing and bind it to its input."""
+    check_player_hold(expected)
     path = path.resolve(strict=True)
     if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
         raise ValueError(f"Staged engine differs from build input: {path}")

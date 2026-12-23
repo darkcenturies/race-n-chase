@@ -157,21 +157,23 @@ namespace GtaCollection
             {
                 if (mode == "--icons" && args.Length == 1) { SetIcons(); return 0; }
                 if (!Modes.Contains(mode) || (args.Length > 1 && !test)) throw new ArgumentException("Choose a game shortcut.");
-                if (!test) SetIcons();
                 Directory.CreateDirectory(cache);
                 Plain(cache);
-                using (File.Open(Path.Combine(cache, "session.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+                using (SetupGuard.OpenSession(cache))
                 {
-                    string profiles = Path.Combine(cache, "profiles");
-                    Directory.CreateDirectory(profiles);
-                    string original = Original(cache, test ? args[2] : null);
-                    if (original == null) return 0;
                     XElement map;
                     using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("layout.gz"))
                     using (var inflater = new GZipStream(stream, CompressionMode.Decompress))
                         map = XElement.Load(inflater);
                     if (Hash(Path.Combine(Mods, @".data\Flac.dll")) != (string)map.Attribute("decoder"))
                         throw new InvalidDataException("The audio decoder does not match this build.");
+                    SetupGuard.CheckEngine(Path.Combine(Mods, @".data\engine\gta3.exe"),
+                                           (string)map.Attribute("player"), Hash);
+                    if (!test) SetIcons();
+                    string profiles = Path.Combine(cache, "profiles");
+                    Directory.CreateDirectory(profiles);
+                    string original = Original(cache, test ? args[2] : null);
+                    if (original == null) return 0;
                     string ini = Path.Combine(profiles, "Beta.ini");
                     if (!File.Exists(ini)) File.Copy(Path.Combine(Mods, "modloader.ini"), ini);
                     Stage(cache, map);
@@ -194,7 +196,7 @@ namespace GtaCollection
             catch (Exception ex)
             {
                 if (test) File.WriteAllText(Path.Combine(cache, "error.log"), ex.ToString());
-                else MessageBox.Show(ex.Message, "Race'n'Chase", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                else MessageBox.Show(SetupGuard.Describe(ex), "Race'n'Chase", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
         }
