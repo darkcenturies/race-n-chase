@@ -175,7 +175,10 @@ namespace GtaCollection
                     string original = Original(cache, test ? args[2] : null);
                     if (original == null) return 0;
                     string ini = Path.Combine(profiles, "Beta.ini");
-                    if (!File.Exists(ini)) File.Copy(Path.Combine(Mods, "modloader.ini"), ini);
+                    // An interrupted December tester setup left its untouched default preset behind.
+                    // Preserve settings whenever the user has edited them.
+                    if (!File.Exists(ini) || Hash(ini) == "1f7b14159bbc361920225f9f023744b9d61c884ac959ce8b93f9ba7c4962d226")
+                        File.Copy(Path.Combine(Mods, "modloader.ini"), ini, true);
                     Stage(cache, map);
                     BetaAssets.Build(cache, original, cache, Root);
                     string cli = "-modprof \"GTA III Beta" + (mode == "--demo" ? "" : " Story") + "\"";

@@ -1,0 +1,83 @@
+"""Inputs for private standalone builds. Never fall back to a precompiled player."""
+import argparse
+import json
+from pathlib import Path
+import sys
+import subprocess
+
+from tools.collection.build import check_player_hold, verify_re3_release
+from verify import HERE, HOST, PRESET, digest, require
+
+ROOT = HERE.parent
+PLUGINS = ("re3.modules", "std.data", "std.fx", "std.movies", "std.scm", "std.sprites",
+           "std.stream", "std.text")
+
+
+def binaries(work):
+    engine = work / "engine/src/Release"
+    loader = work / "modloader/bin/Release"
+    return {
+        HOST: engine / "re3.exe",
+        "runtime/re3/ModLoaderMenu.dll": engine / "ModLoaderMenu.dll",
+        "runtime/re3/modloader.asi": loader / "modloader.asi",
+        **{"runtime/re3/modloader/.data/plugins/gta3/" + name + ".dll": loader / (name + ".dll")
+           for name in PLUGINS},
+    }
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+
+
+def revision():
+    require(not git("status", "--porcelain"), "Build from a clean checkout")
+    commit = git("rev-parse", "HEAD")
+    require(commit == git("rev-parse", "origin/main"), "Use fetched main")
+    return commit
+
+
+def record(work, commit):
+    """Call only after both Release targets have finished in a fresh work directory."""
+    require(revision() == commit, "Source revision changed during compilation")
+    files = binaries(work)
+    hashes = {name: digest(path) for name, path in files.items()}
+    verify_re3_release(files[HOST], hashes[HOST])
+    with (work / "compiled.json").open("x", encoding="utf-8") as f:
+        json.dump({"source": commit, "files": hashes}, f, indent=2, sort_keys=True)
+
+
+def inputs(work, pair):
+    lock = json.loads((HERE / "source-lock.json").read_bytes())
+    require(digest(pair) == lock["archive"], "Expected the locked 1.0 asset archive")
+    recorded = json.loads((work / "compiled.json").read_bytes())
+    expected = recorded["files"]
+    check_player_hold(expected[HOST])
+    commit = revision()
+    # Packaging-only changes do not require another engine build.
+    previous = recorded["source"]
+    require(len(previous) == 40 and all(c in "0123456789abcdef" for c in previous),
+            "Invalid build revision")
+    if previous != commit:
+        subprocess.run(["git", "merge-base", "--is-ancestor", previous, commit], cwd=ROOT, check=True)
+        require(not git("diff", "--name-only", previous, commit, "--", "src", "tools", "assets", "config",
+                        "modloader", "profiles", "prepare.py", "missions.py"),
+                "Engine inputs changed. Rebuild from the current revision")
+    files = binaries(work)
+    require(expected == {name: digest(path) for name, path in files.items()}, "Compiled outputs changed")
+    require(expected[HOST] != lock["host"], "The legacy player is not a source build")
+    verify_re3_release(files[HOST], expected[HOST])
+    files[PRESET] = ROOT / PRESET
+    return files, expected[HOST]
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--work", type=Path, required=True)
+    cli.add_argument("--generator")
+    args = cli.parse_args()
+    work = args.work.resolve()
+    commit = revision()
+    flags = ["--generator", args.generator] if args.generator else []
+    subprocess.run([sys.executable, "-B", ROOT / "prepare.py", "--work", work, "--compile", *flags],
+                   cwd=ROOT, check=True)
+    record(work, commit)
