@@ -354,6 +354,10 @@ static void VerifyBetaFrame()
             fprintf(f, "story=%d beta=%d keep_outfit=%d fonts=%d settings_match=%d direct_start=%d\n",
                     story, demo, outfit, font, valid, CollectionFeatures::IiiDemo());
             fprintf(f, "hud=%d\n", hud);
+            fprintf(f, "delivery=%d missions=%d reload=%d\nactive=%s\n",
+                    CollectionFeatures::Enabled("GTA_COLLECTION_DELIVERY"),
+                    int(CTheScripts::NumberOfMissionScripts), CollectionFeatures::ManualReload(),
+                    selected ? selected : "");
             fclose(f);
             betaComplete = valid && frame && ready && moved > 0.5f;
         }

@@ -1,6 +1,12 @@
 # Race'n'Chase with Open Beta 1.0
 
-## Three-shortcut Windows candidate
+## Shared mod selection in source
+
+- The isolated profile tests use the original package assets and the new preset. Both shortcuts resolved identical mod IDs and menu rows. Each of the 35 switches was changed, read back through the other shortcut and restored in both directions. Manual Reload also retained an older Story selection. The short mission used its own 1,332-byte script. The managed tests do not establish gameplay.
+- A preliminary Windows run produced all 35 matching menu entries and defaults. Across nine language files, the only addition to the campaign text was the mission completion key E3PASS. The partial live log recorded 31 successful switch changes and restorations, including Manual Reload.
+- Microsoft Defender initially passed the staged executable, then detected Trojan:Win32/Bearfoos.A!ml and removed the executable. Windows blocked the next launch with error 225. The cause is unresolved. The final profile changes have only been tested independently of the player. There is no approved replacement binary or ZIP. The base shortcut, full paired gameplay, mission completion and save isolation need verification on a cleared build.
+
+## Earlier three-shortcut Windows candidate
 
 The private candidate retains the reviewed 1.0 engine. Its 1,822 files differ from the original pair by the additional clean shortcut, regenerated Beta links and updated player notes. The original manifest and lock below identify the input. The output SHA-256 is `fb79e3898ec6b06ea31a0cc482b62eb02a45b9930abc3eb97e5c6d5e85348fdb`. CRCs, file checks, Microsoft Defender and Windows resolution of all three targets passed.
 

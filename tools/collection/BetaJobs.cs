@@ -105,6 +105,22 @@ namespace GtaCollection
             }
         }
 
+        // Compose Story first. Its fixed-offset edits must never run on the
+        // short mission. Keep every other overlay, including the PS2 dialogue.
+        internal static void StageDelivery(string scratch, string assets)
+        {
+            string source = Path.Combine(assets, @"data\main.scm");
+            byte[] data = File.ReadAllBytes(source);
+            using (var hash = SHA256.Create())
+                if (BitConverter.ToString(hash.ComputeHash(data)).Replace("-", "") !=
+                    "7C825C8D8ACAD616905F48CE97EF50BBA5B39F11DAB08E0458D484B250ADB544")
+                    throw new InvalidDataException("Unexpected delivery mission script.");
+            Compose(Path.Combine(scratch, @"data\main.scm"), tmp => File.WriteAllBytes(tmp, data));
+            string text = Path.Combine(assets, @"TEXT\american.gxt");
+            foreach (string file in Directory.GetFiles(Path.Combine(scratch, "TEXT"), "*.gxt"))
+                Compose(file, tmp => FrontendText.MergeRetailStory(file, text, tmp, "E3PASS"));
+        }
+
         internal static void StageHud(string scratch, IEnumerable<Mod> enabled)
         {
             string hud = Path.Combine(scratch, @"models\hud.txd");

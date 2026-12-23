@@ -368,7 +368,10 @@ namespace GtaCollection
                 var available = preset.Engine == edition.Engine ? mods : known.Where(m => m.Scope == "shared" || m.Scope == preset.Name || m.Scope == preset.ContentPreset).ToList();
                 if (!available.Any(m => m.Id == preset.DefaultMod)) continue;
                 LaunchProfile profile;
-                try { profile = preset.Name == edition.Name ? selected : Collection.ReadProfile(preset, available, true); }
+                try {
+                    var content = Collection.ContentEdition(preset);
+                    profile = content == edition ? selected : Collection.ReadProfile(content, available, true);
+                }
                 catch (InvalidDataException) { if (preset.Name == edition.Name) throw; else continue; }
                 foreach (string id in profile.Mods)
                 {
