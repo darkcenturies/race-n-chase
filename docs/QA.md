@@ -1,5 +1,18 @@
 # Race'n'Chase with Open Beta 1.0
 
+## Standalone build on hold
+
+On December 23, Windows Defender quarantined the December 23 tester engine during first launch from the standalone package. Windows reported Trojan:Win32/Bearfoos.A!ml on **modloader/.data/engine/gta3.exe**. The earlier packaging scan and gameplay checks predate this event. The classification is unresolved. Leave the file quarantined and do not install or distribute this candidate.
+
+| Item | SHA-256 from the build manifest |
+| --- | --- |
+| Engine | `7c11b4f279aeba6b7aa6d2ade5625a04d90ac3bb6322f37087cf8008892d65ca` |
+| ZIP | `35bacf41f97613960754175e5e2a2c2855bbb7e019a754735a4cf4a84964f21c` |
+
+Resolve the detection through security review before considering a release. Record the verdict, check the exact binary and repeat installation from a fresh extraction with real-time protection enabled. A clean on-demand scan alone cannot clear this hold.
+
+The session lock prevents concurrent setup and releases when the owning process exits. An existing lock file alone does not mean the session is busy. Do not delete the lock or the profile directory.
+
 ## Shared mod selection in source
 
 - The isolated profile tests use the original package assets and the new preset. Both shortcuts resolved identical mod IDs and menu rows. Each of the 35 switches was changed, read back through the other shortcut and restored in both directions. Manual Reload also retained an older Story selection. The short mission used its own 1,332-byte script. The managed tests do not establish gameplay.

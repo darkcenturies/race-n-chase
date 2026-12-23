@@ -12,7 +12,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 from package import candidate_preset
 from shortcuts import BASE
-from tools.collection.build import verify_re3_release, write_profile_shortcuts
+from tools.collection.build import check_player_hold, verify_re3_release, write_profile_shortcuts
 from verify import HERE, HOST, ICON_SOURCE, PRESET, digest, require
 from .recipes import Recipes, digest as sha
 
@@ -71,6 +71,7 @@ def destination(name, routes):
 
 
 def stage(archive, base, root, work):
+    check_player_hold(PLAYER)
     routes = layout()
     recipes = Recipes(base, archive)
     manifest = ET.Element("layout", player=PLAYER)
@@ -146,7 +147,7 @@ def compile_player(root, work, header, notices):
                     "/define:STANDALONE", "/reference:System.Xml.Linq.dll", "/reference:Microsoft.CSharp.dll",
                     "/win32icon:" + str(ICON_SOURCE), "/out:" + str(root / "gta3.exe"),
                     "/resource:recipes.gz,recipes.gz", "/resource:layout.gz,layout.gz",
-                    SOURCE / "Launcher.cs", HERE.parent / "tools/collection/BetaAssets.cs"], cwd=work, check=True)
+                    SOURCE / "Launcher.cs", SOURCE / "SetupGuard.cs", HERE.parent / "tools/collection/BetaAssets.cs"], cwd=work, check=True)
     with TemporaryDirectory(dir=root.anchor, prefix=".rnc-") as directory:
         folder = Path(directory)
         write_profile_shortcuts(folder, LAUNCH, portable_target="gta3.exe")
@@ -180,6 +181,7 @@ def check_mod_files(names):
 
 
 def build(pair, base, header, root, output):
+    check_player_hold(PLAYER)
     require(not output.with_suffix(".zip.sha256").exists() and not output.with_suffix(".manifest.json").exists(),
             "Choose a fresh manifest and checksum name")
     require(digest(pair) == PAIR, "Expected the reviewed December 23 tester ZIP")
