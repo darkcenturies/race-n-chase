@@ -268,6 +268,11 @@ template<int Slot> wchar* DrawMod(bool*, bool)
     return TheText.Get(mod.enabled ? "FEM_ON" : "FEM_OFF");
 }
 wchar* DrawEnabled(bool*, bool) { return TheText.Get(mods[selectedMod].enabled ? "FEM_ON" : "FEM_OFF"); }
+static wchar* DrawPriority(bool*, bool)
+{
+    static wchar text[128];
+    return Widen(std::to_string(mods[selectedMod].priority), text);
+}
 // Keep the native player model alive while its pack is disabled. The next
 // model selection or scene request resolves against the new set of files.
 struct AppearanceSwitches {
@@ -674,6 +679,8 @@ void RefreshCharacterSelection(bool defaultModelChanged)
 void ApplySwitch(re3mod::CollectionMod& mod)
 {
 #ifdef INTEGRATED_BETA
+    // A provider with launch priority zero was excluded from the live set.
+    if(!mod.initialPriority || BetaLive::requiresRestart(mod.id)) return;
     if(BetaLive::supported(mod.id)) {
         if(BetaLive::apply(mod.id,mod.enabled)) {
             if(mod.id=="pack-beta-cast") SkinSwitches()=AppearanceSwitches();
@@ -1072,8 +1079,11 @@ void ToggleMod(int8 action)
             break;
         }
     }
+    const int oldPriority = mod.priority;
+    if (!mod.enabled && !mod.priority) mod.priority = 50;
     mod.enabled = !mod.enabled;
     if (!profile.Write()) {
+        mod.priority = oldPriority;
         mod.enabled = !mod.enabled;
         if (replaced) replaced->enabled = true;
         return;
@@ -1083,10 +1093,11 @@ void ToggleMod(int8 action)
 #ifdef INTEGRATED_BETA
     // Do not save an unsuccessful hot change as enabled. The only intentional
     // difference between requested and applied state is the pending script.
-    if(BetaLive::supported(mod.id) && mod.applied != mod.enabled &&
+    if(mod.initialPriority && BetaLive::supported(mod.id) && mod.applied != mod.enabled &&
        !(mod.id=="iii-beta-demo" && BetaLiveScriptPending())) {
         std::ofstream("live-errors.txt",std::ios::app) << mod.id << " apply failed\n";
         mod.enabled = mod.applied;
+        mod.priority = oldPriority;
         if(replaced)replaced->enabled = true;
         if(profile.Write()){
             if(replaced)ApplySwitch(*replaced);
@@ -1096,6 +1107,27 @@ void ToggleMod(int8 action)
     }
 #endif
 }
+
+#ifdef INTEGRATED_BETA
+void ChangePriority(int8 action)
+{
+    if (action == FEOPTION_ACTION_FOCUSLOSS) return;
+    auto& mod = mods[selectedMod];
+    const int old = mod.priority;
+    mod.priority = action == FEOPTION_ACTION_SELECT ? 50 :
+        std::clamp(old + (action == FEOPTION_ACTION_LEFT ? -1 : 1), 0, 100);
+    if (old == mod.priority) return;
+    if (!mod.priority && mod.enabled) {
+        ToggleMod(FEOPTION_ACTION_SELECT);
+        if (mod.enabled) {
+            mod.priority = old;
+            profile.Write();
+        }
+    } else if (!profile.Write()) {
+        mod.priority = old;
+    }
+}
+#endif
 
 wchar* Inactive(bool* disabled, bool)
 {
@@ -1183,6 +1215,12 @@ void RegisterRow(ModMenu::Page page, ModMenu::Action action, int index, const ch
     case ModMenu::Previous: AddAction(key, nullptr, ShiftPage<-1>); break;
     case ModMenu::Next: AddAction(key, nullptr, ShiftPage<1>); break;
     case ModMenu::Toggle: AddAction(key, DrawEnabled, ToggleMod); break;
+    case ModMenu::Priority:
+#ifdef INTEGRATED_BETA
+        if (!CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000"))
+            AddAction(key, DrawPriority, ChangePriority);
+#endif
+        break;
     case ModMenu::Hint: AddAction(key, Inactive, nullptr); break;
     }
 }
@@ -1669,6 +1707,7 @@ const char* CollectionModMenu::DependencyHint(const char* name)
         if(m.id=="e3-ambient-occlusion" && !CollectionBetaAoSupported())return "Depth textures unavailable";
         if(m.id=="iii-beta-demo" && BetaLiveScriptPending())return "Applies on New Game";
 #endif
+        if (m.priority != m.initialPriority) return "Restart to apply priority";
         if (m.enabled != m.applied)
             return m.id == "world-city" ? "Relaunch to load the selected city layout" : "Restart to apply";
         return "No pending change";

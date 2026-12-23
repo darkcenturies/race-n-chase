@@ -93,8 +93,8 @@ public:
             if(mod.name.size()>=capacity)return false;
             std::memcpy(name,mod.name.c_str(),mod.name.size()+1);
             *enabled=mod.enabled;
-            *priority=50;
-            *restart=3; // Collection owns priority. The engine reports live application and pending changes.
+            *priority=mod.priority;
+            *restart=3; // The integrated menu reports pending changes.
             return true;
         }
         auto mods=loader.mods.GetModsByName();if(index>=mods.size() || !name || !capacity || !enabled || !priority || !restart)return false;
@@ -112,9 +112,12 @@ public:
             for(auto& mod:profile->mods){
                 if(mod.name!=name)continue;
                 const bool before=mod.enabled;
-                mod.enabled=enabled!=0;
+                const int oldPriority=mod.priority;
+                mod.priority=priority;
+                mod.enabled=enabled!=0 && priority!=0;
                 if(profile->Write())return true;
                 mod.enabled=before;
+                mod.priority=oldPriority;
                 return false;
             }
             return false;

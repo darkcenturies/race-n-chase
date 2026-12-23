@@ -190,7 +190,7 @@ namespace GtaCollection
         }
 
         internal static void Save(Edition edition, HashSet<string> selection, List<Mod> available,
-            Action<HashSet<string>, HashSet<string>, HashSet<string>> change = null)
+            Action<HashSet<string>, HashSet<string>, HashSet<string>> change = null, Dictionary<Mod, int> priorities = null)
         {
             Edit(lines => {
                 // A Story menu edit must not erase the Demo choice in a legacy INI.
@@ -213,6 +213,8 @@ namespace GtaCollection
                         Set(lines, "Story", "PausedMods", storyPaused);
                     }
                 }
+                if (priorities != null)
+                    SetPriorities(lines, edition, priorities.ToDictionary(p => p.Key.Id, p => p.Value, StringComparer.OrdinalIgnoreCase));
                 var folders = available.Where(TrackFolder).Select(m => m.Id).ToArray();
                 if (folders.Length != 0 || lines.Contains(Key("Beta", "KnownFolders")))
                     Set(lines, "Beta", "KnownFolders", folders);
@@ -228,15 +230,20 @@ namespace GtaCollection
                 .Where(s => Local.Contains(s.Split('=')[0].Trim())));
         }
 
-        internal static void SetPriority(Edition edition, string id, int value)
+        internal static void SetPriorities(Edition edition, Dictionary<string,int> values)
         {
-            string scope = Local.Contains(id) ? Child(edition) : "Beta";
-            Edit(lines => {
-                var entries = Section(lines, scope, "Priority")
-                    .Where(s => s.Split('=')[0].Trim() != id).ToList();
-                entries.Add(id + "=" + value);
-                Set(lines, scope, "Priority", entries);
-            });
+            Edit(lines => SetPriorities(lines, edition, values));
+        }
+
+        static void SetPriorities(List<string> lines, Edition edition, Dictionary<string, int> values)
+        {
+            foreach (var group in values.GroupBy(pair => Local.Contains(pair.Key) ? Child(edition) : "Beta"))
+            {
+                var entries = Section(lines, group.Key, "Priority")
+                    .Where(s => !values.ContainsKey(s.Split('=')[0].Trim())).ToList();
+                entries.AddRange(group.Select(p => p.Key + "=" + p.Value));
+                Set(lines, group.Key, "Priority", entries);
+            }
         }
     }
 }

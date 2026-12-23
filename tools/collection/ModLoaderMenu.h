@@ -5,7 +5,7 @@
 // process exit. All frame data and output buffers belong to the caller.
 namespace ModMenu {
 enum Page : int32_t { Configuration, Modifications, Detail };
-enum Action : int32_t { Config, Refresh, List, Back, Entry, Previous, Next, Toggle, Hint };
+enum Action : int32_t { Config, Refresh, List, Back, Entry, Previous, Next, Toggle, Hint, Priority };
 struct Item { const char* id; const char* name; int32_t enabled, waiting; };
 using Register = void (*)(Page, Action, int32_t, const char*);
 struct Api {

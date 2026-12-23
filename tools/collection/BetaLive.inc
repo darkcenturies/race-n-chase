@@ -37,7 +37,7 @@ extern bool BetaLiveScript(const char*,const char*,bool);
 extern bool BetaLiveScriptPending();
 extern bool BetaLiveScriptReady();
 #include "BetaLiveStreams.inc"
-using LivePrepare=int (WINAPI*)(char*,int);
+using LivePrepare=int (WINAPI*)(const char*,char*,int);
 static LivePrepare betaComposer;
 extern "C" __declspec(dllexport) void WINAPI CollectionRegisterLive(LivePrepare prepare) {
     betaComposer=prepare;
@@ -51,12 +51,19 @@ static bool visual(const std::string& id) {
            id=="beta-manana-horn" || id=="beta-shot-kick" || id=="beta-player-walk" || id=="e3-colour-filter" || id=="e3-light-glows" ||
            id=="e3-lit-tiles" || id=="beta-no-light-streaks" || id=="beta-headlight-flares";
 }
+// Stream indices, world placements and compound HUD/script edits have no
+// independent file reader. Keep the requested change for the next launch.
+static bool requiresRestart(const std::string& id) {
+    static const std::set<std::string> ids={
+        "pack-beta-cast","pack-beta-city","pack-beta-vehicles","pack-beta-peds",
+        "pack-beta-radar","pack-beta-story-cars","pack-beta-finish"
+    };
+    return ids.count(id)!=0;
+}
 static bool supported(const std::string& id) {
     static const std::set<std::string> ids={
-        "pack-beta-cast","pack-beta-city","pack-beta-vehicles","pack-beta-animations",
-        "iii-beta-demo","pack-beta-loading","beta-paramedic","beta-darkel","pack-beta-peds",
-        "pack-beta-radar","pack-beta-audio","pack-beta-sounds","pack-beta-story-cars",
-        "pack-beta-finish","pack-beta-world","beta-alpha-sidearms",
+        "pack-beta-animations","iii-beta-demo","pack-beta-loading","beta-paramedic","beta-darkel",
+        "pack-beta-audio","pack-beta-sounds","pack-beta-world","beta-alpha-sidearms",
         "e3-weather","e3-ambient-occlusion"
     };
     return betaComposer && (ids.count(id) || visual(id)) && !(id=="pack-beta-loading" && CollectionFeatures::BetaStory());
@@ -109,7 +116,7 @@ static bool apply(const std::string& id,bool enabled) try {
         return true;
     }
     char path[1024]={};
-    if (!betaComposer(path,sizeof(path))) return false;
+    if (!betaComposer(id.c_str(),path,sizeof(path))) return false;
     const fs::path root(path);
     auto sync=[&](const char* file,const char* dest=nullptr) {
         if(!dest)dest=file;

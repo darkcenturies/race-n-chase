@@ -95,17 +95,12 @@ namespace GtaCollection
             }
         }
 
-        internal bool Write(string key, string destination, int priority, Dictionary<string, Mod> owners)
+        internal bool Write(string key, string destination, Mod blue, Dictionary<string, Mod> owners)
         {
             int id;
             if (!pictures.TryGetValue(key, out id)) return false;
             Mod other;
-            if (owners.TryGetValue(key, out other))
-            {
-                if (other.Priority == priority)
-                    throw new InvalidDataException("Set different priorities for Blue Loading Screens and " + other.Name);
-                if (other.Priority > priority) return false;
-            }
+            if (owners.TryGetValue(key, out other) && ModPriorities.Wins(other, blue)) return false;
 
             byte[] input = Original(id);
             // Convert D3D8 PAL8 to a single 32-bit BGRA raster. Keep the entire

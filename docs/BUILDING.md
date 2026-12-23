@@ -57,6 +57,14 @@ On first launch the [importer](../standalone/RetailData.cs) copies approved game
 
 The root **gta3.exe** launches the source-built game. The **modloader** directory contains 53 shared features, the E3 mission and a private **.data** directory. Both Open Beta modes use the same mod selection and separate saves. The classic shortcut uses the embedded Clean re3 profile. Its mod selection starts empty. Shared framework switches and user folders remain available in Mod Loader. The classic profile saves changes independently of Open Beta. First launch resolves shortcut icons and initializes settings under **%LOCALAPPDATA%/Race-n-Chase/Open Beta**. An untouched preset from the tester or the 35-switch standalone is replaced with the source preset. Customized settings are preserved.
 
+### Mod priorities
+
+The integrated menu uses the [Mod Loader](https://github.com/thelink2012/modloader) range of 0 through 100. Left and right change priority. Select resets it to 50. Zero disables the mod. Higher priorities load last and win file conflicts. Equal priorities load in case-insensitive folder order. Settings persist when the game closes normally and take effect on restart.
+
+The 53-switch preset shows 50 on 49 rows. Beta Timecycle, Cartel Summer D, Canopy Shadows and Petrol Advertising use 100 to override competing files. A group with mixed priorities displays 50 and keeps its internal file order until the player changes that row. Changing a group sets every member to the chosen value and can change which assets win within the group.
+
+Live changes reuse the running session. File readers resolve their own data from the enabled mods and original files. Beta Cast, City & Roads, Beta Vehicles, Pedestrians, Radar, Story Mission Revisions and Vehicle Finish now wait for a restart. Test those changes across launches. A pending setting alone does not verify its effect in the game.
+
 ## Legacy three-shortcut package
 
 The private candidate keeps the original executable and its two profile sections. It disables Beta Menu Colours by removing just that entry from the enabled list. The overlay remains available. The three shortcuts use the bundled Claude icon independently of the executable’s embedded artwork. A replacement player needs security clearance, complete runtime checks and a new release lock before packaging.

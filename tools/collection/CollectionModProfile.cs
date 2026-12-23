@@ -240,7 +240,7 @@ namespace GtaCollection
         }
 
         static void ChangeLinked(Edition edition, List<Mod> mods, HashSet<string> requested,
-                                 HashSet<string> selected, Func<Mod, string> menuPack, bool preview)
+                                 HashSet<string> selected, Func<Mod, string> menuPack, bool preview, Dictionary<Mod, int> updated)
         {
             var packs = LinkedPacks(edition, mods, selected, menuPack);
             if (requested.Except(packs.Select(p => p.Id)).Any())
@@ -274,7 +274,7 @@ namespace GtaCollection
                 Collection.Resolve(edition, mods, selected);
             };
             if (preview) apply(PortableBeta.PausedParts(edition), null, null);
-            else PortableBeta.Save(edition, selected, mods, apply);
+            else PortableBeta.Save(edition, selected, mods, apply, updated);
         }
 
         static List<BetaPack> BetaPacks(Edition edition, List<Mod> mods, Func<Mod, string> menuPack)
@@ -415,8 +415,11 @@ namespace GtaCollection
                 string name = title(group);
                 bool variant = variants.Contains(group.Key);
                 bool enabled = variant ? active.Contains(group.Key) : group.Any(m => selected.Mods.Contains(m.Id));
+                int priority = group.All(m => m.Priority == mod.Priority) ? mod.Priority : ModPriorities.Default;
+                if (priority == 0) enabled = false;
                 if (!linked && !variant && enabled && group.Any(m => !selected.Mods.Contains(m.Id))) name += " (partial)";
                 catalog.Add("mod\t" + group.Key + "\t" + (enabled ? "1" : "0") + "\t" + Label(name));
+                catalog.Add("priority\t" + group.Key + "\t" + priority);
                 int mask = 0;
                 foreach (var member in group)
                 {
@@ -455,6 +458,12 @@ namespace GtaCollection
                 .Select(ch => ch >= ' ' && ch <= '~' ? ch : ' '));
         }
 
+        internal static string[] LiveMembers(Edition edition, List<Mod> mods, LaunchProfile snapshot, string id)
+        {
+            var pack = LinkedPacks(edition, mods, snapshot.Mods, MenuPack(edition, mods)).Single(p => p.Id == id);
+            return pack.Members.Select(m => m.Id).ToArray();
+        }
+
         internal static bool Commit(string scratch, Edition edition, List<Mod> available)
         {
             if (!File.Exists(Path.Combine(scratch, "collection-mod-changes.txt"))) return false;
@@ -473,14 +482,38 @@ namespace GtaCollection
             var lines = File.ReadAllLines(path);
             if (lines.LastOrDefault() != "# complete")
                 throw new InvalidDataException("Mod Configuration could not finish saving the mod list.");
-            var candidate = Collection.ParseProfile(lines.Take(lines.Length - 1), edition);
+            var changes = lines.Take(lines.Length - 1).ToArray();
+            var candidate = Collection.ParseProfile(changes.Where(s => !s.StartsWith("# priority\t")), edition);
             bool preview = snapshot != null;
             var previous = preview ? new LaunchProfile(new HashSet<string>(snapshot.Mods)) :
                 Collection.ReadProfile(edition, available, true);
             var menuPack = MenuPack(edition, available);
+            var updated = new Dictionary<Mod, int>();
+            var edits = changes.Where(s => s.StartsWith("# priority\t")).ToList();
+            if (edits.Count != 0)
+            {
+                var groups = PortableBeta.Active(edition) ?
+                    LinkedPacks(edition, available, previous.Mods, menuPack).ToDictionary(p => p.Id, p => p.Members.ToArray()) :
+                    available.GroupBy(m => menuPack(m) ?? m.Id).ToDictionary(g => g.Key, g => g.ToArray());
+                foreach (string edit in edits)
+                {
+                    var fields = edit.Split('\t');
+                    int value;
+                    if (fields.Length != 3 || !groups.ContainsKey(fields[1]) ||
+                        !int.TryParse(fields[2], out value) || value < 0 || value > 100)
+                        throw new InvalidDataException("Invalid mod priority");
+                    if (value == 0) candidate.Mods.Remove(fields[1]);
+                    foreach (Mod part in groups[fields[1]])
+                    {
+                        if (updated.ContainsKey(part)) throw new InvalidDataException("Duplicate priority");
+                        updated.Add(part, value);
+                    }
+                }
+            }
             if (PortableBeta.Active(edition))
             {
-                ChangeLinked(edition, available, candidate.Mods, previous.Mods, menuPack, preview);
+                ChangeLinked(edition, available, candidate.Mods, previous.Mods, menuPack, preview, updated);
+                if (!preview) foreach (var edit in updated) edit.Key.Priority = edit.Value;
                 return previous;
             }
             foreach (var group in available.GroupBy(menuPack).Where(g => g.Key != null))
@@ -498,7 +531,12 @@ namespace GtaCollection
             }
             foreach (var pack in BetaPacks(edition, available, menuPack))
                 pack.Expand(candidate.Mods, previous.Mods);
-            if (!preview) Collection.SaveProfile(edition, available, candidate);
+            if (!preview)
+            {
+                Collection.SaveProfile(edition, available, candidate);
+                if (updated.Count > 0) ModPriorities.SaveChanges(edition, updated);
+                foreach (var edit in updated) edit.Key.Priority = edit.Value;
+            }
             return candidate;
         }
     }

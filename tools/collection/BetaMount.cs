@@ -46,23 +46,7 @@ namespace GtaCollection
 
         // A live composition is a disposable sibling of the locked session.
         // It must never enter save recovery or delete any other mount.
-        internal static bool IsAlternate(string session, string alternate)
-        {
-            string prefix = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(session)), "L");
-            string full = Path.GetFullPath(alternate);
-            return full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
-                full.Length == prefix.Length + 12 && full.Substring(prefix.Length).All(Uri.IsHexDigit);
-        }
-
-        internal static void DiscardAlternate(string session, string alternate)
-        {
-            if (!IsAlternate(session, alternate)) throw new IOException("Unexpected live staging path.");
-            if (!Directory.Exists(alternate)) return;
-            new BetaMount(alternate, null, true);
-            Directory.Delete(alternate, true);
-        }
-
-        internal BetaMount(string folder, string edition, bool alternate = false)
+        internal BetaMount(string folder, string edition)
         {
             root = folder;
             for (var dir = new DirectoryInfo(root); dir != null && dir.FullName != Collection.Root; dir = dir.Parent)
@@ -72,9 +56,6 @@ namespace GtaCollection
             BetaSession.CheckTree(root);
             if (!File.Exists(Path.Combine(root, Owner)) || File.ReadAllText(Path.Combine(root, Owner)) != Marker)
                 throw new IOException("Unrecognized directory at " + root);
-            if (alternate && (File.Exists(Path.Combine(root, BetaSession.Owner)) ||
-                Directory.Exists(Path.Combine(root, "userfiles"))))
-                throw new IOException("Unexpected session data in a live staging directory.");
             if (File.Exists(Path.Combine(root, BetaSession.Owner)))
                 BetaSession.RecoverChecked(root, edition, true);
             else
@@ -92,7 +73,7 @@ namespace GtaCollection
         {
             string live = Path.Combine(root, "collection-live");
             if (!Directory.Exists(live)) return;
-            foreach (string name in new[] { "beta-options", "beta-stream", "pack-beta-audio", "pack-beta-sounds" })
+            foreach (string name in new[] { "beta-options", "priority", "beta-stream", "pack-beta-audio", "pack-beta-sounds" })
             {
                 // Audio decoders can keep these banks open until process exit.
                 // Clear their links on the next launch, after checking ownership.

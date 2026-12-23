@@ -108,7 +108,7 @@ namespace GtaCollection
                     Mod owner;
                     string destination = target ?? relative;
                     if (owners != null && destination != null && owners.TryGetValue(destination, out owner) &&
-                        owner.Priority > mod.Priority) continue;
+                        ModPriorities.Wins(owner, mod)) continue;
                     if (asset.Key.StartsWith(@"collision-overlays\", StringComparison.OrdinalIgnoreCase))
                     {
                         if (relative == null || !Paths.Equals(target, relative) || !Paths.Equals(extension, ".col"))
@@ -156,6 +156,8 @@ namespace GtaCollection
                             Dictionary<string, string> members;
                             if (!streams.TryGetValue(archive, out members))
                                 streams.Add(archive, members = new Dictionary<string, string>(Paths));
+                            Dictionary<string, List<string>> priorPatches;
+                            if (streamedOverlays.TryGetValue(archive, out priorPatches)) priorPatches.Remove(name);
                             Add(members, name, asset.Value);
                             continue;
                         }
@@ -177,6 +179,9 @@ namespace GtaCollection
                             command = "CDIMAGE ";
                         if (command != null) datExtras.Add(command + target.Replace('\\', '/'));
                     }
+                    // A later whole file supersedes earlier patches in the same tier.
+                    collisionOverlays.Remove(target);
+                    textureOverlays.Remove(target);
                     Add(direct, target, asset.Value);
                     if (edition.Engine == "reVC" && ViceTexturePaths.Contains(target))
                         nativeTextures[target] = Path.Combine("modloader", mod.Id, target);
@@ -323,7 +328,7 @@ namespace GtaCollection
                             if (Paths.Equals(BitConverter.ToString(sha.ComputeHash(record.Value)).Replace("-", ""),
                                 "fe42410bb6fa5f8e14b548d05f6099471d2b1c41870d2a4e3e27965ef7008cba")) continue;
                     }
-                    replacements.Add(record.Key, record.Value);
+                    replacements[record.Key] = record.Value;
                 }
             string temp = target + ".collision-overlay.tmp";
             try {
@@ -389,16 +394,16 @@ namespace GtaCollection
             var replacements = new Dictionary<string, ArraySegment<byte>>(Paths);
             foreach (string source in sources)
             {
-                int before = replacements.Count;
+                var seen = new HashSet<string>(Paths);
                 foreach (var part in DictionaryParts(File.ReadAllBytes(source)))
                 {
                     string name = TextureName(part);
                     if (name == null || (allowVariants && !names.Contains(name))) continue;
-                    if (name.Length == 0 || replacements.ContainsKey(name))
+                    if (name.Length == 0 || !seen.Add(name))
                         throw new InvalidDataException("Conflicting texture overlay in " + source + ": " + name);
-                    replacements.Add(name, part);
+                    replacements[name] = part;
                 }
-                if (allowVariants && replacements.Count == before)
+                if (allowVariants && seen.Count == 0)
                     throw new InvalidDataException("No matching texture variant from " + source + " in " + destination);
             }
             for (int i = 0; i < chunks.Count; ++i)
@@ -424,6 +429,29 @@ namespace GtaCollection
                 Collection.MoveToSession(temp, destination);
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
+        }
+
+        // Match a loose file exactly as startup does when the consumer has a
+        // unique game path. Archive members and patches are separate resources.
+        internal static string LiveSource(Mod mod, string key, bool unique)
+        {
+            if (mod.DropInAssets == null)
+            {
+                if (String.IsNullOrEmpty(mod.AssetRoot)) return null;
+                string file = Path.Combine(mod.AssetRoot, key);
+                return File.Exists(file) ? file : null;
+            }
+            string path;
+            if (mod.DropInAssets.TryGetValue(key, out path)) return path;
+            foreach (var item in mod.DropInAssets)
+            {
+                if (!Paths.Equals(Path.GetFileName(item.Key), Path.GetFileName(key)) ||
+                    item.Key.StartsWith(@"texture-overlays\", StringComparison.OrdinalIgnoreCase) ||
+                    item.Key.IndexOf(@".img\", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                string relative = GameRelative(item.Key);
+                if (Paths.Equals(relative, key) || (unique && relative == null)) return item.Value;
+            }
+            return null;
         }
 
         static string GameRelative(string path)
@@ -541,7 +569,9 @@ namespace GtaCollection
                 // Independent map sectors can opt out of the same precomputed visibility cache.
                 if (Paths.Equals(target, @"data\cullzone.dat") && new FileInfo(other).Length == 0 &&
                     new FileInfo(source).Length == 0) return;
-                throw new InvalidDataException("Two drop-in files replace " + target + ": " + other + " and " + source);
+                // Providers arrive in loader order. Last installed wins a tie.
+                files[target] = source;
+                return;
             }
             files.Add(target, source);
         }

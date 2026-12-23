@@ -14,6 +14,8 @@ struct CollectionMod {
     bool applied = enabled;
     unsigned mask = 0;
     std::string needs;
+    int priority = 50;
+    int initialPriority = 50;
 };
 struct CollectionProfile {
     std::wstring root;
@@ -51,6 +53,11 @@ struct CollectionProfile {
             std::getline(row, type, '\t');
             std::getline(row, id, '\t');
             if (type == "edition") std::istringstream(id) >> edition;
+            if (type == "priority" && !mods.empty() && id == mods.back().id) {
+                int value;
+                if (!(row >> value) || value < 0 || value > 100) return false;
+                mods.back().initialPriority = mods.back().priority = value;
+            }
             if (type == "info" && !mods.empty() && id == mods.back().id) {
                 if (std::getline(row, enabled, '\t')) std::istringstream(enabled) >> mods.back().mask;
                 std::getline(row, mods.back().needs);
@@ -64,8 +71,11 @@ struct CollectionProfile {
     bool Write() const
     {
         std::ofstream output((root + L"/collection-mod-changes.txt").c_str(), std::ios::trunc);
-        for (const auto& mod : mods)
+        for (const auto& mod : mods) {
             if (mod.enabled) output << mod.id << '\n';
+            if (mod.initialPriority != mod.priority)
+                output << "# priority\t" << mod.id << '\t' << mod.priority << '\n';
+        }
         output << "# complete\n";
         output.close();
         return bool(output);

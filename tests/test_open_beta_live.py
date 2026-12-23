@@ -1,4 +1,4 @@
-"""Offline contracts for the integrated III Beta player and live profile composer.
+"""Offline contracts for the integrated III Beta player and file priority resolver.
 
 The managed probe uses a temporary linked profile. Native checks exercise the
 source generator without building a game or reporting a gameplay result.
@@ -61,8 +61,7 @@ class Probe {
             Check(weather[1].Priority == 72, "explicit weather priority lost");
             File.WriteAllText(ini, initial + priorities);
             ModPriorities.Load(edition, weather);
-            Check(weather[1].Priority > weather[0].Priority && weather[2].Priority > weather[0].Priority,
-                "optional weather hidden by Portland Streets");
+            Check(weather[1].Priority == 50 && weather[2].Priority == 50, "hidden priority override");
             var profile = Collection.ReadProfile(edition, parts, true);
             CollectionModProfile.Stage(scratch, edition, parts, profile);
             var rows = File.ReadLines(Path.Combine(scratch, "collection-mod-catalog.txt"))
@@ -85,6 +84,26 @@ class Probe {
                 Check(profile.Mods.SetEquals(want), "save changed another effect: " + id);
                 var sibling = Collection.Editions.Single(e => e.ContentPreset == "GTA III Beta" && e != edition);
                 Check(Collection.ReadProfile(sibling, parts, true).Mods.SetEquals(want), "sibling lost effect: " + id);
+            }
+            foreach (int priority in new [] { 73, 0, 100, 50 }) {
+                switches.Add("e3-weather");
+                var weatherMod = parts.Single(m => m.Id == "e3-weather");
+                int before = weatherMod.Priority;
+                File.WriteAllLines(receipt, switches.Concat(new [] { "# priority\te3-weather\t" + priority, "# complete" }));
+                CollectionModProfile.MenuSelection(scratch, edition, parts, profile);
+                Check(weatherMod.Priority == before, "preview changed priority");
+                CollectionModProfile.Commit(scratch, edition, parts);
+                var other = Collection.Editions.Single(e => e.ContentPreset == "GTA III Beta" && e != edition);
+                ModPriorities.Load(other, parts);
+                profile = Collection.ReadProfile(other, parts, true);
+                Check(weatherMod.Priority == priority && profile.Mods.Contains("e3-weather") == (priority != 0),
+                      "priority did not persist across shortcuts");
+            }
+            var prior = File.ReadAllText(ini);
+            foreach (var edit in new [] { "e3-weather\t101", "e3-weather\t-1", "unknown\t50", "e3-weather\t3\n# priority\te3-weather\t4" }) {
+                File.WriteAllLines(receipt, switches.Concat(new [] { "# priority\t" + edit, "# complete" }));
+                Reject(() => CollectionModProfile.Commit(scratch, edition, parts));
+                Check(File.ReadAllText(ini) == prior, "bad priority modified settings");
             }
             switches.Remove("pack-beta-world");
             File.WriteAllLines(receipt, switches.Concat(new [] { "# complete" }));
@@ -124,29 +143,50 @@ class Probe {
                     "restoring city lost saved alternatives or changed sibling");
         } finally { File.WriteAllBytes(ini, saved); }
     }
-    static void CheckCallback(string session, string alternate) {
-        var method = typeof(DirectBeta).GetMethod("ComposeLive", BindingFlags.Static | BindingFlags.NonPublic);
-        const string active = "GTA_COLLECTION_ACTIVE", menu = "GTA_COLLECTION_MOD_MENU",
-                     trainer = "GTA_COLLECTION_TRAINER_PROFILE";
-        Environment.SetEnvironmentVariable(menu, session);
-        Environment.SetEnvironmentVariable(trainer, "keep");
-        var output = Marshal.AllocHGlobal(1024);
-        try {
-            foreach (var requested in new [] { "|beta-radios-lite|", "|beta-sideways-hand|beta-radios-lite|" }) {
-                Action<ProcessStartInfo> compose = stage => {
-                    Check(stage.WorkingDirectory == alternate && stage.EnvironmentVariables.Count == 0,
-                          "staging inherited the active environment");
-                    stage.EnvironmentVariables[active] = requested;
-                    stage.EnvironmentVariables[menu] = alternate;
-                    stage.EnvironmentVariables[trainer] = "wrong";
-                };
-                int ok = (int)method.Invoke(null, new object[] { alternate, compose, output, 1024 });
-                Check(ok == 1 && Marshal.PtrToStringAnsi(output) == alternate, "wrong native path");
-                Check(Environment.GetEnvironmentVariable(active) == requested &&
-                      Environment.GetEnvironmentVariable(menu) == session &&
-                      Environment.GetEnvironmentVariable(trainer) == "keep", "live environment leaked");
-            }
-        } finally { Marshal.FreeHGlobal(output); }
+    static void CheckProviders(string session) {
+        const string key = @"data\timecyc.dat";
+        var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var source = Path.Combine(Collection.Root, "timecyc.dat");
+        File.WriteAllText(source, "base");
+        files.Add(key, source);
+        files.Add("gta3.exe", source);
+        var city = Part("city");
+        var weather = Part("weather");
+        var both = new [] { weather, city };
+        foreach (var m in both) {
+            var path = Path.Combine(Collection.Root, m.Id + ".dat");
+            File.WriteAllText(path, m.Id);
+            m.DropInAssets = new Dictionary<string,string> { {key, path} };
+        }
+        Func<string> read = () => {
+            var dir = DirectBeta.ResolveFiles(session, "e3-weather", files, both, true, null);
+            Check(Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Length == 1, "staged unrelated files");
+            var game = Collection.Editions.Single(e => e.IsBetaStory);
+            var startup = Path.Combine(session, key);
+            Directory.CreateDirectory(Path.GetDirectoryName(startup));
+            File.Copy(source, startup, true);
+            foreach (var group in ModPriorities.Ordered(both).GroupBy(m => m.Priority))
+                DropInMods.Apply(session, game, false, false, files.Keys, group.ToList(),
+                    new Dictionary<string, Mod>(), new HashSet<string>(), null, new List<FileStream>());
+            var winner = File.ReadAllText(Path.Combine(dir, key));
+            Check(winner == File.ReadAllText(startup), "startup and live winners differ");
+            return winner;
+        };
+        city.Priority = 99;
+        weather.Priority = 100;
+        Check(read() == "weather", "weather winner");
+        weather.Priority = 72;
+        Check(read() == "city", "manual priority lost");
+        weather.Priority = 99;
+        Check(read() == "weather" && ModPriorities.Wins(weather, city), "folder tie");
+        weather.DropInAssets = new Dictionary<string,string> { {"timecyc.dat", weather.DropInAssets[key]} };
+        Check(read() == "weather", "bare filename failed to override the mounted path");
+        weather.Priority = 0;
+        Check(read() == "city", "priority zero");
+        city.Priority = 0;
+        Check(read() == "base" && File.ReadAllText(source) == "base", "base fallback");
+        Reject(() => DirectBeta.ResolveFiles(session, "../unknown", files, both, true, null));
+        Reject(() => new BetaMount(session, null));
     }
     static void Main(string[] args) {
         Check(Collection.Root == args[0], "probe escaped the synthetic root");
@@ -237,6 +277,10 @@ class Probe {
                 CollectionModProfile.Stage(stage, content, mods, selection);
                 var menu = File.ReadAllLines(Path.Combine(stage, "collection-mod-catalog.txt"));
                 Check(menu.Count(line => line.StartsWith("mod\t")) == int.Parse(args[3]), "wrong menu size");
+                Check(menu.Count(line => line.StartsWith("priority\t")) == int.Parse(args[3]), "missing priority rows");
+                Check(menu.Contains("priority\te3-weather\t100") &&
+                      mods.Single(m => m.Id == "beta-campus-heights").Priority > mods.Single(m => m.Id == "beta-story-cars").Priority,
+                      "timecycle or script conflict");
                 Check(menu.Contains("mod\tbeta-menu-colours\t0\tBeta Menu Colours") &&
                       !enabled.Contains(Collection.BetaMenuColours), "coloured menu should start off");
                 var current = menu.Concat(enabled).ToArray();
@@ -262,6 +306,20 @@ class Probe {
                     Check(selection.Mods.SetEquals(Collection.ReadProfile(content, mods, false).Mods),
                           "different components after restore: " + row[1]);
                 }
+                var presetBytes = File.ReadAllBytes(ini);
+                try {
+                    // Edit every row, including packs whose members initially use different priorities.
+                    var overrides = rows.Select((row, i) => "# priority\t" + row[1] + "\t" + (i + 1)).ToArray();
+                    File.WriteAllLines(changes, switches.Concat(overrides).Concat(new[] { "# complete" }));
+                    Check(CollectionModProfile.Commit(stage, content, mods), "priority receipt");
+                    var sibling = Collection.ContentEdition(other);
+                    var reread = Collection.Discover(sibling, args[1]);
+                    var restored = Collection.ReadProfile(sibling, reread, false);
+                    CollectionModProfile.Stage(stage, sibling, reread, restored);
+                    var after = File.ReadAllLines(Path.Combine(stage, "collection-mod-catalog.txt"));
+                    Check(overrides.All(o => after.Contains(o.Substring(2))), "lost priority in other shortcut");
+                    Check(restored.Mods.SetEquals(selection.Mods), "priority changed the selection");
+                } finally { File.WriteAllBytes(ini, presetBytes); ModPriorities.Load(content, mods); }
                 if (launch != content) {
                     Directory.CreateDirectory(Path.Combine(stage, "data"));
                     Directory.CreateDirectory(Path.Combine(stage, "TEXT"));
@@ -283,24 +341,10 @@ class Probe {
         File.WriteAllText(ini, saved);
         foreach (var edition in Collection.Editions.Where(e => e.ContentPreset == "GTA III Beta")) {
             string scratch = Path.Combine(Collection.Root, ".cache", "Beta", edition.IsBetaStory ? "Story" : "Demo");
-            string alternate = Path.Combine(Path.GetDirectoryName(scratch), "L0123456789ab");
             Directory.CreateDirectory(scratch);
-            CheckCallback(scratch, alternate);
+            CheckProviders(scratch);
             CheckEffects(scratch, edition, ini);
             CheckCity(scratch, edition, ini);
-            Check(BetaMount.IsAlternate(scratch, alternate), "expected independent sibling");
-            foreach (var bad in new [] { scratch, alternate+"x", alternate+"\\child",
-                    Path.Combine(scratch, "L0123456789ab"), alternate.Replace("89ab","89zz") })
-                Check(!BetaMount.IsAlternate(scratch, bad), "accepted " + bad);
-            Directory.CreateDirectory(alternate);
-            Reject(() => BetaMount.DiscardAlternate(scratch, alternate));
-            File.WriteAllText(Path.Combine(alternate, ".beta-mount"), "Collection Beta mount 1");
-            var saves = Directory.CreateDirectory(Path.Combine(alternate, "userfiles"));
-            Reject(() => BetaMount.DiscardAlternate(scratch, alternate));
-            saves.Delete();
-            BetaMount.DiscardAlternate(scratch, alternate);
-            Check(!Directory.Exists(alternate) && Directory.Exists(scratch), "wrong mount discarded");
-
             var parts = new List<Mod> { Part("beta-radios-lite"), Part("beta-police-radio"),
                 Part("beta-sideways-hand"), Part("beta-gang-sprint"), Part("city"),
                 Part("street", "city"), Part("shop", "street") };
@@ -556,7 +600,7 @@ class LiveEngineTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             beta_live.patch_cd_stream_sync(stream)
 
-    def test_only_integrated_profile_recomposes_and_verifier_does_not_commit(self):
+    def test_live_data_does_not_start_a_session_or_commit_verification(self):
         self.assertRegex(source("prepare_gta2000.py"),
                          r"(?s)if integrated_beta:\s+from tools.collection.direct_beta .*?"
                          r"add_verification\(engine_root\).*?patch_live\(engine_root\)")
@@ -564,13 +608,16 @@ class LiveEngineTest(unittest.TestCase):
         launcher = source("Collection.cs")
         self.assertLess(launcher.index("if (DirectBeta.Verify) return 0;"),
                         launcher.index("CollectionModProfile.Commit("))
-        self.assertIn("BetaMount.IsAlternate(scratch, live.WorkingDirectory)", launcher)
-        self.assertIn("MenuSelection(scratch, edition, available, selected)", launcher)
+        self.assertNotIn("IsAlternate", source("BetaMount.cs"))
+        block = launcher.split("DirectBeta.Play(start,", 1)[1].split("});", 1)[0]
+        self.assertNotIn("StartGame(", block)
+        self.assertIn("DirectBeta.ResolveFiles(", block)
+        self.assertIn("CollectionModProfile.LiveMembers(", block)
         callback = source("DirectBeta.cs")
-        self.assertLess(callback.index("compose(stage);"), callback.index("Marshal.Copy("))
         self.assertIn('HostExport("CollectionRegisterLive"', callback)
-        self.assertLess(callback.index("register(null)"), callback.index("BetaMount.DiscardAlternate("))
-        self.assertIn('key.Equals("GTA_COLLECTION_MOD_MENU"', callback)
+        self.assertIn("register(null)", callback)
+        self.assertNotIn("Process.Start(", callback)
+        self.assertNotIn("ComposeLive(", callback)
 
     def test_refreshes_component_consumers_and_streams(self):
         features = self.files["CollectionFeatures.h"]

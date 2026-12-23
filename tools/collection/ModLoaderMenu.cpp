@@ -41,6 +41,7 @@ void Populate(Register add, int count, int visible, int pages)
     }
     add(Modifications, Back, 0, modList[9].key);
     add(Detail, Toggle, 0, modDetail[0].key);
+    add(Detail, Priority, 0, modDetail[1].key);
     add(Detail, Hint, 0, "ML_APLY");
     add(Detail, Back, 0, modDetail[2].key);
 }
@@ -89,6 +90,7 @@ const char* Label(const char* key)
     if (!std::strcmp(key, modLink[0].key) || !std::strcmp(key, "ML_F0HH")) return modLink[0].label;
     if (!std::strcmp(key, "ML_FMHH")) return modLoader[7].label;
     if (!std::strcmp(key, modDetail[0].key)) return modDetail[0].label;
+    if (!std::strcmp(key, modDetail[1].key)) return modDetail[1].label;
     if (!std::strcmp(key, "ML_PREV")) return "Previous modifications";
     if (!std::strcmp(key, "ML_NEXT")) return "Next modifications";
     return nullptr;

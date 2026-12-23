@@ -40,5 +40,5 @@ def preset(original):
     insert("IncludeMods", [item["id"] for item in EXTRA.values()])
     insert("KnownFolders", [item["id"] for item in EXTRA.values() if item["id"].startswith("loose-")])
     insert("Priority", ["beta-canopy-shadows=100", EXTRA["Cartel Summer D"]["id"] + "=100",
-                        "Petrol Advertising=100"])
+                        EXTRA["Petrol Advertising"]["id"] + "=100"])
     return ("\r\n".join(lines) + "\r\n").encode("utf-8")

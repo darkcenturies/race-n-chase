@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -64,7 +65,7 @@ namespace GtaCollection
         delegate int PlayGame(string arguments);
 
         [UnmanagedFunctionPointer(CallingConvention.Winapi)]
-        delegate int PrepareLive(IntPtr result, int capacity);
+        delegate int PrepareLive([MarshalAs(UnmanagedType.LPStr)] string id, IntPtr result, int capacity);
 
         [UnmanagedFunctionPointer(CallingConvention.Winapi)]
         delegate void RegisterLive(PrepareLive prepare);
@@ -80,49 +81,126 @@ namespace GtaCollection
             catch (Exception) { } // No managed exception may escape the reverse P/Invoke.
         }
 
-        static int ComposeLive(string alternate, Action<ProcessStartInfo> compose, IntPtr result, int capacity)
+        // A live reader asks only for the data it consumes. Never launch another
+        // session, build a second profile or stage executable files here.
+        internal static string ResolveFiles(string session, string id, Dictionary<string, string> originals,
+                                            IEnumerable<Mod> enabled, bool story, string delivery)
         {
-            var path = Encoding.Default.GetBytes(alternate);
-            if (capacity <= path.Length || result == IntPtr.Zero || Encoding.Default.GetString(path) != alternate)
-                throw new IOException("The native player cannot represent the live staging path.");
-            var stage = new ProcessStartInfo { WorkingDirectory = alternate, UseShellExecute = false };
-            // Only publish keys explicitly set by the resource composer. Retain the
-            // running game's mod menu, trainer profile, session and save locations.
-            stage.EnvironmentVariables.Clear();
-            compose(stage);
-            var prior = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            try
+            var files = new List<string>();
+            bool script = false;
+            switch (id)
             {
-                foreach (string key in stage.EnvironmentVariables.Keys)
+                case "e3-weather": files.Add(@"data\timecyc.dat"); break;
+                case "pack-beta-world":
+                    files.AddRange(new[] { @"data\timecyc.dat", @"data\particle.cfg", @"data\water.dat", @"data\waterpro.dat" });
+                    break;
+                case "beta-alpha-sidearms":
+                    files.AddRange(new[] { @"models\generic\weapons.dff", @"models\misc.txd" });
+                    break;
+                case "pack-beta-animations": files.Add(@"anim\ped.ifp"); break;
+                case "pack-beta-sounds": files.AddRange(new[] { @"audio\sfx.SDT", @"audio\sfx.RAW" }); break;
+                case "pack-beta-audio":
+                    files.AddRange(new[] { @"audio\head.wav", @"audio\lips.wav", @"audio\police.wav" });
+                    if (story) files.AddRange(new[] { @"audio\a3_ss.wav", @"audio\c1_tex.mp3" });
+                    break;
+                case "beta-darkel": return session;
+                case "pack-beta-loading": files.Add(@"txd\loadsc0.txd"); break;
+                case "iii-beta-demo":
+                case "beta-paramedic":
+                    script = true;
+                    files.Add(@"data\main.scm");
+                    break;
+                default: throw new InvalidDataException("No live data reader for " + id);
+            }
+            if (script || (story && id == "pack-beta-audio"))
+                foreach (string language in new[] { "american", "french", "german", "italian", "spanish", "polish", "russian", "japanese" })
                 {
-                    if (!key.StartsWith("GTA_COLLECTION_", StringComparison.OrdinalIgnoreCase) ||
-                        key.Equals("GTA_COLLECTION_MOD_MENU", StringComparison.OrdinalIgnoreCase) ||
-                        key.StartsWith("GTA_COLLECTION_TRAINER_", StringComparison.OrdinalIgnoreCase)) continue;
-                    prior[key] = Environment.GetEnvironmentVariable(key);
-                    Environment.SetEnvironmentVariable(key, stage.EnvironmentVariables[key]);
+                    string key = @"TEXT\" + language + ".gxt";
+                    if (originals.ContainsKey(key)) files.Add(key);
                 }
-                Marshal.Copy(path, 0, result, path.Length);
-                Marshal.WriteByte(result, path.Length, 0);
-                return 1;
-            }
-            catch
+
+            string live = Path.Combine(session, "collection-live");
+            string root = Path.Combine(live, "priority");
+            foreach (string folder in new[] { session, live, root })
+                if (Directory.Exists(folder) && (File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("Linked live data directory.");
+            if (Directory.Exists(root)) BetaSession.CheckTree(root);
+            var ordered = ModPriorities.Ordered(enabled).ToArray();
+            foreach (string key in files)
             {
-                foreach (var item in prior) Environment.SetEnvironmentVariable(item.Key, item.Value);
-                throw;
+                string source;
+                originals.TryGetValue(key, out source);
+                bool unique = originals.Keys.Count(k => String.Equals(Path.GetFileName(k), Path.GetFileName(key),
+                    StringComparison.OrdinalIgnoreCase)) == 1;
+                var patches = new List<string>();
+                foreach (var mod in ordered)
+                {
+                    string path = DropInMods.LiveSource(mod, key, unique);
+                    if (path != null) { source = path; patches.Clear(); }
+                    string patch;
+                    if (mod.DropInAssets != null && mod.DropInAssets.TryGetValue(@"texture-overlays\" + key, out patch))
+                        patches.Add(patch);
+                }
+                if (source == null || (File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException("Missing or linked live data: " + key);
+                string target = Path.Combine(root, key);
+                Directory.CreateDirectory(Path.GetDirectoryName(target));
+                // Never overwrite an existing link, including an open audio bank.
+                if (File.Exists(target)) File.Delete(target);
+                if (key.StartsWith(@"audio\"))
+                {
+                    var handles = new List<FileStream>();
+                    try { Collection.LinkOrCopy(source, target, handles); }
+                    finally { foreach (var handle in handles) handle.Dispose(); }
+                }
+                else
+                {
+                    string original;
+                    if (!key.StartsWith(@"TEXT\") || !originals.TryGetValue(key, out original) ||
+                        source == original || !FrontendText.RestoreMissingLabels(source, original, target))
+                        File.Copy(source, target);
+                    if (patches.Count > 0) DropInMods.MergeTextureOverlays(target, patches);
+                }
             }
+            if (script && story)
+            {
+                BetaJobs.StageScript(root, enabled);
+                if (delivery != null) BetaJobs.StageDelivery(root, delivery);
+            }
+            return root;
         }
 
-        internal static int Play(ProcessStartInfo settings, Action<ProcessStartInfo> compose)
+        internal static void UpdateActive(string[] members, IEnumerable<Mod> enabled)
+        {
+            const string key = "GTA_COLLECTION_ACTIVE";
+            var active = new HashSet<string>((Environment.GetEnvironmentVariable(key) ?? "").Split(
+                new[] { '|' }, StringSplitOptions.RemoveEmptyEntries));
+            active.ExceptWith(members);
+            active.UnionWith(enabled.Select(m => m.Id).Where(members.Contains));
+            Environment.SetEnvironmentVariable(key, "|" + String.Join("|", active) + "|");
+            if (members.Contains("iii-beta-demo"))
+                Environment.SetEnvironmentVariable("GTA_COLLECTION_III_BETA", active.Contains("iii-beta-demo") ? "1" : "0");
+        }
+
+        internal static int Play(ProcessStartInfo settings, Func<string, string> resolve)
         {
             var play = (PlayGame)HostExport("CollectionPlay", typeof(PlayGame));
             var register = (RegisterLive)HostExport("CollectionRegisterLive", typeof(RegisterLive));
             string cwd = Environment.CurrentDirectory;
             string session = settings.WorkingDirectory;
-            string alternate = Path.Combine(Path.GetDirectoryName(session), "L" + Guid.NewGuid().ToString("N").Substring(0, 12));
             int busy = 0;
-            PrepareLive prepare = (result, capacity) => {
+            PrepareLive prepare = (id, result, capacity) => {
                 if (Interlocked.Exchange(ref busy, 1) != 0) return 0;
-                try { return ComposeLive(alternate, compose, result, capacity); }
+                try
+                {
+                    string root = resolve(id);
+                    var path = Encoding.Default.GetBytes(root);
+                    if (capacity <= path.Length || result == IntPtr.Zero || Encoding.Default.GetString(path) != root)
+                        throw new IOException("Cannot represent the live data path.");
+                    Marshal.Copy(path, 0, result, path.Length);
+                    Marshal.WriteByte(result, path.Length, 0);
+                    return 1;
+                }
                 catch (Exception ex) { LiveFailure(session, ex); return 0; }
                 finally { Interlocked.Exchange(ref busy, 0); }
             };
@@ -157,8 +235,6 @@ namespace GtaCollection
                 register(null);
                 GC.KeepAlive(prepare);
                 Environment.CurrentDirectory = cwd;
-                try { BetaMount.DiscardAlternate(session, alternate); }
-                catch (Exception ex) { LiveFailure(session, ex); }
             }
         }
     }

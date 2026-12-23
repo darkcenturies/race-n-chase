@@ -36,7 +36,7 @@ namespace GtaCollection
 
     sealed class Mod
     {
-        internal int Priority = 50;
+        internal int Priority = ModPriorities.Default;
         internal string Id;
         internal string Name;
         internal string PackId, PackName;
@@ -808,18 +808,6 @@ namespace GtaCollection
             if (mods.Any(NativeGta2000.IsContent) && mods.GroupBy(mod => CollectionModProfile.Label(mod.Name), Paths).Any(group => group.Count() > 1))
                 throw new InvalidDataException("Use unique labels for the GTA 2000 mod list.");
             ModPriorities.Load(edition, mods);
-            // The linked preset predates Portland Final (99) and the Saint
-            // Mark's collision sector (100). Its old optional Towers value
-            // (60) loses every model, dictionary and collision replacement.
-            if (PortableBeta.Active(edition) && mods.Any(m => m.Id == "beta-fulger-portland" && m.Priority == 99))
-                foreach (var towers in mods.Where(m => m.Id == "beta-twin-towers" && m.Priority == 60))
-                    towers.Priority = 100;
-            // The Portland placement bundle contains the pre-Trees comsw.ipl.
-            // A drop-in wins a tie with a direct file, masking all three trees.
-            // Let the district override win without changing the saved order.
-            if (PortableBeta.Active(edition) && mods.Any(m => m.Id == "beta-bedford-avenue-trees" && m.Priority == 100))
-                foreach (var props in mods.Where(m => m.Id == "beta-portland-v2-props" && m.Priority == 100))
-                    props.Priority = 99;
             return mods.OrderBy(item => item.Name, Paths).ToList();
         }
 
@@ -1223,6 +1211,7 @@ namespace GtaCollection
         {
             var byId = available.ToDictionary(item => item.Id);
             var requested = new HashSet<string>(selected);
+            requested.ExceptWith(available.Where(m => m.Priority == 0).Select(m => m.Id));
             bool linked = PortableBeta.Active(edition);
 #if INTEGRATED_BETA
             if (linked) requested.RemoveWhere(PortableBeta.RetiredPart);
@@ -1316,7 +1305,7 @@ namespace GtaCollection
 
         static int StartGame(Edition edition, List<Mod> available, List<Mod> enabled, LaunchProfile selected,
                              bool vulkan, bool configure, bool stock, string spawnCar, bool prepareOnly,
-                             bool delivery, ProcessStartInfo live = null)
+                             bool delivery)
         {
             string baseline = BasePath(edition.Engine);
             string variant = enabled.Select(mod => mod.GameVariant).FirstOrDefault(value => value.Length > 0) ?? "classic";
@@ -1350,11 +1339,8 @@ namespace GtaCollection
 #endif
             string modProfile = delivery ? Path.GetDirectoryName(ProfilePath(edition)) : editionProfile;
             string profile = Path.Combine(editionProfile, variant);
-            if (live == null)
-            {
-                Directory.CreateDirectory(profile);
-                if (delivery) Directory.CreateDirectory(modProfile);
-            }
+            Directory.CreateDirectory(profile);
+            if (delivery) Directory.CreateDirectory(modProfile);
 #if PORTABLE_BETA
             string scratch = Path.Combine(PortableBeta.User, "Sessions", stock ? "Clean" : edition.IsBetaStory ? "Story" : "Demo");
 #else
@@ -1369,14 +1355,8 @@ namespace GtaCollection
             if (prepareOnly && !direct)
                 throw new InvalidOperationException("Preparing a Beta requires the streaming plugin and a normal profile.");
             if (direct) scratch = Path.Combine(Root, ".cache", "Beta", edition.IsBetaStory && !delivery ? "Story" : "Demo");
-            if (live != null)
-            {
-                if (!direct || !prepareOnly || !BetaMount.IsAlternate(scratch, live.WorkingDirectory))
-                    throw new InvalidOperationException("Invalid live Beta staging location.");
-                scratch = live.WorkingDirectory;
-            }
             // Both upstream Windows builds reserve 128 bytes for the working directory.
-            if (live == null && System.Text.Encoding.Default.GetByteCount(scratch) >= 126)
+            if (System.Text.Encoding.Default.GetByteCount(scratch) >= 126)
                 throw new InvalidOperationException("The legacy engine needs a shorter collection path. Move the collection to a folder closer to the drive root.");
 #if PORTABLE_BETA
             string runtime = Root;
@@ -1410,15 +1390,14 @@ namespace GtaCollection
             var pixelSettings = PixelGfx.Settings(availablePixel ?? enabled.SingleOrDefault(m => m.Id == PixelGfx.ModId));
             bool useModMenu = !stock;
 #if PORTABLE_BETA
-            using (live == null ? BetaSession.Lock(legacy) : null)
+            using (BetaSession.Lock(legacy))
 #endif
-            // A live pass is nested inside the original session and its locks.
-            using (live == null ? File.Open(Path.Combine(modProfile, "session.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None) : null)
+            using (File.Open(Path.Combine(modProfile, "session.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
             {
 #if PORTABLE_BETA
-                if (live == null) BetaSession.Recover(legacy, editionProfile);
+                BetaSession.Recover(legacy, editionProfile);
 #else
-                if (live == null && Directory.Exists(legacy))
+                if (Directory.Exists(legacy))
                     throw new InvalidOperationException("An interrupted session still has local files at " + legacy);
 #endif
                 var files = new Dictionary<string, string>(Paths);
@@ -1496,7 +1475,7 @@ namespace GtaCollection
                 bool otherStoryScreens = false;
                 var reusedImages = new Dictionary<string, ArchiveReuse>(Paths);
                 var reusedDirectories = new HashSet<string>(Paths);
-                foreach (Mod mod in enabled.OrderByDescending(m => m.Priority))
+                foreach (Mod mod in ModPriorities.Ordered(enabled).Reverse())
                 {
                     // Basic Fonts draws natively. Its legacy dictionary
                     // would also change every menu, subtitle and heading.
@@ -1568,23 +1547,12 @@ namespace GtaCollection
                         if (edition.IsBetaStory && mod.Id != "story-blue-loading" &&
                             file.Key.StartsWith(@"txd\loadsc", StringComparison.OrdinalIgnoreCase))
                             otherStoryScreens = true;
-                        Mod winner;
-                        if (owners.TryGetValue(file.Key, out winner))
-                        {
-                            if (winner.Priority == mod.Priority)
-                                throw new InvalidDataException("Two enabled mods replace the same file: " + file.Key +
-                                    ". Set different priorities for " + mod.Name + " and " + winner.Name + ".");
-                            continue;
-                        }
+                        if (owners.ContainsKey(file.Key)) continue;
                         modFiles.Add(file.Key, file.Value);
                         owners.Add(file.Key, mod);
                     }
                     foreach (ArchiveReuse archive in mod.ReusedArchives)
                     {
-                        if (live != null)
-                            foreach (string engine in archive.RequiredEngines)
-                                if (!Directory.Exists(BasePath(engine)))
-                                    throw new InvalidOperationException(mod.Name + " also needs the original " + OriginalName(engine) + " data.");
                         if (!overlay.ContainsKey(archive.RelativeImage) || !overlay.ContainsKey(archive.RelativeDirectory))
                             throw new InvalidDataException(mod.Name + " is missing the IMG/DIR delta for " + archive.RelativeImage);
                         if (owners[archive.RelativeImage] != mod) continue;
@@ -1667,6 +1635,9 @@ namespace GtaCollection
                 var baseSkins = files.Where(f => SkinBitmap(f.Key)).ToDictionary(f => f.Key, f => f.Value, Paths);
                 var originalGeneric = files.Where(p => new[] {"weapons.dff","weapons.col","weapon.dat","wheels.dff","wheels.txd","carcols.dat"}.Contains(Path.GetFileName(p.Key),Paths))
                     .ToDictionary(p=>p.Key,p=>p.Value,Paths);
+#if INTEGRATED_BETA
+                var baseProviders = new Dictionary<string, string>(files, Paths);
+#endif
                 foreach (var file in modFiles) files[file.Key] = file.Value;
                 if (components && useAlpha && !active.Contains("alpha-free-roam"))
                     files[@"data\main.scm"] = Path.Combine(runtime, "data", "main_freeroam.scm");
@@ -1706,7 +1677,7 @@ namespace GtaCollection
                 bool betaWeaponHudStaged = false;
                 var interfaceParts = !stock && !configure && PortableBeta.Active(edition)
                     ? BetaInterfaceParts(edition, available, enabled) : new List<Mod>();
-                BetaMount mount = direct ? new BetaMount(scratch, editionProfile, live != null) : null;
+                BetaMount mount = direct ? new BetaMount(scratch, editionProfile) : null;
                 try
                 {
                     bool reuse = direct && mount.Open(files, available, enabled, modProfile, handles, out betaWeaponHudStaged,
@@ -1731,7 +1702,7 @@ namespace GtaCollection
                             string target = Path.Combine(scratch, file.Key);
                             Directory.CreateDirectory(Path.GetDirectoryName(target));
 #if PORTABLE_BETA
-                            if (loading != null && loading.Write(file.Key, target, blue.Priority, owners)) continue;
+                            if (loading != null && loading.Write(file.Key, target, blue, owners)) continue;
 #endif
                             ArchiveReuse reused;
                             if (reusedImages.TryGetValue(file.Key, out reused))
@@ -1956,10 +1927,8 @@ namespace GtaCollection
                         var detachedImages = new HashSet<string>(Paths);
                         var bare = PortableBeta.Active(edition) ? dropIns.Find(m => m.Id == "e3-bare-staunton") : null;
                         if (bare != null) dropIns[dropIns.IndexOf(bare)] = bare.WithoutPlacements();
-                        // Retain component-before-standalone ordering within each priority.
-                        foreach (var group in dropIns.Where(m => !streamed.Contains(m.Id))
-                            .GroupBy(m => new { m.Priority, Standalone = String.IsNullOrEmpty(m.ComponentOf), Folder = m.RootFolder ? m.Name : "" })
-                            .OrderBy(g => g.Key.Priority).ThenBy(g => g.Key.Standalone).ThenBy(g => g.Key.Folder, Paths))
+                        foreach (var group in ModPriorities.Ordered(dropIns.Where(m => !streamed.Contains(m.Id)))
+                            .GroupBy(m => m.Priority))
                             DropInMods.Apply(scratch, edition, nativeGta2000, useForever, files.Keys, group.ToList(), owners, detachedImages, mount, handles);
                         if (bare != null) BareStaunton(scratch, bare, enabled);
                         // Campus Story Heights supplies the final SCM through a drop-in.
@@ -1984,7 +1953,7 @@ namespace GtaCollection
 #endif
                         if (direct) mount.Complete(betaWeaponHudStaged);
                     }
-                    var start = live ?? new ProcessStartInfo(Path.Combine(scratch, executable)) {
+                    var start = new ProcessStartInfo(Path.Combine(scratch, executable)) {
                         WorkingDirectory = scratch, UseShellExecute = false, Arguments = spawnCar == null ? "" : "-spawncar " + spawnCar
                     };
                     start.EnvironmentVariables["GTA_COLLECTION_DELIVERY"] = delivery ? "1" : "0";
@@ -2045,13 +2014,6 @@ namespace GtaCollection
                     start.EnvironmentVariables["GTA_COLLECTION_III_BETA"] = useBeta ? "1" : "0";
                     start.EnvironmentVariables["GTA_COLLECTION_BETA_WEAPON_HUD"] = betaWeaponHudStaged ? "1" : "0";
                     start.EnvironmentVariables["GTA_COLLECTION_III_ALPHA"] = useAlpha ? "1" : "0";
-                    if (live != null)
-                    {
-                        // Only the alternate resources and runtime feature flags are
-                        // prepared. The outer game exclusively owns settings and saves.
-                        CollectionModProfile.Stage(scratch, edition, available, selected);
-                        return 0;
-                    }
                     if (prepareOnly) return 0;
                     if (direct) mount.PrepareLaunch(savedLoaderConfig);
                     string gta2000Settings = Path.Combine(profile, NativeGta2000.Settings);
@@ -2132,11 +2094,22 @@ namespace GtaCollection
                     int exitCode;
 #if INTEGRATED_BETA
                     if (direct)
-                        exitCode = DirectBeta.Play(start, alternate => {
+                    {
+                        var playing = new HashSet<string>(selected.Mods);
+                        exitCode = DirectBeta.Play(start, id => {
                             var next = CollectionModProfile.MenuSelection(scratch, edition, available, selected);
-                            var resolved = Resolve(edition, available, next.Mods);
-                            StartGame(edition, available, resolved, next, vulkan, false, false, null, true, delivery, alternate);
+                            var members = CollectionModProfile.LiveMembers(edition, available, selected, id);
+                            var current = new HashSet<string>(playing);
+                            current.ExceptWith(members);
+                            current.UnionWith(members.Where(next.Mods.Contains));
+                            var resolved = Resolve(edition, available, current);
+                            string root = DirectBeta.ResolveFiles(scratch, id, baseProviders, resolved, edition.IsBetaStory,
+                                delivery ? available.Single(m => m.Id == "iii-beta-demo").AssetRoot : null);
+                            DirectBeta.UpdateActive(members, resolved);
+                            playing = current;
+                            return root;
                         });
+                    }
                     else
 #endif
                     using (var game = Process.Start(start))
@@ -2184,7 +2157,7 @@ namespace GtaCollection
                 {
                     foreach (var handle in handles) handle.Dispose();
                     // A failed save move leaves the session intact for recovery.
-                    if (live == null && (!direct || mount.Started) && Directory.Exists(sessionSaves)) Directory.Move(sessionSaves, saves);
+                    if ((!direct || mount.Started) && Directory.Exists(sessionSaves)) Directory.Move(sessionSaves, saves);
                     if (direct) mount.Close();
                     else Directory.Delete(scratch, true);
                 }
@@ -2571,7 +2544,7 @@ namespace GtaCollection
                     var alternate = new StoryLoading(blue.AssetRoot, baseline);
                     Directory.CreateDirectory(dir);
                     foreach (string key in slots)
-                        alternate.Write(key, Path.Combine(dir, Path.GetFileName(key)), blue.Priority, owners);
+                        alternate.Write(key, Path.Combine(dir, Path.GetFileName(key)), blue, owners);
                 }
                 catch (InvalidDataException)
                 {
