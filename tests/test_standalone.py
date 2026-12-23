@@ -1,17 +1,47 @@
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+import json
+from standalone import source
+from verify import HOST, digest
 
 from standalone.build import DATA, GROUPS, OMIT, check_mod_files, destination, layout
 from standalone.recipes import Recipes, spans
 
 
 class StandaloneTests(unittest.TestCase):
+    def test_source_bundle_requires_all_compiled_targets(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            binaries = source.binaries(path)
+            self.assertEqual(len(binaries), 11)
+            self.assertEqual(binaries[HOST], path / "engine/src/Release/re3.exe")
+            archive = path / "assets"
+            archive.write_bytes(b"fixture")
+            (path / "source-lock.json").write_text(json.dumps({"archive": digest(archive), "host": "old"}))
+            for name, file in binaries.items():
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(name.encode())
+            commit = "1" * 40
+            with patch.object(source, "HERE", path), patch.object(source, "revision", return_value=commit), \
+                    patch.object(source, "verify_re3_release") as scan:
+                source.record(path, commit)
+                files, player = source.inputs(path, archive)
+                self.assertEqual(files[HOST], binaries[HOST])
+                scan.assert_called_with(binaries[HOST], player)
+                binaries[HOST].write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "outputs changed"):
+                    source.inputs(path, archive)
+                binaries[HOST].unlink()
+                with self.assertRaises(FileNotFoundError):
+                    source.inputs(path, archive)
+
     def test_feature_folders(self):
         routes = layout()
         folders = {target.split("/")[1] for target in routes.values()}
         self.assertEqual(len(folders), len(GROUPS))
-        self.assertEqual(len(folders), 46)
+        self.assertEqual(len(folders), 36)
         self.assertTrue(folders.isdisjoint({"GTA 2000", "GTA III Beta", "GTA III Beta Story", "shared"}))
         for source, expected in {
             "modloader/shared/Trainer/trainer-re3.dll": "modloader/Trainer/trainer-re3.dll",

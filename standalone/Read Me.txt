@@ -10,8 +10,8 @@ Use Options > Mod Loader > Modifications to change your selection. In the
 demo press Shift+Esc for the full menu. Save before switching missions.
 Each folder under modloader is one mod. Add your own loose mods in new
 folders while the game is closed. Keep .data intact. The supplied INI sets
-the initial choices. Cartel Summer D, Canopy Shadows and Petrol Advertising
-need a restart after changes. Saves and settings live in %LOCALAPPDATA%\Race-n-Chase\Open Beta.
+the initial choices.
+Saves and settings live in %LOCALAPPDATA%\Race-n-Chase\Open Beta.
 The modes use separate saves. Menu Colours starts off.
 
 Based on Hezkore's re3 and x87's GTA Extended

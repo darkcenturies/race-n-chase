@@ -1,4 +1,4 @@
-"""Build the standalone private package from the reviewed 23 December tester."""
+"""Build the standalone private package from compiled Race'n'Chase and locked assets."""
 import argparse
 import gzip
 import json
@@ -10,24 +10,18 @@ from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from package import candidate_preset
+from .source import binaries, inputs
 from shortcuts import BASE
 from tools.collection.build import check_player_hold, verify_re3_release, write_profile_shortcuts
-from verify import HERE, HOST, ICON_SOURCE, PRESET, digest, require
+from verify import HERE, ICON_SOURCE, PRESET, digest, require
 from .recipes import Recipes, digest as sha
 
 SOURCE = Path(__file__).parent.resolve()
-PAIR = "a4dd6b21aa1095ea7b9f331846bd7308572f319f4fe6f60691fab139f902cabb"
-PLAYER = "7c11b4f279aeba6b7aa6d2ade5625a04d90ac3bb6322f37087cf8008892d65ca"
+HELD_TESTER = "7c11b4f279aeba6b7aa6d2ade5625a04d90ac3bb6322f37087cf8008892d65ca"
 HEADER = "bd569c910a7c465e481fd50af84e2871e81e2154e30ac510d98f953cc0d5a546"
 OMIT = {"concrt140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "msvcp140_atomic_wait.dll",
         "vccorlib140.dll", "vcruntime140_threads.dll"}
-ADDED = ("Alpha Colt and Uzi", "Blood Splatter", "Canopy Shadows", "Cartel Summer D",
-         "Explosion Lighting", "Headlight Lens Flares", "Player Walk", "Police Door Cover",
-         "Weapon Recoil")
 GROUPS = json.loads((HERE / "components.json").read_bytes())
-GROUPS.update({name: ["modloader/GTA III Beta/" + name] for name in ADDED})
-GROUPS["Petrol Advertising"] = ["modloader/Petrol Advertising"]
 LAUNCH = {BASE: "--stock", "Open Beta - Demo.lnk": "--demo", "Open Beta - Story.lnk": "--story"}
 DATA = "modloader/.data/"
 HUD_NOTE = b"Beta HUD is built into the player. Toggle it under Mod Loader > Modifications.\r\n"
@@ -70,11 +64,13 @@ def destination(name, routes):
     raise ValueError("Unassigned mod file " + name)
 
 
-def stage(archive, base, root, work):
-    check_player_hold(PLAYER)
+def stage(archive, base, root, work, compiled, player):
+    check_player_hold(player)
+    require(set(compiled) == set(binaries(Path())) | {PRESET}, "Incomplete source build")
+    require(set(compiled) <= set(archive.namelist()), "Source components missing from layout")
     routes = layout()
     recipes = Recipes(base, archive)
-    manifest = ET.Element("layout", player=PLAYER)
+    manifest = ET.Element("layout", player=player)
     used = set()
 
     def save(name, data):
@@ -94,10 +90,7 @@ def stage(archive, base, root, work):
         if "/" not in name or name == PRESET or name.removeprefix("runtime/re3/") in OMIT:
             continue
         dest = destination(name, routes)
-        data = archive.read(name)
-        if dest == "modloader/Canopy Shadows/mod.xml":
-            # The canopy overlay references courtpark0.dff from the Portland city pack.
-            data = data.replace(b'layout="replacements"', b'layout="replacements" needs="beta-fulger-portland"')
+        data = compiled[name].read_bytes() if name in compiled else archive.read(name)
         if not name.endswith((".exe", ".dll", ".asi", ".ini", ".xml")) and recipes.encode(name, name, data):
             node = recipes.xml[-1]
             if recipes.literal:
@@ -116,7 +109,7 @@ def stage(archive, base, root, work):
         ET.SubElement(manifest, "mod", name=group.split(" / ")[-1])
     save("modloader/Beta HUD/Read Me.txt", HUD_NOTE)
     save("modloader/Manual Reload/Read Me.txt", b"Press R to reload. Toggle Manual Reload in Modifications.\r\n")
-    save("modloader/modloader.ini", candidate_preset(archive.read(PRESET)))
+    save("modloader/modloader.ini", compiled[PRESET].read_bytes())
     save("Read Me.txt", (SOURCE / "Read Me.txt").read_bytes())
     recipes.write(work)
     (work / "layout.gz").write_bytes(gzip.compress(ET.tostring(manifest, encoding="utf-8"), mtime=0))
@@ -155,13 +148,14 @@ def compile_player(root, work, header, notices):
             shutil.move(folder / name, root / name)
 
 
-def verify_tree(root):
+def verify_tree(root, player):
+    check_player_hold(player)
     require({p.name for p in root.iterdir()} == set(LAUNCH) | {"Read Me.txt", "credits.txt", "gta3.exe", "modloader"},
             "Unexpected standalone root")
     visible = {p.name for p in (root / "modloader").iterdir() if p.is_dir() and p.name != ".data"}
     require(visible == {k.split(" / ")[-1] for k in GROUPS}, "Mod folders differ from switches")
     check_mod_files(f.relative_to(root).as_posix() for f in root.rglob("*") if f.is_file())
-    require(digest(root / DATA / "engine/gta3.exe") == PLAYER, "Game changed")
+    require(digest(root / DATA / "engine/gta3.exe") == player, "Game changed")
     require(not any(p.name.lower() in OMIT for p in root.rglob("*.dll")), "Unused runtime dependency")
     for name, args in LAUNCH.items():
         raw = (root / name).read_bytes()
@@ -180,11 +174,14 @@ def check_mod_files(names):
     require(members == {k.split(" / ")[-1] for k in GROUPS} | {".data"}, "Missing or unexpected archived mod folder")
 
 
-def build(pair, base, header, root, output):
-    check_player_hold(PLAYER)
+def build(pair, base, header, root, output, source_work=None):
+    if source_work is None:
+        # Legacy tester-only invocations remain blocked before any file access.
+        check_player_hold(HELD_TESTER)
+        raise ValueError("A fresh source build is required")
     require(not output.with_suffix(".zip.sha256").exists() and not output.with_suffix(".manifest.json").exists(),
             "Choose a fresh manifest and checksum name")
-    require(digest(pair) == PAIR, "Expected the reviewed December 23 tester ZIP")
+    compiled, player = inputs(source_work, pair)
     require(not root.exists() and not output.exists() and output.suffix == ".zip", "Use new output paths")
     require(not output.is_relative_to(root) and not root.is_relative_to(base) and not output.is_relative_to(base),
             "Keep builds outside game data")
@@ -192,10 +189,10 @@ def build(pair, base, header, root, output):
     root.mkdir()
     with TemporaryDirectory(dir=root.parent) as temp, ZipFile(pair) as archive:
         work = Path(temp)
-        stage(archive, base, root, work)
+        stage(archive, base, root, work, compiled, player)
         compile_player(root, work, header, archive.read("credits.txt"))
-    verify_tree(root)
-    verify_re3_release(root / DATA / "engine/gta3.exe", PLAYER)
+    verify_tree(root, player)
+    verify_re3_release(root / DATA / "engine/gta3.exe", player)
     verify_re3_release(root / "gta3.exe", digest(root / "gta3.exe"))
     verify_re3_release(root / DATA / "Flac.dll", digest(root / DATA / "Flac.dll"))
     files = {f.relative_to(root).as_posix(): digest(f) for f in root.rglob("*") if f.is_file()}
@@ -216,4 +213,5 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     for key in ("pair", "base", "header", "root", "output"):
         cli.add_argument(key, type=Path)
-    build(*(p.resolve() for p in vars(cli.parse_args()).values()))
+    cli.add_argument("--source-work", type=Path)
+    build(*(p.resolve() if p else None for p in vars(cli.parse_args()).values()))

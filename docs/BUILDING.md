@@ -39,19 +39,17 @@ Source preparation copies [the game icon](../assets/race-n-chase.ico) into the i
 
 ## Standalone Windows package
 
-**Release on hold.** The current engine was [quarantined during setup](QA.md#standalone-build-on-hold). The builder rejects it before opening the input archive. The following instructions document the workflow for a future reviewed build.
-
-Run the following on clean merged main with the December 23 private tester, a clean classic PC installation and [the pinned dr_flac header](https://github.com/mackron/dr_libs/blob/dfbebc36e7a17a0f9511798c1bd77d96f0e74413/dr_flac.h). Install FFmpeg on PATH for the lossless PCM round trip and MSVC x64 for the decoder. No Collection checkout is needed. Use fresh output paths outside the game.
+The December 23 tester [remains on hold](QA.md#standalone-build-on-hold). Its ZIP and player are excluded from this workflow. Build a private candidate on clean, fetched main with the locked 1.0 asset archive, a clean classic PC installation and [the pinned dr_flac header](https://github.com/mackron/dr_libs/blob/dfbebc36e7a17a0f9511798c1bd77d96f0e74413/dr_flac.h). Install FFmpeg on PATH and use fresh output paths outside the game.
 
 ```powershell
-python -B -m standalone.build $tester $game $header $folder $zip
+python -B -m standalone.source --work $work
+python -B missions.py --work $work --game $game
+python -B -m standalone.build $assets $game $header $folder $zip --source-work $work
 ```
 
-The [builder](../standalone/build.py) pins the input ZIP and player separately. Its [recipe generator](../standalone/recipes.py) adapts the [earlier portable exporter](https://github.com/darkcenturies/race-n-chase-collection/pull/565) to this tester. It stores differences against the clean PC game, removes duplicates and encodes the three radio tracks losslessly. Changes to each mod travel with that folder. The original game is read-only. Defender checks the player, launcher and decoder. Keep the ZIP, SHA-256 sidecar and per-file manifest together for review.
+[Source preparation](../standalone/source.py) compiles the game, menu, Mod Loader and eight plugins and records their hashes and source revision in **compiled.json**. Keep this local record with the ZIP, SHA-256 sidecar and per-file manifest. The [packager](../standalone/build.py) requires all eleven outputs. It uses the repository preset and reads mod assets, the trainer and required runtime libraries from the locked archive. It reconstructs unchanged data from the owner's game during setup. Defender checks the player, launcher and decoder. A passing build is only a private candidate. Follow the [release checklist](../PUBLISHING.md) and stop on any detection.
 
-The only top-level directory is **modloader**. Each of the 46 bundled mods has one folder there. The engine, required libraries, plugins and engine resources live in **modloader/.data**. The root **gta3.exe** is a launcher with the Claude icon. It starts the unmodified tester player using a private working layout in **%LOCALAPPDATA%/Race-n-Chase/Open Beta**. The player still requires internal profile and asset paths there. The first launch initializes settings from **modloader/modloader.ini**. It also resolves icons for the local Windows shortcuts. Add loose mods under modloader and use the game menu to enable or disable bundled features.
-
-The two Beta modes retain the tester’s distinct mission sets. Cartel Summer D, Canopy Shadows and Petrol Advertising require a restart. The player’s all-live check reports failure for a restart-only switch even when its preference changes and restores. Verify the mode-specific results and the clean game separately. Keep the output private under [the release checklist](../PUBLISHING.md).
+The root **gta3.exe** launches the source-built game. The **modloader** directory contains 35 shared features, the E3 mission and a private **.data** directory. Both Open Beta modes use the same mod selection and separate saves. The classic shortcut loads no mods. First launch resolves shortcut icons and initializes settings under **%LOCALAPPDATA%/Race-n-Chase/Open Beta**. An untouched preset from interrupted tester setup is replaced with the source preset. Customized settings are preserved.
 
 ## Legacy three-shortcut package
 
