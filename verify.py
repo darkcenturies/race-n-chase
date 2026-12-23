@@ -7,11 +7,15 @@ import json
 from pathlib import Path
 import zipfile
 
-from shortcuts import BASE, LINKS
+from shortcuts import BASE, ICON, LINK_ICON, LINKS, SETUP
 
 
 HERE = Path(__file__).resolve().parent / "release"
 HOST = "runtime/re3/gta3.exe"
+PRESET = "profiles/Beta.ini"
+# Locked pair with only the Menu Colours entry removed from IncludeMods.
+CANDIDATE_PRESET_SHA = "5b223c2f6772d3ed2a97553f6673d20e80ef1644771ea6c87603ce0c9f4e7951"
+ICON_SOURCE = HERE.parent / "assets/race-n-chase.ico"
 
 
 def digest(path):
@@ -24,13 +28,16 @@ def require(value, message):
         raise ValueError(message)
 
 
-def verify_link(name, data):
+def verify_link(name, data, *, candidate=True):
     # WScript emits a Unicode link with an ID list, relative path and arguments.
     # Require the exact StringData fields, including --stock on the clean link.
     require(len(data) >= 82 and data[:4] == b"L\0\0\0" and
-            int.from_bytes(data[20:24], "little") == 0xA9, name)
+            int.from_bytes(data[20:24], "little") == (0xE9 if candidate else 0xA9), name)
     offset = 78 + int.from_bytes(data[76:78], "little")
-    for value in (".\\" + HOST.replace("/", "\\"), LINKS[name]):
+    fields = [".\\" + HOST.replace("/", "\\"), LINKS[name]]
+    if candidate:
+        fields.append(LINK_ICON)
+    for value in fields:
         encoded = value.encode("utf-16le")
         field = (len(encoded) // 2).to_bytes(2, "little") + encoded
         require(data.startswith(field, offset), name)
@@ -66,6 +73,9 @@ def verify_zip(path, repack=False, *, candidate=False):
     require(hashes[HOST] == lock["host"], "Host mismatch")
     if candidate:
         hashes[BASE] = None
+        hashes[ICON] = digest(ICON_SOURCE)
+        hashes[SETUP] = digest(HERE / SETUP)
+        hashes[PRESET] = CANDIDATE_PRESET_SHA
         hashes["Read Me.txt"] = digest(HERE / "Read Me.txt")
     elif not repack:
         require(digest(path) == lock["archive"], "This ZIP differs from the tested build")
@@ -79,7 +89,7 @@ def verify_zip(path, repack=False, *, candidate=False):
             name = info.filename
             if (candidate or repack) and name in LINKS:
                 data = archive.read(info)
-                verify_link(name, data)
+                verify_link(name, data, candidate=candidate)
                 continue
             with archive.open(info) as stream:
                 require(hashlib.file_digest(stream, "sha256").hexdigest() == hashes[name], name)
@@ -131,12 +141,14 @@ def refresh_enabled(text):
     return config.get("Config", "AutoRefresh", fallback="").casefold() == "true"
 
 
-def check_session(root):
+def check_session(root, *, candidate=False):
     mounts = json.loads((HERE / "mounts.json").read_text(encoding="utf-8"))
     with (HERE / "switches.csv").open(newline="", encoding="utf-8") as file:
         switches = list(csv.DictReader(file))
     manifest = json.loads((HERE / "manifest.json").read_text(encoding="utf-8"))
-    for name in (HOST, "profiles/Beta.ini"):
+    if candidate:
+        manifest[PRESET] = CANDIDATE_PRESET_SHA
+    for name in (HOST, PRESET):
         require(digest(root / name) == manifest[name], name)
     for edition, expected in mounts.items():
         folder = root / ".cache/Beta" / edition
@@ -169,4 +181,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     verify_zip(args.archive, args.repack, candidate=args.candidate)
     if args.session:
-        check_session(args.session)
+        check_session(args.session, candidate=args.candidate)

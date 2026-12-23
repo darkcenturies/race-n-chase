@@ -3,12 +3,15 @@ from hashlib import sha256
 import json
 import os
 import struct
+import subprocess
+from tempfile import TemporaryDirectory
 from pathlib import Path
 import unittest
 from xml.etree import ElementTree
 
-from shortcuts import BASE, LINKS, create_links
-from verify import HERE, verify_link
+from package import candidate_preset
+from shortcuts import BASE, ICON, LINKS, SETUP, create_links
+from verify import HERE, HOST, ICON_SOURCE, verify_link
 
 
 class PackageTests(unittest.TestCase):
@@ -23,16 +26,29 @@ class PackageTests(unittest.TestCase):
         keys = {key for key in manifest if key.startswith("modloader/") and key.endswith(("/mod.xml", "/collection-pack.xml"))}
         self.assertEqual(keys, {p.relative_to(root).as_posix() for p in root.glob("modloader/**/*.xml")})
 
+    def feature_table(self):
+        guide = (HERE.parent / "README.md").read_text(encoding="utf-8")
+        tables = [block for block in guide.split("\n\n") if block.startswith("|")]
+        self.assertEqual(len(tables), 1)
+        header, separator, *rows = tables[0].splitlines()
+        self.assertEqual(header, "| Category | Feature | What changes |")
+        self.assertEqual(separator, "| --- | --- | --- |")
+        for row in rows:
+            self.assertEqual(row.count("|"), 4, row)
+            self.assertRegex(row, r"^\| [^|]+ \| \*\*[^|]+\*\*.* \| .+ \|$")
+        return "\n".join(rows)
+
     def test_readme_coverage(self):
         with (HERE / "switches.csv").open(newline="", encoding="utf-8-sig") as file:
             rows = list(csv.DictReader(file))
         guide = (HERE.parent / "README.md").read_text(encoding="utf-8")
         catalogue = (HERE.parent / "docs/COMPONENTS.md").read_text(encoding="utf-8")
         self.assertNotIn("demo", guide.lower())
+        table = self.feature_table()
         rows = [row for row in rows if row["Story"]]
         self.assertEqual(len(rows), 35)
         for row in rows:
-            self.assertIn("**" + row["Menu"].split(" / ")[-1] + "**", guide.split("<details>")[0])
+            self.assertIn("**" + row["Menu"].split(" / ")[-1] + "**", table)
             self.assertIn("**" + row["Menu"] + "**", catalogue)
         listed = 0
         for group, parts in json.loads((HERE / "components.json").read_bytes()).items():
@@ -41,12 +57,12 @@ class PackageTests(unittest.TestCase):
                 self.assertIn(name, catalogue)
                 if group == "E3 Demo Mission" or "/E3 Presentation/" in component:
                     continue
-                self.assertIn(name, guide)
+                self.assertIn(name, table)
                 listed += 1
         self.assertEqual(listed, 128)
 
     def test_development_features(self):
-        guide = (HERE.parent / "README.md").read_text(encoding="utf-8").split("<details>")[0]
+        guide = self.feature_table()
         for name in ("Police Door Cover", "Blood Splatter", "Detached Heads", "Explosion Lighting",
                      "Weapon Recoil", "Alpha Colt and Uzi", "Player Walk", "E3 Space Paint",
                      "Manana Horn", "Yakuza Stinger Trim", "Liberty City Plates", "Headlight Lens Flares",
@@ -66,6 +82,15 @@ class PackageTests(unittest.TestCase):
             self.assertLessEqual(offset + length, len(data))
             self.assertEqual(data[offset:offset+8], bytes.fromhex("89504e470d0a1a0a"))
             self.assertEqual(struct.unpack_from(">II", data, offset + 16), (size, size))
+
+    def test_candidate_preset(self):
+        key = b"loose-vehicle-feb628078d9fbd6a89db\r\n"
+        start = b"[Profiles.Beta.IncludeMods]\r\nother\r\n"
+        rest = (b"[Profiles.Beta.Priority]\r\n[Profiles.Beta.KnownFolders]\r\n"
+                + key + b"[Profiles.Demo.Config]\r\n[Profiles.Story.Config]\r\n")
+        self.assertEqual(candidate_preset(start + key + rest), start + rest)
+        with self.assertRaises(ValueError):
+            candidate_preset(start + rest)
 
     def test_shared_preset(self):
         preset = (HERE.parent / "profiles/Beta.ini").read_text()
@@ -90,3 +115,31 @@ class PackageTests(unittest.TestCase):
                 verify_link(name, data[:-6] + b"X" + data[-5:])
         with self.assertRaises(ValueError):
             verify_link(BASE, links["Open Beta - Story.lnk"])
+
+    @unittest.skipUnless(os.name == "nt", "Windows shell links")
+    def test_shortcut_setup_after_move(self):
+        with TemporaryDirectory() as temp:
+            folder = Path(temp) / "Race'n'Chase test"
+            (folder / HOST).parent.mkdir(parents=True)
+            (folder / HOST).touch()
+            (folder / ICON).write_bytes(ICON_SOURCE.read_bytes())
+            (folder / SETUP).write_bytes((HERE / SETUP).read_bytes())
+            for name, data in create_links(folder.anchor).items():
+                (folder / name).write_bytes(data)
+            for path in (folder, Path(temp) / "Moved & extracted"):
+                if folder != path:
+                    folder.rename(path)
+                subprocess.run([os.environ["ComSpec"], "/d", "/c", SETUP], cwd=path,
+                               check=True, stdin=subprocess.DEVNULL, timeout=30)
+                results = subprocess.check_output([
+                    "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", """
+                    $shell = New-Object -ComObject WScript.Shell
+                    $items = foreach ($file in Get-ChildItem -Filter *.lnk) {
+                        $link = $shell.CreateShortcut($file.FullName)
+                        @{$file.Name = @($link.TargetPath, $link.Arguments, $link.IconLocation)}
+                    }
+                    ConvertTo-Json -InputObject $items -Compress
+                    """], cwd=path)
+                found = {k: v for row in json.loads(results) for k, v in row.items()}
+                self.assertEqual(found, {name: [str(path / HOST), args, str(path / ICON) + ",0"]
+                                         for name, args in LINKS.items()})

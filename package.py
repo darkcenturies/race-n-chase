@@ -6,9 +6,20 @@ import shutil
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from shortcuts import LINKS, create_links
+from shortcuts import ICON, LINKS, SETUP, create_links
 from tools.collection.build import verify_re3_release
-from verify import HERE, HOST, digest, verify_zip
+from verify import HERE, HOST, ICON_SOURCE, PRESET, digest, verify_zip
+
+
+def candidate_preset(original):
+    # Keep both legacy profile sections and the KnownFolders registration.
+    key = b"loose-vehicle-feb628078d9fbd6a89db\r\n"
+    before, included = original.split(b"[Profiles.Beta.IncludeMods]", 1)
+    mods, after = included.split(b"[Profiles.Beta.Priority]", 1)
+    if mods.splitlines(keepends=True).count(key) != 1:
+        raise ValueError("Unexpected Beta Menu Colours registration")
+    return (before + b"[Profiles.Beta.IncludeMods]" + mods.replace(key, b"")
+            + b"[Profiles.Beta.Priority]" + after)
 
 
 def assemble(pair, output, *, repack=False, check_only=False):
@@ -36,8 +47,13 @@ def assemble(pair, output, *, repack=False, check_only=False):
                 name = info.filename
                 if name in LINKS or name == "Read Me.txt":
                     continue
+                if name == PRESET:
+                    archive.writestr(name, candidate_preset(source.read(name)))
+                    continue
                 with source.open(info) as inp, archive.open(name, "w") as out:
                     shutil.copyfileobj(inp, out, length=1024 * 1024)
+            archive.write(ICON_SOURCE, ICON)
+            archive.write(HERE / SETUP, SETUP)
             archive.write(HERE / "Read Me.txt", "Read Me.txt")
             for name, contents in links.items():
                 archive.writestr(name, contents)

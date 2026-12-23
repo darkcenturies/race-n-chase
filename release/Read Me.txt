@@ -2,6 +2,8 @@ Race'n'Chase  |  Grand Theft Auto III
 Includes Open Beta 1.0 for Windows x64
 
 Extract the entire ZIP into a new writable folder, for example C:\Games\RNC.
+Run "Set up shortcuts.cmd" once so Windows displays Claude on all three
+shortcuts. Run it again if you move the folder. It only updates these links.
 Keep the three shortcuts next to the runtime folder. Start one at a time.
 When prompted, choose your own classic PC installation of Grand Theft Auto III.
 Use a clean installation for an accurate comparison. Requires .NET Framework.
@@ -11,8 +13,9 @@ Open Beta - Demo         Start the E3 demonstration.
 Open Beta - Story        Play the campaign with the Open Beta changes.
 
 All three have separate saves. Demo and Story share the Beta preset.
-Open Options > Mod Loader > Modifications to change it. In the Demo, press
-Shift+Esc to reach the full menu. Save first before switching mission scripts.
+Beta Menu Colours starts off. Change it in Options > Mod Loader > Modifications.
+In the Demo, press Shift+Esc to reach the full menu.
+Save first before switching mission scripts.
 Select Default for the Open Beta jacket or Claude (Alex) for Alex's model.
 
 Built on re3 through Hezkore's fork and x87's GTA Extended.
