@@ -4,7 +4,7 @@
 
 The first phase of our rollout pairs Race'n'Chase with the **Open Beta** modpack. We plan to follow it with **Open Alpha** and **expansions for GTA III**, all built on the same framework.
 
-We encourage **re3 modders** to adopt Race'n'Chase as a shared base for new mods and ports. A common engine version makes it easier to share fixes and test mods together.
+We encourage **re3 modders** to adopt Race'n'Chase as a shared base for new mods and ports. The GTA III community deserves a modern engine built for modding, and it’s here.
 
 ## Engine changes from retail
 
