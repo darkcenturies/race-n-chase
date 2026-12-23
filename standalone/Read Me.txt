@@ -2,8 +2,8 @@ Race'n'Chase with Open Beta | Private Windows x64 playtest
 
 Extract the ZIP to a new writable folder outside your original game.
 Keep modloader beside gta3.exe.
-Start gta3.exe for the classic framework, or choose Open Beta - Story
-or Open Beta - Demo. Select your clean classic PC GTA III installation if asked.
+Choose Race'n'Chase for the classic game, GTA III Beta for Story,
+or GTA III Beta Demo for the E3 demo. Select your clean classic PC GTA III installation if asked.
 Setup copies game data into GTA III beside the launcher and uses that local
 copy on later launches. Your original installation stays untouched. Keep
 the copied GTA III folder private. It contains files from your own game.

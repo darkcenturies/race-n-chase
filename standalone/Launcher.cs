@@ -18,7 +18,7 @@ namespace GtaCollection
     {
         static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
         static readonly string Mods = Path.Combine(Root, "modloader");
-        static readonly string[] Links = { "Race'n'Chase (GTA III).lnk", "Open Beta - Demo.lnk", "Open Beta - Story.lnk" };
+        static readonly string[] Links = { "Race'n'Chase.lnk", "GTA III Beta Demo.lnk", "GTA III Beta.lnk" };
         static readonly string[] Modes = { "--stock", "--demo", "--story" };
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]

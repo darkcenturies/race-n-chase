@@ -12,7 +12,6 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 from .source import binaries, inputs
 from . import additions
-from shortcuts import BASE
 from tools.collection.build import check_player_hold, scan_defender, verify_re3_release, write_profile_shortcuts
 from verify import HERE, ICON_SOURCE, PRESET, digest, require
 from .recipes import Recipes, digest as sha
@@ -24,7 +23,11 @@ OMIT = {"concrt140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "msvcp140_atomic_wa
         "vccorlib140.dll", "vcruntime140_threads.dll"}
 GROUPS = json.loads((HERE / "components.json").read_bytes())
 GROUPS.update({label: [item["path"]] for label, item in additions.EXTRA.items()})
-LAUNCH = {BASE: "--stock", "Open Beta - Demo.lnk": "--demo", "Open Beta - Story.lnk": "--story"}
+LAUNCH = {
+    "Race'n'Chase.lnk": "--stock",
+    "GTA III Beta Demo.lnk": "--demo",
+    "GTA III Beta.lnk": "--story",
+}
 DATA = "modloader/.data/"
 HUD_NOTE = b"Beta HUD is built into the player. Toggle it under Mod Loader > Modifications.\r\n"
 

@@ -10,6 +10,15 @@ I encourage **re3 modders** to adopt Race'n'Chase as a shared base for new mods 
 
 Open Beta recreates earlier versions of Liberty City from footage, screenshots and community work. Our map builds on [Alex Moreau’s GTA 3 E3 2001 Edition 2.0][alex] and incorporates Portland scenery and pedestrians from [GTA3D’s *Back to the Streets*][gta3d]. Our own additions include maps, characters, scripts and interpretations of unfinished ideas.
 
+## Your first standalone mod
+
+1. Close the game. Create `modloader/My Sunset/data/` in the standalone folder. Leave the original game and the loader's private files untouched.
+2. Copy your own GTA III `data/timecyc.dat` into that folder. Edit the copy in a text editor. For a visible test, change the sky colour for one time and weather combination, preserving the number of columns.
+3. Open **Race'n'Chase → Options → Mod Loader → Modifications**. Enable **My Sunset**, quit normally and restart. Disable other timecycle mods for this test.
+4. Compare the same place, hour and weather with the mod enabled and disabled. To uninstall, close the game and remove only `modloader/My Sunset/`.
+
+A loose data replacement needs no compiler. For changes to engine behaviour, see the [source build guide](docs/BUILDING.md).
+
 ## Changes from retail GTA III
 
 The **Engine** rows cover Race'n'Chase. The remaining rows cover **Open Beta**, with **53 switches** in the standalone build. These include the [original 35 switches and their 128 components and variants](docs/COMPONENTS.md) and [18 additional mods](standalone/additions.json).
@@ -26,7 +35,7 @@ The **Engine** rows cover Race'n'Chase. The remaining rows cover **Open Beta**, 
 | Engine | **Classic game defaults** | Health regenerates up to 50 after a pause in damage when standing still or in a vehicle. Distant lights are on. Set HealthRegenerationUpToHalf or EnableDistantLights to 0 in %LOCALAPPDATA%/Race-n-Chase/Open Beta/profiles/Clean re3/features.ini to turn either off. Open Beta keeps its own settings. |
 | Engine | **Mod Loader** | [LINK/2012’s Mod Loader][ml] and [Cowboy-69’s re3 port][loader] let you add loose folders, set priorities and switch mods under **Options → Mod Loader → Modifications**. Priority defaults to **50**. Higher numbers win file conflicts, and **0** disables the mod. Ties go to the last folder alphabetically. Restart after changing priorities. Grouped switches remember which parts you selected. |
 | Engine | **Live changes** | Models, textures, collision, handling, weather, audio and compatible scripts can refresh during play. Active scripts and loaded objects may keep the previous version until they reload. The engine reads relocated models from their actual archive positions. |
-| Engine | **Profiles** | The framework keeps original game files intact, caches prepared assets and separates saves. **Race'n'Chase (GTA III)** starts with an empty mod list. Open Beta uses a shared mod selection in the current source. |
+| Engine | **Profiles** | The framework keeps original game files intact, caches prepared assets and separates saves. **Race'n'Chase** starts with an empty mod list. Open Beta uses a shared mod selection in the current source. |
 | Engine | **FusionFix** | Our adaptation of [ThirteenAG’s GTA III FusionFix][fusion] addresses timing, water rendering, visibility at steep camera angles, widescreen framing, display modes and input stalls with high-polling-rate mice. Options include subtitle size, menu frame rate, menu blur and a radio station lock.<br><sub>FusionFix for re3</sub> |
 | Combat | **Police Door Cover** | At two or more wanted stars, officers leaving a stopped patrol car can hold the open front doors for up to 3.4 seconds while facing an armed player. The doors keep their normal collision. |
 | Combat | **Blood Splatter** | Larger, faster blood sprays and more frequent, wider marks on the ground. |
