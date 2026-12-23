@@ -163,7 +163,9 @@ namespace GtaCollection
             foreach (var mod in available.Where(m => TrackFolder(m) && !seen.Contains(m.Id)))
             {
 #if INTEGRATED_BETA
-                if (RetiredPart(mod.Id)) continue;
+                // Keep the stock menu on first discovery, even without KnownFolders.
+                // Explicit choices already read from IncludeMods still take priority.
+                if (RetiredPart(mod.Id) || mod.Id == Collection.BetaMenuColours) continue;
 #endif
                 ids.Add(mod.Id);
                 selected.HasNewDropIns = true;

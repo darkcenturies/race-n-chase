@@ -1,6 +1,6 @@
 # Open Beta components
 
-These 35 switches cover 128 components, including alternative versions. Both shortcuts read the same [preset](../profiles/Beta.ini). The base shortcut selects none. Some changes, such as the revised Luigi missions, need the corresponding campaign scripts.
+The original shared preset’s 35 switches cover 128 components, including alternative versions. Both shortcuts read the same [preset](../profiles/Beta.ini). The base shortcut selects none. Some changes, such as the revised Luigi missions, need the corresponding campaign scripts.
 
 | In-game entry | Components and variants |
 | --- | --- |
@@ -39,6 +39,18 @@ These 35 switches cover 128 components, including alternative versions. Both sho
 | **Trainer** | Trainer |
 | **Vehicle Finish** | Beta Vehicle Lighting, Dark Vehicle Glass, E3 Flat Vehicle Paint, GTA3D Car Reflections |
 | **World Appearance** | Beta Particles, Beta Water, Early Weather |
+
+## Additional features in development
+
+The [Collection source](https://github.com/darkcenturies/race-n-chase-collection/tree/3c7a9792f67939570727e1d81ccf19ae400cb992) adds the following 15 switches beyond this inventory. The [README](../README.md#open-beta-modpack) describes their behaviour and the engine changes that have no separate menu entry.
+
+| Group | Switches |
+| --- | --- |
+| Combat and movement | Police Door Cover, Blood Splatter, Detached Heads, Explosion Lighting, Weapon Recoil, Alpha Colt and Uzi, Player Walk |
+| Vehicles | E3 Space Paint, Manana Horn, Yakuza Stinger Trim, Liberty City Plates, Headlight Lens Flares |
+| Props | Big Ass Bagels, Gold Bullion, Donkey Does Dallas |
+
+Canopy Shadows, Cartel Summer D and Petrol Advertising are three additional local mods. These 18 additions are outside the original 1.0 package.
 
 ## Original package inventory
 

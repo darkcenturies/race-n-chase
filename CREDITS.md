@@ -28,6 +28,10 @@ The private [Race'n'Chase Collection](https://github.com/darkcenturies/race-n-ch
 - **VillageIdiot (ViIIageldiot)** created *GTA 3 Audio Restoration*, including the PS2 police scanner and Asuka and Catalina lines. **Pedro Alvarez (Pedro1601)** created *GTA 3 Beta Radios Lite*. Thanks to ITRAVIC and ZomBear for radio edits. The new Darkel lines use Qwen3-TTS. Bill Fiore’s original game credit is separate from these new recordings.
 - **FulGerNet (FulGer)** selected and packaged GTA3D pedestrians for [Beta III v0.2.0](https://github.com/FulGerNet/III-beta/releases/tag/v0.2.0). See [Beta III’s contributor credits](https://github.com/FulGerNet/III-beta/blob/v0.2.0/CREDITS.md).
 
+## Windows icon
+
+The [Claude icon](assets/race-n-chase.ico) adapts the project owner’s supplied GTA III artwork. The close-up was created with OpenAI image editing using the re3 icon as the framing reference. Original artwork rights remain with their respective holders.
+
 ## Special thanks
 
 Thanks to **DMA Design and Rockstar Games** and the original GTA III artists, engineers, writers, actors, musicians and testers who made Liberty City. Thanks to **GameReactor** and **PSX Nation** for the E3 recordings, and to everyone who preserved footage, compared screenshots, identified buildings and tested reconstructions. The [teaser](https://www.youtube.com/watch?v=ygdtkkCFxkE) and [sound reference](https://youtu.be/UlBsw1huQtM) helped guide presentation and effects.

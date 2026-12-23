@@ -156,6 +156,18 @@ class Probe {
             "[Profiles.Beta.PausedMods]\nbeta-sideways-hand\n" +
             "[Profiles.Demo.Config]\nParents=Beta\n[Profiles.Story.Config]\nParents=Beta\n";
         File.WriteAllText(ini, saved);
+        var menuOverlay = Part(Collection.BetaMenuColours);
+        var otherFolder = Part("other-folder");
+        menuOverlay.AutoEnableDropIn = otherFolder.AutoEnableDropIn = true;
+        var folders = new List<Mod> { menuOverlay, otherFolder };
+        foreach (var e in Collection.Editions.Where(item => item.ContentPreset == "GTA III Beta")) {
+            var defaults = PortableBeta.Selection(e, folders, true).Mods;
+            Check(defaults.SetEquals(new [] { otherFolder.Id }), "new menu overlay enabled itself");
+            defaults.Add(menuOverlay.Id);
+            PortableBeta.Save(e, defaults, folders);
+            Check(PortableBeta.Selection(e, folders, true).Mods.SetEquals(defaults), "explicit menu choice lost");
+            File.WriteAllText(ini, saved);
+        }
         var story = Collection.Editions.Single(e => e.IsBetaStory);
         var delivery = Collection.ContentEdition(Collection.Editions.Single(e => e.Name == "GTA III Beta"));
         Check(delivery == story, "shortcuts resolved to different content");
@@ -190,6 +202,8 @@ class Probe {
                 CollectionModProfile.Stage(stage, content, mods, selection);
                 var menu = File.ReadAllLines(Path.Combine(stage, "collection-mod-catalog.txt"));
                 Check(menu.Count(line => line.StartsWith("mod\t")) == 35, "wrong menu size");
+                Check(menu.Contains("mod\tbeta-menu-colours\t0\tBeta Menu Colours") &&
+                      !enabled.Contains(Collection.BetaMenuColours), "coloured menu should start off");
                 var current = menu.Concat(enabled).ToArray();
                 Check(previous == null || previous.SequenceEqual(current), "different enabled mods or menus");
                 previous = current;
