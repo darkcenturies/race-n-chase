@@ -35,11 +35,11 @@ The [source preset](../profiles/Beta.ini) requires the updated host. Keep it out
 
 ## Windows icon and menu defaults
 
-Source preparation copies [the game icon](../assets/race-n-chase.ico) into the integrated engine’s Windows resources. Windows can use the executable icon for the three relative shortcuts. The source preset leaves Beta Menu Colours off and retains the overlay in KnownFolders so players can enable it in Modifications.
+Source preparation copies [the game icon](../assets/race-n-chase.ico) into the integrated engine’s Windows resources. The source preset leaves Beta Menu Colours off and retains the overlay in KnownFolders so players can enable it in Modifications.
 
 ## Original 1.0 player package
 
-The following packaging commands reproduce the earlier private build with its original executable and preset. They retain the old icon, menu defaults and mod selections. A replacement player needs security clearance, complete runtime checks and a new release lock before packaging.
+The private candidate keeps the original executable and its two profile sections. It disables Beta Menu Colours by removing just that entry from the enabled list. The overlay remains available. The three shortcuts use the bundled Claude icon independently of the executable’s embedded artwork. A replacement player needs security clearance, complete runtime checks and a new release lock before packaging.
 
 A compiled engine alone does not supply game data, runtime resources, the trainer or all Open Beta art and audio. The private candidate uses the exact previously tested player. With the verified original two-shortcut package, run
 
@@ -48,7 +48,11 @@ python -B package.py original-pair.zip Race-n-Chase-Open-Beta-1.0-win64.zip
 python -B verify.py --candidate Race-n-Chase-Open-Beta-1.0-win64.zip
 ```
 
-The packager verifies the input, scans the staged executable with Microsoft Defender, builds three relative links, replaces the player notes, checks the output and writes a SHA-256 sidecar. It retains all other payload bytes. The base shortcut uses the embedded Story entry point with **--stock**, which bypasses discovery, selects no mods and writes saves under **profiles/Clean re3/classic/userfiles**. The clean profile runs the engine in a separate session. Do not select the desktop Collection’s Clean re3 profile directly in this standalone package.
+The packager verifies the input, scans the staged executable with Microsoft Defender, builds three relative links, replaces the player notes, checks the output and writes a SHA-256 sidecar. The verifier checks the candidate preset hash, bundled icon, setup script, shortcut fields and remaining payload against the reviewed inputs.
+
+After extraction, run **Set up shortcuts.cmd** once. Windows Explorer needs an absolute path for the icon. The script updates only the target and icon of the three shortcuts in the extracted folder. Run it again after moving the folder. The ZIP itself contains relative paths for the icon and runtime.
+
+The base shortcut uses the embedded Story entry point with **--stock**, which bypasses discovery, selects no mods and writes saves under **profiles/Clean re3/classic/userfiles**. The clean profile runs the engine in a separate session. Do not select the desktop Collection’s Clean re3 profile directly in this standalone package.
 
 Maintainers with private inputs can instead run [build.ps1](../build.ps1) with the locked Collection worktree, Workshop revision, reviewed installation, approved player, x64 VC runtime and notices. This route first validates the two-profile source inventory. The [private build guide](https://github.com/darkcenturies/race-n-chase-collection/blob/979c4bb5a9087632580b8af40d0e903d92be00c3/docs/OPEN-BETA.md) documents the verification environment. A new compilation needs its own review before replacing the pinned executable.
 

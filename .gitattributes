@@ -1,6 +1,7 @@
 * text=auto eol=lf
 *.json text eol=lf
 *.csv text eol=lf
+*.cmd text eol=crlf
 # Preserve the exact bytes recorded in the 1.0 payload.
 "release/Read Me.txt" -text whitespace=cr-at-eol
 modloader/**/*.xml -text whitespace=cr-at-eol

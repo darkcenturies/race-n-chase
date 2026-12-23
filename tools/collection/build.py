@@ -47,7 +47,7 @@ BETA_HOST = "runtime/re3/gta3.exe"
 PRIORITY_SHORTCUT = {"Mod Priorities.lnk": '-modprof "GTA III Beta" --priorities'}
 
 
-def write_profile_shortcuts(destination, shortcuts, *, portable_target=None, beta_host=None):
+def write_profile_shortcuts(destination, shortcuts, *, portable_target=None, beta_host=None, icon=None):
     links = {}
     for filename, arguments in shortcuts.items():
         edition = arguments.split('"')[1]
@@ -60,6 +60,7 @@ def write_profile_shortcuts(destination, shortcuts, *, portable_target=None, bet
         env = {
             **os.environ,
             "GTA_COLLECTION_LINK_STAGE": temp,
+            "GTA_COLLECTION_LINK_ICON": icon or "",
             "GTA_COLLECTION_LINKS": json.dumps(links),
         }
         subprocess.run(
@@ -71,6 +72,7 @@ foreach ($entry in $shortcuts.PSObject.Properties) {
     $link = $shell.CreateShortcut((Join-Path $env:GTA_COLLECTION_LINK_STAGE $entry.Name))
     $link.TargetPath = if ([IO.Path]::IsPathRooted($entry.Value.target)) { $entry.Value.target } else { Join-Path $env:GTA_COLLECTION_LINK_STAGE $entry.Value.target }
     $link.Arguments = $entry.Value.arguments
+    if ($env:GTA_COLLECTION_LINK_ICON) { $link.IconLocation = $env:GTA_COLLECTION_LINK_ICON + ",0" }
     $link.Save()
 }
 """],

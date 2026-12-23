@@ -3,6 +3,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from tools.collection.build import BETA_HOST, write_profile_shortcuts
 
+ICON = "runtime/Race-n-Chase.ico"
+LINK_ICON = ".\\" + ICON.replace("/", "\\")
+SETUP = "Set up shortcuts.cmd"
 BASE = "Race'n'Chase (GTA III).lnk"
 LINKS = {
     BASE: '-modprof "GTA III Beta Story" --stock',
@@ -16,5 +19,5 @@ def create_links(drive):
     # Stage at the drive root to keep personal paths out of the link metadata.
     with TemporaryDirectory(prefix=".rnc-links-", dir=drive) as directory:
         folder = Path(directory)
-        write_profile_shortcuts(folder, LINKS, beta_host=BETA_HOST)
+        write_profile_shortcuts(folder, LINKS, beta_host=BETA_HOST, icon=LINK_ICON)
         return {name: (folder / name).read_bytes() for name in LINKS}
