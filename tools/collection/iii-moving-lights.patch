@@ -1,0 +1,88 @@
+--- a/src/renderer/Coronas.h
++++ b/src/renderer/Coronas.h
+@@ -99,6 +99,7 @@
+ 		int8 flareType, uint8 reflection, uint8 LOScheck, uint8 drawStreak, float someAngle);
+ 	static void UpdateCoronaCoors(uint32 id, const CVector &coors, float drawDist, float someAngle);
+ 	static void Render(void);
++	static void SyncHeadlightGlare(void);
+ 	static void RenderReflections(void);
+ 	static const CRegisteredCorona* GetWaterReflectionCoronas() { return aCoronas; }
+ 	static void DoSunAndMoon(void);
+--- a/src/renderer/Coronas.cpp
++++ b/src/renderer/Coronas.cpp
+@@ -94,6 +94,7 @@
+ 
+ CRegisteredCorona CCoronas::aCoronas[NUMCORONAS];
+ static Re3LightKind alphaCoronaClasses[NUMCORONAS]{};
++static uint32 lastPositionFrame[NUMCORONAS];
+ 
+ const char aCoronaSpriteNames[][32] = {
+ 	"coronastar",
+@@ -225,6 +226,7 @@
+ 	aCoronas[i].size = size;
+ 	aCoronas[i].someAngle = someAngle;
+ 	aCoronas[i].registeredThisFrame = true;
++	lastPositionFrame[i] = CTimer::GetRenderFrameCounter();
+ 	aCoronas[i].drawDist = drawDist;
+ 	aCoronas[i].texture = tex;
+ 	aCoronas[i].flareType = flareType;
+@@ -262,6 +264,33 @@
+ 	else{
+ 		aCoronas[i].coors = coors;
+ 		aCoronas[i].someAngle = someAngle;
++		lastPositionFrame[i] = CTimer::GetRenderFrameCounter();
++	}
++}
++
++// Automobile registers the close, head-on pair at lamp IDs + 6. Once the
++// view moves out of that cone only the regular lamp positions still move.
++// Follow them during the native fade without renewing the glare's lifetime.
++void
++CCoronas::SyncHeadlightGlare(void)
++{
++	const uint32 frame = CTimer::GetRenderFrameCounter();
++	for(int i = 0; i < NUMCORONAS; ++i){
++		CRegisteredCorona &glare = aCoronas[i];
++		if(!glare.id || lastPositionFrame[i] == frame || glare.texture != gpCoronaTexture[TYPE_HEADLIGHT])
++			continue;
++		int j;
++		for(j = 0; j < NUMCORONAS; ++j){
++			const CRegisteredCorona &lamp = aCoronas[j];
++			if(lamp.id && lamp.id + 6 == glare.id && lastPositionFrame[j] == frame &&
++			   lamp.texture == gpCoronaTexture[TYPE_STREAK]){
++				glare.coors = lamp.coors;
++				glare.someAngle = lamp.someAngle;
++				break;
++			}
++		}
++		if(j == NUMCORONAS)
++			glare.id = 0; // Lamp switched off, damaged or no longer in the scene.
+ 	}
+ }
+ 
+@@ -476,6 +505,7 @@
+ 	RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)TRUE);
+ 	RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)TRUE);
+ 
++	bFrameRenderedSinceUpdate = true;
+ 	Gta2kRenderReferenceExplosionFlares();
+ 	POP_RENDERGROUP();
+ }
+--- a/src/renderer/Renderer.cpp
++++ b/src/renderer/Renderer.cpp
+@@ -33,6 +33,7 @@
+ #include "Shadows.h"
+ #include "PointLights.h"
+ #include "Renderer.h"
++#include "Coronas.h"
+ #include "Frontend.h"
+ #include "custompipes.h"
+ #include "Debug.h"
+@@ -160,6 +161,7 @@
+ 		((CEntity*)node->item.entity)->PreRender();
+ 
+ 	CHeli::SpecialHeliPreRender();
++	CCoronas::SyncHeadlightGlare();
+ 	CShadows::RenderExtraPlayerShadows();
+ }
+ 

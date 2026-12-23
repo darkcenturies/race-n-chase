@@ -1,0 +1,47 @@
+# Building Race'n'Chase
+
+The engine comes from [Hezkore’s re3](https://github.com/Hezkore/hez-gta-re3), [x87’s GTA Extended](https://github.com/x87/gta-extended-2025), two librw revisions and [Cowboy-69’s Mod Loader](https://github.com/Cowboy-69/modloader). The [credits](../CREDITS.md) identify the contributors. We keep the integration code and patches in Git. Preparation downloads the [pinned sources](../config/dependencies.json), checks their SHA-256 values, merges the two engine branches and creates the Visual Studio projects through CMake.
+
+## Windows x64
+
+Use a short checkout path, Windows Git, Python 3.11 or newer, Visual Studio with MSVC x64 and a Windows SDK, CMake on PATH and .NET Framework 4 with the 64-bit C# compiler. Tested with Visual Studio 2026 Build Tools, CMake 4.3 and Python 3.11. The source build does not need a Collection checkout or game data.
+
+From the repository root in PowerShell, run
+
+```powershell
+python -B prepare.py --compile
+python -B missions.py
+python -B -m unittest discover -s tests
+```
+
+- **prepare.py** generates the editable engine and loader under **build/source** and compiles **build/engine/src/Release/re3.exe**, **ModLoaderMenu.dll** and the loader under **build/modloader/bin/Release**. Omit **--compile** for source preparation only. To select a toolchain, add **--generator "Visual Studio 18 2026"**. Preparation requires a fresh output directory to avoid overwriting your edits. Use **--work build2** to start a new one.
+- **missions.py** compiles the E3 mission from the pinned freeroam template. Add **--game "C:\Games\GTA III"** to generate Marty’s payphone and Paramedic changes from a supported original PC script. The tool writes to **build/modloader** and checks every output against the 1.0 manifest. Pass the same **--work** used in preparation.
+- **tests** runs the native and managed profile checks. Set **OPEN_BETA_ROOT** to an extracted 1.0 package for the Claude model test. The asset-dependent test reports a skip when its inputs are absent.
+
+For incremental builds of generated sources use
+
+```powershell
+cmake --build build/engine --config Release --parallel 4
+cmake --build build/modloader --config Release --parallel 4
+```
+
+Edit [native services](../src), [profile code and engine patches](../tools/collection), [mission generators](../tools/editions), [mod registrations](../modloader) and the [preset](../profiles/Beta.ini) here for changes that should survive regeneration. The shader sources accompany the checked-in shader arrays. Editing HLSL alone does not regenerate those arrays. Shared engine hooks for other Collection titles remain in the source. Those games are outside this package.
+
+## Player package
+
+A compiled engine alone does not supply game data, runtime resources, the trainer or all Open Beta art and audio. The private candidate uses the exact previously tested player. With the verified original two-shortcut package, run
+
+```powershell
+python -B package.py original-pair.zip Race-n-Chase-Open-Beta-1.0-win64.zip
+python -B verify.py --candidate Race-n-Chase-Open-Beta-1.0-win64.zip
+```
+
+The packager verifies the input, scans the staged executable with Microsoft Defender, builds three relative links, replaces the player notes, checks the output and writes a SHA-256 sidecar. It retains all other payload bytes. The base shortcut uses the embedded Story entry point with **--stock**, which bypasses discovery, selects no mods and writes saves under **profiles/Clean re3/classic/userfiles**. The clean profile runs the engine in a separate session. Do not select the desktop Collection’s Clean re3 profile directly in this standalone package.
+
+Maintainers with private inputs can instead run [build.ps1](../build.ps1) with the locked Collection worktree, Workshop revision, reviewed installation, approved player, x64 VC runtime and notices. This route first validates the two-profile source inventory. The [private build guide](https://github.com/darkcenturies/race-n-chase-collection/blob/979c4bb5a9087632580b8af40d0e903d92be00c3/docs/OPEN-BETA.md) documents the verification environment. A new compilation needs its own review before replacing the pinned executable.
+
+```powershell
+./build.ps1 -Source $source -Collection $install -Player $player -OutputZip $zip -Runtime $crt -Notices $notices -CheckOnly
+```
+
+Omit **-CheckOnly** to package. For the original locked pair, run **python -B verify.py original-pair.zip**. Use **--session** only with an isolated extraction exercised by the full live verifier and the reviewed base data. See [QA](QA.md) and [release requirements](../PUBLISHING.md).

@@ -1,0 +1,82 @@
+#ifdef RW_D3D9
+#define WITHD3D
+#endif
+#include "common.h"
+#include "SmaaHost.h"
+#include "SmaaService.h"
+#include "CampaignService.h"
+#include "Re3ModApi.h"
+#include "CutsceneMgr.h"
+#include "Frontend.h"
+#include "Timer.h"
+#include "Camera.h"
+#include "Entity.h"
+extern "C" const Re3ModApi* Re3GetModApi(uint32_t) noexcept;
+namespace {
+const Re3SmaaService* Service(){const auto* host=Re3GetModApi(1);if(!host || !host->service)return nullptr;const auto* c=static_cast<const Re3CampaignService*>(host->service("gta2k-campaign",1));if(!c || c->size<RE3_CAMPAIGN_BYTES_THROUGH(smaa) || !c->smaa)return nullptr;const auto* s=c->smaa;return s->size>=sizeof(*s) && s->version==1?s:nullptr;}
+#ifdef RW_D3D9
+void Flush(void*){rw::d3d::flushCache();}
+void Log(void*,const char* text){OutputDebugStringA(text);}
+const Re3SmaaHost host{sizeof(host),1,nullptr,Flush,Log};
+#endif
+}
+#ifdef RW_D3D9
+namespace rw {namespace d3d {extern void (*re3PostAAReleaseProvider)();extern void* re3InkShaders[3];extern void* re3InkPigment;extern bool re3InkVehicleDraw;}}
+namespace rw {namespace d3d {extern bool re3InkBloodDraw;extern bool (*re3BloodBegin)();extern void (*re3BloodEnd)();}}
+namespace {
+bool BloodBegin(){const auto* s=Service();return s && s->blood_begin && s->blood_begin(s->user)!=0;}
+void BloodEnd(){const auto* s=Service();if(s && s->blood_end)s->blood_end(s->user);}
+}
+#endif
+void Re3SmaaSceneEnd(){
+#ifdef RW_D3D9
+ for(auto& p:rw::d3d::re3InkShaders)p=nullptr;rw::d3d::re3InkPigment=nullptr;
+ rw::d3d::re3InkBloodDraw=false;
+#endif
+}
+void Re3SmaaRelease(){Re3SmaaSceneEnd();const auto* s=Service();if(s && s->release)s->release(s->user);}
+void Re3SmaaSceneBegin(){
+#ifdef RW_D3D9
+ Re3SmaaSceneEnd();rw::d3d::re3BloodBegin=nullptr;rw::d3d::re3BloodEnd=nullptr;if(!CCutsceneMgr::IsCutsceneProcessing() || FrontEndMenuManager.m_bMenuActive)return;
+ const auto* s=Service();Re3SmaaSurface surface{};surface.size=sizeof(surface);
+ if(!s || !s->surface || !s->surface(s->user,rw::d3d::d3ddevice,&surface))return;
+ for(int i=0;i<3;++i)rw::d3d::re3InkShaders[i]=surface.shaders[i];rw::d3d::re3InkPigment=surface.pigment;
+ if(s->blood_frame && s->blood_begin && s->blood_end){s->blood_frame(s->user,rw::d3d::d3ddevice);rw::d3d::re3BloodBegin=BloodBegin;rw::d3d::re3BloodEnd=BloodEnd;}
+#endif
+}
+Re3SmaaVehicleScope::Re3SmaaVehicleScope(CEntity* entity):previous(false){
+#ifdef RW_D3D9
+ previous=rw::d3d::re3InkVehicleDraw;if(entity && entity->IsVehicle())rw::d3d::re3InkVehicleDraw=true;
+#endif
+}
+Re3SmaaVehicleScope::~Re3SmaaVehicleScope(){
+#ifdef RW_D3D9
+ rw::d3d::re3InkVehicleDraw=previous;
+#endif
+}
+bool Re3SmaaCutsceneInkEnabled(){const auto* s=Service();return CCutsceneMgr::IsCutsceneProcessing() && !FrontEndMenuManager.m_bMenuActive && s && s->setting && s->setting(s->user,2)>0;}
+bool Re3SmaaCutsceneBlurEnabled(){const auto* s=Service();return !CCutsceneMgr::IsCutsceneProcessing() || !s || !s->setting || s->setting(s->user,4)!=0;}
+void Re3SmaaBloodDraw(bool enabled){
+#ifdef RW_D3D9
+ rw::d3d::re3InkBloodDraw=enabled;
+#endif
+}
+void Re3SmaaRender(bool hud){
+#ifdef RW_D3D9
+ rw::d3d::re3PostAAReleaseProvider=Re3SmaaRelease;const auto* s=Service();if(!s || !s->render)return;const auto p=TheCamera.GetPosition(),f=TheCamera.GetForward();const Re3SmaaFrame frame{sizeof(frame),1,hud?1u:0u,rw::d3d::d3ddevice,CCutsceneMgr::IsCutsceneProcessing() && !FrontEndMenuManager.m_bMenuActive ? 1u:0u,CTimer::GetTimeInMilliseconds(),{p.x,p.y,p.z},{f.x,f.y,f.z},TheCamera.m_BlurType==MOTION_BLUR_INTRO3?1u:TheCamera.m_BlurType==MOTION_BLUR_INTRO4?2u:TheCamera.m_BlurType==MOTION_BLUR_SECURITY_CAM?3u:0u};s->render(s->user,&host,&frame);
+#endif
+}
+int Re3SmaaSetting(unsigned id){
+#ifdef RW_D3D9
+ const auto* s=Service();return s && s->setting?s->setting(s->user,id):0;
+#else
+ return 0;
+#endif
+}
+bool Re3SmaaSetSetting(unsigned id,int value){
+#ifdef RW_D3D9
+ const auto* s=Service();return s && s->set_setting && s->set_setting(s->user,id,value)!=0;
+#else
+ return false;
+#endif
+}

@@ -1,0 +1,102 @@
+--- a/src/renderer/PointLights.cpp
++++ b/src/renderer/PointLights.cpp
+@@ -12,4 +12,24 @@
+ #include "Timer.h"
+ #include "PointLights.h"
++#include <vector>
++
++namespace {
++// Keep only simulation submissions between draws. The native aLights array
++// has already culled, capped and attenuated them for a different renderer.
++struct LogicalPixelLight {
++    uint8 type;
++    CVector position, direction;
++    float radius, red, green, blue;
++    bool fixture;
++
++    void Submit() const {
++        Re3PixelFixtureScope scope;
++        Re3PixelNativeFixture = fixture;
++        Re3PixelLight(type, position, direction, radius, red, green, blue);
++    }
++};
++std::vector<LogicalPixelLight> logicalPixelLights;
++bool collectingLogicalLights;
++}
+ 
+ int16 CPointLights::NumLights;
+@@ -20,17 +40,24 @@
+ CPointLights::InitPerLogicalFrame(void)
+ {
+-    Re3PixelResetLights();
++    logicalPixelLights.clear();
++    collectingLogicalLights = true;
+ 	NumLights = 0;
+ }
+ 
+ void
+ CPointLights::EndLogicalFrame(void)
+ {
++    collectingLogicalLights = false;
+ 	NumLogicalFrameLights = NumLights;
+ }
+ 
+ void
+ CPointLights::InitPerFrame(void)
+ {
++    // One fresh list per rendered frame, including draws between 30 Hz ticks.
++    // The world pass will add this frame's fixtures and vehicle lights once.
++    Re3PixelResetLights();
++    for (const auto &light : logicalPixelLights)
++        light.Submit();
+ 	// keep what the logical frame put in, drop what the last rendered frame added
+ 	NumLights = NumLogicalFrameLights;
+@@ -44,5 +71,8 @@
+ 	Re3EffectsLightScope alphaPointScope(Re3EffectsLightClass==Re3LightKind::Vehicle && red>0 && green==0 && blue==0?Re3LightKind::Rear:Re3EffectsLightClass);
+ 	Re3EffectsAlphaPointLight(type,radius,red,green,blue);
+-    Re3PixelLight(type,coors,dir,radius,red,green,blue);
++    if (collectingLogicalLights)
++        logicalPixelLights.push_back({type, coors, dir, radius, red, green, blue, Re3PixelNativeFixture});
++    else
++        Re3PixelLight(type, coors, dir, radius, red, green, blue);
+ 	CVector dist;
+ 	float distance;
+--- a/src/renderer/Coronas.cpp
++++ b/src/renderer/Coronas.cpp
+@@ -1,3 +1,5 @@
+ #include "PixelHost.h"
++#include "CollectionFeatures.h"
++#include <algorithm>
+ #include "FireHost.h"
+ #include "EffectsHost.h"
+@@ -851,4 +853,6 @@
+ #endif
+ 
++#include "CollectionFixtureLights.inc"
++
+ void
+ CEntity::ProcessPixelLights(void)
+@@ -968,4 +972,7 @@
+ 		}
+ 
++        if (lightOn && effect->light.range == 0.f && !(effect->light.flags & LIGHTFLAG_FOG_ALWAYS) &&
++            CollectionFeatures::BetaStory())
++            SubmitCollectionLamp(this, *effect, pos, i);
+         if(lightOn && effect->light.range>0 && !(effect->light.flags & LIGHTFLAG_FOG_ALWAYS)){
+             const float gain=Re3EffectsAlphaSpriteBrightness(CTimeCycle::GetSpriteBrightness())/255.f;
+--- a/src/extras/PixelHost.cpp
++++ b/src/extras/PixelHost.cpp
+@@ -44,5 +44,12 @@
+ using gta2k::pixel::StadiumModel;
+ using gta2k::pixel::SubmitStadiumFloodlights;
+-using gta2k_pixel::SignEmission;
++static float SignEmission(const char* texture, int model)
++{
++    // subposter05 contains the printed 69th Street face under the three lamps.
++    // Other uses of this texture keep their normal emission.
++    if (model == 3042 && texture && !_stricmp(texture, "poster2_128lit") &&
++        CollectionFeatures::BetaStory()) return 0.f;
++    return gta2k_pixel::SignEmission(texture, model);
++}
+ 
+ namespace rw {namespace d3d {
