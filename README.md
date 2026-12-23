@@ -1,6 +1,6 @@
 # Race'n'Chase
 
-**Race'n'Chase** is a Windows x64 modding framework for classic *Grand Theft Auto III*. It combines [Hezkore’s re3][hez] and [x87’s GTA Extended][extended]. You can play with your original PC game files and no mods enabled.
+**Race'n'Chase** is a Windows x64 modding framework for classic *Grand Theft Auto III*. It combines [Hezkore’s re3][hez] and [x87’s GTA Extended][extended]. The classic shortcut starts with no mods selected. It keeps Extended controls and **Options → Mod Loader → Modifications** available, with separate settings and saves. Add your own mod folders under **modloader** and enable them in the game.
 
 The first phase of our rollout pairs Race'n'Chase with the **Open Beta** modpack. We plan to follow it with **Open Alpha** and **expansions for GTA III**, all built on the same framework.
 
@@ -12,9 +12,9 @@ Open Beta recreates earlier versions of Liberty City from footage, screenshots a
 
 ## Changes from retail GTA III
 
-The **Engine** rows cover Race'n'Chase. The remaining rows cover **Open Beta**, including the original 35 switches and their [128 components and variants](docs/COMPONENTS.md). Smaller text lists component names.
+The **Engine** rows cover Race'n'Chase. The remaining rows cover **Open Beta**, with **53 switches** in the standalone build. These include the [original 35 switches and their 128 components and variants](docs/COMPONENTS.md) and [18 additional mods](standalone/additions.json).
 
-**†** marks changes in the [newer Collection source][collection]. **‡** marks optional local mods. Both are outside the original 1.0 ZIP.
+**†** marks further changes in the [Collection source][collection] outside this standalone build. Restart the game when the menu marks a change as pending.
 
 | Category | Feature | What changes |
 | --- | --- | --- |
@@ -27,17 +27,17 @@ The **Engine** rows cover Race'n'Chase. The remaining rows cover **Open Beta**, 
 | Engine | **Live changes** | Models, textures, collision, handling, weather, audio and compatible scripts can refresh during play. Active scripts and loaded objects may keep the previous version until they reload. The engine reads relocated models from their actual archive positions. |
 | Engine | **Profiles** | The framework keeps original game files intact, caches prepared assets and separates saves. **Race'n'Chase (GTA III)** starts with an empty mod list. Open Beta uses a shared mod selection in the current source. |
 | Engine | **FusionFix** | Our adaptation of [ThirteenAG’s GTA III FusionFix][fusion] addresses timing, water rendering, visibility at steep camera angles, widescreen framing, display modes and input stalls with high-polling-rate mice. Options include subtitle size, menu frame rate, menu blur and a radio station lock.<br><sub>FusionFix for re3</sub> |
-| Combat | **Police Door Cover** † | At two or more wanted stars, officers leaving a stopped patrol car can hold the open front doors for up to 3.4 seconds while facing an armed player. The doors keep their normal collision. |
-| Combat | **Blood Splatter** † | Larger, faster blood sprays and more frequent, wider marks on the ground. |
-| Combat | **Detached Heads** † | Eligible pedestrian heads can tumble and roll after a headshot or explosion. Shooting a detached head moves it again and produces a short blood spurt and impact sound. Blood Splatter controls the spray independently. |
-| Combat | **Explosion Lighting** † | Blasts cast a warm flash on nearby surfaces that fades over roughly 0.7 seconds. The surface effect uses depth textures with MSAA off. |
-| Combat | **Weapon Recoil** † | The shoulder, elbow and wrist kick up after a pistol shot and settle back. The camera and aim stay steady. |
-| Combat | **Alpha Colt and Uzi** † | Early Colt .45 and Uzi models and a new Uzi texture, with the original weapon stats and collision. |
+| Combat | **Police Door Cover** | At two or more wanted stars, officers leaving a stopped patrol car can hold the open front doors for up to 3.4 seconds while facing an armed player. The doors keep their normal collision. |
+| Combat | **Blood Splatter** | Larger, faster blood sprays and more frequent, wider marks on the ground. |
+| Combat | **Detached Heads** | Eligible pedestrian heads can tumble and roll after a headshot or explosion. Shooting a detached head moves it again and produces a short blood spurt and impact sound. Blood Splatter controls the spray independently. |
+| Combat | **Explosion Lighting** | Blasts cast a warm flash on nearby surfaces that fades over roughly 0.7 seconds. The surface effect uses depth textures with MSAA off. |
+| Combat | **Weapon Recoil** | The shoulder, elbow and wrist kick up after a pistol shot and settle back. The camera and aim stay steady. |
+| Combat | **Alpha Colt and Uzi** | Early Colt .45 and Uzi models and a new Uzi texture, with the original weapon stats and collision. |
 | Combat | **Manual Reload** | Press **R** to reload a supported weapon before the magazine is empty. |
-| Combat | **Shoulder aiming** † | The AK and shotgun regain the over-the-shoulder view, reticle and camera zoom when aiming on foot. |
-| Movement | **Player Walk** † | Hold **Left Alt** to walk, including diagonally or while holding sprint. Claude uses the Gang 1 unarmed walk. |
+| Combat | **Shoulder aiming** | The AK and shotgun regain the over-the-shoulder view, reticle and camera zoom when aiming on foot. |
+| Movement | **Player Walk** | Hold **Left Alt** to walk, including diagonally or while holding sprint. Claude uses the Gang 1 unarmed walk. |
 | Movement | **Character Animations** | Gang members use Claude’s sprint animation at their own running pace. The sideways hand pose also applies to NPCs holding one-handed weapons.<br><sub>GTA III Gang Sprint · Sideways Hand Animation</sub> |
-| Missions | **Save compatibility** † | The newer Collection fixes false corruption warnings on valid classic saves and checks save records before loading. Darkel progress stays in a separate file beside the save. |
+| Missions | **Save compatibility** | The engine fixes false corruption warnings on valid classic saves and checks save records before loading. Darkel progress stays in a separate file beside the save. |
 | Missions | **Story Mission Revisions** | Places a Sentinel in the opening getaway, adjusts script heights around Liberty Campus and adds Donald Love’s silent butler to the rooftop scene.<br><sub>Beta Story Cars · Campus Story Heights · Donald Love's Butler</sub> |
 | Missions | **Luigi’s missions** | The docks encounter uses a pink Perennial, revised character positions and a camera that switches to a higher angle if you block the shot. *Drive Misty for Me* gives you 90 seconds to reach Joey’s. *The Fuzz Ball* lets all eight passengers board one bus or coach. *Luigi’s Girls* supports either pickup order.<br><sub>Luigi's Girls</sub> |
 | Missions | **Marty Chonks** | After *Drive Misty for Me*, a pager message and phone icon lead to the four Trenton jobs. The phone is available from 09:00 to 18:59.<br><sub>Marty Chonks Payphone</sub> |
@@ -47,11 +47,11 @@ The **Engine** rows cover Race'n'Chase. The remaining rows cover **Open Beta**, 
 | Missions | **Beta Credits** | Restores the cutscene borders and end-credit lettering, extends Maria’s closing speech and keeps the music playing beneath it. |
 | Missions | **Trainer** | **Alt+Z** opens the trainer. Change the hotkey, spawn vehicles or jump to locations including Bedford Avenue and Darkel’s tunnel. |
 | Vehicles | **Esperanto hydraulics** | Tap **Horn** to raise or lower the front axle. Use the right stick or secondary vehicle axes to adjust the two front corners. The rear suspension responds to weight transfer. Leaving the car resets the suspension. |
-| Vehicles | **E3 Space Paint** † | The Space in the **Blista** slot uses the Blista’s eight paint combinations. The main body and lower panels take separate colours instead of fixed purple and grey. |
-| Vehicles | **Manana Horn** † | The regular Manana uses the mission car’s horn sample and pitch. |
-| Vehicles | **Yakuza Stinger Trim** † | Intact bonnet and boot badges match the damaged panels. Door handles use the secondary paint while mirrors stay separate. |
-| Vehicles | **Liberty City Plates** † | Early LC plates appear on compatible vehicles, including the Banshee and Kuruma, with support for damaged panels. |
-| Vehicles | **Headlight Lens Flares** † | Working headlights produce lens reflections as a car approaches head-on. They fade with distance and angle and disappear behind obstructions. Road lighting stays independent. |
+| Vehicles | **E3 Space Paint** | The Space in the **Blista** slot uses the Blista’s eight paint combinations. The main body and lower panels take separate colours instead of fixed purple and grey. |
+| Vehicles | **Manana Horn** | The regular Manana uses the mission car’s horn sample and pitch. |
+| Vehicles | **Yakuza Stinger Trim** | Intact bonnet and boot badges match the damaged panels. Door handles use the secondary paint while mirrors stay separate. |
+| Vehicles | **Liberty City Plates** | Early LC plates appear on compatible vehicles, including the Banshee and Kuruma, with support for damaged panels. |
+| Vehicles | **Headlight Lens Flares** | Working headlights produce lens reflections as a car approaches head-on. They fade with distance and angle and disappear behind obstructions. Road lighting stays independent. |
 | Vehicles | **Beta Vehicle Handling** | Changes driving characteristics independently of the vehicle models and paint. |
 | Vehicles | **Vehicle Finish** | Flat body paint, dark glass, the archived GTA3D reflection texture and optional vehicle lighting. The Esperanto has glossier paint, the Stretch has a navy finish, and aircraft use matte surfaces. Interiors draw before the glass.<br><sub>Beta Vehicle Lighting · Dark Vehicle Glass · E3 Flat Vehicle Paint · GTA3D Car Reflections</sub> |
 | Vehicles | **Emergency lighting** | Stronger red and blue police flashes and larger pools of reflected emergency light on the road. |
@@ -69,15 +69,15 @@ The **Engine** rows cover Race'n'Chase. The remaining rows cover **Open Beta**, 
 | City | **Liberty Campus** | Reworked ground levels, courtyard, materials, southern buildings, tower roof, tree placement and distant models.<br><sub>Beta Liberty Campus · Campus Courtyard · Campus Ground · Campus Materials · Campus Roofs · Campus South · Campus Tower Roof</sub> |
 | City | **Shoreside Vale and transit** | Airport scenery, open steelwork and exposed sleepers on the elevated railway, taller guardrails, a silver train and early subway artwork.<br><sub>Early Subway Artwork · Shoreside Scenery and Airport · E3 Elevated Railway · E3 Silver Train</sub> |
 | City | **Street details** | Early tree textures, city props, mixed district lighting and yellow classified pages on street newspapers.<br><sub>Early City Props · Early Tree Textures · Mixed Lighting · Yellow Street Newspaper · District</sub> |
-| City | **Big Ass Bagels** † | Replaces the coffee stand with a flat wheeled cart, blue signs, pale panels and a dark cabinet. Both intact and damaged versions use smaller front wheels and larger rear wheels based on the fire truck’s rimless design. The original mission triggers and collision remain. |
-| City | **Gold Bullion** † | Gives the bars in *Bullion Run* a warmer gold finish with less grey reflection. D-Ice still calls the load platinum and the mission rules stay the same. |
-| City | **Donkey Does Dallas** † | Restores the reconstructed magazine title on top of the stack while keeping the original edges and surrounding artwork. |
-| City | **Canopy Shadows** ‡ | Adds tree canopy shading to selected areas. |
-| City | **Petrol Advertising** ‡ | Replaces advertising artwork in street and subway textures. |
+| City | **Big Ass Bagels** | Replaces the coffee stand with a flat wheeled cart, blue signs, pale panels and a dark cabinet. Both intact and damaged versions use smaller front wheels and larger rear wheels based on the fire truck’s rimless design. The original mission triggers and collision remain. |
+| City | **Gold Bullion** | Gives the bars in *Bullion Run* a warmer gold finish with less grey reflection. D-Ice still calls the load platinum and the mission rules stay the same. |
+| City | **Donkey Does Dallas** | Restores the reconstructed magazine title on top of the stack while keeping the original edges and surrounding artwork. |
+| City | **Canopy Shadows** | Adds tree canopy shading to selected areas. |
+| City | **Petrol Advertising** | Replaces advertising artwork in street and subway textures. |
 | Characters | **Beta Claude** | The default jacket, Alex Moreau’s model, Beta 1–5, Late Beta, the original Claude and custom skins in Player Setup. The selected look carries through prison outfits and cutscenes.<br><sub>Alex's Beta Claude</sub> |
 | Characters | **Beta Cast** | Early Luigi, Maria, Donald Love, the trailer robber, Catalina’s black and TV outfits, 8-Ball’s early face and plain prison clothes, Joey’s regular outfit in his second character slot and optional Alpha Misty.<br><sub>Catalina TV Outfit · Beta Joey · 8-Ball Plain Prison Outfit · Beta Donald Love · Keep Player Outfit · Beta Characters · Catalina Black Outfit</sub> |
 | Characters | **Pedestrians** | GTA3D pedestrians, early Mafia, Colombian and Diablo pairs, Zaibatsu in the Triad slots, the patrol officer, firefighter, pre-release FBI agents and the pink jacket, skirt and heels at the docks.<br><sub>Beta Fireman · E3 Patrol Officer · Early Colombians · Early Diablos · Early Mafia · GTA 3D Peds · Pink Jacket and Heels · Pre-release FBI Agents</sub> |
-| Characters | **Cartel Summer D** ‡ | Supplies alternate models and textures for both Colombian gang members. |
+| Characters | **Cartel Summer D** | Supplies alternate models and textures for both Colombian gang members. |
 | Interface | **Beta HUD** | Restyled clock, cash, ammo, wanted stars, district names, timers and mission counters. Vehicle names are hidden. Mission Passed appears in green without the cash amount. Mission Failed, Busted and Wasted appear in red with gold shadows. Captions and warnings stay clear of results. |
 | Interface | **Basic Fonts** | Changes the cash digits independently of HUD colours.<br><sub>Beta HUD Fonts</sub> |
 | Interface | **Interface Artwork** | Adds shaded weapon icons, 11 blue character portraits and a pager with its own shell and LCD lettering.<br><sub>Beta Mission Portraits · Beta Pager · Beta Weapon Icons</sub> |
@@ -91,7 +91,7 @@ The **Engine** rows cover Race'n'Chase. The remaining rows cover **Open Beta**, 
 | Audio | **Street Musicians** | Buskers play near the Belleville Park monument without requiring story progress. Interrupted performers can return when the area clears. |
 | Graphics | **Beta Timecycle** | Changes the sky, fog and lighting through the day.<br><sub>E3 Weather</sub> |
 | Graphics | **World Appearance** | Covers early weather, particles and water. Daylight clouds blend into the sky without grey edges.<br><sub>Beta Particles · Beta Water · Early Weather</sub> |
-| Graphics | **E3 Color Filter** | Grades daylight, sunset and night separately. The newer grade warms midtones and deepens shadows while retaining bright pavement detail. † |
+| Graphics | **E3 Color Filter** | Grades daylight, sunset and night separately. The grade warms midtones and deepens shadows while retaining bright pavement detail. |
 | Graphics | **E3 Ambient Occlusion** | Adds depth-based contact shading on supported hardware with MSAA off. |
 | Graphics | **E3 Lit Tiles** | Brightens selected surfaces and glass entrances. |
 | Graphics | **E3 Light Glows** | Enlarges halos around lights, traffic signals and billboards while softening amber streetlamps. |

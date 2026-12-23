@@ -142,6 +142,10 @@ class Recipes:
                         yield pos, "models/gta3.img", *part
                 elif key.endswith(".txd"):
                     yield from self.texture_copies(data[pos:pos+size], pos)
+        elif lower.endswith("/alpha colt and uzi/files/models/generic/weapons.dff"):
+            key = "models/generic/weapons.dff"
+            for pos, start, length in spans(self.source(key), data):
+                yield pos, key, start, length
         elif lower.endswith(".dff"):
             hit = self.models.get(digest(data))
             if hit:

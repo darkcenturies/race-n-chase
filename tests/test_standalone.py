@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import json
-from standalone import source
+from standalone import source, additions
 from verify import HOST, digest
 
 from standalone.build import DATA, GROUPS, OMIT, check_mod_files, destination, layout
@@ -37,11 +37,29 @@ class StandaloneTests(unittest.TestCase):
                 with self.assertRaises(FileNotFoundError):
                     source.inputs(path, archive)
 
+    def test_complete_modpack(self):
+        items = additions.EXTRA
+        self.assertEqual(len(items), 18)
+        self.assertEqual(len(additions.LOCK["assets"]), 148)
+        self.assertEqual(len({m["id"] for m in items.values()}), len(items))
+        routes = layout()
+        for name in additions.LOCK["assets"]:
+            self.assertIn(Path(name).suffix.lower(), {".dff", ".txd"})
+            self.assertIn(destination(name, routes).split("/")[1], items)
+        ini = additions.preset((source.ROOT / "profiles/Beta.ini").read_bytes()).decode()
+        selected = ini.split("[Profiles.Beta.IncludeMods]")[1].split("[")[0].splitlines()
+        for item in items.values():
+            self.assertEqual(selected.count(item["id"]), 1)
+        self.assertIn("extended-manual-reload", selected)
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaises(FileNotFoundError):
+                additions.files(Path(temp))
+
     def test_feature_folders(self):
         routes = layout()
         folders = {target.split("/")[1] for target in routes.values()}
         self.assertEqual(len(folders), len(GROUPS))
-        self.assertEqual(len(folders), 36)
+        self.assertEqual(len(folders), 54)
         self.assertTrue(folders.isdisjoint({"GTA 2000", "GTA III Beta", "GTA III Beta Story", "shared"}))
         for source, expected in {
             "modloader/shared/Trainer/trainer-re3.dll": "modloader/Trainer/trainer-re3.dll",

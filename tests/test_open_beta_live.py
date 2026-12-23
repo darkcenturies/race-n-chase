@@ -184,7 +184,7 @@ class Probe {
         choices.Add(reload);
         PortableBeta.Save(story, choices, sample);
         Check(PortableBeta.Selection(delivery, sample, true).Mods.SetEquals(choices), "reload on not shared");
-        if (args.Length == 3) {
+        if (args.Length == 4) {
             File.Copy(args[2], ini, true);
             File.Copy(Path.Combine(args[1], "runtime", "bundled-mods.xml"),
                       Path.Combine(Collection.Root, "runtime", "bundled-mods.xml"));
@@ -213,7 +213,7 @@ class Probe {
                 Directory.CreateDirectory(stage);
                 CollectionModProfile.Stage(stage, content, mods, selection);
                 var menu = File.ReadAllLines(Path.Combine(stage, "collection-mod-catalog.txt"));
-                Check(menu.Count(line => line.StartsWith("mod\t")) == 35, "wrong menu size");
+                Check(menu.Count(line => line.StartsWith("mod\t")) == int.Parse(args[3]), "wrong menu size");
                 Check(menu.Contains("mod\tbeta-menu-colours\t0\tBeta Menu Colours") &&
                       !enabled.Contains(Collection.BetaMenuColours), "coloured menu should start off");
                 var current = menu.Concat(enabled).ToArray();
@@ -423,7 +423,15 @@ class LiveProfileTest(unittest.TestCase):
                            check=True, cwd=binary, creationflags=subprocess.CREATE_NO_WINDOW)
             inputs = []
             if os.environ.get("OPEN_BETA_ROOT"):
-                inputs = [Path(os.environ["OPEN_BETA_ROOT"]).resolve(), SOURCE.parents[1] / "profiles/Beta.ini"]
+                content = Path(os.environ["OPEN_BETA_ROOT"]).resolve()
+                defaults = SOURCE.parents[1] / "profiles/Beta.ini"
+                if os.environ.get("OPEN_BETA_COMPLETE"):
+                    from standalone.additions import preset
+                    expanded = root / "complete.ini"
+                    expanded.write_bytes(preset(defaults.read_bytes()))
+                    inputs = [content, expanded, "53"]
+                else:
+                    inputs = [content, defaults, "35"]
             subprocess.run([exe, root, *inputs], check=True, timeout=45, cwd=binary,
                            creationflags=subprocess.CREATE_NO_WINDOW)
 
