@@ -12,6 +12,8 @@ Each folder under modloader is one mod. Add your own loose mods in new
 folders while the game is closed. Keep .data intact. The supplied INI sets
 the initial choices. The classic game starts with all mods off. Its Extended
 controls and Mod Loader remain available. Enable your own folders there.
+Health regenerates up to 50 and distant lights start on in the classic game.
+Set either value to 0 in the clean profile's features.ini to turn it off.
 Open Beta has 53 switches shared across its two shortcuts. Restart when a
 change is marked pending. Canopy Shadows needs City & Roads enabled.
 Saves and settings live in %LOCALAPPDATA%\Race-n-Chase\Open Beta.

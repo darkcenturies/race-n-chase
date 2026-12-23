@@ -150,6 +150,29 @@ class Probe {
     }
     static void Main(string[] args) {
         Check(Collection.Root == args[0], "probe escaped the synthetic root");
+        {
+            var cleanGame = Collection.CleanEditions.Single(e => e.Engine == "re3");
+            var beta = Collection.Editions.Single(e => e.IsBetaStory);
+            var custom = Directory.CreateDirectory(Path.Combine(Collection.Root, "defaults")).FullName;
+            var session = Directory.CreateDirectory(Path.Combine(Collection.Root, "session")).FullName;
+            var profileIni = Path.Combine(custom, "features.ini");
+            var sessionIni = Path.Combine(session, "features.ini");
+            Collection.StageCleanFeatures(beta, false, custom, session);
+            Check(!File.Exists(profileIni) && !File.Exists(sessionIni), "Open Beta inherited clean options");
+            Collection.StageCleanFeatures(cleanGame, false, custom, session);
+            var defaults = File.ReadAllText(sessionIni);
+            Check(defaults == File.ReadAllText(profileIni) && defaults.Contains("HealthRegenerationUpToHalf=1")
+                  && defaults.Contains("EnableDistantLights=1"), "wrong Extended defaults");
+            const string partial = "[Features]\nHealthRegenerationUpToHalf=0\n";
+            File.WriteAllText(profileIni, partial);
+            File.Delete(sessionIni);
+            Collection.StageCleanFeatures(cleanGame, false, custom, session);
+            Check(File.ReadAllText(sessionIni).EndsWith(partial) && File.ReadAllText(profileIni) == partial,
+                  "lost explicit off selection");
+            File.WriteAllText(sessionIni, "mod-owned");
+            Collection.StageCleanFeatures(cleanGame, false, custom, session);
+            Check(File.ReadAllText(sessionIni) == "mod-owned", "overwrote a mod");
+        }
         var ini = Path.Combine(Collection.Root, "profiles", "Beta.ini");
         Directory.CreateDirectory(Path.GetDirectoryName(ini));
         const string saved = "[Profiles.Beta.IncludeMods]\nbeta-radios-lite\n" +

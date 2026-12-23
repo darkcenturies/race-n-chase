@@ -581,6 +581,24 @@ namespace GtaCollection
                 AddTree(files, root, child, include);
         }
 
+        // Extended reads features.ini from the child process working directory
+        // during startup, before it reads re3.ini. Never replace a mod-owned file.
+        internal static void StageCleanFeatures(Edition edition, bool stock, string editionProfile, string scratch)
+        {
+            if (edition.Engine != "re3" || (!edition.IsClean && !stock)) return;
+            string target = Path.Combine(scratch, "features.ini");
+            if (File.Exists(target)) return;
+            const string defaults = "[Features]\r\nHealthRegenerationUpToHalf=1\r\nEnableDistantLights=1\r\n";
+            string settings = Path.Combine(editionProfile, "features.ini");
+            if (!File.Exists(settings))
+                File.WriteAllText(settings, defaults, new UTF8Encoding(false));
+            // mINI keeps the last value of a key. Fill missing options without
+            // rewriting a player's partial profile or overriding explicit zeroes.
+            string custom = File.ReadAllText(settings);
+            string session = custom == defaults ? defaults : defaults + custom;
+            File.WriteAllText(target, session, new UTF8Encoding(false));
+        }
+
         static void StageRuntime(Dictionary<string, string> files, string runtime, string engine)
         {
             string library = Path.Combine(Root, "modloader");
@@ -2055,6 +2073,7 @@ namespace GtaCollection
                         }
                         PixelGfx.StageModule(Path.GetDirectoryName(availablePixel.AssetRoot), scratch, edition.Engine == "re3");
                     }
+                    StageCleanFeatures(edition, stock, editionProfile, scratch);
                     if (useModMenu) CollectionModProfile.Stage(scratch, edition, available, selected);
 #if PORTABLE_BETA
                     BetaSession.Remember(scratch, profile);
