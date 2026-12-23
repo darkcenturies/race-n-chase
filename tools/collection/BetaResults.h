@@ -4,7 +4,7 @@ namespace BetaResults {
 // Reference 305 has flat red lettering with a yellow offset, including
 // the exclamation mark. Mission outcomes reuse that layout by design.
 constexpr unsigned face = 0xf00000, shadow = 0xffc124;
-constexpr unsigned objective = 0x50e450;
+constexpr unsigned objective = 0x50e450, highlight = 0xffffff;
 constexpr float resultTop = 360.f;
 
 // Anchor the bottom of the whole wrapped message above the result.

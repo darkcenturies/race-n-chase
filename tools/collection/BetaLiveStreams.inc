@@ -200,27 +200,13 @@ static void updateCol(Index& records,bool vehicles) {
 // DEFAULT.DAT loads these permanent templates separately from GTA3.IMG.
 // Validate the full set before changing a single atomic. A private MISC.TXD
 // keeps the other textures in the live generic dictionary untouched.
-static bool refreshWheels(const fs::path& root) {
-    struct Wheel {
-        std::string frame, face;
-        RpAtomic* target;
-        RpGeometry* geometry = nullptr;
-    };
-    std::vector<Wheel> wheels;
-    const bool sport=CollectionFeatures::Component("sport-rims",false);
-    for(auto* name:{"wheel_sport","wheel_saloon","wheel_lightvan","wheel_classic",
-                    "wheel_alloy","wheel_lighttruck","wheel_smallcar"}) {
-        auto* info=CModelInfo::GetModelInfo(name,nullptr);
-        if(!info || !info->IsSimple())return false;
-        auto* model=static_cast<CSimpleModelInfo*>(info);
-        if(model->m_numAtomics!=2)return false;
-        for(int lod=0;lod<2;++lod) {
-            if(!model->m_atomics[lod])return false;
-            wheels.push_back({std::string(name)+"_l"+std::to_string(lod),
-                std::string(sport?"wheel_sport":name)+"64",model->m_atomics[lod]});
-        }
-    }
-    const auto mesh=(root/"models/generic/wheels.dff").string();
+struct Part {
+    std::string frame, face;
+    RpAtomic* target;
+    RpGeometry* geometry = nullptr;
+};
+static bool refreshParts(const fs::path& root, const char* file, std::vector<Part>& parts, bool wheels) {
+    const auto mesh=(root/"models/generic"/file).string();
     const auto textures=(root/"models/misc.txd").string();
     auto* dict=CFileLoader::LoadTexDictionary(textures.c_str());
     if(!dict)return false;
@@ -234,14 +220,14 @@ static bool refreshWheels(const fs::path& root) {
         InitClump(clump);
         RpClumpForAllAtomics(clump,[](RpAtomic* incoming,void* context) {
             const char* name=GetFrameNodeName(RpAtomicGetFrame(incoming));
-            for(auto& wheel:*static_cast<std::vector<Wheel>*>(context))
+            for(auto& wheel:*static_cast<std::vector<Part>*>(context))
                 if(name && !_stricmp(wheel.frame.c_str(),name))wheel.geometry=RpAtomicGetGeometry(incoming);
             return incoming;
-        },&wheels);
+        },&parts);
     }
     auto* tyre=RwTexDictionaryFindNamedTexture(dict,"tyre64a");
-    const bool ready=tyre && RwTextureGetRaster(tyre) &&
-        std::all_of(wheels.begin(),wheels.end(),[&](const Wheel& wheel) {
+    const bool ready=(!wheels || (tyre && RwTextureGetRaster(tyre))) &&
+        std::all_of(parts.begin(),parts.end(),[&](const Part& wheel) {
             auto* face=RwTexDictionaryFindNamedTexture(dict,wheel.face.c_str());
             if(!face || !RwTextureGetRaster(face) || !wheel.geometry)return false;
             bool rim=false, tread=false;
@@ -250,14 +236,55 @@ static bool refreshWheels(const fs::path& root) {
                 rim |= texture==face;
                 tread |= texture==tyre;
             }
-            return rim && tread;
+            return wheels ? (rim && tread) : rim;
         });
-    // RenderWheelAtomicCB picks up the new LOD on the next draw. Existing
-    // clones keep references to their old geometry until they do so.
-    if(ready)for(auto& wheel:wheels)RpAtomicSetGeometry(wheel.target,wheel.geometry,0);
+    if(ready)for(auto& part:parts)RpAtomicSetGeometry(part.target,part.geometry,0);
     if(clump)RpClumpDestroy(clump);
     RwTexDictionaryDestroy(dict);
     return ready;
+}
+static bool refreshWheels(const fs::path& root) {
+    std::vector<Part> wheels;
+    const bool sport=CollectionFeatures::Component("sport-rims",false);
+    for(auto* name:{"wheel_sport","wheel_saloon","wheel_lightvan","wheel_classic",
+                    "wheel_alloy","wheel_lighttruck","wheel_smallcar"}) {
+        auto* info=CModelInfo::GetModelInfo(name,nullptr);
+        if(!info || !info->IsSimple())return false;
+        auto* model=static_cast<CSimpleModelInfo*>(info);
+        if(model->m_numAtomics!=2)return false;
+        for(int lod=0;lod<2;++lod) {
+            if(!model->m_atomics[lod])return false;
+            wheels.push_back({std::string(name)+"_l"+std::to_string(lod),
+                std::string(sport?"wheel_sport":name)+"64",model->m_atomics[lod]});
+        }
+    }
+    return refreshParts(root,"wheels.dff",wheels,true);
+}
+static fs::path pendingWeapons;
+static bool refreshWeapons(const fs::path& root) {
+    std::vector<Part> parts;
+    for(int id : {MI_COLT, MI_UZI}) {
+        auto* info=CModelInfo::GetModelInfo(id);
+        if(!info || !info->IsSimple())return false;
+        auto* model=static_cast<CSimpleModelInfo*>(info);
+        if(!model->m_atomics[0])return false;
+        parts.push_back({id==MI_COLT?"colt45_l0":"uzi_l0",
+                         id==MI_COLT?"colt_all":"uzi_all",model->m_atomics[0]});
+    }
+    if(!refreshParts(root,"weapons.dff",parts,false))return false;
+    // Held weapons are clones. Rebind the model without reloading any
+    // weapon data or changing the slot, ammunition or attack state.
+    auto* pool=CPools::GetPedPool();
+    for(int i=pool->GetSize()-1;i>=0;--i) {
+        auto* ped=pool->GetSlot(i);
+        if(!ped || !ped->GetClump())continue;
+        int id=ped->m_wepModelID;
+        if(id!=MI_COLT && id!=MI_UZI)continue;
+        ped->RemoveWeaponModel(id);
+        ped->AddWeaponModel(id);
+    }
+    edits=int(parts.size());
+    return true;
 }
 static bool select(const fs::path& root,bool placement,bool vehicles,bool radar) {
     placements=0;
@@ -396,6 +423,11 @@ void BetaReleaseUnused() {
             updateCol(ready,true);
             previousCol[1]=std::move(all);
         }
+    }
+    if(!pendingWeapons.empty() && !FrontEndMenuManager.m_bGameNotLoaded && FindPlayerPed()){
+        auto root=pendingWeapons;
+        pendingWeapons.clear();
+        if(!refreshWeapons(root))std::ofstream("live-errors.txt",std::ios::app)<<"title menu weapons failed\n";
     }
     if((pendingMap || pendingCars) && !FrontEndMenuManager.m_bGameNotLoaded && FindPlayerPed()){
         // The title menu may have saved a choice before world pools existed.

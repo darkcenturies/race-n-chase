@@ -188,6 +188,18 @@ class Probe {
             File.Copy(args[2], ini, true);
             File.Copy(Path.Combine(args[1], "runtime", "bundled-mods.xml"),
                       Path.Combine(Collection.Root, "runtime", "bundled-mods.xml"));
+            var clean = Collection.CleanEditions.Single(e => e.Engine == "re3");
+            var framework = Collection.Discover(clean, args[1]);
+            Check(framework.Any(m => m.Id == reload) && framework.Any(m => m.Id == "fusionfix-re3") &&
+                  framework.All(m => m.Scope == "shared" || m.RootFolder), "clean mod loader catalog");
+            var empty = Collection.ReadProfile(clean, framework, false);
+            Check(empty.Mods.Count == 0, "clean defaults");
+            empty.Mods.Add(reload);
+            Collection.SaveProfile(clean, framework, empty);
+            Check(Collection.ReadProfile(clean, framework, false).Mods.SetEquals(new[]{reload}), "clean persistence");
+            empty.Mods.Clear();
+            Collection.SaveProfile(clean, framework, empty);
+            Check(Collection.ReadProfile(clean, framework, false).Mods.Count == 0, "clean restore");
             string[] previous = null;
             foreach (var launch in Collection.Editions.Where(e => e.ContentPreset == "GTA III Beta")) {
                 var content = Collection.ContentEdition(launch);

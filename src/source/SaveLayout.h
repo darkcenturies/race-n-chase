@@ -21,14 +21,30 @@ inline std::uint32_t Word(const std::uint8_t* data) {
 // before GetSaveType, conversion or any loader sees its data. Padding records
 // follow the twenty game blocks and are checked by the checksum reader.
 inline bool ValidBlock(unsigned index,const std::uint8_t* data,std::uint32_t length,bool upstate=false) {
-    if (!data || length < 4 || length > (upstate?220000u:55000u) || length % 4) return false;
+    if (!data || length < 4 || length > 220000u || length % 4) return false;
+    // The shared host used its expanded scratch buffer for classic padding too.
+    // These records are never passed to a game loader. The stream verifier
+    // still checks their cumulative length and every byte of the checksum.
+    if (index >= 20) return true;
+    if (!upstate && length > 55000u && index != 14 && index != 3) return false;
     if (!index) {
         const auto offset=SimpleVariablesSize(data,length);
         return offset>=0 && Word(data+offset)+std::uint32_t(offset)+4==length;
     }
-    if (index >= 20) return true;
     const auto size=Word(data);
     if (size > length-4 || (size+3u)/4u*4u != length-4) return false;
+    if (index == 14) {
+        // COMPATIBLE_SAVES writes a count and one spare 0x88-byte record.
+        if (size < 4) return false;
+        const auto count=Word(data+4);
+        return count <= 500 && size == 4 + (count+1)*0x88;
+    }
+    if (index == 3 && !upstate) {
+        // CPools::SaveVehiclePool stores a ten-byte prefix per car or boat.
+        if (size < 8) return false;
+        const auto cars=Word(data+4), boats=Word(data+8);
+        return cars <= 110 && boats <= 110-cars && size == 8 + cars*1458 + boats*1166;
+    }
     if (index == 17) return ValidStatsSize(size);
     if (index == 18) return size == 200;
     if (index == 16) return size >= 106; // fields actually read by LoadPlayerInfo

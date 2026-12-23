@@ -4,6 +4,7 @@ namespace BetaAO {
 IDirect3DTexture9* depth = nullptr;
 IDirect3DSurface9* surface = nullptr;
 IDirect3DPixelShader9* shader = nullptr;
+IDirect3DPixelShader9* blastShader = nullptr;
 IDirect3DPixelShader9* resolveShader = nullptr;
 IDirect3DTexture9* mask = nullptr;
 IDirect3DSurface9* target = nullptr;
@@ -23,6 +24,8 @@ void Release()
     if (surface) surface->Release();
     if (depth) depth->Release();
     if (shader) shader->Release();
+    if (blastShader) blastShader->Release();
+    blastShader = nullptr;
     surface = nullptr;
     depth = nullptr;
     shader = nullptr;
@@ -86,7 +89,8 @@ void* Depth(rw::Camera* camera, void* native, void* selected = nullptr)
     if (!selected) selected = native;
     if (!camera || camera != Scene.camera || !native) return selected;
     boundForScene = false;
-    if (!CollectionFeatures::BetaAmbientOcclusion() || camera->projection != rw::Camera::PERSPECTIVE)
+    const bool flash = BetaPress::count && BetaPress::Blast();
+    if ((!CollectionFeatures::BetaAmbientOcclusion() && !flash) || camera->projection != rw::Camera::PERSPECTIVE)
         return selected;
     auto* candidate = static_cast<IDirect3DSurface9*>(selected);
     D3DSURFACE_DESC desc{};
@@ -98,7 +102,9 @@ void* Depth(rw::Camera* camera, void* native, void* selected = nullptr)
 
 void Render()
 {
-    if (!boundForScene || !CollectionFeatures::BetaAmbientOcclusion() || !surface || !Scene.camera) return;
+    const bool ao = CollectionFeatures::BetaAmbientOcclusion();
+    const bool flash = BetaPress::count && BetaPress::Blast();
+    if (!boundForScene || (!ao && !flash) || !surface || !Scene.camera) return;
     boundForScene = false;
     auto* d = rw::d3d::d3ddevice;
     if (!d) return;
@@ -151,7 +157,7 @@ void Render()
         d->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ZERO);
         d->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_SRCCOLOR);
         d->SetRenderState(D3DRS_COLORWRITEENABLE, 7);
-        if (SUCCEEDED(d->SetRenderTarget(0, target))) {
+        if (ao && SUCCEEDED(d->SetRenderTarget(0, target))) {
             const bool ready = SUCCEEDED(d->SetPixelShader(shader)) &&
                 SUCCEEDED(d->SetTexture(0, depth)) &&
                 SUCCEEDED(d->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, vertices, sizeof(Vertex)));
@@ -162,6 +168,28 @@ void Render()
                     ++frames;
             }
             d->SetTexture(1, nullptr);
+        }
+        // The view matrix already includes the projection scale and offset.
+        // Match the metric position reconstruction in the depth shader.
+        if (flash && SUCCEEDED(d->SetRenderTarget(0, color))) {
+            if (!blastShader) d->CreatePixelShader(blastCode, &blastShader);
+            float lights[4][4]{};
+            for (unsigned i=0; i<BetaPress::count; ++i) {
+                const auto &f=BetaPress::flashes[i];
+                const auto v=TheCamera.m_viewMatrix * CVector(f.x,f.y,f.z);
+                lights[i][0]=(2.f*v.x-v.z)*Scene.camera->viewWindow.x;
+                lights[i][1]=(2.f*v.y-v.z)*Scene.camera->viewWindow.y;
+                lights[i][2]=v.z;
+                lights[i][3]=f.strength;
+            }
+            if (blastShader && SUCCEEDED(d->SetPixelShader(blastShader)) &&
+                SUCCEEDED(d->SetPixelShaderConstantF(2,lights[0],4)) &&
+                SUCCEEDED(d->SetTexture(0,depth))) {
+                d->SetRenderState(D3DRS_ALPHABLENDENABLE,TRUE);
+                d->SetRenderState(D3DRS_SRCBLEND,D3DBLEND_ONE);
+                d->SetRenderState(D3DRS_DESTBLEND,D3DBLEND_ONE);
+                d->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP,2,vertices,sizeof(Vertex));
+            }
         }
         d->SetTexture(0, nullptr);
         d->SetDepthStencilSurface(current);

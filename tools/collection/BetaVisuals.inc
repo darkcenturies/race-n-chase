@@ -1,10 +1,12 @@
 // Included in D3D9 postfx.cpp. Keep shader ownership with Open/Close. During
 // a menu change only publish a shader after all its inputs are available.
+#include "BetaPress.h"
 #include "BetaGrade.inc"
 #include "BetaTiles.inc"
 namespace rw { namespace d3d9 { void* betaTiles = nil; } }
 extern bool BetaLightGlowsEnabled();
 extern bool BetaNoLightStreaks();
+extern bool BetaHeadlightFlaresEnabled();
 static void *betaGrade, *betaCloud, *betaTileShader;
 static bool betaFilterEnabled;
 static unsigned betaGradeFrames;
@@ -21,6 +23,14 @@ bool BetaVisualMatches(const char* id, bool enabled)
     if (!strcmp(id, "e3-colour-filter")) return BetaColourFilterMatches(enabled);
     if (!strcmp(id, "e3-lit-tiles"))
         return enabled ? betaTileShader && rw::d3d9::betaTiles == betaTileShader : !rw::d3d9::betaTiles;
+    if (!strcmp(id, "beta-door-cover")) return BetaPress::Doors() == enabled;
+    if (!strcmp(id, "beta-blast-light")) return BetaPress::Blast() == enabled;
+    if (!strcmp(id, "beta-detached-heads")) return BetaPress::Heads() == enabled;
+    if (!strcmp(id, "beta-impact-blood")) return BetaPress::Blood() == enabled;
+    if (!strcmp(id, "beta-player-walk")) return BetaPress::Walk() == enabled;
+    if (!strcmp(id, "beta-manana-horn")) return BetaPress::Enabled(id) == enabled;
+    if (!strcmp(id, "beta-shot-kick")) return BetaPress::Recoil() == enabled;
+    if (!strcmp(id, "beta-headlight-flares")) return BetaHeadlightFlaresEnabled() == enabled;
     if (!strcmp(id, "e3-light-glows")) return BetaLightGlowsEnabled() == enabled;
     if (!strcmp(id, "beta-no-light-streaks")) return BetaNoLightStreaks() == enabled;
     return false;
