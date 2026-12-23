@@ -1,0 +1,1 @@
+<mod schema="1" id="beta-campus-heights" name="Campus Story Heights" category="Map" engines="re3" needs="loose-vehicle-d80887a9137c045fb80b" componentOf="beta-story-cars" defaultIn="GTA III Beta Story" layout="replacements"><depends on="beta-story-cars"/></mod>

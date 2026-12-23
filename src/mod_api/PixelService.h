@@ -1,0 +1,83 @@
+#ifndef RE3_PIXEL_SERVICE_H
+#define RE3_PIXEL_SERVICE_H
+#include <stdint.h>
+typedef struct Re3PixelFrame {
+    uint32_t size,version,valid,native_d3d9;
+    void* device;
+    uint64_t camera;
+    uint32_t root_raster,perspective;
+    float view[16],projection[16],eye[3],sun[3],far_clip;
+    float wind,rain,fog,cloud,weather_mix;
+    int32_t old_weather,new_weather;
+    uint32_t hour,minute,second,water_found;
+    float water;
+    float sky_top[3],sky_bottom[3],sun_core[3],sun_corona[3],cloud_top[3],cloud_bottom[3],fog_colour[3];
+    /* Optional tail: paused/scaled simulation time, never presentation time. */
+    uint64_t simulation_ms;
+    float directional[3];
+} Re3PixelFrame;
+typedef struct Re3PixelShadowRequest {
+    uint32_t index,size;
+    float eye[3],sun[3],radius;
+} Re3PixelShadowRequest;
+typedef struct Re3PixelVertex {float position[3];uint8_t colour[4];} Re3PixelVertex;
+/* Synchronous borrowed COM resources. Host never retains these pointers. */
+typedef struct Re3PixelMaterialCapture {
+    uint32_t size;
+    void* targets[3]; /* albedo/roughness, world normal/class, ambient */
+    void* static_shader;
+    void* skin_shader;
+    void* pixel_shader;
+    float prelight_gain;
+    float ambient_gain;
+} Re3PixelMaterialCapture;
+typedef struct Re3PixelHost {
+    uint32_t size,version;
+    void* user;
+    void (*flush)(void*);
+    void (*set_depth)(void*,void*);
+    void (*release_cameras)(void*);
+    uint32_t (*prepare_camera)(void*,const Re3PixelShadowRequest*,float* span);
+    uint32_t (*capture_camera)(void*,uint32_t index,float matrix[16],uint32_t* casters);
+    void (*end_capture)(void*);
+    void (*log)(void*,const char*);
+    /* Optional synchronous opaque triangle capability. No pointer is retained. */
+    void (*triangles)(void*,const Re3PixelVertex*,uint32_t count);
+    /* Optional synchronous model-local points/directions; no engine pointers escape. */
+    uint32_t (*model_sources)(void*,const char*,float* positions,float* directions,uint32_t count);
+    uint32_t (*prepare_spot)(void*,uint32_t index,uint32_t size,const float eye[3],const float axis[3],float range,float slope);
+
+    /* Borrowed D3D9 target; draws only authored visible window-light overlays. */
+    uint32_t (*capture_emission)(void*,void* target);
+    uint32_t (*capture_materials)(void*,const Re3PixelMaterialCapture*);
+} Re3PixelHost;
+/* D3D9 COM interfaces obey their native COM ownership contract. The module
+ * retains a device reference while bound and releases it before renderer death.
+ * Camera identifiers are tokens, not dereferenceable engine pointers.
+ */
+typedef struct Re3PixelService {
+    uint32_t size,version;
+    void* user;
+    void (*bind)(void*,const Re3PixelHost*,const Re3PixelFrame*);
+    void* (*depth)(void*,uint64_t camera,void* native_surface);
+    void (*begin_world)(void*);
+    void (*background)(void*);
+    uint32_t (*hide_clouds)(void*);
+    void (*reset_lights)(void*);
+    void (*light)(void*,uint32_t type,const float position[3],const float direction[3],float radius,float red,float green,float blue);
+    void (*render)(void*);
+    void (*release)(void*);
+    float (*setting)(void*,uint32_t id); /* 0..14 original controls; 15 beams, 16 night profile; 17 prelight gain, 18 native beam replacement ready, 19 capture status, 20 surface status, 21 shadow maps ready, 22 opaque resolve enabled (17..22 read-only). */
+    uint32_t (*set_setting)(void*,uint32_t id,float value);
+    /* Optional opaque-stage resolve, before water, glass, coronas and particles. */
+    void (*surface)(void*);
+    /* Optional matched pair around native coronas. Keeps additive emission
+     * unclipped until composition; synchronous, no host resources retained. */
+    void (*begin_coronas)(void*);
+    void (*end_coronas)(void*);
+    /* Optional synchronous night irradiance for horizontal immediate-mode litter.
+     * Position is world-space, visibility is sun/moon occlusion [0,1]. Returns
+     * display-space RGB modulation [0,1], or zero to retain native rendering. */
+    uint32_t (*sample_litter)(void*,const float position[3],float visibility,float colour[3]);
+} Re3PixelService;
+#endif

@@ -1,0 +1,251 @@
+--- a/src/core/Frontend.h
++++ b/src/core/Frontend.h
+@@ -282,5 +282,5 @@
+ 	MENUPAGE_MOD_SETTINGS_10,
+ 	MENUPAGE_UNK, // originally 58. Custom screens are inserted above, because last screen in CMenuScreens should always be empty to make CFO work
+-	MENUPAGES = MENUPAGE_UNK + 5 // Mod Configuration, list, detail and Fusion Fix
++	MENUPAGES = MENUPAGE_UNK + 6 // Mod Loader, list, detail, PixelGFX and Shadows
+ 
+ };
+--- a/src/skel/win/win.cpp
++++ b/src/skel/win/win.cpp
+@@ -47,4 +47,5 @@
+ #include "ControllerDiscoveryNative.h"
+ #include "common.h"
++#include "PauseBackdrop.h"
+ #ifdef RW_D3D9
+ namespace rw { namespace d3d { bool prepareFrame(); } }
+@@ -2190,5 +2191,9 @@
+ 						GetWindowPlacement(PSGLOBAL(window), &wp);
+ 						
+-						if (wp.showCmd != SW_SHOWMINIMIZED)
++						const int limit = FusionOptions::MenuLimit();
++						if (wp.showCmd != SW_SHOWMINIMIZED && (!limit ||
++						    CTimer::GetCurrentTimeInCycles() >= (1000.0f / limit) * CTimer::GetCyclesPerMillisecond()))
+ 							RsEventHandler(rsFRONTENDIDLE, nil);
++						else
++							break; // A deferred first frame has not activated the frontend yet.
+ 
+@@ -2282,5 +2287,6 @@
+ 							// at the logical frame rate each rendered frame is one logical frame, so wait for
+ 							// one instead of for a fixed time, or the two drift and a frame gets none or two
+-							int32 frameLimit = CMenuManager::GetFrameLimit();
++							const int menuLimit = FrontEndMenuManager.m_bMenuActive ? FusionOptions::MenuLimit() : 0;
++							int32 frameLimit = menuLimit ? menuLimit : CMenuManager::GetFrameLimit();
+ 							if (frameLimit == 0 || (frameLimit == LOGICAL_FRAME_RATE ? CTimer::IsLogicalFrameDue(ms) : (1000.0f / (float)frameLimit) < ms))
+ 								RsEventHandler(rsIDLE, (void *)TRUE);
+--- a/src/renderer/Hud.cpp
++++ b/src/renderer/Hud.cpp
+@@ -8,4 +8,5 @@
+ #include "HudHost.h"
+ #include "common.h"
++#include "PauseBackdrop.h"
+ #include <string>
+ static std::string collectionHudFile;
+@@ -1365,5 +1366,6 @@
+ 			CFont::SetBackgroundOff();
+ 			CFont::SetBackgroundColor(CRGBA(0, 0, 0, 128));
+-			CFont::SetScale(SCREEN_SCALE_X_PC(0.495f), SCREEN_SCALE_Y_PC(1.12f));
++			const float scale = FusionOptions::Scale(FusionOptions::subtitleSize);
++			CFont::SetScale(SCREEN_SCALE_X_PC(0.495f * scale), SCREEN_SCALE_Y_PC(1.12f * scale));
+ 			CFont::SetCentreOn();
+ 			CFont::SetPropOn();
+--- a/src/audio/MusicManager.cpp
++++ b/src/audio/MusicManager.cpp
+@@ -3,4 +3,15 @@
+ #include "HudHost.h"
+ #include "common.h"
++#include "Pools.h"
++#include "audio_enums.h"
++
++// Keep a station ID, not a stream index. A pool reference also distinguishes
++// a new car reusing an old car's slot. Script tuning takes precedence.
++static int rememberedStation = -1, tunedVehicle = -1;
++static bool CanRemember(int station)
++{
++	return (station >= 0 && station < POLICE_RADIO) || station == RADIO_OFF || station == MOD_RADIO0;
++}
++#include "PauseBackdrop.h"
+ #include "MenuMusic.h"
+ #include "Frontend.h"
+@@ -203,4 +213,5 @@
+ cMusicManager::Initialise()
+ {
++	rememberedStation = tunedVehicle = -1;
+ 	int pos;
+ 
+@@ -379,4 +390,5 @@
+ cMusicManager::ResetMusicAfterReload()
+ {
++	rememberedStation = tunedVehicle = -1;
+ 	m_bRadioSetByScript = FALSE;
+ 	m_nRadioStationScript = 0;
+@@ -489,4 +501,6 @@
+ 	uint8 volume;
+ 
++	const bool lockRadio = FusionOptions::lockStation && CollectionFeatures::FusionFixes();
++	if (!lockRadio) rememberedStation = tunedVehicle = -1;
+ 	m_bPreviousPlayerInCar = m_bPlayerInCar;
+ 	m_bPlayerInCar = PlayerInCar();
+@@ -567,4 +581,5 @@
+ 			if (FindPlayerVehicle() != nil)
+ 				FindPlayerVehicle()->m_nRadioStation = STREAMED_SOUND_RADIO_MP3_PLAYER;
++			if (lockRadio) rememberedStation = USERTRACK;
+ 			AudioManager.PlayOneShot(AudioManager.m_nFrontEndEntity, SOUND_FRONTEND_RADIO_CHANGE, 1.0f);
+ 			gRetuneCounter = 0;
+@@ -594,4 +609,6 @@
+ 			m_nPlayingTrack = m_nNextTrack;
+ 			m_nNextTrack = GetNextCarTuning();
++			if (lockRadio && CanRemember(Re3CampaignRadioStation(m_nNextTrack)))
++				rememberedStation = Re3CampaignRadioStation(m_nNextTrack);
+ 			if (m_nNextTrack == STREAMED_SOUND_CITY_AMBIENT || m_nNextTrack == STREAMED_SOUND_WATER_AMBIENT)
+ 				bRadioOff = TRUE;
+@@ -668,4 +685,17 @@
+ 		return;
+ 	}
++	CVehicle *entering = FindPlayerVehicle();
++	if (lockRadio && entering && tunedVehicle != CPools::GetVehicleRef(entering)) {
++		tunedVehicle = CPools::GetVehicleRef(entering);
++		if (!m_bRadioSetByScript && !UsesPoliceRadio(entering)) {
++			const int current = Re3CampaignRadioStation(GetCarTuning());
++			if (CanRemember(current)) {
++				if (rememberedStation < 0) rememberedStation = current;
++				else if ((rememberedStation != USERTRACK || SampleManager.IsMP3RadioChannelAvailable()) &&
++				         (rememberedStation != MOD_RADIO0 || Re3CampaignRadioAvailable()))
++					entering->m_nRadioStation = rememberedStation;
++			}
++		}
++	}
+ 	if (m_bRadioSetByScript) {
+ 		if (UsesPoliceRadio(FindPlayerVehicle())) {
+--- a/src/renderer/Draw.cpp
++++ b/src/renderer/Draw.cpp
+@@ -1,3 +1,4 @@
+ #include "common.h"
++#include "PauseBackdrop.h"
+ #include "CollectionFeatures.h"
+ 
+@@ -99,6 +100,12 @@
+ #ifdef ASPECT_RATIO_SCALE
+ 	ms_fCutsceneSpriteScale = 1.0f;
+-	if (!CCutsceneMgr::IsRunning())
++	if (!CCutsceneMgr::IsRunning()) {
+ 		ms_fScaledFOV = ConvertFOV(fov);
++		const float scale = FusionOptions::Scale(FusionOptions::fieldOfView);
++		const auto mode = TheCamera.Cams[TheCamera.ActiveCam].Mode;
++		if (scale != 1.0f && (mode == CCam::MODE_FOLLOWPED || mode == CCam::MODE_CAM_ON_A_STRING ||
++		                     mode == CCam::MODE_BEHINDCAR))
++			ms_fScaledFOV = RADTODEG(2.0f * Atan(tan(DEGTORAD(ms_fScaledFOV)*0.5f) * scale));
++	}
+ 	else if (CollectionFeatures::FusionFixes()) {
+ 		const float aspect = GetAspectRatio();
+--- a/vendor/librw/src/geoplg.cpp
++++ b/vendor/librw/src/geoplg.cpp
+@@ -55,4 +55,7 @@
+ 	mh->serialNum = nextSerialNum++;
+ 	mh->totalIndices = numIndices;
++	// Unstreamed alignment word. Check allocation dimensions before walking
++	// a delayed D3D9 upload, independently of individual mesh records.
++	mh->pad = sz;
+ 	m = mh->getMeshes();
+ 	indices = (uint16*)&m[numMeshes];
+--- a/vendor/librw/src/d3d/d3d9.cpp
++++ b/vendor/librw/src/d3d/d3d9.cpp
+@@ -340,4 +340,42 @@
+ 	                               writeNativeData,
+ 	                               getSizeNativeData);
++}
++
++// Non-native Geometry::allocateMeshes stores the indices directly after
++// the array of Mesh records. Never dereference a stale per-mesh pointer.
++static bool
++validIndexLayout(Geometry *geo)
++{
++	MeshHeader *mh = geo->meshHeader;
++	if(!mh || !mh->numMeshes || !mh->totalIndices ||
++	   mh->pad != (sizeof(MeshHeader) + sizeof(Mesh)*mh->numMeshes + sizeof(uint16)*mh->totalIndices))
++		return false;
++	Mesh *m = mh->getMeshes();
++	uint16 *next = (uint16*)&m[mh->numMeshes];
++	uint32 left = mh->totalIndices;
++	for(uint32 i = 0; i < mh->numMeshes; i++){
++		if(m[i].indices != next || m[i].numIndices > left)
++			return false;
++		left -= m[i].numIndices;
++		next += m[i].numIndices;
++	}
++	return left == 0;
++}
++
++static bool
++recoverIndexLayout(Geometry *geo)
++{
++	if(!geo->triangles || geo->numTriangles <= 0 || !geo->matList.materials ||
++	   geo->matList.numMaterials <= 0 || geo->matList.numMaterials > 65535)
++		return false;
++	for(int32 i = 0; i < geo->numTriangles; i++){
++		const Triangle &t = geo->triangles[i];
++		if(t.matId >= geo->matList.numMaterials || t.v[0] >= geo->numVertices ||
++		   t.v[1] >= geo->numVertices || t.v[2] >= geo->numVertices)
++			return false;
++	}
++	geo->flags &= ~Geometry::TRISTRIP;
++	geo->buildMeshes();
++	return validIndexLayout(geo);
+ }
+ 
+@@ -403,5 +441,5 @@
+ 		// Already have instanced data, so check if we have to reinstance
+ 		assert(header->platform == PLATFORM_D3D9);
+-		if(header->serialNumber != geo->meshHeader->serialNum){
++		if(!geo->meshHeader || header->serialNumber != geo->meshHeader->serialNum){
+ 			// Mesh changed, so reinstance everything
+ 			freeInstanceData(geo);
+@@ -411,4 +449,6 @@
+ 	// no instance or complete reinstance
+ 	if(geo->instData == nil){
++		if(!validIndexLayout(geo) && !recoverIndexLayout(geo))
++			return;
+ 		geo->instData = instanceMesh(rwpipe, geo);
+ 		pipe->instanceCB(geo, (InstanceDataHeader*)geo->instData, 0);
+@@ -459,5 +499,5 @@
+ 	Geometry *geo = atomic->geometry;
+ 	pipe->instance(atomic);
+-	assert(geo->instData != nil);
++	if(!geo->instData) return;
+ 	assert(geo->instData->platform == PLATFORM_D3D9);
+ 	if(pipe->renderCB)
+--- a/src/core/MenuScreensCustom.cpp
++++ b/src/core/MenuScreensCustom.cpp
+@@ -1,3 +1,4 @@
+ #include "FirstPersonHost.h"
++#include "PauseBackdrop.h"
+ #include "common.h"
+ #include "Pad.h"
+@@ -165,4 +166,5 @@
+ 	if (action != FEOPTION_ACTION_SELECT)
+ 		return;
++	FusionOptions::fieldOfView = 2;
+ 
+ 	#ifdef CUTSCENE_BORDERS_SWITCH
+--- a/src/extras/TextHost.cpp
++++ b/src/extras/TextHost.cpp
+@@ -3,3 +3,4 @@
+ #include "TextHost.h"
+ #include "ExtendedText.h"
++#include "CollectionFeatures.h"
+ #include <cstring>
+@@ -15,6 +16,11 @@
+ const uint16_t* Re3ModTextFallback(const char* key,const uint16_t* original,const uint16_t* missing){
+     if(original==missing)if(const auto* fallback=Re3CampaignTextFallback(key))return fallback;
+-    // Retain translations and campaign overrides. Retail GXT lacks Extended's photo labels.
+-    if(original==missing && key && (!std::strncmp(key,"PM_",3) || !std::strcmp(key,"FEM_PHT") ||
++    // Use existing labels only for controls absent from the Beta GXT.
++    const bool betaControl = original==missing && key &&
++        (CollectionFeatures::IiiBeta() || CollectionFeatures::BetaStory()) &&
++        (!std::strncmp(key,"FEC_",4) || !std::strncmp(key,"FM_FP",5) ||
++         !std::strcmp(key,"FED_BRL"));
++    // Retain translations and campaign overrides. Retail GXT lacks Extended's GPS and photo labels.
++    if(original==missing && key && (betaControl || !std::strncmp(key,"PM_",3) || !std::strcmp(key,"FEM_PHT") || !std::strcmp(key,"FET_AGC") || !std::strcmp(key,"FED_GPS") ||
+         !std::strcmp(key,"FEM_NON") || !std::strcmp(key,"FEM_SIM") ||
+         !std::strcmp(key,"FEM_NRM") || !std::strcmp(key,"FEM_MOB"))) {

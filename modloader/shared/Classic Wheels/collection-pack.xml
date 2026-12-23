@@ -1,0 +1,4 @@
+<pack id="pack-classic-wheels" name="Classic Wheels">
+  <part folder="Dark Wheels" />
+  <part folder="Sport Rims" />
+</pack>

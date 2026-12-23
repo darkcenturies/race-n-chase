@@ -1,0 +1,8 @@
+<pack id="pack-portland-final" name="Portland Final">
+  <part folder="City" />
+  <part folder="Hepburn" />
+  <part folder="Streets" />
+  <part folder="Chinatown" />
+  <part folder="St Marks" />
+  <part folder="Placement" />
+</pack>

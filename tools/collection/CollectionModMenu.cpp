@@ -1,0 +1,1802 @@
+#include "common.h"
+#ifdef COLLECTION_EXTERNAL_TRAINER
+bool CollectionTrainerToggle(bool);
+bool CollectionTrainerMatches(bool);
+#endif
+#include "CollectionModMenu.h"
+#include "Frontend.h"
+#include "frontendoption.h"
+#include "Font.h"
+#include "CollectionFeatures.h"
+#include "VehicleModelInfo.h"
+#ifndef COLLECTION_MENU_VICE
+#include "WeaponInfo.h"
+#include "PauseBackdrop.h"
+#include "StoryLoadingSwitch.h"
+#endif
+extern bool CollectionSetGenericGeometry(const char* mesh,const char* textures);
+#include "TxdStore.h"
+#include "RwHelper.h"
+#ifndef COLLECTION_MENU_VICE
+#include "Particle.h"
+#endif
+#if !defined(COLLECTION_MENU_VICE) && __has_include("RadioHost.h")
+#include "AppearanceHost.h"
+#include "PlayerPed.h"
+#include "World.h"
+#include "PlayerInfo.h"
+#include "PlayerSkin.h"
+#include "RadioHost.h"
+#include "HudHost.h"
+#include "MenuHost.h"
+#include "IndustryHost.h"
+extern bool CollectionPortlandProps(bool enabled);
+#include "FireHost.h"
+extern void CollectionReloadParticleTextures();
+#include "FirstPersonClient.h"
+#include "VehicleShapeHost.h"
+#include "VehicleShapeService.h"
+#include "DialogueHost.h"
+#include "BuskerHost.h"
+#include "TrainerHost.h"
+#include "TimecycleChoice.h"
+#include "CollectionControllerArt.h"
+#include "CollectionLanguage.h"
+#include "FontHost.h"
+#ifdef AUDIO_OAL
+#include "sampman.h"
+#endif
+extern bool CollectionSetVehicleModels(bool enabled);
+extern bool CollectionSetPedestrianModels(bool enabled);
+#define COLLECTION_RADIO_SWITCHES
+#endif
+#include "Sprite2d.h"
+#include "Pad.h"
+#include "Timer.h"
+#include "Timecycle.h"
+#include "HandlingMgr.h"
+#include "main.h"
+#include "Text.h"
+#include "ModLoaderMenu.h"
+#include "SettingsService.h"
+#include "ModListScroll.h"
+#include "CollectionProfile.h"
+#ifdef _WIN32
+#define NOMINMAX
+#include <windows.h>
+#endif
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+#include <map>
+
+#if defined(RW_D3D9) && (defined(COLLECTION_MENU_VICE) || defined(COLLECTION_RADIO_SWITCHES))
+#if !defined(COLLECTION_MENU_VICE) && defined(GRAPHICS_MENU_OPTIONS)
+#include "Re3ModApi.h"
+#include "PixelService.h"
+#include "CollectionShadows.h"
+#include <utility>
+extern "C" const Re3ModApi* Re3GetModApi(uint32_t) noexcept;
+#define COLLECTION_PIXEL_OPTIONS
+#endif
+#define COLLECTION_PIXEL_SWITCH
+extern bool CollectionPixelToggle(bool enabled);
+#ifndef COLLECTION_MENU_VICE
+extern bool CollectionBetaAoSupported();
+extern bool CollectionPixelMatches(bool enabled);
+#endif
+#endif
+
+#if defined(COLLECTION_MENU_VICE) && __has_include("WorldRadar.h")
+#include "WorldRadar.h"
+#include "World.h"
+#include "PlayerInfo.h"
+#include "WorldUi.h"
+#define COLLECTION_FOREVER_SWITCHES
+#endif
+#ifndef COLLECTION_MENU_VICE
+#include "ModelInfo.h"
+#include "Ped.h"
+#include "VehicleModelInfo.h"
+#include "PedType.h"
+#include "Population.h"
+#endif
+
+extern bool CollectionReloadFonts(const char* filename, bool campaignFonts, bool enabled, bool alphaFonts);
+extern bool CollectionReloadHud(const char* filename, bool foreverColours);
+
+#ifndef COLLECTION_MENU_VICE
+// The GTA III frontend atlas uses uppercase slots for its upright lettering.
+// Keep the original label intact for mod lookup, search and restart indicators.
+wchar* CollectionModMenu::NativeCaption(const char* key, wchar* text, bool rightColumn)
+{
+    if (!rightColumn && key && !std::strcmp(key, "FET_GFX") && PauseBackdrop::Visible() &&
+        CMenuManager::m_PrefsLanguage == CMenuManager::LANGUAGE_AMERICAN) {
+        static wchar graphics[] = {'G','R','A','P','H','I','C','S',' ','S','E','T','U','P',0};
+        return graphics;
+    }
+    if (!text || !key || std::strncmp(key, "ML_", 3) != 0) return text;
+    static std::basic_string<wchar> columns[2];
+    auto& caption = columns[rightColumn];
+    caption.assign(text);
+    if (!std::strcmp(key, "ML_FYHH"))
+        std::replace(caption.begin(), caption.end(), wchar('/'), wchar('-'));
+    bool token = false;
+    for (auto& ch : caption) {
+        if (ch == '~') token = !token;
+        else if (!token) ch = TheText.GetUpperCase(ch);
+    }
+    return caption.data();
+}
+#endif
+
+#ifdef INTEGRATED_BETA
+#include "BetaLive.inc"
+#endif
+#ifdef CUSTOM_FRONTEND_OPTIONS
+namespace {
+const ModMenu::Api* LoadMenu()
+{
+    // Keep the module loaded for the lifetime of the registered engine callbacks.
+#ifdef PORTABLE_BETA
+    HMODULE dll = LoadLibraryExW(L"modloader.asi", nullptr,
+                                 LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+#else
+    HMODULE dll = LoadLibraryExW(L"ModLoaderMenu.dll", nullptr,
+                                 LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+#endif
+    if (!dll) return nullptr;
+    auto get = reinterpret_cast<ModMenu::GetApi>(GetProcAddress(dll, "GetModLoaderMenu"));
+    const auto* api = get ? get(ModMenu::version) : nullptr;
+    if (api && api->size == sizeof(ModMenu::Api)) return api;
+    FreeLibrary(dll);
+    return nullptr;
+}
+const ModMenu::Api* menuApi;
+std::vector<ModMenu::Item> entries;
+const char* ModKey(int slot) { return menuApi->key(slot); }
+
+re3mod::CollectionProfile profile;
+auto& mods = profile.mods;
+int firstMod, selectedMod;
+#ifdef COLLECTION_MENU_VICE
+constexpr int visibleMods = 8, pages = 1;
+#else
+constexpr int visibleMods = 16, pages = 0;
+static_assert(visibleMods + 1 < NUM_MENUROWS, "Reserve Back and a terminating row");
+#endif
+std::vector<int> listOrder;
+int ModRows() { return std::min(int(listOrder.size()), visibleMods); }
+int LastTop() { return int(listOrder.size()) - ModRows(); }
+int ModOffset(int requested) { return std::clamp(requested, 0, LastTop()); }
+int configuration = MENUPAGE_NONE, modifications = MENUPAGE_NONE, detail = MENUPAGE_NONE;
+
+// Keep the launcher's alphabetical catalog intact. Only the displayed rows move.
+int onCount, waitingCount;
+int CatalogIndex(int row) { return listOrder[row]; }
+
+int SelectedListRow()
+{
+    return int(std::find(listOrder.begin(), listOrder.end(), selectedMod) - listOrder.begin());
+}
+
+void OrderModList()
+{
+    const int slot = SelectedListRow() - firstMod;
+    entries.clear();
+    for (const auto& mod : mods)
+        entries.push_back({mod.id.c_str(), mod.name.c_str(), mod.enabled, mod.enabled && profile.Missing(mod)});
+    listOrder.resize(entries.size());
+    menuApi->order(entries.data(), int(entries.size()), listOrder.data(), &onCount, &waitingCount);
+    if (detail != MENUPAGE_NONE && FrontEndMenuManager.m_nCurrScreen == detail)
+        firstMod = ModOffset(SelectedListRow() - slot);
+}
+
+wchar* Widen(const std::string& value, wchar (&buffer)[128])
+{
+    size_t i = 0;
+    for (; i < value.size() && i < 127; ++i)
+        buffer[i] = static_cast<unsigned char>(value[i]);
+    buffer[i] = 0;
+    return buffer;
+}
+
+template<class Fn> Fn LoaderFunction(const char* name)
+{
+#ifdef _WIN32
+    const auto loader = GetModuleHandleW(L"modloader.asi");
+    return loader ? reinterpret_cast<Fn>(GetProcAddress(loader, name)) : nullptr;
+#else
+    return nullptr;
+#endif
+}
+
+template<unsigned Id> wchar* DrawConfig(bool* disabled, bool)
+{
+    const auto get = LoaderFunction<int(*)(unsigned)>("Re3ModMenuConfig");
+    const int value = get ? get(Id) : -1;
+    *disabled = (value < 0 || Id == 1);
+    if (value < 0) return nullptr;
+    if (Id != 4) return TheText.Get(value ? "FEM_ON" : "FEM_OFF");
+    static wchar text[128];
+    return Widen(std::to_string(value) + " MB", text);
+}
+
+template<unsigned Id> void SetConfig(int8 action)
+{
+    if (action == FEOPTION_ACTION_FOCUSLOSS || Id == 1) return;
+    const auto get = LoaderFunction<int(*)(unsigned)>("Re3ModMenuConfig");
+    const auto set = LoaderFunction<int(*)(unsigned,int)>("Re3ModMenuSetConfig");
+    if (!get || !set) return;
+    const int value = get(Id);
+    if (value >= 0) set(Id, Id == 4 ? std::clamp(value + (action == FEOPTION_ACTION_LEFT ? -1 : 1), 1, 100) : !value);
+}
+
+void Refresh(int8 action)
+{
+    const auto refresh = LoaderFunction<void(*)()>("Re3ModMenuRefresh");
+    if (action == FEOPTION_ACTION_SELECT && refresh) refresh();
+}
+
+void OpenDetail(int index)
+{
+    selectedMod = index;
+#ifdef COLLECTION_MENU_VICE
+    FrontEndMenuManager.SwitchToNewScreen(detail);
+#else
+    ChangeScreen(detail);
+    // The dynamic action bypasses Frontend.cpp's SETUP_SCROLLING.
+    FrontEndMenuManager.m_nTotalListRow = 0;
+#endif
+}
+
+template<int Slot> void SelectMod(int8 action)
+{
+    if (action == FEOPTION_ACTION_SELECT) OpenDetail(CatalogIndex(firstMod + Slot));
+}
+template<int Slot> wchar* DrawMod(bool*, bool)
+{
+    const auto& mod = mods[CatalogIndex(firstMod + Slot)];
+    static wchar waiting[128];
+    if (mod.enabled && profile.Missing(mod)) return Widen("Waiting", waiting);
+    return TheText.Get(mod.enabled ? "FEM_ON" : "FEM_OFF");
+}
+wchar* DrawEnabled(bool*, bool) { return TheText.Get(mods[selectedMod].enabled ? "FEM_ON" : "FEM_OFF"); }
+// Keep the native player model alive while its pack is disabled. The next
+// model selection or scene request resolves against the new set of files.
+struct AppearanceSwitches {
+    std::map<std::filesystem::path, std::string> owners;
+    std::map<std::string, bool> enabled;
+    AppearanceSwitches() {
+        const wchar_t* root = _wgetenv(L"GTA_COLLECTION_MOD_MENU");
+        if (!root || !*root) return;
+        std::ifstream input(std::filesystem::path(root) / "collection-appearance.txt");
+        std::string line;
+        while (std::getline(input, line)) {
+            std::istringstream row(line);
+            std::string id, state, relative;
+            if (!std::getline(row, id, '\t') || !std::getline(row, state, '\t') || !std::getline(row, relative)) continue;
+            owners.emplace((std::filesystem::path(root) / std::filesystem::u8path(relative)).lexically_normal(), id);
+            enabled[id] = state == "1";
+        }
+    }
+};
+AppearanceSwitches& SkinSwitches()
+{
+    static AppearanceSwitches switches;
+    return switches;
+}
+
+#ifdef COLLECTION_MENU_VICE
+struct BitmapLayer { std::string id,file; };
+struct BitmapPacks {
+    std::map<std::string,std::vector<BitmapLayer>> layers;
+    std::map<std::string,bool> enabled;
+    static std::string Key(std::string key){
+        std::transform(key.begin(),key.end(),key.begin(),[](unsigned char c){ return c=='\\' ? '/' : char(std::tolower(c)); });
+        return key;
+    }
+    BitmapPacks(){
+        const wchar_t* root=_wgetenv(L"GTA_COLLECTION_MOD_MENU");
+        if(!root || !*root)return;
+        std::ifstream input(std::filesystem::path(root)/"collection-skins.txt");
+        std::string line;
+        while(std::getline(input,line)){
+            std::istringstream row(line);
+            std::string id,state,key;
+            if(!std::getline(row,id,'\t') || !std::getline(row,state,'\t') || !std::getline(row,key))continue;
+            auto& layersForKey=layers[Key(key)];
+            const auto directory=std::filesystem::path(root)/"collection-live";
+            if(layersForKey.empty()){
+                const auto base=directory/"base-skins"/key;
+                layersForKey.push_back({"",std::filesystem::is_regular_file(base) ? base.u8string() : ""});
+            }
+            layersForKey.push_back({id,(directory/id/key).u8string()});
+            enabled[id]=state=="1";
+        }
+    }
+};
+BitmapPacks& SkinBitmaps(){static BitmapPacks packs;return packs;}
+#endif
+
+#ifndef COLLECTION_MENU_VICE
+struct StreamPacks {
+    std::map<std::string,std::pair<std::string,std::string>> files;
+    std::map<std::string,bool> enabled;
+    StreamPacks(){
+        const wchar_t* root=_wgetenv(L"GTA_COLLECTION_MOD_MENU");
+        if(!root || !*root)return;
+        std::ifstream input(std::filesystem::path(root)/"collection-streams.txt");
+        std::string line;
+        while(std::getline(input,line)){
+            std::istringstream row(line);
+            std::string id,state,name;
+            if(!std::getline(row,id,'\t') || !std::getline(row,state,'\t') || !std::getline(row,name))continue;
+            const auto file=(std::filesystem::path(root)/"collection-live"/id/name).u8string();
+            std::transform(name.begin(),name.end(),name.begin(),[](unsigned char c){return char(std::tolower(c));});
+            files.emplace(name,std::make_pair(id,file));
+            enabled[id]=state=="1";
+        }
+    }
+};
+StreamPacks& StreamedModels(){static StreamPacks packs;return packs;}
+#endif
+
+#if defined(RW_D3D9)
+struct ParticleTextureChange {
+    RwTexture* resident;
+    RwTexture* incoming;
+};
+
+struct ParticleReload {
+    RwTexDictionary* resident;
+    std::vector<ParticleTextureChange> changes;
+    bool valid = true;
+};
+
+bool SwappableParticleRaster(RwRaster* raster)
+{
+    if (!raster || (raster->platform != rw::PLATFORM_D3D9 && raster->platform != rw::PLATFORM_D3D8) || raster->type != rw::Raster::TEXTURE ||
+        raster->parent != raster || raster->privateFlags || raster->pixels || raster->palette) return false;
+    auto* native = GETD3DRASTEREXT(raster);
+    return native->texture && !native->lockedSurf;
+}
+
+RwTexture* MatchParticleTexture(RwTexture* incoming, void* context)
+{
+    auto& reload = *static_cast<ParticleReload*>(context);
+    auto* resident = RwTexDictionaryFindNamedTexture(reload.resident,RwTextureGetName(incoming));
+    if ((resident && !SwappableParticleRaster(resident->raster)) || !SwappableParticleRaster(incoming->raster)) {
+        reload.valid = false;
+        return nullptr;
+    }
+    reload.changes.push_back({resident,incoming});
+    return incoming;
+}
+
+bool ReloadParticleDictionary(const std::filesystem::path& path)
+{
+    const int slot = CTxdStore::FindTxdSlot("particle");
+    if (slot < 0 || !CTxdStore::GetSlot(slot)->texDict) return false;
+    auto* stream = RwStreamOpen(rwSTREAMFILENAME,rwSTREAMREAD,path.u8string().c_str());
+    if (!stream) return false;
+    auto* next = RwStreamFindChunk(stream,rwID_TEXDICTIONARY,nil,nil) ? RwTexDictionaryGtaStreamRead(stream) : nullptr;
+    RwStreamClose(stream,nil);
+    if (!next) return false;
+    ParticleReload reload{CTxdStore::GetSlot(slot)->texDict};
+    RwTexDictionaryForAllTextures(next,MatchParticleTexture,&reload);
+    if (reload.valid && !reload.changes.empty()) {
+        // Clouds, coronas and particles cache pointers to the same raster. Keep
+        // its address and exchange the managed DX9 texture, palette and format.
+        for (int stage=0; stage<8; ++stage) rw::d3d::setTexture(stage,nullptr);
+        for (const auto& entry : reload.changes) {
+            if (!entry.resident) {
+                RwTexDictionaryAddTexture(reload.resident,entry.incoming);
+                continue;
+            }
+            auto* old = entry.resident->raster;
+            auto* fresh = entry.incoming->raster;
+            std::swap(*GETD3DRASTEREXT(old),*GETD3DRASTEREXT(fresh));
+            std::swap(old->format,fresh->format);
+            std::swap(old->flags,fresh->flags);
+            std::swap(old->platform,fresh->platform);
+            std::swap(old->stride,fresh->stride);
+            std::swap(old->originalWidth,fresh->originalWidth);
+            std::swap(old->originalHeight,fresh->originalHeight);
+            std::swap(old->originalStride,fresh->originalStride);
+            std::swap(old->width,fresh->width);
+            std::swap(old->height,fresh->height);
+            std::swap(old->depth,fresh->depth);
+            std::swap(entry.resident->filterAddressing,entry.incoming->filterAddressing);
+        }
+    }
+    RwTexDictionaryDestroy(next);
+    return reload.valid && !reload.changes.empty();
+}
+#endif
+
+#ifndef COLLECTION_MENU_VICE
+void ReloadCarColours()
+{
+    CVehicleModelInfo::DeleteVehicleColourTextures();
+    // A shorter palette must also restore its unused slots to their startup colours.
+    std::fill(std::begin(CVehicleModelInfo::ms_vehicleColourTable),
+              std::end(CVehicleModelInfo::ms_vehicleColourTable), RwRGBA{});
+    for (int i = 0; i < MODELINFOSIZE; ++i) {
+        auto* model = CModelInfo::GetModelInfo(i);
+        if (!model || model->GetModelType() != MITYPE_VEHICLE) continue;
+        auto* vehicle = static_cast<CVehicleModelInfo*>(model);
+        vehicle->m_numColours = 0;
+        vehicle->m_currentColour1 = vehicle->m_currentColour2 = 255;
+    }
+    CVehicleModelInfo::LoadVehicleColours();
+}
+#endif
+
+#ifdef COLLECTION_RADIO_SWITCHES
+bool ApplyWorldTable(const re3mod::CollectionMod& mod)
+{
+    const auto root = std::filesystem::path(profile.root);
+    const auto dir = root / "collection-live" / mod.id;
+    const auto data = root / "modloader/valkyrie-base/shared/data";
+    const std::string variant = mod.enabled ? "on-" : "off-";
+    const bool weather = mod.id == "world-weather" || mod.id == "alpha-weather";
+    const std::vector<std::string> names = weather ? std::vector<std::string>{"timecyc.dat"} :
+        std::vector<std::string>{"handling.cfg", "carcols.dat"};
+    // Keep both vehicle tables together if Windows refuses either replacement.
+    size_t replaced = 0;
+    for (const auto& name : names) {
+        const auto temporary = dir / (name + ".new");
+        const auto previous = dir / (name + ".previous");
+        if (!CopyFileW((dir / (variant + name)).c_str(), temporary.c_str(), FALSE) ||
+            !ReplaceFileW((data / name).c_str(), temporary.c_str(), previous.c_str(), 0, nullptr, nullptr)) {
+            DeleteFileW(temporary.c_str());
+            while (replaced > 0) {
+                const auto& prior = names[--replaced];
+                MoveFileExW((dir / (prior + ".previous")).c_str(), (data / prior).c_str(), MOVEFILE_REPLACE_EXISTING);
+            }
+            return false;
+        }
+        ++replaced;
+    }
+    for (const auto& name : names) DeleteFileW((dir / (name + ".previous")).c_str());
+    if (!FrontEndMenuManager.m_bGameNotLoaded) {
+        if (weather) {
+            CTimeCycle::Initialise();
+            CTimeCycle::Update();
+        } else {
+            mod_HandlingManager.LoadHandlingData();
+            ReloadCarColours();
+        }
+    }
+    return true;
+}
+#endif
+
+#ifndef COLLECTION_MENU_VICE
+constexpr const char* betaMenuColours = "loose-vehicle-feb628078d9fbd6a89db";
+#ifdef INTEGRATED_BETA
+constexpr const char* betaColourRow = "beta-menu-colours";
+#else
+constexpr const char* betaColourRow = betaMenuColours;
+#endif
+constexpr struct { int sprite; const char* texture; } betaMenuArt[] = {
+    {MENUSPRITE_FINDGAME, "findgame24"}, {MENUSPRITE_MAINMENU, "mainmenu24"},
+    {MENUSPRITE_PLAYERSET, "Playersetup24"}, {MENUSPRITE_SINGLEPLAYER, "singleplayer24"}
+};
+
+const char* BetaMenuVariant(bool on)
+{
+    return on ? "collection-live/loose-vehicle-feb628078d9fbd6a89db/on"
+              : "collection-live/loose-vehicle-feb628078d9fbd6a89db/off";
+}
+
+bool ReloadBetaMenu(bool enabled)
+{
+    const char* file = BetaMenuVariant(enabled);
+    auto* stream = RwStreamOpen(rwSTREAMFILENAME, rwSTREAMREAD, file);
+    if (!stream) return false;
+    auto* atlas = RwStreamFindChunk(stream, rwID_TEXDICTIONARY, nil, nil)
+        ? RwTexDictionaryGtaStreamRead(stream) : nil;
+    RwStreamClose(stream, nil);
+    if (!atlas) return false;
+    for (const auto& item : betaMenuArt) {
+        if (!RwTexDictionaryFindNamedTexture(atlas, item.texture)) {
+            RwTexDictionaryDestroy(atlas);
+            return false;
+        }
+    }
+    // Keep the frontend cursor, radio mode and unrelated sprites untouched.
+    // Acquire all four references before releasing any previous sprite.
+    if (FrontEndMenuManager.m_bSpritesLoaded) {
+        CSprite2d ready[ARRAY_SIZE(betaMenuArt)];
+        auto* current = RwTexDictionaryGetCurrent();
+        RwTexDictionarySetCurrent(atlas);
+        for (int i = 0; i < ARRAY_SIZE(betaMenuArt); ++i) {
+            ready[i].SetTexture(betaMenuArt[i].texture, "");
+            ready[i].SetAddressing(rwTEXTUREADDRESSBORDER);
+        }
+        RwTexDictionarySetCurrent(current);
+        for (const auto& sprite : ready) {
+            if (!sprite.m_pTexture) { RwTexDictionaryDestroy(atlas); return false; }
+        }
+        for (int i = 0; i < ARRAY_SIZE(betaMenuArt); ++i)
+            std::swap(ready[i].m_pTexture, FrontEndMenuManager.m_aMenuSprites[betaMenuArt[i].sprite].m_pTexture);
+    }
+    RwTexDictionaryDestroy(atlas);
+    CollectionFeatures::BetaMenuFile() = file;
+    return true;
+}
+
+bool ReloadBetaHandling(bool enabled)
+{
+    const char* chosen = enabled ? "collection-live/e3-handling/on" : "collection-live/e3-handling/off";
+    if (!std::filesystem::is_regular_file(std::filesystem::path(profile.root) / chosen)) return false;
+    auto& file = CollectionFeatures::BetaHandlingFile();
+    const char* previous = file;
+    file = chosen;
+    if (!FrontEndMenuManager.m_bGameNotLoaded) mod_HandlingManager.LoadHandlingData();
+    if (file) return true;
+    file = previous;
+    return false;
+}
+
+bool InterfaceParts(bool& weapons, bool& pager)
+{
+    const auto root = std::filesystem::path(profile.root) / "collection-live/pack-beta-interface";
+    std::ifstream input(root / "parts");
+    char icons, glyphs;
+    if (!(input >> icons >> glyphs) || (icons != '0' && icons != '1') || (glyphs != '0' && glyphs != '1')) return false;
+    weapons = icons == '1';
+    pager = glyphs == '1';
+    return true;
+}
+
+bool ApplyBetaInterface(const re3mod::CollectionMod& mod)
+{
+    bool weapons, pager;
+    if (!InterfaceParts(weapons, pager)) return false;
+    const auto root = std::filesystem::path(profile.root) / "collection-live/pack-beta-interface";
+    const auto target = root / (mod.enabled ? "on" : "off") / "models";
+    const auto previous = root / (mod.applied ? "on" : "off") / "models";
+    auto fonts = [](const std::filesystem::path& models) {
+        return CollectionReloadFonts((models / "fonts.txd").u8string().c_str(), false, false, false);
+    };
+    if (pager && !fonts(target)) return false;
+    auto hud=target/"hud.txd";
+#ifdef INTEGRATED_BETA
+    if(betaHudOverride)hud=std::filesystem::path(profile.root)/"collection-live/beta-options"/
+        (mod.enabled?"on":"off")/"models/hud.txd";
+#endif
+    if (!CollectionReloadHud(hud.u8string().c_str(), false)) {
+        if (pager) fonts(previous);
+        return false;
+    }
+    CollectionFeatures::BetaWeaponHud() = mod.enabled && weapons;
+    CollectionFeatures::BetaPager() = mod.enabled && pager;
+    return true;
+}
+#endif
+
+bool ApplyLiveFile(const re3mod::CollectionMod& mod)
+{
+#ifdef _WIN32
+    const char* target = nullptr;
+    if (mod.id == "alpha-weather" || mod.id == "vc-beta-weather") target = "data/timecyc.dat";
+    else if (mod.id == "g2k-hud" || mod.id == "e3-weapon-icons" || mod.id == "alpha-hud" || mod.id == "vc-beta-hud" || mod.id == "forever-hud") target = "models/hud.txd";
+    else if (mod.id == "alpha-fonts" || mod.id == "g2k-fonts" || mod.id == "forever-fonts") target = "models/fonts.txd";
+    else if (mod.id == "vc-beta-menu") target = "models/fronten2.txd";
+    else if (mod.id == "alpha-car-colors") target = "data/carcols.dat";
+    else if (mod.id == "alpha-handling") target = "data/handling.cfg";
+    else if (mod.id == "e3-loading") target = "txd/loadsc0.txd";
+    else if (mod.id == "vc-beta-loading") target = "txd/intro4.txd";
+    else return false;
+    const auto root = std::filesystem::path(profile.root);
+    const auto source = root / "collection-live" / mod.id / (mod.enabled ? "on" : "off");
+    if (std::strcmp(target, "models/fonts.txd") == 0) {
+        if (!CollectionReloadFonts(source.u8string().c_str(), mod.id == "g2k-fonts", mod.enabled, mod.id == "alpha-fonts")) return false;
+        return true;
+    }
+    const auto destination = root / target;
+    auto temporary = destination;
+    temporary += L".collection-tmp";
+    // Replace the session directory entry. Never write into a linked donor.
+    if (!CopyFileW(source.c_str(), temporary.c_str(), TRUE)) return false;
+    if (!MoveFileExW(temporary.c_str(), destination.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+        DeleteFileW(temporary.c_str());
+        return false;
+    }
+    if (std::strcmp(target, "models/hud.txd") == 0) {
+        if (!CollectionReloadHud(destination.u8string().c_str(), mod.id == "forever-hud" && mod.enabled)) return false;
+        if (mod.id == "vc-beta-hud") CollectionFeatures::ViceBetaHud() = mod.enabled;
+        if (mod.id == "e3-weapon-icons") CollectionFeatures::BetaWeaponHud() = mod.enabled;
+#ifdef COLLECTION_RADIO_SWITCHES
+        if (mod.id == "g2k-hud") {
+            if (!mod.enabled) Re3HudRendererRelease();
+            CollectionFeatures::GtaHud() = mod.enabled;
+        }
+#endif
+        return true;
+    }
+#ifndef COLLECTION_MENU_VICE
+    if (mod.id == "alpha-car-colors") {
+        if (FrontEndMenuManager.m_bGameNotLoaded) return true;
+        ReloadCarColours();
+        return true;
+    }
+#else
+    if (mod.id == "vc-beta-menu") {
+        if (FrontEndMenuManager.m_bSpritesLoaded) {
+            FrontEndMenuManager.UnloadTextures();
+            FrontEndMenuManager.LoadAllTextures();
+        }
+        return true;
+    }
+#endif
+    if (mod.id == "alpha-handling") mod_HandlingManager.LoadHandlingData();
+    else if (mod.id == "alpha-weather" || mod.id == "vc-beta-weather") CTimeCycle::Initialise();
+    else {
+        if (mod.id == "e3-loading") CollectionFeatures::BetaLoading() = mod.enabled;
+        DestroySplashScreen();
+    }
+    return true;
+#else
+    return false;
+#endif
+}
+
+#ifdef COLLECTION_RADIO_SWITCHES
+void RefreshCharacterSelection(bool defaultModelChanged)
+{
+    if(FrontEndMenuManager.m_bGameNotLoaded)return;
+    auto& player=CWorld::Players[CWorld::PlayerInFocus];
+    if(!player.m_pPed || !player.m_aSkinName[0])return;
+    if(!strcmp(player.m_aSkinName,DEFAULT_SKIN_NAME)){
+        if(defaultModelChanged){
+            player.LoadPlayerSkin();
+            Re3AppearanceSetPlayer(player.m_pPed,DEFAULT_SKIN_NAME);
+        }
+    }else if(Re3AppearanceBuiltin(player.m_aSkinName) && !Re3AppearanceAvailable(player.m_aSkinName)){
+        player.SetPlayerSkin(DEFAULT_SKIN_NAME);
+        if(!strcmp(player.m_aSkinName,DEFAULT_SKIN_NAME)){
+            strcpy(FrontEndMenuManager.m_PrefsSkinFile,DEFAULT_SKIN_NAME);
+            strcpy(FrontEndMenuManager.m_aSkinName,DEFAULT_SKIN_NAME);
+        }
+    }
+}
+#endif
+void ApplySwitch(re3mod::CollectionMod& mod)
+{
+#ifdef INTEGRATED_BETA
+    if(BetaLive::supported(mod.id)) {
+        if(BetaLive::apply(mod.id,mod.enabled)) {
+            if(mod.id=="pack-beta-cast") SkinSwitches()=AppearanceSwitches();
+            if(mod.id!="iii-beta-demo" || !BetaLiveScriptPending())mod.applied=mod.enabled;
+        }
+        return;
+    }
+#endif
+#ifdef COLLECTION_EXTERNAL_TRAINER
+    if (mod.id == "valkyrie-trainer-settings") {
+        if (!::CollectionTrainerToggle(mod.enabled)) return;
+    } else
+#endif
+    if (mod.id == "rc-vehicle-antennas") {
+        CollectionFeatures::VehicleAntennas() = mod.enabled;
+    } else if (mod.id == "fusionfix-re3") {
+        CollectionFeatures::FusionFixes() = mod.enabled;
+    } else if (mod.id == "extended-manual-reload") {
+        CollectionFeatures::ManualReload() = mod.enabled;
+    }
+#ifdef COLLECTION_PIXEL_SWITCH
+    else if (mod.id == "pixelgfx") {
+#if !defined(COLLECTION_MENU_VICE) && !defined(INTEGRATED_BETA)
+        if (mod.enabled && CollectionFeatures::BetaAmbientOcclusion()) return;
+#endif
+        if ((mod.enabled && FrontEndMenuManager.m_nPrefsMSAALevel) || !CollectionPixelToggle(mod.enabled)) return;
+    }
+#endif
+#ifdef COLLECTION_RADIO_SWITCHES
+#ifdef AUDIO_OAL
+    else if (mod.id == "world-sounds") {
+        if (!SampleManager.ReloadCollectionSoundBanks(mod.enabled)) return;
+    }
+#endif
+    else if (mod.id == "world-language") {
+        const auto resources = std::filesystem::path(profile.root) / "modloader/valkyrie-resources/models";
+        const char* variant = mod.enabled ? "on-" : "off-";
+        for (const char* language : {"english.gxt", "french.gxt", "german.gxt", "italian.gxt", "spanish.gxt"})
+            if (CollectionLanguage::File(variant, language).empty()) return;
+        const auto stencil = resources / "gta2k-stencil.txd";
+        const auto widths = resources / "gta2k-stencil-widths.dat";
+        const auto asset = CollectionLanguage::File("on-", "gta2k-stencil.txd");
+        const auto metrics = CollectionLanguage::File("on-", "gta2k-stencil-widths.dat");
+        if (asset.empty() || metrics.empty()) return;
+        if (mod.enabled) {
+            std::error_code error;
+            std::filesystem::create_directories(resources, error);
+            if (error || !CopyFileW(std::filesystem::u8path(asset).c_str(), stencil.c_str(), TRUE)) return;
+            if (!CopyFileW(std::filesystem::u8path(metrics).c_str(), widths.c_str(), TRUE)) {
+                DeleteFileW(stencil.c_str());
+                return;
+            }
+        } else {
+            auto inactive = stencil;
+            inactive += L".inactive";
+            if (!MoveFileExW(stencil.c_str(), inactive.c_str(), MOVEFILE_REPLACE_EXISTING)) return;
+            if (!DeleteFileW(widths.c_str())) {
+                MoveFileExW(inactive.c_str(), stencil.c_str(), MOVEFILE_REPLACE_EXISTING);
+                return;
+            }
+            DeleteFileW(inactive.c_str());
+        }
+        CollectionLanguage::Variant() = variant;
+        int16_t table[3][193];
+        const bool available = CFont::ModMetrics(table[0], false);
+        if (available) {
+            Re3ReleaseCampaignFonts(table);
+            CFont::ModMetrics(table[0], true);
+        }
+        Re3HudRendererRelease();
+        FrontEndMenuManager.m_bFrontEnd_ReloadObrTxtGxt = true;
+        FrontEndMenuManager.InitialiseChangedLanguageSettings();
+        if (CFont::ModIsLatin() && CFont::ModMetrics(table[0], false)) {
+            Re3InitialiseCampaignFonts(table);
+            CFont::ModMetrics(table[0], true);
+        }
+    }
+    else if (mod.id == "world-behaviour") {
+        const auto dir = std::filesystem::path(profile.root) / "collection-live/world-behaviour";
+        const std::string variant = mod.enabled ? "on-" : "off-";
+        for (const char* name : {"ped.dat", "pedstats.dat", "pedgrp.dat", "fistfite.dat"})
+            if (!std::filesystem::is_regular_file(dir / (variant + name))) return;
+        CollectionFeatures::WorldPedBehaviour() = mod.enabled;
+        CollectionFeatures::WorldPedTablesSelected() = true;
+        if (!FrontEndMenuManager.m_bGameNotLoaded) {
+            CPedType::LoadPedData();
+            CPedStats::LoadPedStats();
+            CPopulation::LoadPedGroups();
+            CPed::LoadFightData();
+        }
+    }
+    else if (mod.id == "world-weapons") {
+        const auto dir = std::filesystem::path(profile.root) / "collection-live/world-weapons";
+        const std::string variant = mod.enabled ? "on-" : "off-";
+        const auto geometry = dir / (variant + "weapons.dff");
+        if (!std::filesystem::is_regular_file(geometry) ||
+            !std::filesystem::is_regular_file(dir / (variant + "weapon.dat")) ||
+            FrontEndMenuManager.m_bGameNotLoaded) return;
+        if (!CollectionSetGenericGeometry(geometry.u8string().c_str(), nullptr)) return;
+        CollectionFeatures::WorldWeaponTable() = mod.enabled ?
+            "collection-live/world-weapons/on-weapon.dat" : "collection-live/world-weapons/off-weapon.dat";
+        CWeaponInfo::LoadWeaponData();
+    }
+    else if (mod.id == "world-people") {
+        if (!CollectionSetPedestrianModels(mod.enabled)) return;
+    }
+    else if (mod.id == "world-vehicles") {
+        if (!CollectionSetVehicleModels(mod.enabled)) return;
+    }
+    else if (mod.id == "world-materials") {
+        if (!CollectionFeatures::Enabled("GTA_COLLECTION_WORLD_MATERIALS")) return;
+        CollectionFeatures::WorldMaterials() = mod.enabled;
+    }
+    else if (mod.id == "world-controls") {
+        const auto dir = std::filesystem::path(profile.root) / "collection-live/world-controls";
+        if (!std::filesystem::is_directory(dir / "off") || !std::filesystem::is_regular_file(dir / "on/pcbtns.txd")) return;
+        CollectionControllerArt::Variant() = mod.enabled ? "on" : "off";
+#ifdef EX_PC_KEY_ICONS
+        CFont::LoadPCKeys("MODELS/PCBTNS.TXD");
+#endif
+#ifdef GAMEPAD_MENU
+        if (FrontEndMenuManager.m_bSpritesLoaded) {
+            CTxdStore::PushCurrentTxd();
+            FrontEndMenuManager.LoadController(FrontEndMenuManager.m_PrefsControllerType);
+            CTxdStore::PopCurrentTxd();
+        }
+#endif
+    }
+    else if (mod.id == "world-weather" || mod.id == "world-handling" ||
+             (mod.id == "alpha-weather" && CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000"))) {
+        if (!ApplyWorldTable(mod)) return;
+    }
+    else if (mod.id == "valkyrie-poster-loading" && CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")) {
+        CollectionFeatures::PosterLoading() = mod.enabled;
+        DestroySplashScreen();
+    }
+    else if (CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000") &&
+             Re3CampaignSetStation(mod.id.c_str(), mod.enabled)) {
+        // Audio already playing finishes or retunes through the normal music manager.
+    }
+#endif
+#ifndef COLLECTION_MENU_VICE
+    else if (auto pack=StreamedModels().enabled.find(mod.id);pack!=StreamedModels().enabled.end()) pack->second=mod.enabled;
+    else if (mod.id == "e3-logo") {
+        if (!std::filesystem::is_regular_file(std::filesystem::path(profile.root)/"collection-live/e3-logo/logo.txd")) return;
+        CollectionFeatures::BetaLogo() = mod.enabled;
+    }
+    else if (mod.id == "e3-player") {
+        if (!std::filesystem::is_regular_file(std::filesystem::path(profile.root)/"collection-live/e3-player/player.dff")) return;
+        CollectionFeatures::BetaPlayer()=mod.enabled;
+#ifdef COLLECTION_RADIO_SWITCHES
+        RefreshCharacterSelection(true);
+#endif
+    }
+    else if (mod.id == "alpha-ped-behaviour") {
+        const auto dir = std::filesystem::path(profile.root) / "collection-live/alpha-ped-behaviour";
+        for(const char* file : {"ped.dat","pedstats.dat","pedgrp.dat"})
+            if(!std::filesystem::is_regular_file(dir / ((mod.enabled ? std::string("on-") : std::string("off-"))+file)))return;
+        CollectionFeatures::PedDataVariant()=int(mod.enabled);
+        if(!FrontEndMenuManager.m_bGameNotLoaded){
+            CPedType::LoadPedData();
+            CPedStats::LoadPedStats();
+            CPopulation::LoadPedGroups();
+        }
+    }
+    else if(mod.id=="g2k-radar"){
+#ifdef COLLECTION_RADIO_SWITCHES
+        if(!std::filesystem::is_regular_file(std::filesystem::path(profile.root)/"collection-live/g2k-radar/on"))return;
+        CollectionFeatures::GtaRadar()=mod.enabled;
+        Re3ReloadCollectionRadar();
+        if(FrontEndMenuManager.m_bSpritesLoaded){FrontEndMenuManager.UnloadTextures();FrontEndMenuManager.LoadAllTextures();}
+#else
+        return;
+#endif
+    }
+    else if(mod.id=="alpha-radar"){
+        if(!std::filesystem::is_regular_file(std::filesystem::path(profile.root)/"collection-live/alpha-radar/on"))return;
+        CollectionFeatures::AlphaMap()=mod.enabled;
+        if(FrontEndMenuManager.m_bSpritesLoaded){
+            FrontEndMenuManager.UnloadTextures();
+            FrontEndMenuManager.LoadAllTextures();
+        }
+    }
+    else if (mod.id == "e3-fonts") CollectionFeatures::BetaFonts() = mod.enabled;
+    else if (mod.id == "beta-blips") CollectionFeatures::BetaBlips() = mod.enabled;
+    else if (mod.id == "e3-hud") CollectionFeatures::BetaHud() = mod.enabled;
+    else if (mod.id == betaMenuColours || mod.id == betaColourRow) {
+        if (!ReloadBetaMenu(mod.enabled)) return;
+    }
+    else if (mod.id == "e3-handling") {
+        if (!ReloadBetaHandling(mod.enabled)) return;
+    }
+    else if (mod.id == "beta-no-camera-shake") CollectionFeatures::BetaNoCameraShake() = mod.enabled;
+    else if (mod.id == "beta-pager-help") {
+        const auto root = std::filesystem::path(profile.root);
+        if (mod.enabled && !std::filesystem::is_regular_file(root / "collection-live/beta-pager-help/on") &&
+            !std::filesystem::is_regular_file(root / "data/pagerhelp.dat")) return;
+        CollectionFeatures::BetaPagerHelpEnabled() = mod.enabled;
+    }
+    else if (mod.id == "beta-credits" && CollectionFeatures::BetaStory())
+        CollectionFeatures::BetaCredits() = mod.enabled;
+    else if (mod.id == "beta-scene-skip" && CollectionFeatures::BetaStory())
+        CollectionFeatures::BetaSceneSkip() = mod.enabled;
+    else if (mod.id == "pack-beta-loading") {
+        if (!StoryLoadingSwitch::Select(profile.root, mod.enabled)) return;
+    }
+    else if (mod.id == "pack-beta-interface") {
+        if (!ApplyBetaInterface(mod)) return;
+    }
+#ifdef COLLECTION_PIXEL_SWITCH
+    else if (mod.id == "e3-ambient-occlusion") {
+        if (mod.enabled && (FrontEndMenuManager.m_nPrefsMSAALevel || !CollectionBetaAoSupported())) return;
+        CollectionFeatures::BetaAmbientOcclusion() = mod.enabled;
+    }
+#endif
+    else if (mod.id == "e3-loading-hold") CollectionFeatures::LongerLoadingScreens() = mod.enabled;
+    else if (mod.id == "e3-startup") CollectionFeatures::BetaPause() = mod.enabled;
+#endif
+#ifdef COLLECTION_FOREVER_SWITCHES
+    else if (auto pack=SkinBitmaps().enabled.find(mod.id);pack!=SkinBitmaps().enabled.end()) {
+        pack->second=mod.enabled;
+        if (mod.id == "vc-beta-skins") CollectionFeatures::ViceBetaSkins() = mod.enabled;
+        if(!FrontEndMenuManager.m_bGameNotLoaded) CWorld::Players[0].LoadPlayerSkin();
+    }
+    else if (mod.id == "vc-beta-flash") {
+        const auto variant = mod.enabled ? "on.adf" : "off.adf";
+        if (!std::filesystem::is_regular_file(std::filesystem::path(profile.root) / "collection-live/vc-beta-flash" / variant)) return;
+        CollectionFeatures::FlashVariant() = int(mod.enabled);
+    }
+    else if(mod.id=="forever-travel" || mod.id=="forever-cabin"){
+        if(!CollectionFeatures::ForeverCampaign() || !std::filesystem::is_directory(std::filesystem::path(profile.root)/"collection-live"/mod.id))return;
+        (mod.id=="forever-travel" ? CollectionFeatures::Travel() : CollectionFeatures::Cabin())=mod.enabled;
+    }
+    else if (mod.id == "forever-traffic" || mod.id == "forever-pedestrians") {
+        if (!CollectionFeatures::ForeverCampaign()) return;
+        auto& state = mod.id == "forever-traffic" ? CollectionFeatures::LibertyTraffic() : CollectionFeatures::LibertyPedestrians();
+        state = mod.enabled;
+    }
+    else if (mod.id == "forever-menu" || mod.id == "forever-radar") {
+        const auto source = std::filesystem::path(profile.root) / "collection-live" / mod.id / "on";
+        if (!std::filesystem::is_regular_file(source)) return;
+        const bool menu = mod.id == "forever-menu";
+        if (mod.enabled) {
+            const auto file = source.u8string();
+            if (!(menu ? WorldUi::Load(file.c_str()) : WorldRadar::Load(file.c_str()))) return;
+        } else if (menu) WorldUi::Shutdown();
+        else WorldRadar::Shutdown();
+        (menu ? CollectionFeatures::ForeverMenu() : CollectionFeatures::ForeverRadar()) = mod.enabled;
+    }
+#endif
+    else if (mod.id == "alpha-weapons" || mod.id == "vc-beta-wheels") {
+        const bool wheels=mod.id=="vc-beta-wheels";
+        const auto dir=std::filesystem::path(profile.root)/"collection-live"/mod.id/(mod.enabled?"on":"off");
+        const auto mesh=(dir/(wheels?"wheels.dff":"weapons.dff")).string();
+        const auto txd=(dir/"wheels.txd").string();
+        if(!std::filesystem::is_regular_file(mesh))return;
+        if(!FrontEndMenuManager.m_bGameNotLoaded && !CollectionSetGenericGeometry(mesh.c_str(),wheels?txd.c_str():nullptr))return;
+        CollectionFeatures::GenericPack(wheels)=mod.enabled;
+        if(!FrontEndMenuManager.m_bGameNotLoaded){
+#ifdef COLLECTION_MENU_VICE
+            CVehicleModelInfo::DeleteVehicleColourTextures();
+            CVehicleModelInfo::LoadVehicleColours();
+#else
+            CWeaponInfo::Initialise();
+#endif
+        }
+    }
+#ifdef COLLECTION_RADIO_SWITCHES
+    else if (mod.id == "g2k-menu") {
+        if (!CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")) return;
+        CollectionFeatures::GtaMenuRequested()=mod.enabled;
+    }
+    else if (mod.id == "restoredguy-restored-mapping") {
+        const auto folder=std::filesystem::path(profile.root)/"collection-live"/mod.id;
+        if(!std::filesystem::is_regular_file(folder/"placements") || !CollectionPortlandProps(mod.enabled))return;
+    }
+#endif
+    else if (auto owner = SkinSwitches().enabled.find(mod.id); owner != SkinSwitches().enabled.end())
+    {
+#ifdef COLLECTION_RADIO_SWITCHES
+        // Release live entities and renderer/audio leases while the old service is accessible.
+        if (!mod.enabled && mod.id == "valkyrie-portland-industry") Re3IndustryReset();
+        if (!mod.enabled && mod.id == "valkyrie-talking-heads") Re3DialogueRelease();
+        if (!mod.enabled && mod.id == "valkyrie-buskers") Re3BuskersReset();
+
+#endif
+        owner->second = mod.enabled;
+#ifdef COLLECTION_RADIO_SWITCHES
+        if(!mod.enabled)RefreshCharacterSelection(false);
+        if (mod.id == "valkyrie-darkel-missions") CollectionFeatures::DarkelRequested()=mod.enabled;
+        if (mod.id == "valkyrie-reclined-occupants") CollectionFeatures::ReclinedPoses()=mod.enabled;
+        if (mod.id == "g2k-weapon-effects") {
+            CollectionFeatures::WeaponEffects()=mod.enabled;
+            Re3HudRendererRelease();
+        }
+        if (mod.id == "valkyrie-first-person" || mod.id == "valkyrie-vehicle-deformation") {
+            const bool camera = mod.id == "valkyrie-first-person";
+            const auto* api=Re3GetModApi(1);
+            if(!api || !api->service || !api->service(camera ? "gta2k-first-person" : "gta2k-vehicle-deformation",1)){
+                owner->second=!mod.enabled;return;
+            }
+            if(camera){
+                if(!mod.enabled)re3mod::FirstPersonReset();
+                CollectionFeatures::FirstPersonPack()=mod.enabled;
+            }else{
+                if(!mod.enabled)Re3VehicleShapeSuspend(true);
+                CollectionFeatures::DeformationPack()=mod.enabled;
+                if(mod.enabled){Re3VehicleShapeSuspend(false);Re3VehicleShapeConfigure(true);}
+            }
+        }
+        if (mod.id == "valkyrie-portland-industry") CollectionFeatures::Industry() = mod.enabled;
+        if (mod.id == "valkyrie-talking-heads") CollectionFeatures::Portraits() = mod.enabled;
+        if (mod.id == "valkyrie-resources" || mod.id == "valkyrie-early-radio") Re3CampaignRadioRelease();
+        if (mod.id == "valkyrie-profile-menu" || mod.id == "valkyrie-menu-logos") Re3CampaignMenuArtRelease();
+        if (mod.id == "valkyrie-radar-symbols" || mod.id == "valkyrie-menu-logos") Re3HudRendererRelease();
+        if(mod.id == "alpha-edition-assets") Re3FireReloadCollectionBanks(CollectionReloadParticleTextures);
+        if (mod.id == "valkyrie-particle-styles" || mod.id == "valkyrie-gta2-effects" || mod.id == "g2k-exhaust")
+            Re3FireReloadCollectionBanks();
+        if (mod.id == "valkyrie-timecycles") {
+            static signed char preferred = 0;
+            if (!mod.enabled) preferred = Gta2kTimecycle;
+            const auto next = mod.enabled ? preferred : 0;
+            if (next != Gta2kTimecycle) Gta2kTimecycleChanged(Gta2kTimecycle, next);
+            if (next != Gta2kTimecycle) { owner->second = !mod.enabled; return; }
+        }
+#endif
+    }
+#if defined(RW_D3D9)
+    else if (mod.id == "alpha-particles" || mod.id == "vc-beta-particles" || mod.id == "world-particles") {
+        const auto dir = std::filesystem::path(profile.root) / "collection-live" / mod.id;
+        const std::string variant = mod.enabled ? "on" : "off";
+        const bool world = mod.id == "world-particles";
+        const auto dictionary = dir/(world ? variant + "-particle.txd" : variant);
+#ifndef COLLECTION_MENU_VICE
+        if (!std::filesystem::is_regular_file(dir/(variant + (world ? "-particle.cfg" : ".cfg")))) return;
+#endif
+        if (!std::filesystem::is_regular_file(dictionary)) return;
+        const int slot=CTxdStore::FindTxdSlot("particle");
+        if(slot>=0 && CTxdStore::GetSlot(slot)->texDict){
+            if(!ReloadParticleDictionary(dictionary))return;
+        }else if(!FrontEndMenuManager.m_bGameNotLoaded)return;
+#ifdef COLLECTION_MENU_VICE
+        CollectionFeatures::ParticleDictionary()=mod.enabled?"collection-live/vc-beta-particles/on":"collection-live/vc-beta-particles/off";
+#else
+        CollectionFeatures::ParticleDictionary()=world ?
+            (mod.enabled?"collection-live/world-particles/on-particle.txd":"collection-live/world-particles/off-particle.txd") :
+            (mod.enabled?"collection-live/alpha-particles/on":"collection-live/alpha-particles/off");
+#endif
+#ifndef COLLECTION_MENU_VICE
+        CollectionFeatures::ParticleConfig() = world ?
+            (mod.enabled?"collection-live/world-particles/on-particle.cfg":"collection-live/world-particles/off-particle.cfg") :
+            (mod.enabled?"collection-live/alpha-particles/on.cfg":"collection-live/alpha-particles/off.cfg");
+        if (!FrontEndMenuManager.m_bGameNotLoaded) CParticle::ReloadConfig();
+#endif
+    }
+#endif
+    else if (!ApplyLiveFile(mod)) return;
+    mod.applied = mod.enabled;
+}
+void ApplyMenuChange(re3mod::CollectionMod& mod)
+{
+    ApplySwitch(mod);
+    OrderModList();
+}
+
+void ToggleMod(int8 action)
+{
+    if (action == FEOPTION_ACTION_FOCUSLOSS) return;
+    auto& mod = mods[selectedMod];
+    if (CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")) {
+        const auto change=LoaderFunction<int(*)(const char*,int,int)>("Re3ModMenuChange");
+        const auto read=LoaderFunction<int(*)(unsigned,char*,unsigned,int*,int*,int*)>("Re3ModMenuRead");
+        const auto count=LoaderFunction<unsigned(*)()>("Re3ModMenuCount");
+        if(change && read && count)for(unsigned i=0,n=count();i<n;++i){
+            char label[512]={};int enabled=0,priority=0,restart=0;
+            if(read(i,label,sizeof(label),&enabled,&priority,&restart) && mod.name==label){
+                if(change(label,!enabled,(!enabled && !priority)?50:priority)){
+                    mod.enabled=!enabled;
+                    ApplyMenuChange(mod);
+                }
+                return;
+            }
+        }
+    }
+#ifdef INTEGRATED_BETA
+    if(!mod.enabled && (mod.id=="e3-ambient-occlusion" || mod.id=="pixelgfx") &&
+       FrontEndMenuManager.m_nPrefsMSAALevel) return;
+    if(!mod.enabled && mod.id=="e3-ambient-occlusion" && !CollectionBetaAoSupported())return;
+#endif
+    const char* other = menuApi->alternative(mod.id.c_str());
+    re3mod::CollectionMod* replaced = nullptr;
+    if (!mod.enabled && other) {
+        for (auto& item : mods) if (item.id == other && item.enabled) {
+            replaced = &item;
+            item.enabled = false;
+            break;
+        }
+    }
+    mod.enabled = !mod.enabled;
+    if (!profile.Write()) {
+        mod.enabled = !mod.enabled;
+        if (replaced) replaced->enabled = true;
+        return;
+    }
+    if (replaced) ApplySwitch(*replaced);
+    ApplyMenuChange(mod);
+#ifdef INTEGRATED_BETA
+    // Do not save an unsuccessful hot change as enabled. The only intentional
+    // difference between requested and applied state is the pending script.
+    if(BetaLive::supported(mod.id) && mod.applied != mod.enabled &&
+       !(mod.id=="iii-beta-demo" && BetaLiveScriptPending())) {
+        std::ofstream("live-errors.txt",std::ios::app) << mod.id << " apply failed\n";
+        mod.enabled = mod.applied;
+        if(replaced)replaced->enabled = true;
+        if(profile.Write()){
+            if(replaced)ApplySwitch(*replaced);
+            ApplySwitch(mod);
+        }
+        OrderModList();
+    }
+#endif
+}
+
+wchar* Inactive(bool* disabled, bool)
+{
+    *disabled = true;
+    return nullptr;
+}
+
+template<int Direction> void ShiftPage(int8 action)
+{
+    if (action == FEOPTION_ACTION_SELECT)
+        firstMod = ModOffset(firstMod + Direction * visibleMods);
+}
+
+int AddScreen(const char* key, int parent, int step)
+{
+#ifdef COLLECTION_MENU_VICE
+    const auto& settings = *aScreens[MENUPAGE_ENHANCEMENTS].layout;
+    int screen = FrontendScreenAdd(key, parent, step, false);
+    auto& layout = *aScreens[screen].layout;
+    layout.startX = settings.startX;
+    layout.startY = settings.startY;
+    layout.xMargin = settings.xMargin;
+    return screen;
+#else
+    // Extended reserves the enhancements page for optional settings providers.
+    static const CCustomScreenLayout fallback = { MENUSPRITE_MAINMENU, 50, 0, 20, FONT_HEADING,
+        FESCREEN_LEFT_ALIGN, true, MEDIUMTEXT_X_SCALE, MEDIUMTEXT_Y_SCALE };
+    const auto* layout = aScreens[MENUPAGE_ENHANCEMENTS].layout;
+    const auto& settings = layout ? *layout : fallback;
+    return FrontendScreenAdd(key, settings.sprite, parent, settings.columnWidth, settings.headerHeight, step,
+                             settings.font, settings.fontScaleX, settings.fontScaleY, settings.alignment, false);
+#endif
+}
+void AddLink(const char* key, int target, bool options = false)
+{
+#ifdef COLLECTION_MENU_VICE
+    FrontendOptionAddBuiltinAction(key, 0, 0, options ? MENUALIGN_CENTER : MENUALIGN_LEFT, MENUACTION_CHANGEMENU, target);
+#else
+    (void)options;
+    FrontendOptionAddBuiltinAction(key, MENUACTION_CHANGEMENU, target);
+#endif
+}
+void AddAction(const char* key, DrawFunc draw, ButtonPressFunc action)
+{
+#ifdef COLLECTION_MENU_VICE
+    FrontendOptionAddDynamic(key, 0, 0, MENUALIGN_LEFT, draw, nullptr, action);
+#else
+    FrontendOptionAddDynamic(key, draw, nullptr, action);
+#endif
+}
+void RegisterRow(ModMenu::Page page, ModMenu::Action action, int index, const char* key)
+{
+    static int current = -1;
+    const int screens[] = {configuration, modifications, detail};
+    const int parents[] = {MENUPAGE_OPTIONS, configuration, modifications};
+    if (current != page) {
+        FrontendOptionSetCursor(screens[page], 0);
+        current = page;
+    }
+    constexpr DrawFunc config[] = {DrawConfig<0>, nullptr, DrawConfig<2>, DrawConfig<3>, DrawConfig<4>, DrawConfig<5>};
+    constexpr ButtonPressFunc change[] = {SetConfig<0>, nullptr, SetConfig<2>, SetConfig<3>, SetConfig<4>, SetConfig<5>};
+    constexpr DrawFunc draw[] = {DrawMod<0>, DrawMod<1>, DrawMod<2>, DrawMod<3>, DrawMod<4>,
+                                 DrawMod<5>, DrawMod<6>, DrawMod<7>,
+#ifndef COLLECTION_MENU_VICE
+                                 DrawMod<8>,
+                                 DrawMod<9>, DrawMod<10>, DrawMod<11>, DrawMod<12>,
+                                 DrawMod<13>, DrawMod<14>, DrawMod<15>
+#endif
+    };
+    constexpr ButtonPressFunc press[] = {SelectMod<0>, SelectMod<1>, SelectMod<2>, SelectMod<3>, SelectMod<4>,
+                                         SelectMod<5>, SelectMod<6>, SelectMod<7>,
+#ifndef COLLECTION_MENU_VICE
+                                         SelectMod<8>,
+                                         SelectMod<9>, SelectMod<10>, SelectMod<11>, SelectMod<12>,
+                                         SelectMod<13>, SelectMod<14>, SelectMod<15>
+#endif
+    };
+    static_assert(sizeof(draw)/sizeof(draw[0]) == visibleMods && sizeof(press)/sizeof(press[0]) == visibleMods);
+    switch (action) {
+    case ModMenu::Config: AddAction(key, config[index], change[index]); break;
+    case ModMenu::Refresh: AddAction(key, nullptr, Refresh); break;
+    case ModMenu::List: AddLink(key, modifications); break;
+    case ModMenu::Back: AddLink(key, parents[page]); break;
+    case ModMenu::Entry: AddAction(key, draw[index], press[index]); break;
+    case ModMenu::Previous: AddAction(key, nullptr, ShiftPage<-1>); break;
+    case ModMenu::Next: AddAction(key, nullptr, ShiftPage<1>); break;
+    case ModMenu::Toggle: AddAction(key, DrawEnabled, ToggleMod); break;
+    case ModMenu::Hint: AddAction(key, Inactive, nullptr); break;
+    }
+}
+#ifdef COLLECTION_PIXEL_OPTIONS
+#include "CollectionPixelOptions.inc"
+#include "CollectionShadowOptions.inc"
+#endif
+}
+
+void CollectionModMenu::Install()
+{
+    const wchar_t* root = _wgetenv(L"GTA_COLLECTION_MOD_MENU");
+    if (configuration != MENUPAGE_NONE || !root || !*root) return;
+    if (!menuApi) menuApi = LoadMenu();
+    if (!menuApi || (profile.root.empty() && !profile.Read(root))) return;
+    OrderModList();
+    if (lastOgScreen == MENUPAGES) {
+#ifdef COLLECTION_MENU_VICE
+        lastOgScreen = MENUPAGE_OUTRO;
+#else
+        lastOgScreen = MENUPAGE_UNK;
+#endif
+    }
+    configuration = AddScreen("ML_F0HH", MENUPAGE_OPTIONS, 21);
+    modifications = AddScreen("ML_FMHH", configuration, 22);
+    detail = AddScreen("ML_FYHH", modifications, 25);
+    FrontendOptionSetCursor(MENUPAGE_OPTIONS, -2);
+    AddLink("ML_FEO", configuration, true);
+#ifndef COLLECTION_MENU_VICE
+    if (CollectionFeatures::FusionFixes() && !CollectionFeatures::BetaPause()) {
+        FrontendOptionSetCursor(MENUPAGE_DISPLAY_SETTINGS, -3);
+        const char* offOn[] = {"FEM_OFF", "FEM_ON"};
+        FrontendOptionAddSelect("ML_BLUR", offOn, 2, &PauseBackdrop::blur, false, nil, "FusionFix", "MenuBlur");
+        const char* rates[] = {"FEM_OFF", "ML_60", "ML_90", "ML_120", "ML_144"};
+        const char* sizes[] = {"ML_X80", "ML_X90", "ML_X100", "ML_X110", "ML_X120"};
+        FrontendOptionAddSelect("ML_RATE", rates, 5, &FusionOptions::menuRate, false, nil, "FusionFix", "MenuRateIndex");
+        FrontendOptionAddSelect("ML_SUB", sizes, 5, &FusionOptions::subtitleSize, false, nil, "FusionFix", "SubtitleSizeIndex");
+        FrontendOptionAddSelect("ML_LOCK", offOn, 2, &FusionOptions::lockStation, false, nil, "FusionFix", "LockRadioStation");
+        FrontendOptionAddSelect("ML_FOV", sizes, 5, &FusionOptions::fieldOfView, false, nil, "FusionFix", "FovIndex");
+    }
+#endif
+
+#ifdef COLLECTION_PIXEL_OPTIONS
+    PixelOptions::Install();
+    ShadowOptions::Install();
+#endif
+    menuApi->populate(RegisterRow, int(mods.size()), visibleMods, pages);
+}
+
+#ifndef COLLECTION_MENU_VICE
+#include "CollectionList.inc"
+
+bool CollectionVerifyCreditsToggle()
+{
+    auto entry = std::find_if(mods.begin(), mods.end(), [](const auto& m) { return m.id == "beta-credits"; });
+    if (!menuApi || entry == mods.end()) return false;
+    const int previous = selectedMod;
+    const bool target = !entry->enabled;
+    selectedMod = int(entry - mods.begin());
+    ToggleMod(FEOPTION_ACTION_SELECT);
+    selectedMod = previous;
+    return entry->enabled == target && entry->applied == target && CollectionFeatures::BetaCredits() == target;
+}
+
+// The opt-in verifier writes only the scratch menu receipt. DirectBeta.Verify
+// discards it before the launcher can commit any changes to the linked profiles.
+static bool liveVerificationPending;
+bool CollectionLiveStillVerifying() {return liveVerificationPending;}
+
+bool CollectionVerifyLiveSwitches(bool frontend)
+{
+    if (!CollectionFeatures::Enabled("BETA_LIVE_CHECK")) return true;
+    static bool checkedMenu = false;
+    std::ofstream log("live-smoke.txt", checkedMenu || liveVerificationPending ? std::ios::app : std::ios::trunc);
+    if (!log) return false;
+    if (!menuApi || mods.empty()) { log << "FAIL missing native catalog\n"; return false; }
+    bool ok = true;
+    static std::vector<std::string> exercised;
+    auto toggle = [&](re3mod::CollectionMod& mod) {
+        const int previous = selectedMod;
+        const bool requested = !mod.enabled;
+        selectedMod = int(&mod - mods.data());
+        ToggleMod(FEOPTION_ACTION_SELECT);
+        selectedMod = previous;
+        std::ifstream saved(std::filesystem::path(profile.root) / "collection-mod-changes.txt");
+        std::string line;
+        bool included = false, complete = false;
+        while (std::getline(saved, line)) {
+            if (line == mod.id) included = true;
+            if (line == "# complete") complete = true;
+        }
+        return complete && included == requested && mod.enabled == requested;
+    };
+    auto cycle = [&](const char* id, const auto& observe) {
+        auto entry = std::find_if(mods.begin(), mods.end(), [id](const auto& m) { return m.id == id; });
+        if (entry == mods.end()) { log << id << " FAIL missing\n"; ok = false; return; }
+        const bool original = entry->enabled;
+        log << id << " initial=" << original << std::flush;
+        const bool before = observe(original) && entry->applied == original;
+        log << " before=" << before << std::flush;
+        exercised.emplace_back(id);
+        const bool changed = toggle(*entry) && entry->applied == !original && observe(!original);
+        log << " toggled=" << changed << std::flush;
+        const bool restored = (entry->enabled == original || toggle(*entry)) &&
+            entry->applied == original && observe(original);
+        const bool passed = before && changed && restored;
+        log << " restored=" << restored << (passed ? " PASS" : " FAIL") << std::endl;
+        ok &= passed;
+    };
+    auto flag = [&](const char* id, bool& value) {
+        cycle(id, [&](bool expected) { return expected == value; });
+    };
+    using namespace CollectionFeatures;
+    if (!liveVerificationPending) {
+    if (!checkedMenu) {
+        RwTexture* previous[ARRAY_SIZE(betaMenuArt)] = {};
+        log << (frontend ? "frontend sprites=4\n" : "direct startup, staged menu atlas\n");
+        cycle(betaColourRow, [&](bool expected) {
+            const char* file = BetaMenuFile();
+            if (file ? std::strcmp(file, BetaMenuVariant(expected)) != 0 :
+                       Component(betaMenuColours, false) != expected) return false;
+            if (!frontend) return true;
+            if (!FrontEndMenuManager.m_bSpritesLoaded) return false;
+            for (int i = 0; i < ARRAY_SIZE(betaMenuArt); ++i) {
+                const auto& item = betaMenuArt[i];
+                auto* texture = FrontEndMenuManager.m_aMenuSprites[item.sprite].m_pTexture;
+                if (!texture || texture == previous[i] || _stricmp(RwTextureGetName(texture), item.texture)) return false;
+                previous[i] = texture;
+            }
+            return true;
+        });
+        if (frontend) { checkedMenu = ok; return ok && bool(log); }
+    }
+    flag("e3-hud", BetaHud());
+    if (std::any_of(mods.begin(), mods.end(), [](const auto& m) { return m.id == "beta-blips"; }))
+        flag("beta-blips", BetaBlips());
+    flag("e3-fonts", BetaFonts());
+    flag("e3-player", BetaPlayer());
+#ifdef INTEGRATED_BETA
+    if(Enabled("BETA_LIVE_CHECK")){
+        const bool skins=BetaVerifyClaude();
+        log << "Claude default and Alex selection " << (skins?"PASS":"FAIL") << std::endl;
+        ok &= skins;
+    }
+#endif
+    flag("beta-no-camera-shake", BetaNoCameraShake());
+    flag("beta-pager-help", BetaPagerHelpEnabled());
+    if (BetaStory()) {
+        flag("beta-scene-skip", BetaSceneSkip());
+        if (std::any_of(mods.begin(), mods.end(), [](const auto& m) { return m.id == "beta-credits"; }))
+            flag("beta-credits", BetaCredits());
+        cycle("pack-beta-loading", [&](bool expected) {
+            // Repeat one slot deliberately to exercise cache invalidation.
+            auto* picture = LoadSplash("loadsc10");
+            return picture && picture->m_pTexture && RwTextureGetRaster(picture->m_pTexture) &&
+                StoryLoadingSwitch::lastLoaded == int(expected) && !StoryLoadingSwitch::refresh;
+        });
+    }
+    flag("fusionfix-re3", FusionFixes());
+    flag("extended-manual-reload", ManualReload());
+#ifdef COLLECTION_EXTERNAL_TRAINER
+    cycle("valkyrie-trainer-settings", CollectionTrainerMatches);
+#endif
+    cycle("valkyrie-buskers", [](bool expected) {
+        const auto& switches = SkinSwitches().enabled;
+        const auto it = switches.find("valkyrie-buskers");
+        return it != switches.end() && it->second == expected;
+    });
+#ifdef COLLECTION_PIXEL_SWITCH
+#ifdef INTEGRATED_BETA
+    if (!FrontEndMenuManager.m_nPrefsMSAALevel &&
+        std::any_of(mods.begin(), mods.end(), [](const auto& m){return m.id=="pixelgfx";}))
+        cycle("pixelgfx", CollectionPixelMatches);
+#else
+    if (!FrontEndMenuManager.m_nPrefsMSAALevel && CollectionBetaAoSupported())
+        flag("e3-ambient-occlusion", BetaAmbientOcclusion());
+    else log << "e3-ambient-occlusion SKIP depth unavailable\n";
+    if (!FrontEndMenuManager.m_nPrefsMSAALevel && !BetaAmbientOcclusion())
+        cycle("pixelgfx", CollectionPixelMatches);
+    else log << "pixelgfx SKIP incompatible depth settings\n";
+#endif
+#endif
+    cycle("e3-handling", [&](bool expected) {
+        const auto patriot = mod_HandlingManager.GetHandlingData(HANDLING_PATRIOT)->Flags;
+        const auto barracks = mod_HandlingManager.GetHandlingData(HANDLING_BARRACKS)->Flags;
+        const auto flatbed = mod_HandlingManager.GetHandlingData(HANDLING_FLATBED)->Flags;
+        log << " flags=" << std::hex << patriot << '/' << barracks << '/' << flatbed << std::dec;
+        // Pinned Beta and retail HANDLING.CFG differ on these three rows.
+        return patriot == (expected ? 0x4003u : 0x4103u) &&
+            barracks == (expected ? 0x6026u : 0x6022u) && flatbed == (expected ? 0x2026u : 0x2022u);
+    });
+    auto atlas = [](const char* name) {
+        const int slot = CTxdStore::FindTxdSlot(name);
+        return slot < 0 ? nullptr : CTxdStore::GetSlot(slot)->texDict;
+    };
+    auto* hud = atlas("hud");
+    auto* fonts = atlas("fonts");
+    bool first = true;
+    cycle("pack-beta-interface", [&](bool expected) {
+        bool weapons, pager;
+        if (!InterfaceParts(weapons, pager)) return false;
+        auto* nextHud = atlas("hud");
+        auto* nextFonts = atlas("fonts");
+        const bool changed = first || (nextHud != hud && (!pager || nextFonts != fonts));
+        first = false;
+        hud = nextHud;
+        fonts = nextFonts;
+        return hud && (!pager || fonts) && changed && BetaPager() == (pager && expected) &&
+            BetaWeaponHud() == (weapons && expected);
+    });
+    if (!ok) {log << "FAIL initial switches" << std::endl;return false;}
+    }
+    // Visit every remaining item. An accepted preference with the old
+    // consumer still in use must keep its restart marker in both directions.
+    for (auto& entry : mods) {
+        if (std::find(exercised.begin(), exercised.end(), entry.id) != exercised.end()) continue;
+        const bool original = entry.enabled;
+#ifdef INTEGRATED_BETA
+        if (BetaLive::supported(entry.id)) {
+            static unsigned prior;
+            static bool restoring, startEnabled, armed, checkRestored;
+            static unsigned draws;
+            const bool ao=entry.id=="e3-ambient-occlusion";
+            const bool filter=entry.id=="e3-colour-filter";
+            const bool visuallyTested=ao || filter;
+            const bool preview=entry.id=="e3-light-glows" || entry.id=="e3-weather" || entry.id=="beta-no-light-streaks";
+            static unsigned settle;
+            if(settle){--settle;liveVerificationPending=true;return true;}
+            if(Enabled("BETA_EFFECTS_ONLY") && !visuallyTested && !BetaLive::visual(entry.id) &&
+               entry.id!="e3-weather" && entry.id!="pack-beta-world")continue;
+            auto drawCount=[&](){return ao ? CollectionBetaAoFrames() : BetaColourFilterFrames();};
+            auto capture=[&](const char* stage) {
+                if(!visuallyTested && !preview)return true;
+                const auto file=std::string("verify-")+entry.id+"-"+stage+".ppm";
+                return BetaLiveCapture(file.c_str());
+            };
+            if(checkRestored){
+                const bool valid=capture("restored") && (!visuallyTested || (drawCount()!=draws)==entry.enabled);
+                log << (visuallyTested?" rendered=":" captured=") << valid << (valid?" PASS":" FAIL") << std::endl;
+                checkRestored=false;
+                exercised.emplace_back(entry.id);
+                return valid;
+            }
+            auto observed=[&]() {
+                if(entry.id=="pack-beta-city")return BetaLive::cityMatches(entry.enabled);
+                if(entry.id=="beta-paramedic" || entry.id=="pack-beta-story-cars" || entry.id=="iii-beta-demo")
+                    return BetaLiveScriptPending() || BetaLiveScriptReady();
+                if(entry.id=="beta-darkel")return CollectionFeatures::DarkelRequested()==entry.enabled;
+                if(entry.id=="pack-beta-loading")return CollectionFeatures::BetaLoading()==entry.enabled;
+                if(BetaLive::visual(entry.id))return BetaVisualMatches(entry.id.c_str(),entry.enabled);
+                if(ao)return BetaAmbientOcclusion()==entry.enabled;
+                if(entry.id=="e3-weather")return betaWorldTimeRead;
+                if(entry.id=="pack-beta-world")return betaWorldTimeRead && betaWorldWaterRead;
+                if(entry.id=="pack-beta-audio" || entry.id=="pack-beta-sounds")
+                    return BetaLiveAudioMatches(entry.id,entry.enabled);
+                if(entry.id=="pack-beta-animations")return BetaLiveAnimationMatches(entry.enabled);
+                return BetaStream::edits>0 || BetaStream::collisions>0 || BetaStream::placements>0;
+            };
+            // Exercise a rendered frame between each change and its reversal.
+            liveVerificationPending=true;
+            if(!restoring) {
+                if(!capture("initial"))return false;
+                draws=drawCount();
+                prior=BetaLive::transactions;
+                startEnabled=original;
+                log << entry.id << " initial=" << original << std::flush;
+                bool next=toggle(entry);
+                armed=entry.id=="iii-beta-demo" && BetaLiveScriptPending();
+                next &= (armed || entry.applied==!original) && BetaLive::transactions==prior+1 &&
+                         BetaLive::observed==entry.id && observed();
+                log << " toggled=" << next << " streams=" << BetaStream::edits << " instances=" << BetaStream::placements
+                    << " col=" << BetaStream::collisions << std::flush;
+                if(!next){log << " FAIL" << std::endl;return false;}
+                restoring=true;
+                if(preview) settle=6;
+                return true;
+            }
+            if((visuallyTested || preview) && (!capture("changed") || (visuallyTested && (drawCount()!=draws)!=entry.enabled))){
+                log << " render FAIL" << std::endl;
+                return false;
+            }
+            draws=drawCount();
+            const bool back=toggle(entry) && entry.enabled==startEnabled && entry.applied==startEnabled &&
+                          BetaLive::transactions==prior+2 && BetaLive::observed==entry.id &&
+                          !BetaLiveScriptPending() && observed();
+            log << " restored=" << back << (armed?" NEW_GAME":"");
+            restoring=false;
+            if(back && (visuallyTested || preview)){checkRestored=true;if(preview) settle=6;return true;}
+            log << (back?" PASS":" FAIL") << std::endl;
+            exercised.emplace_back(entry.id);
+            return back;
+        }
+#endif
+        const bool saved = toggle(entry);
+        const bool pending = saved && entry.applied == original && entry.enabled != entry.applied;
+        const bool restored = saved && toggle(entry) && entry.enabled == original && entry.applied == original;
+        log << entry.id << " saved=" << saved << " pending=" << pending << " restored=" << restored
+            << (restored ? (pending ? " RESTART" : " UNOBSERVED") : " FAIL") << std::endl;
+        ok &= restored;
+#ifdef INTEGRATED_BETA
+        if(betaComposer)ok=false;
+#endif
+    }
+    liveVerificationPending=false;
+    log << (ok ? "PASS" : "FAIL") << std::endl;
+    return ok && bool(log);
+}
+
+// The campaign settings page reads the same catalog through Mod Loader.
+int CollectionModMenu::ListIndex(unsigned row)
+{
+    if (profile.root.empty()) return int(row);
+    return row < listOrder.size() ? CatalogIndex(int(row)) : -1;
+}
+#endif
+
+void CollectionModMenu::Scroll(int screen)
+{
+    if (modifications == MENUPAGE_NONE) return;
+    if (screen != modifications) {
+#ifndef COLLECTION_MENU_VICE
+        dragging = false;
+#endif
+        if (screen == configuration) firstMod = 0;
+        return;
+    }
+    auto* pad = CPad::GetPad(0);
+    static std::string search;
+    static uint32 lastInput;
+    const auto now = CTimer::GetTimeInMillisecondsPauseMode();
+    if (now - lastInput > 2000) search.clear();
+    bool changed = false;
+    if (pad->GetBackspaceJustDown() && !search.empty()) { search.pop_back(); changed = true; }
+    for (int c = ' '; c <= 'Z'; ++c) {
+        if ((c == ' ' || (c >= '0' && c <= '9') || c >= 'A') &&
+            pad->GetCharJustDown(c) && search.size() < 80) {
+            search += char(std::tolower(c)); changed = true;
+        }
+    }
+    if (changed) {
+        lastInput = now;
+        const int row = menuApi->find(entries.data(), int(entries.size()), listOrder.data(), search.c_str());
+        if (row >= 0) {
+            firstMod = ModOffset(row);
+            FrontEndMenuManager.m_nCurrOption = row - firstMod;
+        }
+    }
+#ifndef COLLECTION_MENU_VICE
+    ListInput(changed);
+#else
+    if (listOrder.size() <= visibleMods) return;
+    if (pad->GetMouseWheelUpJustDown())
+        firstMod = ModOffset(firstMod - 1);
+    if (pad->GetMouseWheelDownJustDown())
+        firstMod = ModOffset(firstMod + 1);
+#endif
+}
+
+#ifdef COLLECTION_MENU_VICE
+const char* CollectionModMenu::SkinBitmap(const char* name,bool generic)
+{
+    if(!name)return nullptr;
+    auto& packs=SkinBitmaps();
+    const auto key=BitmapPacks::Key(generic ? "models/generic/player.bmp" : std::string("skins/")+name);
+    const auto it=packs.layers.find(key);
+    if(it==packs.layers.end())return nullptr;
+    for(auto layer=it->second.rbegin();layer!=it->second.rend();++layer)
+        if(layer->id.empty() || packs.enabled.at(layer->id))return layer->file.c_str();
+    return nullptr;
+}
+#endif
+
+#ifndef COLLECTION_MENU_VICE
+const char* CollectionModMenu::StreamFile(const char* model,bool texture)
+{
+#ifdef INTEGRATED_BETA
+    if(const char* overrideFile=BetaStream::find(model,texture))return overrideFile;
+#endif
+    const auto& packs=StreamedModels();
+    if(!model || packs.files.empty())return nullptr;
+    std::string key=model;
+    std::transform(key.begin(),key.end(),key.begin(),[](unsigned char c){return char(std::tolower(c));});
+    const auto it=packs.files.find(key+(texture?".txd":".dff"));
+    return it!=packs.files.end() && packs.enabled.at(it->second.first) ? it->second.second.c_str() : nullptr;
+}
+#endif
+
+// A scene must finish with the same matching actor, head and animation rig.
+static std::map<std::string,bool> sceneOwners;
+void CollectionModMenu::SelectSceneAssets(bool begin)
+{
+    sceneOwners.clear();
+    if (!begin) return;
+    const auto& enabled = SkinSwitches().enabled;
+    for (const char* id : {"valkyrie-alpha-bank","valkyrie-modern-catalina","g2k-sa-catalina","valkyrie-sa-characters"}) {
+        const auto match = enabled.find(id);
+        if (match != enabled.end()) sceneOwners.emplace(*match);
+    }
+}
+
+// Return -1 for an unknown owner so standalone installs retain loader priorities.
+extern "C" __declspec(dllexport) int Re3CollectionOptionalState(const char* id) noexcept
+{
+    try {
+        // Parent appearance folders can contain multiple independently switched
+        // characters. Their existing per-file reader owns that decision.
+        if (id && !strcmp(id,"valkyrie-darkel-missions") && SkinSwitches().enabled.count(id)) return int(CollectionFeatures::DarkelActive());
+        if (id) {
+            const auto scene = sceneOwners.find(id);
+            if (scene != sceneOwners.end()) return int(scene->second);
+        }
+        static const char* const services[] = {
+            "valkyrie-classic-skins", "valkyrie-gta1-protagonists",
+            "g2k-beta-catalina", "valkyrie-alpha-bank", "valkyrie-modern-catalina", "g2k-sa-catalina", "valkyrie-sa-characters",
+            "valkyrie-resources", "valkyrie-early-radio", "valkyrie-menu-logos", "valkyrie-profile-menu",
+            "valkyrie-radar-symbols", "g2k-newspaper", "valkyrie-menu-music", "valkyrie-timecycles",
+            "valkyrie-buskers", "valkyrie-trainer-settings", "valkyrie-particle-styles",
+            "valkyrie-gta2-effects", "g2k-exhaust", "valkyrie-iron-radio", "alpha-edition-assets"
+        };
+        if (!id || std::none_of(std::begin(services), std::end(services),
+                                [id](const char* item){ return std::strcmp(id,item)==0; })) return -1;
+        const auto& states = SkinSwitches().enabled;
+        const auto match = id ? states.find(id) : states.end();
+        return match == states.end() ? -1 : int(match->second);
+    } catch (...) { return -1; }
+}
+
+bool CollectionModMenu::AppearanceFileEnabled(const char* path)
+{
+    const auto& switches = SkinSwitches();
+    if (switches.owners.empty()) return true;
+    const auto owner = switches.owners.find(std::filesystem::path(path).lexically_normal());
+    if (owner != switches.owners.end()) {
+        const auto scene = sceneOwners.find(owner->second);
+        if (scene != sceneOwners.end()) return scene->second;
+    }
+    return owner == switches.owners.end() || switches.enabled.at(owner->second);
+}
+
+const char* CollectionGenericFile(bool wheels,const char* name)
+{
+    static std::string path;
+    if(profile.root.empty())return nullptr;
+    auto file=std::filesystem::path(profile.root)/"collection-live"/(wheels?"vc-beta-wheels":"alpha-weapons")/
+              (CollectionFeatures::GenericPack(wheels)?"on":"off")/name;
+    if(!std::filesystem::is_regular_file(file))return nullptr;
+    path=file.string();
+    return path.c_str();
+}
+
+void CollectionModMenu::ChangeMark(const char* name, bool enabled)
+{
+    for (auto& m : mods) if (m.name == name) {
+        m.enabled = enabled;
+        ApplyMenuChange(m);
+        break;
+    }
+}
+
+const char* CollectionModMenu::DependencyHint(const char* name)
+{
+    static std::string message;
+    for (const auto& m : mods) if (m.name == name) {
+        if (!m.enabled) {
+            for (const auto& other : mods) if (other.enabled && profile.Missing(other) == &m) {
+                message = other.name + " waits for this mod";
+                return message.c_str();
+            }
+
+        }
+        else if (const auto* need = profile.Missing(m)) {
+            message = "Waiting for " + need->name;
+            return message.c_str();
+        }
+#ifdef INTEGRATED_BETA
+        if((m.id=="e3-ambient-occlusion" || m.id=="pixelgfx") &&
+           FrontEndMenuManager.m_nPrefsMSAALevel) return "Turn off MSAA to use this effect";
+        if(m.id=="e3-ambient-occlusion" && !CollectionBetaAoSupported())return "Depth textures unavailable";
+        if(m.id=="iii-beta-demo" && BetaLiveScriptPending())return "Applies on New Game";
+#endif
+        if (m.enabled != m.applied)
+            return m.id == "world-city" ? "Relaunch to load the selected city layout" : "Restart to apply";
+        return "No pending change";
+    }
+    return "";
+}
+
+void CollectionModMenu::DrawMarks(const char* key, const wchar* label, float x, float y)
+{
+    if (!key || std::strncmp(key, "ML_FMY", 6) || !label) return;
+    auto match = std::find_if(mods.begin(), mods.end(), [&](const auto& m) {
+        size_t i = 0;
+        while (label[i] && i < m.name.size() && label[i] == static_cast<unsigned char>(m.name[i])) ++i;
+        return !label[i] && i == m.name.size();
+    });
+    if (match == mods.end() || match->enabled == match->applied) return;
+    // Draw the restart arrow directly so it works with every font pack.
+    static constexpr unsigned glyph[] = {57,69,67,15,64,34,28};
+    float unit = float(std::max(1, int(SCREEN_HEIGHT / 400.0f + 0.5f)));
+    unit = std::min(unit, (x - 1.0f) / 9.0f);
+    if (unit <= 0) return;
+    x -= 9 * unit;
+    const auto color = CRGBA(230,230,226,230);
+    for (int row = 0; row < 7; ++row)
+        for (int col = 0; col < 7; ++col)
+            if (glyph[row] & (1u << (6 - col)))
+                CSprite2d::DrawRect(CRect(x + col*unit, y + row*unit, x + (col+1)*unit, y + (row+1)*unit), color);
+}
+
+bool CollectionModMenu::IsOffRow(int screen, const char* key)
+{
+    if (screen != modifications || !key) return false;
+    for (int i = 0; i < ModRows(); ++i)
+        if (std::strcmp(key, ModKey(i)) == 0) return !mods[CatalogIndex(firstMod + i)].enabled;
+    return false;
+}
+
+wchar* CollectionModMenu::Text(const char* key)
+{
+    if (!key || std::strncmp(key, "ML_", 3) != 0) return nullptr;
+    static wchar value[128];
+#ifndef COLLECTION_MENU_VICE
+    if (!std::strcmp(key, "ML_FEO") || !std::strcmp(key, "ML_F0HH")) return Widen("MOD LOADER", value);
+#ifdef COLLECTION_PIXEL_OPTIONS
+    if (!std::strcmp(key, "ML_SH")) return Widen("Shadows", value);
+    if (!std::strcmp(key, "ML_SHM")) return Widen("Shadow style", value);
+    if (!std::strcmp(key, "ML_SHD")) return Widen("Shadow distance", value);
+    if (!std::strcmp(key, "ML_SHB")) return Widen("Shadow limit", value);
+    if (!std::strcmp(key, "ML_PX")) return Widen("PixelGFX", value);
+    for (const auto& option : PixelOptions::options)
+        if (!std::strcmp(key, option.key)) return Widen(option.label, value);
+#endif
+    if (std::strcmp(key, "ML_BLUR") == 0) return Widen("MENU BLUR", value);
+    if (std::strcmp(key, "ML_RATE") == 0) return Widen("MENU FPS LIMIT", value);
+    if (std::strcmp(key, "ML_SUB") == 0) return Widen("SUBTITLE SIZE", value);
+    if (std::strcmp(key, "ML_LOCK") == 0) return Widen("LOCK RADIO STATION", value);
+    if (std::strcmp(key, "ML_FOV") == 0) return Widen("FIELD OF VIEW", value);
+    // Keep the option label intact while the right column is resolved.
+    static wchar right[128];
+    if (std::strncmp(key, "ML_X", 4) == 0) return Widen(std::string(key + 4) + "%", right);
+    if (key[3] >= '0' && key[3] <= '9') return Widen(key + 3, right);
+    if (std::strcmp(key, "ML_E3QT") == 0) return Widen("QUIT DEMO", value);
+#endif
+    if (configuration == MENUPAGE_NONE) return nullptr;
+    if (auto* label = menuApi->label(key)) return Widen(label, value);
+    if (std::strcmp(key, "ML_FYHH") == 0 && !mods.empty()) return Widen(mods[selectedMod].name, value);
+    if (std::strcmp(key, "ML_APLY") == 0 && !mods.empty())
+        return Widen(DependencyHint(mods[selectedMod].name.c_str()), value);
+    for (int i = 0; i < ModRows(); ++i)
+        if (std::strcmp(key, ModKey(i)) == 0) return Widen(mods[CatalogIndex(firstMod + i)].name, value);
+    return nullptr;
+}
+#else
+const char* CollectionModMenu::SkinBitmap(const char*,bool) { return nullptr; }
+const char* CollectionModMenu::StreamFile(const char*,bool) { return nullptr; }
+void CollectionModMenu::SelectSceneAssets(bool) {}
+bool CollectionModMenu::AppearanceFileEnabled(const char*) { return true; }
+void CollectionModMenu::Install() {}
+void CollectionModMenu::Scroll(int) {}
+void CollectionModMenu::DrawMarks(const char*, const wchar*, float, float) {}
+void CollectionModMenu::ChangeMark(const char*, bool) {}
+const char* CollectionModMenu::DependencyHint(const char*) { return ""; }
+bool CollectionModMenu::IsOffRow(int, const char*) { return false; }
+wchar* CollectionModMenu::Text(const char*) { return nullptr; }
+#endif
+
+#if defined(INTEGRATED_BETA) && defined(CUSTOM_FRONTEND_OPTIONS)
+// Run while regular missions are active inside the linked Demo profile.
+bool BetaVerifyRegularMods()
+{
+    std::ofstream log("regular-mods.txt",std::ios::trunc);
+    extern bool CollectionVerifying();
+    if (!CollectionVerifying() || !CollectionFeatures::Enabled("BETA_LIVE_NEWGAME_CHECK") ||
+        CollectionFeatures::IiiBeta() || !CollectionFeatures::LinkedBeta()) return false;
+    for (const char* id : {"pack-beta-audio","pack-beta-sounds","pack-beta-animations"}) {
+        log << id << std::flush;
+        const auto it = std::find_if(mods.begin(),mods.end(),[&](const auto& m){return m.id==id;});
+        if(it==mods.end() || it->enabled!=it->applied)return false;
+        const int previous=selectedMod;
+        const bool start=it->enabled;
+        for(bool wanted : {!start,start}){
+            selectedMod=int(it-mods.begin());
+            ToggleMod(FEOPTION_ACTION_SELECT);
+            selectedMod=previous;
+            log << " wanted=" << wanted << " selected=" << it->enabled << " applied=" << it->applied << std::flush;
+            if(it->enabled!=wanted || it->applied!=wanted ||
+               !(it->id=="pack-beta-animations" ? BetaLiveAnimationMatches(wanted) :
+                                                    BetaLiveAudioMatches(it->id,wanted)))return false;
+        }
+        log << " PASS" << std::endl;
+    }
+    return true;
+}
+
+// A script switch is applied only once the new VM has consumed its own tables.
+// The optional verifier uses this same menu toggle, with no keyboard input.
+bool BetaLiveMenuScript(bool toggle, bool expectedDemo)
+{
+    for (auto& entry : mods) if (entry.id == "iii-beta-demo") {
+        if (toggle) {
+            extern bool CollectionVerifying();
+            if (!CollectionVerifying() || !CollectionFeatures::Enabled("BETA_LIVE_NEWGAME_CHECK") ||
+                entry.enabled == expectedDemo || entry.applied != entry.enabled || BetaLiveScriptPending())
+                return false;
+            const int previous = selectedMod;
+            selectedMod = int(&entry - mods.data());
+            ToggleMod(FEOPTION_ACTION_SELECT);
+            selectedMod = previous;
+            return entry.enabled == expectedDemo && entry.applied != expectedDemo && BetaLiveScriptPending();
+        }
+        if (entry.enabled != expectedDemo || !BetaLiveScriptReady()) return false;
+        entry.applied = entry.enabled;
+        return true;
+    }
+    return false;
+}
+#endif

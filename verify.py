@@ -7,8 +7,10 @@ import json
 from pathlib import Path
 import zipfile
 
+from shortcuts import BASE, LINKS
 
-HERE = Path(__file__).resolve().parent
+
+HERE = Path(__file__).resolve().parent / "release"
 HOST = "runtime/re3/gta3.exe"
 
 
@@ -22,7 +24,21 @@ def require(value, message):
         raise ValueError(message)
 
 
-def verify_zip(path, repack=False):
+def verify_link(name, data):
+    # WScript emits a Unicode link with an ID list, relative path and arguments.
+    # Require the exact StringData fields, including --stock on the clean link.
+    require(len(data) >= 82 and data[:4] == b"L\0\0\0" and
+            int.from_bytes(data[20:24], "little") == 0xA9, name)
+    offset = 78 + int.from_bytes(data[76:78], "little")
+    for value in (".\\" + HOST.replace("/", "\\"), LINKS[name]):
+        encoded = value.encode("utf-16le")
+        field = (len(encoded) // 2).to_bytes(2, "little") + encoded
+        require(data.startswith(field, offset), name)
+        offset += len(field)
+    require(data[offset:] == bytes(4), name)
+
+
+def verify_zip(path, repack=False, *, candidate=False):
     lock = json.loads((HERE / "source-lock.json").read_text())
     manifest = HERE / "manifest.json"
     require(digest(manifest) == lock["manifest"], "Invalid manifest")
@@ -48,7 +64,10 @@ def verify_zip(path, repack=False):
             require(sum(member.startswith(folder + "/") for folder in folders) == 1,
                     f"Missing or ambiguous mod owner for {member}")
     require(hashes[HOST] == lock["host"], "Host mismatch")
-    if not repack:
+    if candidate:
+        hashes[BASE] = None
+        hashes["Read Me.txt"] = digest(HERE / "Read Me.txt")
+    elif not repack:
         require(digest(path) == lock["archive"], "This ZIP differs from the tested build")
     with zipfile.ZipFile(path) as archive:
         files = [i for i in archive.infolist() if not i.is_dir()]
@@ -58,13 +77,9 @@ def verify_zip(path, repack=False):
                 "Missing, duplicate or unapproved files")
         for info in files:
             name = info.filename
-            if repack and name in ("Open Beta - Story.lnk", "Open Beta - Demo.lnk"):
-                # Windows records volatile shell-link information. Check both targets.
+            if (candidate or repack) and name in LINKS:
                 data = archive.read(info)
-                profile = "GTA III Beta" + (" Story" if "Story" in name else "")
-                target = ".\\" + HOST.replace("/", "\\")
-                require(target.encode("utf-16le") in data and
-                        ('-modprof "' + profile + '"').encode("utf-16le") in data, name)
+                verify_link(name, data)
                 continue
             with archive.open(info) as stream:
                 require(hashlib.file_digest(stream, "sha256").hexdigest() == hashes[name], name)
@@ -150,7 +165,8 @@ if __name__ == "__main__":
     parser.add_argument("archive", type=Path)
     parser.add_argument("--session", type=Path, help="Also check this isolated, exercised QA extraction")
     parser.add_argument("--repack", action="store_true", help="Allow changed ZIP timestamps and shortcut metadata")
+    parser.add_argument("--candidate", action="store_true", help="Check all three Race'n'Chase links and payload")
     args = parser.parse_args()
-    verify_zip(args.archive, args.repack)
+    verify_zip(args.archive, args.repack, candidate=args.candidate)
     if args.session:
         check_session(args.session)

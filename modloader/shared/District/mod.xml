@@ -1,0 +1,1 @@
+<mod schema="1" id="beta-cs12" name="Campus district lighting" engines="re3" category="Map" layout="replacements" defaultEnabled="false"><depends on="beta-campus-south" /><depends on="beta-campus-tower-roof" /></mod>

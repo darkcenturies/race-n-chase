@@ -9,7 +9,7 @@ param(
     [switch]$CheckOnly
 )
 $ErrorActionPreference = 'Stop'
-$lock = Get-Content -LiteralPath "$PSScriptRoot/source-lock.json" -Raw | ConvertFrom-Json
+$lock = Get-Content -LiteralPath "$PSScriptRoot/release/source-lock.json" -Raw | ConvertFrom-Json
 $Source = (Resolve-Path -LiteralPath $Source).Path
 $Collection = (Resolve-Path -LiteralPath $Collection).Path
 $Player = (Resolve-Path -LiteralPath $Player).Path
@@ -21,17 +21,22 @@ if (git -C $Source status --porcelain) { throw 'Collection worktree is dirty' }
 if ($LASTEXITCODE) { throw 'Cannot inspect source tree' }
 if ((Get-Content -LiteralPath "$Source/config/workshop-commit.txt" -Raw).Trim() -ne $lock.workshop) { throw 'Wrong Workshop revision' }
 if ((Get-FileHash -LiteralPath $Player -Algorithm SHA256).Hash -ne $lock.host) { throw 'Player build differs from the verified one' }
+if (Test-Path -LiteralPath $OutputZip) { throw 'Choose a new ZIP path' }
+$pair = Join-Path (Split-Path -Parent $OutputZip) ("pair-" + [guid]::NewGuid().ToString("N") + ".zip")
 Push-Location -LiteralPath $Source
 try {
     python -B -m tools.collection.open_beta_map --installed $Collection
     if ($LASTEXITCODE) { throw 'Map verification failed' }
-    $arguments = @($Collection, $OutputZip, '--runtime-exe', $Player, '--sha256', $lock.host,
+    $arguments = @($Collection, $pair, '--runtime-exe', $Player, '--sha256', $lock.host,
                    '--vc-runtime', $Runtime, '--notices', $Notices)
     if ($CheckOnly) { $arguments += '--dry-run' }
     python -B -m tools.collection.open_beta_pair @arguments
     if ($LASTEXITCODE) { throw 'Package validation failed' }
     if (!$CheckOnly) {
-        python -B "$PSScriptRoot/verify.py" --repack $OutputZip
+        python -B "$PSScriptRoot/package.py" --repack $pair $OutputZip
         if ($LASTEXITCODE) { throw 'File manifest mismatch' }
     }
-} finally { Pop-Location }
+} finally {
+    Pop-Location
+    if (Test-Path -LiteralPath $pair -PathType Leaf) { Remove-Item -LiteralPath $pair }
+}

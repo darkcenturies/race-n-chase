@@ -1,0 +1,21 @@
+<pack id="pack-beta-vehicles" name="Beta Vehicles">
+  <part folder="E3 Alpha Taxi" />
+  <part folder="E3 Ambulance" />
+  <part folder="E3 Ariant" />
+  <part folder="E3 Blue Enforcer" />
+  <part folder="E3 Checker Cabbie" />
+  <part folder="E3 Diablo Infernus" />
+  <part folder="E3 Hachura" />
+  <part folder="E3 Patrol Car" />
+  <part folder="E3 Pickup" />
+  <part folder="E3 Space" />
+  <part folder="GTA3D Car Colors" />
+  <part folder="E3 Yellow Taxi Sign" />
+  <part folder="E3 Felly Tours Coach" />
+  <part folder="E3 Alpha Chopper" />
+  <part folder="E3 Securicar" />
+  <part folder="E3 Alpha Transit" />
+  <part folder="E3 Alpha School Bus" />
+  <part folder="E3 Alpha Humvee" />
+  <part folder="E3 Fire Truck" />
+</pack>

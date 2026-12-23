@@ -1,0 +1,1 @@
+<mod schema="1" id="beta-campus-courtyard" name="Campus Courtyard" engines="re3" category="Map" layout="replacements" defaultEnabled="false"><depends on="beta-campus-materials" /></mod>

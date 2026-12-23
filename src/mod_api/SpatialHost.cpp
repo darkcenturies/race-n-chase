@@ -1,0 +1,49 @@
+#include "SpatialHost.h"
+#include "SpatialService.h"
+#include "CampaignService.h"
+#include "Re3ModApi.h"
+#include "DistanceControls.h"
+extern "C" const Re3ModApi* Re3GetModApi(uint32_t) noexcept;
+// Native menus may borrow addresses only in this native snapshot. The module
+// owns persisted preferences; callbacks copy edited values back immediately.
+float Gta2kVehicleSpawnScale=1,Gta2kPedSpawnScale=1,Gta2kShadowScale=1;
+float Gta2kBuildingLodScale=1,Gta2kVehicleLodScale=1,Gta2kPedLodScale=1;
+const Re3SpatialService* Re3CampaignSpatial(){
+    const auto* host=Re3GetModApi(1);if(!host || !host->service)return nullptr;
+    const auto* campaign=static_cast<const Re3CampaignService*>(host->service("gta2k-campaign",1));
+    if(!campaign || campaign->size<RE3_CAMPAIGN_BYTES_THROUGH(spatial) || !campaign->spatial)return nullptr;
+    const auto* api=campaign->spatial;return api->size>=sizeof(*api) && api->version==1?api:nullptr;
+}
+namespace {float factors[2][8]={{1,1,1,1,1,1,1,1},{1,1,1,1,1,1,1,1}};}
+void Re3SpatialSync(){
+    if(const auto* api=Re3CampaignSpatial()){
+        Re3DistancePreferences values{};values.size=sizeof(values);api->get_preferences(api->user,&values);
+        Gta2kBuildingLodScale=values.building_lod;Gta2kVehicleLodScale=values.vehicle_lod;Gta2kPedLodScale=values.ped_lod;
+        Gta2kVehicleSpawnScale=values.vehicle_spawn;Gta2kPedSpawnScale=values.ped_spawn;Gta2kShadowScale=values.shadow;
+        // Copy policy coefficients once per update/render boundary. Per-object
+        // LOD/shadow tests then apply a native scalar transform, avoiding a DLL
+        // lookup for every streamed model. Negative inputs retain max() policy.
+        for(uint32_t kind=0;kind<8;++kind){factors[0][kind]=api->distance(api->user,kind,1);factors[1][kind]=-api->distance(api->user,kind,-1);}
+    }else{
+        Gta2kBuildingLodScale=Gta2kVehicleLodScale=Gta2kPedLodScale=Gta2kVehicleSpawnScale=Gta2kPedSpawnScale=Gta2kShadowScale=1;
+        for(auto& sign:factors)for(auto& factor:sign)factor=1;
+    }
+}
+namespace {float Distance(uint32_t kind,float value){return value*factors[value<0?1:0][kind];}}
+float Gta2kBuildingLodDistance(float value){return Distance(RE3_DISTANCE_BUILDING_LOD,value);}
+float Gta2kVehicleLodDistance(float value){return Distance(RE3_DISTANCE_VEHICLE_LOD,value);}
+float Gta2kPedLodDistance(float value){return Distance(RE3_DISTANCE_PED_LOD,value);}
+float Gta2kVehicleVisibleDistance(float value){return Distance(RE3_DISTANCE_VEHICLE_VISIBLE,value);}
+float Gta2kPedVisibleDistance(float value){return Distance(RE3_DISTANCE_PED_VISIBLE,value);}
+float Gta2kVehicleDistance(float value){return Distance(RE3_DISTANCE_VEHICLE_SPAWN,value);}
+float Gta2kPedDistance(float value){return Distance(RE3_DISTANCE_PED_SPAWN,value);}
+float Gta2kShadowDistance(float value){return Distance(RE3_DISTANCE_SHADOW,value);}
+void Gta2kDistancesLoad(){if(const auto* api=Re3CampaignSpatial())api->load(api->user);Re3SpatialSync();}
+void Gta2kDistancesSave(){
+    if(const auto* api=Re3CampaignSpatial()){
+        const Re3DistancePreferences values{sizeof(values),Gta2kBuildingLodScale,Gta2kVehicleLodScale,Gta2kPedLodScale,Gta2kVehicleSpawnScale,Gta2kPedSpawnScale,Gta2kShadowScale};
+        api->set_preferences(api->user,&values);Re3SpatialSync();
+    }
+}
+void Gta2kDistancesChanged(float,float){Gta2kDistancesSave();}
+void Gta2kDistanceDefaults(bool graphics){if(const auto* api=Re3CampaignSpatial())api->defaults(api->user,graphics?1u:0u);Re3SpatialSync();}

@@ -1,0 +1,336 @@
+diff --git a/src/renderer/Coronas.cpp b/src/renderer/Coronas.cpp
+--- a/src/renderer/Coronas.cpp
++++ b/src/renderer/Coronas.cpp
+@@ -93,6 +93,9 @@
+ bool CCoronas::bFrameRenderedSinceUpdate;
+ 
+ CRegisteredCorona CCoronas::aCoronas[NUMCORONAS];
++// Only entity 2DFX registrations carry a model. Other coronas use their light class.
++static int registeringModel;
++static int fixtureModel[NUMCORONAS];
+ static Re3LightKind alphaCoronaClasses[NUMCORONAS]{};
+ static uint32 lastPositionFrame[NUMCORONAS];
+ 
+@@ -216,6 +219,7 @@
+ 	}
+ 
+ 	aCoronas[i].id = id;
++	fixtureModel[i] = registeringModel;
+ 	alphaCoronaClasses[i] = Re3EffectsLightClass;
+ 	Re3EffectsAlphaCoronaColour(red,green,blue);
+ 	aCoronas[i].red = red;
+@@ -296,6 +300,37 @@
+ }
+ 
+ static RwIm2DVertex vertexbufferX[2];
++
++struct BetaGlow {
++    float size, intensity;
++    bool blue, warm, billboard;
++};
++
++bool BetaLightGlowsEnabled()
++{
++    return CollectionFeatures::Component("e3-light-glows", false);
++}
++
++static BetaGlow
++GetBetaGlow(int i, const CRegisteredCorona &cc)
++{
++    const bool enabled = BetaLightGlowsEnabled();
++    // The sun and unclassified ambient effects retain their native size.
++    const BetaGlow unchanged = {1.f, 0.f};
++    if(!enabled || cc.size <= 0.f || cc.texture == gpCoronaTexture[8])
++        return unchanged;
++    switch(fixtureModel[i]){
++    case 880:  return {4.70f, .91f, false, false, true}; // mak_billsmall
++    case 1394: return {2.85f, 1.32f, true};
++    case 1393: case 1345: case 1404: return {1.87f, .36f, false, true};
++    case 256:  return {1.26f, .14f}; // club sign
++    }
++    switch(alphaCoronaClasses[i]){
++    case Re3LightKind::Traffic: return {1.78f, .55f};
++    case Re3LightKind::Vehicle: case Re3LightKind::Rear: return {1.18f, .26f};
++    default: return fixtureModel[i] > 0 ? BetaGlow{1.75f, .45f} : unchanged;
++    }
++}
+ 
+ void
+ CCoronas::Render(void)
+@@ -387,6 +422,7 @@
+ 				// render corona itself
+ 				if(aCoronas[i].texture){
+ 					float fogscale = CWeather::Foggyness*Min(spriteCoors.z, 40.0f)/40.0f + 1.0f;
++					const auto glow = GetBetaGlow(i, aCoronas[i]);
+ 					Re3EffectsAlphaHalo(aCoronas[i],alphaCoronaClasses[i],spriteCoors,spritew,spriteh,fogscale,totalFade,recipz);
+ 					if(CCoronas::aCoronas[i].id == SUN_CORE)
+ 						spriteCoors.z = 0.95f * RwCameraGetFarClipPlane(Scene.camera);
+@@ -412,15 +448,38 @@
+ 					}else{
+ 						CSprite::RenderOneXLUSprite_Rotate_Aspect(
+ 							spriteCoors.x, spriteCoors.y, spriteCoors.z,
+-							spritew * aCoronas[i].size * fogscale,
+-							spriteh * aCoronas[i].size * fogscale,
++							spritew * aCoronas[i].size * fogscale * glow.size,
++							spriteh * aCoronas[i].size * fogscale * glow.size,
+ 							CCoronas::aCoronas[i].red / fogscale,
+-							CCoronas::aCoronas[i].green / fogscale,
+-							CCoronas::aCoronas[i].blue / fogscale,
+-							totalFade,
++							(glow.warm ? 179 : CCoronas::aCoronas[i].green) / fogscale,
++							(glow.warm ? 40 : CCoronas::aCoronas[i].blue) / fogscale,
++							glow.warm ? totalFade/2 : totalFade,
+ 							recipz,
+ 							20.0f * recipz,
+ 							255);
++						if(glow.intensity > 0.f){
++						    const auto &cc = aCoronas[i];
++						    auto add = [&](float radius, float power, int r, int g, int b){
++						        // Split intensity above one into additive passes within the 8-bit alpha range.
++						        for(int alpha = int(totalFade * power); alpha > 0; alpha -= 255)
++						            CSprite::RenderOneXLUSprite_Rotate_Aspect(spriteCoors.x, spriteCoors.y, spriteCoors.z,
++						                spritew * cc.size * fogscale * glow.size * radius,
++						                spriteh * cc.size * fogscale * glow.size * radius,
++						                r / fogscale, g / fogscale, b / fogscale, Min(255, alpha), recipz, 20.f * recipz, 255);
++						    };
++						    static const bool cinemaLights = (CollectionFeatures::IiiBeta() || CollectionFeatures::BetaStory()) &&
++						        CollectionFeatures::Component("beta-night-roads", false);
++						    if (glow.blue && cinemaLights) {
++						        // Keep the 2DFX colour in both layers of the double streetlight.
++						        add(.64f, glow.intensity, cc.red, cc.green, cc.blue);
++						        add(.29f, .66f, cc.red, cc.green, cc.blue);
++						    } else {
++						        add(.64f, glow.intensity, glow.blue ? 10 : cc.red, glow.blue ? 241 : glow.warm ? 179 : cc.green,
++						            glow.blue ? 255 : glow.billboard ? 95 : glow.warm ? 53 : cc.blue);
++						        if(glow.billboard || glow.blue || glow.warm)
++						            add(.29f, glow.warm ? .20f : .66f, glow.blue ? 61 : 255, glow.blue ? 245 : 226, glow.blue ? 255 : 151);
++						    }
++						}
+ 					}
+ 				}
+ 
+@@ -802,6 +861,7 @@
+ 		}
+ 
+ 		// Corona
++		registeringModel = GetModelIndex();
+ 		if(lightOn)
+ 			CCoronas::RegisterCorona((uintptr)this + i,
+ 				effect->col.r, effect->col.g, effect->col.b, 255,
+@@ -814,6 +874,8 @@
+ 				pos, effect->light.size, Re3FixtureCoronaRange(this,effect->light.dist,pos),
+ 				effect->light.corona, effect->light.flareType, effect->light.roadReflection,
+ 				effect->light.flags&LIGHTFLAG_LOSCHECK, CCoronas::STREAK_OFF, 0.0f);
++
++		registeringModel = 0;
+ 
+ 		// Pointlight
+ 		if(effect->light.flags & LIGHTFLAG_FOG_ALWAYS){
+diff --git a/src/extras/postfx.cpp b/src/extras/postfx.cpp
+--- a/src/extras/postfx.cpp
++++ b/src/extras/postfx.cpp
+@@ -20,6 +20,10 @@
+ #include "ExtendedBlurShader.h"
+ #include "Timer.h"
+ #include "CollectionBlur.h"
++#include "Timecycle.h"
++#include "Clouds.h"
++#include "Clock.h"
++#include "CollectionFeatures.h"
+ #include <chrono>
+ 
+ 
+@@ -49,6 +53,8 @@
+ #ifdef RW_D3D9
+ void *colourfilterIII_PS;
+ void *contrast_PS;
++#include "BetaVisuals.inc"
++static void BetaRenderColour(RwCamera*, uint32, uint32, int32, bool);
+ #endif
+ #ifdef RW_OPENGL
+ int32 u_blurcolor;
+@@ -191,6 +197,7 @@
+ 	colourfilterIII_PS = rw::d3d::createPixelShader(colourfilterIII_PS_cso);
+ #include "shaders/obj/contrastPS.inc"
+ 	contrast_PS = rw::d3d::createPixelShader(contrastPS_cso);
++    BetaVisualsOpen();
+ #endif
+ #ifdef RW_OPENGL
+ 	using namespace rw::gl3;
+@@ -249,7 +256,8 @@
+ 		rw::d3d::destroyPixelShader(colourfilterIII_PS);
+ 		colourfilterIII_PS = nil;
+ 	}
++    BetaVisualsClose();
+ 	if(contrast_PS){
+ 		rw::d3d::destroyPixelShader(contrast_PS);
+ 		contrast_PS = nil;
+ 	}
+@@ -636,6 +644,83 @@
+ 	}else
+ 		bJustInitialised = true;
+ 
++#ifdef RW_D3D9
++    BetaRenderColour(cam, red, blue, type, scriptedIntro);
++#endif
+ 	POP_RENDERGROUP();
+ }
++
++#ifdef RW_D3D9
++// The E3 grade is independent of the player's native motion blur preference.
++void BetaRenderColourOnly(RwCamera* cam, uint32 red, uint32 blue)
++{
++    if (!betaFilterEnabled) return;
++    if (!CPostFX::pFrontBuffer) CPostFX::Open(cam);
++    DefinedState();
++    BetaRenderColour(cam, red, blue, MOTION_BLUR_NONE, false);
++}
++
++static void BetaRenderColour(RwCamera* cam, uint32 red, uint32 blue, int32 type, bool scriptedIntro)
++{
++    // Keep the ungraded blur history and the original frame for both passes.
++    const bool gameplaySky = !scriptedIntro && !CCutsceneMgr::IsRunning() &&
++        TheCamera.m_ScreenReductionPercentage <= 0.0f && (type == MOTION_BLUR_NONE || type == MOTION_BLUR_LIGHT_SCENE);
++    if(betaFilterEnabled && betaGrade){
++        CPostFX::GetBackBuffer(cam);
++        RwRenderStateSet(rwRENDERSTATEFOGENABLE, (void*)FALSE);
++        RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void*)rwFILTERNEAREST);
++        RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)FALSE);
++        RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)FALSE);
++        RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)rwBLENDONE);
++        RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDZERO);
++        RwRenderStateSet(rwRENDERSTATETEXTURERASTER, CPostFX::pBackBuffer);
++        // Correct warm tint on dim surfaces without doubling the native blue cast.
++        const float amber = Min(1.f, Max(0.f, (float(red)-float(blue))/140.f));
++        const float dim = Min(1.f, Max(0.f, (0.50f-CTimeCycle::GetAmbientRed())*5.f));
++        const float warmth = Min(1.f, Max(0.f, (CTimeCycle::GetAmbientRed()-CTimeCycle::GetAmbientBlue())*8.5f));
++        const float hour = CClock::GetHours() + (CClock::GetMinutes() + CClock::GetSeconds()/60.f)/60.f;
++        const float skySpan = Abs(CTimeCycle::GetSkyTopBlue() - CTimeCycle::GetSkyTopRed());
++        const float overcast = 1.f - Min(1.f, skySpan / 45.f);
++        const float daylight = Min(1.f, Max(0.f, Min(hour - 6.f, 18.5f - hour)));
++        const float correction[4]={dim*warmth*(0.35f+0.65f*amber),hour,overcast,daylight};
++        float oldCorrection[4]={};
++        rw::d3d::d3ddevice->GetPixelShaderConstantF(12,oldCorrection,1);
++        rw::d3d::d3ddevice->SetPixelShaderConstantF(12,correction,1);
++        auto* previousPS = rw::d3d::im2dOverridePS;
++        rw::d3d::im2dOverridePS = betaGrade;
++        RwIm2DRenderIndexedPrimitive(rwPRIMTYPETRILIST, Vertex, 4, Index, 6);
++        BetaObserveGrade();
++        // Reuse the main camera depth. No INTZ dependency or additional target.
++        if(gameplaySky && betaCloud && daylight > 0.f && CTimeCycle::GetSkyTopBlue() > CTimeCycle::GetSkyTopRed() + 30){
++            const float gradient[8] = {
++                CTimeCycle::GetSkyTopRed()/255.f, CTimeCycle::GetSkyTopGreen()/255.f,
++                CTimeCycle::GetSkyTopBlue()/255.f, CClouds::ms_horizonZ,
++                CTimeCycle::GetSkyBottomRed()/255.f, CTimeCycle::GetSkyBottomGreen()/255.f,
++                CTimeCycle::GetSkyBottomBlue()/255.f, 2.f/RwRasterGetHeight(RwCameraGetRaster(cam))
++            };
++            float saved[8];
++            auto *device = rw::d3d::d3ddevice;
++            if(SUCCEEDED(device->GetPixelShaderConstantF(13, saved, 2)) &&
++               SUCCEEDED(device->SetPixelShaderConstantF(13, gradient, 2))){
++                RwIm2DVertex sky[4];
++                for(int i = 0; i < 4; ++i){
++                    sky[i] = Vertex[i];
++                    RwIm2DVertexSetScreenZ(&sky[i], RwIm2DGetFarScreenZ());
++                }
++                RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)TRUE);
++                rw::d3d::im2dOverridePS = betaCloud;
++                RwIm2DRenderIndexedPrimitive(rwPRIMTYPETRILIST, sky, 4, Index, 6);
++                device->SetPixelShaderConstantF(13, saved, 2);
++            }
++        }
++        rw::d3d::im2dOverridePS = previousPS;
++        rw::d3d::d3ddevice->SetPixelShaderConstantF(12,oldCorrection,1);
++        RwRenderStateSet(rwRENDERSTATETEXTURERASTER, nil);
++        RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)TRUE);
++        RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)TRUE);
++        RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)rwBLENDSRCALPHA);
++        RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDINVSRCALPHA);
++    }
++}
++#endif
+ 
+diff --git a/src/core/Camera.cpp b/src/core/Camera.cpp
+--- a/src/core/Camera.cpp
++++ b/src/core/Camera.cpp
+@@ -3713,7 +3713,12 @@
+ void
+ CCamera::RenderMotionBlur(void)
+ {
+-	if(m_BlurType == MOTION_BLUR_NONE && !CPostFX::MotionBlurOn && Re3EffectsSetting(RE3_EFFECT_GAMEPLAY_BLUR)!=1 && m_imotionBlurAddAlpha==0)
++	if(m_BlurType == MOTION_BLUR_NONE && !CPostFX::MotionBlurOn && Re3EffectsSetting(RE3_EFFECT_GAMEPLAY_BLUR)!=1 && m_imotionBlurAddAlpha==0) {
++#ifdef RW_D3D9
++        extern void BetaRenderColourOnly(RwCamera*, uint32, uint32);
++        BetaRenderColourOnly(m_pRwCamera, m_BlurRed, m_BlurBlue);
++#endif
+ 		return;
++    }
+ 
+ 	CMBlur::MotionBlurRender(m_pRwCamera,
+diff --git a/vendor/librw/src/d3d/d3d9render.cpp b/vendor/librw/src/d3d/d3d9render.cpp
+--- a/vendor/librw/src/d3d/d3d9render.cpp
++++ b/vendor/librw/src/d3d/d3d9render.cpp
+@@ -17,6 +17,27 @@
+ namespace d3d {extern void* re3InkShaders[3];extern void* re3InkPigment;extern bool re3InkVehicleDraw;extern void* re3InkWorldOriginal;extern unsigned re3InkDrawCounts[8];}
+ namespace d3d9 {
+ using namespace d3d;
++extern void *betaTiles;
++// Only separate glass entrances. Avoid garage doors, shutters and mixed facade sheets.
++static bool BetaGlass(const char *name)
++{
++    switch(name[0] | 32){
++    case 'd':
++        return !_stricmp(name, "door_64") || !_stricmp(name, "door1_64") ||
++            !_stricmp(name, "door3_64") || !_stricmp(name, "door1") ||
++            !_stricmp(name, "door1_kb_256") || !_stricmp(name, "door1_kb_256128");
++    case 's':
++        return !_stricmp(name, "shopdoor1_64") || !_stricmp(name, "shopdoor2_64") ||
++            !_stricmp(name, "shopdoor3_64") || !_stricmp(name, "shopdoor4_64") ||
++            !_stricmp(name, "sfdoor5_128");
++    case 'a':
++        return !_stricmp(name, "airportdoor1") || !_stricmp(name, "airportdoor1128") ||
++            !_stricmp(name, "airportdoor_lod");
++    case 'h': return !_stricmp(name, "hirisedoor128");
++    case 'c': return !_stricmp(name, "comdoor1_128");
++    }
++    return false;
++}
+ 
+ #ifndef RW_D3D9
+ void defaultRenderCB(Atomic*, InstanceDataHeader*) {}
+@@ -27,6 +48,35 @@
+ drawInst_simple(d3d9::InstanceDataHeader *header, d3d9::InstanceData *inst)
+ {
+ 	d3d::flushCache();
++    // Draw the same indexed batch, still using its original sampler and depth state.
++    if(betaTiles && !d3d::re3InkVehicleDraw && inst->material && inst->material->texture) {
++        const char* n=inst->material->texture->name;
++        const bool glass = BetaGlass(n);
++        if(glass || ((n[0]=='t'||n[0]=='T') &&
++           (!_stricmp(n,"tunnelwallwhite") || !_stricmp(n,"tunnelwallwhitetop") ||
++            !_stricmp(n,"tunnelwallwhitebottom") || !_stricmp(n,"tunnelwallwhitedark2")))) {
++            IDirect3DPixelShader9* saved=nil;
++            if(SUCCEEDED(d3ddevice->GetPixelShader(&saved))) {
++                if((saved && (saved==default_tex_PS || saved==re3InkWorldOriginal)) &&
++                   SUCCEEDED(d3ddevice->SetPixelShader(static_cast<IDirect3DPixelShader9*>(betaTiles)))) {
++                    const float power=(!_stricmp(n,"tunnelwallwhitebottom")?1.10f:
++                        !_stricmp(n,"tunnelwallwhitetop")?.85f:1.f)*1.12f;
++                    const float light[4]={power*(218.f/255.f),power*(247.f/255.f),power,glass ? 1.f : 0.f};
++                    float oldLight[4]={};
++                    d3ddevice->GetPixelShaderConstantF(12,oldLight,1);
++                    d3ddevice->SetPixelShaderConstantF(12,light,1);
++                    d3ddevice->DrawIndexedPrimitive((D3DPRIMITIVETYPE)header->primType,inst->baseIndex,
++                        0,inst->numVertices,inst->startIndex,inst->numPrimitives);
++                    d3ddevice->SetPixelShaderConstantF(12,oldLight,1);
++                    d3ddevice->SetPixelShader(saved);
++                    if(saved)saved->Release();
++                    return;
++                }
++                if(saved)saved->Release();
++            }
++        }
++    }
++
+     IDirect3DPixelShader9* oldPS=nil;IDirect3DBaseTexture9* oldTex=nil;
+     DWORD oldU=0,oldV=0,oldMin=0,oldMag=0,oldMip=0,oldSrgb=0;
+     int mode=-1;bool changed=false;

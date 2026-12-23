@@ -1,0 +1,20 @@
+#pragma once
+class CPed;class CEntity;class CProjectile;class CVector;class CRGBA;
+void Re3DarkelRewardsUpdate();
+void Re3DarkelRewardsReset();
+void Re3DarkelRewardsDraw();
+bool Re3DarkelUseJar();
+void Re3DarkelCancelJarThrow();
+bool Re3DarkelJarInHand();
+bool Re3DarkelFireJar(CEntity*,float);
+bool Re3DarkelJarBurst(CProjectile*);
+void Re3DarkelJarRenderModel(CEntity*);
+void Re3DarkelForgetJars();
+void Re3DarkelClearJarSlot(int);
+void Re3DarkelProjectileCreated(int);
+void Re3DarkelRocketBeginImpact(CProjectile*);
+void Re3DarkelRocketEndImpact();
+void Re3DarkelRocketDirectImpact(CEntity*);
+void Re3DarkelRocket(CEntity*,int,float&,float&);
+float Re3DarkelDefenceDamage(CPed*,int,float);
+CRGBA Re3DarkelProjectileTrailColour(CEntity*);

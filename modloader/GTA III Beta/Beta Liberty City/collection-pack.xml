@@ -1,0 +1,15 @@
+<pack id="pack-beta-city" name="Beta Liberty City">
+  <part folder="Bedford Point Roads" />
+  <part folder="Beta Liberty Campus" />
+  <part folder="Beta Liberty Memorial Coliseum" />
+  <part folder="Chinatown Streets" />
+  <part folder="Early City Props" />
+  <part folder="Early Subway Artwork" />
+  <part folder="Early Tree Textures" />
+  <part folder="Frozen Food Produce Sign" />
+  <part folder="Harwood Pumps and Saint Marks Streets" />
+  <part folder="Hepburn Heights and Red Light District" />
+  <part folder="Portland View Hospital and Streets" />
+  <part folder="Shoreside Scenery and Airport" />
+  <part folder="Staunton Waterfront and Buildings" />
+</pack>

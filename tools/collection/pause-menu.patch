@@ -1,0 +1,323 @@
+--- a/src/core/main.cpp
++++ b/src/core/main.cpp
+@@ -11,6 +11,7 @@
+ #include "SpatialHost.h"
+ #include "ModHost.h"
+ #include "common.h"
++#include "PauseBackdrop.h"
+ #include "ParametricWaterHost.h"
+ #include <time.h>
+ #include "rpmatfx.h"
+@@ -607,6 +608,7 @@
+ static void 
+ Terminate3D(void)
+ {
++	PauseBackdrop::Release();
+ 	CGame::ShutdownRenderWare();
+ #ifdef DEBUGMENU
+ 	DebugMenuShutdown();
+@@ -1944,15 +1946,16 @@
+ 
+ 	PUSH_MEMID(MEMID_RENDER);
+ 
++	const bool capturePause = PauseBackdrop::NeedsScene();
+ 	const bool betaPauseScene = FrontEndMenuManager.m_bMenuActive &&
+            !FrontEndMenuManager.m_bGameNotLoaded && CollectionFeatures::UseBetaPauseOverlay() &&
+            (FrontEndMenuManager.m_nCurrScreen == MENUPAGE_NONE || FrontEndMenuManager.m_nCurrScreen == MENUPAGE_PAUSE_MENU);
+-        if((!FrontEndMenuManager.m_bMenuActive || FrontEndMenuManager.m_bRenderGameInMenu || betaPauseScene) &&
++        if((!FrontEndMenuManager.m_bMenuActive || FrontEndMenuManager.m_bRenderGameInMenu || betaPauseScene || capturePause) &&
+ 	   TheCamera.GetScreenFadeStatus() != FADE_2)
+ 	{
+ #if defined(GTA_PC) && !defined(RW_GL3) && defined(FIX_BUGS)
+ 		// This is from SA, but it's nice for windowed mode
+-		if (!FrontEndMenuManager.m_bRenderGameInMenu && !betaPauseScene) {
++		if (!FrontEndMenuManager.m_bRenderGameInMenu && !betaPauseScene && !capturePause) {
+ 			RwV2d pos;
+ 			pos.x = SCREEN_WIDTH / 2.0f;
+ 			pos.y = SCREEN_HEIGHT / 2.0f;
+@@ -2026,7 +2029,8 @@
+ 		tbEndTimer("RenderMotionBlur");
+ 
+ 		tbStartTimer(0, "Render2dStuff");
+-		Render2dStuff();
++		if (capturePause) PauseBackdrop::Capture();
++		else Render2dStuff();
+ 		tbEndTimer("Render2dStuff");
+ 	}else{
+ #ifdef ASPECT_RATIO_SCALE
+--- a/src/core/Frontend.cpp
++++ b/src/core/Frontend.cpp
+@@ -16,6 +16,7 @@
+ #define WITHWINDOWS
+ #define WITHDINPUT
+ #include "common.h"
++#include "PauseBackdrop.h"
+ #include <type_traits>
+ #include "CollectionFeatures.h"
+ #include "CollectionControllerArt.h"
+@@ -1500,8 +1501,9 @@
+ 			break;
+ 		case MENUPAGE_PAUSE_MENU:
+ 			columnWidth = 320;
+-			headerHeight = 117;
+-			lineHeight = 24;
++			// Leave room for both Map and Photo Mode above the stock footer.
++			headerHeight = PauseBackdrop::Visible() ? 52 : 78;
++			lineHeight = 24;
+ 			CFont::SetFontStyle(FONT_LOCALE(FONT_HEADING));
+ 			CFont::SetScale(MENU_X(MENU_TEXT_SIZE_X = BIGTEXT_X_SCALE), MENU_Y(MENU_TEXT_SIZE_Y = BIGTEXT_Y_SCALE));
+ 			CFont::SetCentreOn();
+@@ -2061,11 +2063,6 @@
+ 				if (i == m_nCurrOption && itemsAreSelectable){
+ 					CFont::SetColor(CRGBA(SELECTEDMENUOPTION_COLOR.r, SELECTEDMENUOPTION_COLOR.g, SELECTEDMENUOPTION_COLOR.b, FadeIn(255)));
+ 				} else {
+-#ifdef EX_PHOTO_MODE // Black Exit game button
+-					if (m_nCurrScreen == MENUPAGE_PAUSE_MENU && !strcmp(aScreens[m_nCurrScreen].m_aEntries[i].m_EntryName, "FEM_QT"))
+-						CFont::SetColor(CRGBA(0, 0, 0, FadeIn(255)));
+-					else
+-#endif
+ 					CFont::SetColor(CRGBA(MENUOPTION_COLOR.r, MENUOPTION_COLOR.g, MENUOPTION_COLOR.b, FadeIn(255)));
+ 				}
+ 			}
+@@ -3568,7 +3565,8 @@
+ 	RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void*)rwFILTERLINEAR);
+ 
+ 	const bool betaPause = CollectionFeatures::UseBetaPauseOverlay() && m_nCurrScreen == MENUPAGE_PAUSE_MENU;
+-    if (betaPause) {
++    const bool blurred = !betaPause && PauseBackdrop::Draw();
++    if (betaPause || blurred) {
+         m_nMenuFadeAlpha = 255;
+         RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)FALSE);
+         RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)FALSE);
+@@ -6264,6 +6262,7 @@
+ #ifdef EX_PHOTO_MODE // Photo mode button in pause menu
+ 				case MENUACTION_PHOTO_MODE:
+ 					goBack = true;
++					break;
+ #endif
+ #ifdef CUSTOM_FRONTEND_OPTIONS
+ 				case MENUACTION_CFO_SELECT:
+--- a/src/core/Frontend.h
++++ b/src/core/Frontend.h
+@@ -281,7 +281,7 @@
+ 	MENUPAGE_MOD_SETTINGS_9,
+ 	MENUPAGE_MOD_SETTINGS_10,
+ 	MENUPAGE_UNK, // originally 58. Custom screens are inserted above, because last screen in CMenuScreens should always be empty to make CFO work
+-	MENUPAGES = MENUPAGE_UNK + 4
++	MENUPAGES = MENUPAGE_UNK + 5 // Mod Configuration, list, detail and Fusion Fix
+ 
+ };
+ 
+--- a/src/renderer/Font.cpp
++++ b/src/renderer/Font.cpp
+@@ -831,7 +831,7 @@
+ 	if (x <= 0.0f || x > SCREEN_WIDTH || y <= 0.0f || y > SCREEN_HEIGHT)
+ 		return;
+ 
+-	if (PS2Symbol != BUTTON_NONE) {
++	if (PS2Symbol >= 0 && PS2Symbol < MAX_BUTTON_ICONS && ButtonSprite[PS2Symbol].m_pTexture) {
+ 		CRect rect;
+ 		rect.left = x;
+ 		rect.top = Details.scaleY + Details.scaleY + y;
+@@ -856,14 +856,22 @@
+ #endif
+ 
+ #ifdef EX_PC_KEY_ICONS // DrawPCKey
++// Input art can be absent or incomplete in retail and custom dictionaries.
++static float KeyAspect(CSprite2d* keys, int index)
++{
++	if (index < 0 || index >= MAX_PC_KEY_SPRITES) return 0.0f;
++	auto* texture = keys[index].m_pTexture;
++	auto* raster = texture ? RwTextureGetRaster(texture) : nil;
++	return raster && raster->height > 0 ? float(raster->width) / raster->height : 0.0f;
++}
++
+ void CFont::DrawPCKey(float x, float y)
+ {
+ 	if (x <= 0.0f || x > SCREEN_WIDTH || y <= 0.0f || y > SCREEN_HEIGHT)
+ 		return;
+ 
+-	if (PCSymbol != -1) {
++	if (float charOffsetMultiplier = KeyAspect(PCKeySprite, PCSymbol)) {
+ 		CRect rect;
+-		float charOffsetMultiplier = (float)PCKeySprite[PCSymbol].m_pTexture->raster->width / (float)PCKeySprite[PCSymbol].m_pTexture->raster->height;
+ 		rect.left = x;
+ 		rect.top = Details.scaleY + Details.scaleY + y;
+ 		rect.right = Details.scaleY * (17.0f * charOffsetMultiplier) + x;
+@@ -1432,7 +1440,7 @@
+ #ifdef EX_PC_KEY_ICONS // PrintString
+ 		if (PCSymbol != -1) {
+ 			DrawPCKey(x, y);
+-			float charOffsetMultiplier = (float)PCKeySprite[PCSymbol].m_pTexture->raster->width / (float)PCKeySprite[PCSymbol].m_pTexture->raster->height;
++			float charOffsetMultiplier = KeyAspect(PCKeySprite, PCSymbol);
+ 			x += Details.scaleY * (17.0f * charOffsetMultiplier);
+ 			PCSymbol = -1;
+ 			PS2Symbol = -1;
+--- a/src/extras/TextHost.cpp
++++ b/src/extras/TextHost.cpp
+@@ -1,6 +1,8 @@
+ #include "Re3ModApi.h"
+ #include "TextService.h"
+ #include "TextHost.h"
++#include "ExtendedText.h"
++#include <cstring>
+ #include "MenuFlowHost.h"
+ extern "C" const Re3ModApi* Re3GetModApi(uint32_t) noexcept;
+ const uint16_t* Re3ModLoaderText(const char* key){
+@@ -12,5 +14,15 @@
+ 
+ const uint16_t* Re3ModTextFallback(const char* key,const uint16_t* original,const uint16_t* missing){
+     if(original==missing)if(const auto* fallback=Re3CampaignTextFallback(key))return fallback;
++    // Retain translations and campaign overrides. Retail GXT lacks Extended's photo labels.
++    if(original==missing && key && (!std::strncmp(key,"PM_",3) || !std::strcmp(key,"FEM_PHT") ||
++        !std::strcmp(key,"FEM_NON") || !std::strcmp(key,"FEM_SIM") ||
++        !std::strcmp(key,"FEM_NRM") || !std::strcmp(key,"FEM_MOB"))) {
++        if(auto* label=ExtendedFallbackText(key)) {
++            // The English fallback uses the upright slots of the GTA III heading font.
++            for(auto* c=label; *c; ++c) if(*c>='a' && *c<='z') *c -= 'a'-'A';
++            return label;
++        }
++    }
+     return original;
+ }
+--- a/src/extras/photoMode.cpp
++++ b/src/extras/photoMode.cpp
+@@ -1660,7 +1660,8 @@
+ 
+ char* CPhotoMode::GetTabName(int tab)
+ {
+-	char sTemp[32];
++	static char sTemp[32];
++	sTemp[0] = 0;
+ 
+ 	switch (tab) {
+ 		case TAB_CAMERA:
+@@ -1688,7 +1689,8 @@
+ 
+ char* CPhotoMode::GetItemName(int item)
+ {
+-	char sTemp[32];
++	static char sTemp[32];
++	sTemp[0] = 0;
+ 
+ 	if (currentTab == TAB_CAMERA) {
+ 		switch (item) {
+@@ -1793,7 +1795,8 @@
+ 
+ char* CPhotoMode::GetItemValue(int item)
+ {
+-	char sTemp[32];
++	static char sTemp[32];
++	sTemp[0] = 0;
+ 
+ 	if (currentTab == TAB_CAMERA) {
+ 		switch (item) {
+@@ -1814,13 +1817,13 @@
+ 		switch (item) {
+ 			case ITEM_CHAR_VISIBILITY:
+ 				if (bCharacterVisibility)
+-					sprintf(sTemp, UnicodeToAscii(TheText.Get("FEM_ON")));
+-				else
+-					sprintf(sTemp, UnicodeToAscii(TheText.Get("FEM_OFF")));
++					snprintf(sTemp, sizeof(sTemp), "%s", UnicodeToAscii(TheText.Get("FEM_ON")));
++				else
++					snprintf(sTemp, sizeof(sTemp), "%s", UnicodeToAscii(TheText.Get("FEM_OFF")));
+ 				break;
+ 			case ITEM_CHAR_ANIMATION:
+ 				if (animID == -1)
+-					sprintf(sTemp, UnicodeToAscii(TheText.Get("FEM_NON")));
++					snprintf(sTemp, sizeof(sTemp), "%s", UnicodeToAscii(TheText.Get("FEM_NON")));
+ 				else
+ 					sprintf(sTemp, "%i", animID + 1);
+ 				break;
+@@ -1829,15 +1832,15 @@
+ 				break;
+ 			case ITEM_CHAR_WEAPON:
+ 				if (weaponID <= WEAPONTYPE_UNARMED)
+-					sprintf(sTemp, UnicodeToAscii(TheText.Get("FEM_NON")));
++					snprintf(sTemp, sizeof(sTemp), "%s", UnicodeToAscii(TheText.Get("FEM_NON")));
+ 				else
+ 					sprintf(sTemp, "%i", weaponID);
+ 				break;
+ 			case ITEM_CHAR_MUZZLE_FLASH:
+ 				if (bMuzzleFlash)
+-					sprintf(sTemp, UnicodeToAscii(TheText.Get("FEM_ON")));
+-				else
+-					sprintf(sTemp, UnicodeToAscii(TheText.Get("FEM_OFF")));
++					snprintf(sTemp, sizeof(sTemp), "%s", UnicodeToAscii(TheText.Get("FEM_ON")));
++				else
++					snprintf(sTemp, sizeof(sTemp), "%s", UnicodeToAscii(TheText.Get("FEM_OFF")));
+ 				break;
+ 			case ITEM_CHAR_ROTATE:
+ 				sprintf(sTemp, "%i", (int)RADTODEG(rotateAngle));
+@@ -1859,13 +1862,13 @@
+ 				break;
+ 			case ITEM_SKY_WEATHER:
+ 				if (weatherID == WEATHER_SUNNY)
+-					sprintf(sTemp, UnicodeToAscii(TheText.Get("PM_SNNY")));
++					snprintf(sTemp, sizeof(sTemp), "%s", UnicodeToAscii(TheText.Get("PM_SNNY")));
+ 				else if (weatherID == WEATHER_CLOUDY)
+-					sprintf(sTemp, UnicodeToAscii(TheText.Get("PM_CLDY")));
++					snprintf(sTemp, sizeof(sTemp), "%s", UnicodeToAscii(TheText.Get("PM_CLDY")));
+ 				else if (weatherID == WEATHER_RAINY)
+-					sprintf(sTemp, UnicodeToAscii(TheText.Get("PM_RANY")));
++					snprintf(sTemp, sizeof(sTemp), "%s", UnicodeToAscii(TheText.Get("PM_RANY")));
+ 				else if (weatherID == WEATHER_FOGGY)
+-					sprintf(sTemp, UnicodeToAscii(TheText.Get("PM_FGGY")));
++					snprintf(sTemp, sizeof(sTemp), "%s", UnicodeToAscii(TheText.Get("PM_FGGY")));
+ 				break;
+ 			default:
+ 				sprintf(sTemp, "");
+@@ -1875,9 +1878,9 @@
+ 		switch (item) {
+ 			case ITEM_LIGHT_DEFAULT_LIGHT:
+ 				if (bDefaultLightEnabled)
+-					sprintf(sTemp, UnicodeToAscii(TheText.Get("FEM_ON")));
+-				else
+-					sprintf(sTemp, UnicodeToAscii(TheText.Get("FEM_OFF")));
++					snprintf(sTemp, sizeof(sTemp), "%s", UnicodeToAscii(TheText.Get("FEM_ON")));
++				else
++					snprintf(sTemp, sizeof(sTemp), "%s", UnicodeToAscii(TheText.Get("FEM_OFF")));
+ 				break;
+ 			case ITEM_LIGHT_COLOR_RED:
+ 				sprintf(sTemp, "%.1f", lightColorRed);
+@@ -1890,9 +1893,9 @@
+ 				break;
+ 			case ITEM_LIGHT_DARK_LIGHT:
+ 				if (bDarkLightEnabled)
+-					sprintf(sTemp, UnicodeToAscii(TheText.Get("FEM_ON")));
+-				else
+-					sprintf(sTemp, UnicodeToAscii(TheText.Get("FEM_OFF")));
++					snprintf(sTemp, sizeof(sTemp), "%s", UnicodeToAscii(TheText.Get("FEM_ON")));
++				else
++					snprintf(sTemp, sizeof(sTemp), "%s", UnicodeToAscii(TheText.Get("FEM_OFF")));
+ 				break;
+ 			default:
+ 				sprintf(sTemp, "");
+@@ -1902,13 +1905,13 @@
+ 		switch (item) {
+ 			case ITEM_EFFECT_COLORFILTER:
+ 				if (CPostFX::EffectSwitch == CPostFX::POSTFX_OFF)
+-					sprintf(sTemp, UnicodeToAscii(TheText.Get("FEM_NON")));
++					snprintf(sTemp, sizeof(sTemp), "%s", UnicodeToAscii(TheText.Get("FEM_NON")));
+ 				else if (CPostFX::EffectSwitch == CPostFX::POSTFX_SIMPLE)
+-					sprintf(sTemp, UnicodeToAscii(TheText.Get("FEM_SIM")));
++					snprintf(sTemp, sizeof(sTemp), "%s", UnicodeToAscii(TheText.Get("FEM_SIM")));
+ 				else if (CPostFX::EffectSwitch == CPostFX::POSTFX_NORMAL)
+-					sprintf(sTemp, UnicodeToAscii(TheText.Get("FEM_NRM")));
++					snprintf(sTemp, sizeof(sTemp), "%s", UnicodeToAscii(TheText.Get("FEM_NRM")));
+ 				else if (CPostFX::EffectSwitch == CPostFX::POSTFX_MOBILE)
+-					sprintf(sTemp, UnicodeToAscii(TheText.Get("FEM_MOB")));
++					snprintf(sTemp, sizeof(sTemp), "%s", UnicodeToAscii(TheText.Get("FEM_MOB")));
+ 				break;
+ 			case ITEM_EFFECT_INTENSITY:
+ 				sprintf(sTemp, "%.1f", CPostFX::Intensity);
+@@ -1918,7 +1921,7 @@
+ 				break;
+ 			case ITEM_EFFECT_FRAMES:
+ 				if (frameEffectID == 0)
+-					sprintf(sTemp, UnicodeToAscii(TheText.Get("FEM_NON")));
++					snprintf(sTemp, sizeof(sTemp), "%s", UnicodeToAscii(TheText.Get("FEM_NON")));
+ 				else
+ 					sprintf(sTemp, "%i", frameEffectID);
+ 				break;

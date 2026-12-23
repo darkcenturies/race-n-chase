@@ -1,0 +1,76 @@
+// Included in D3D9 postfx.cpp. Keep shader ownership with Open/Close. During
+// a menu change only publish a shader after all its inputs are available.
+#include "BetaGrade.inc"
+#include "BetaTiles.inc"
+namespace rw { namespace d3d9 { void* betaTiles = nil; } }
+extern bool BetaLightGlowsEnabled();
+extern bool BetaNoLightStreaks();
+static void *betaGrade, *betaCloud, *betaTileShader;
+static bool betaFilterEnabled;
+static unsigned betaGradeFrames;
+
+bool BetaColourFilterMatches(bool enabled)
+{
+    return CollectionFeatures::Component("e3-colour-filter", false) == enabled &&
+        betaFilterEnabled == enabled && (!enabled || (betaGrade && betaCloud));
+}
+
+bool BetaVisualMatches(const char* id, bool enabled)
+{
+    if (!id || CollectionFeatures::Component(id, false) != enabled) return false;
+    if (!strcmp(id, "e3-colour-filter")) return BetaColourFilterMatches(enabled);
+    if (!strcmp(id, "e3-lit-tiles"))
+        return enabled ? betaTileShader && rw::d3d9::betaTiles == betaTileShader : !rw::d3d9::betaTiles;
+    if (!strcmp(id, "e3-light-glows")) return BetaLightGlowsEnabled() == enabled;
+    if (!strcmp(id, "beta-no-light-streaks")) return BetaNoLightStreaks() == enabled;
+    return false;
+}
+
+bool BetaApplyVisual(const char* id, bool enabled)
+{
+    if (!id || CollectionFeatures::Component(id, false) != enabled) return false;
+    if (!strcmp(id, "e3-colour-filter")) {
+        if (enabled) {
+            if (!betaGrade) betaGrade = rw::d3d::createPixelShader(const_cast<BYTE*>(e3Code));
+            if (!betaCloud) betaCloud = rw::d3d::createPixelShader(const_cast<BYTE*>(cloudCode));
+            if (!betaGrade || !betaCloud) return false;
+        }
+        betaFilterEnabled = enabled;
+    } else if (!strcmp(id, "e3-lit-tiles")) {
+        if (enabled && !betaTileShader)
+            betaTileShader = rw::d3d::createPixelShader(const_cast<BYTE*>(tileCode));
+        rw::d3d9::betaTiles = enabled ? betaTileShader : nil;
+    }
+    return BetaVisualMatches(id, enabled);
+}
+
+static void BetaVisualsOpen()
+{
+    for (const char* id : {"e3-colour-filter", "e3-lit-tiles"})
+        if (!BetaApplyVisual(id, CollectionFeatures::Component(id, false)))
+            debug("Could not initialise %s pixel shader\n", id);
+}
+
+static void BetaVisualsClose()
+{
+    betaFilterEnabled = false;
+    rw::d3d9::betaTiles = nil;
+    for (auto** shader : {&betaGrade, &betaCloud, &betaTileShader}) {
+        if (*shader) rw::d3d::destroyPixelShader(*shader);
+        *shader = nil;
+    }
+}
+
+unsigned BetaColourFilterFrames() { return betaGradeFrames; }
+
+static void BetaObserveGrade()
+{
+    // The RenderWare wrapper always returns true. Check the actual device
+    // binding immediately after the draw, before the optional sky pass.
+    static const bool verify = CollectionFeatures::Enabled("BETA_LIVE_CHECK");
+    if (!verify) return;
+    IDirect3DPixelShader9* shader = nil;
+    if (SUCCEEDED(rw::d3d::d3ddevice->GetPixelShader(&shader)) && shader == betaGrade)
+        ++betaGradeFrames;
+    if (shader) shader->Release();
+}

@@ -1,0 +1,6 @@
+<pack id="pack-e3-presentation" name="E3 Presentation">
+  <part folder="E3 Demo Startup and Pause" />
+  <part folder="E3 GTA III Logo" />
+  <part folder="Revival Loading Screen" />
+  <part folder="Longer Loading Screens" />
+</pack>

@@ -1,0 +1,141 @@
+--- a/src/core/Camera.cpp
++++ b/src/core/Camera.cpp
+@@ -25,6 +25,7 @@
+ #include "CutsceneMgr.h"
+ #include "Renderer.h"
+ #include "MBlur.h"
++#include "postfx.h"
+ #include "Text.h"
+ #include "Hud.h"
+ #include "DMAudio.h"
+@@ -3712,7 +3713,7 @@
+ void
+ CCamera::RenderMotionBlur(void)
+ {
+-	if(m_BlurType == MOTION_BLUR_NONE && Re3EffectsSetting(RE3_EFFECT_GAMEPLAY_BLUR)!=1 && m_imotionBlurAddAlpha==0)
++	if(m_BlurType == MOTION_BLUR_NONE && !CPostFX::MotionBlurOn && Re3EffectsSetting(RE3_EFFECT_GAMEPLAY_BLUR)!=1 && m_imotionBlurAddAlpha==0)
+ 		return;
+ 
+ 	CMBlur::MotionBlurRender(m_pRwCamera,
+--- a/src/core/MenuScreensCustom.cpp
++++ b/src/core/MenuScreensCustom.cpp
+@@ -142,6 +142,9 @@
+ #endif
+ 	#endif
+ 	#ifdef GRAPHICS_MENU_OPTIONS // otherwise Frontend will handle those
++#ifdef EXTENDED_COLOURFILTER
++		CPostFX::MotionBlurOn = true;
++#endif
+ 		CMenuManager::m_PrefsFrameLimiter = true;
+ 		CMenuManager::m_PrefsVsyncDisp = true;
+ 		CMenuManager::m_PrefsVsync = true;
+--- a/src/extras/postfx.cpp
++++ b/src/extras/postfx.cpp
+@@ -18,6 +18,8 @@
+ 
+ 
+ #include "ExtendedBlurShader.h"
++#include "Timer.h"
++#include "CollectionBlur.h"
+ #include <chrono>
+ 
+ 
+@@ -37,7 +39,8 @@
+ RwRaster *CPostFX::pBackBuffer;
+ bool CPostFX::bJustInitialised;
+ int CPostFX::EffectSwitch = POSTFX_NORMAL;
+-bool CPostFX::MotionBlurOn = false;
++bool CPostFX::MotionBlurOn = true;
++static CollectionBlur gameplayBlur;
+ 
+ static RwIm2DVertex Vertex[4];
+ static RwIm2DVertex Vertex2[4];
+@@ -68,6 +71,7 @@
+ void
+ CPostFX::Open(RwCamera *cam)
+ {
++	gameplayBlur = {};
+ 	Re3EffectsBlurReset();
+ 	if(pFrontBuffer)
+ 		Close();
+@@ -445,7 +449,7 @@
+     const int32 tint[] = {r, g, b};
+     float current[4] = {}, history[4] = {};
+     for (int channel = 0; channel < 3; ++channel) {
+-        const auto weights = Re3EffectsBlurWeightsFor(tint[channel] / 255.0,
++        const auto weights = extended::TimedBlurWeights(tint[channel] / 255.0,
+             overlay / 255.0, motion / 255.0, seconds);
+         current[channel] = float(weights.current);
+         history[channel] = float(weights.history);
+@@ -541,19 +545,32 @@
+     // With the colour filter disabled, preserve the script's feedback strength
+     // without reintroducing the intro colour tint. Normal retains native tint.
+     if(EffectSwitch==POSTFX_OFF && scriptedIntro)bluralpha=Max(bluralpha,blur);
++    // The Collection also runs without an Effects service. Only supply the
++    // missing gameplay strength. Scripted and letterboxed shots own theirs.
++    const bool gameplay = MotionBlurOn && !scriptedIntro &&
++        (type == MOTION_BLUR_NONE || type == MOTION_BLUR_LIGHT_SCENE) &&
++        TheCamera.m_ScreenReductionPercentage <= 0.0f && !CCutsceneMgr::IsRunning();
++    if(gameplay && bluralpha == 0)
++        bluralpha = CollectionBlur::strength;
++    if(gameplay && type == MOTION_BLUR_NONE)
++        blur = 0;
+     const bool cinematicGameplay = scriptedIntro || ((Re3EffectsSetting(RE3_EFFECT_GAMEPLAY_BLUR)==1 || bluralpha>0) &&
+         (type==MOTION_BLUR_NONE || type==MOTION_BLUR_LIGHT_SCENE));
+-    const bool timedBlur = MotionBlurOn && (EffectSwitch == POSTFX_NORMAL ||
+-        (EffectSwitch == POSTFX_OFF && cinematicGameplay)) &&
+-                           Re3EffectsTimedBlur() && extendedBlurShader;
++    const bool serviceBlur = MotionBlurOn && Re3EffectsTimedBlur() &&
++        (EffectSwitch == POSTFX_NORMAL || (EffectSwitch == POSTFX_OFF && cinematicGameplay));
++    const bool timedBlur = (gameplay || serviceBlur) && extendedBlurShader;
+     double now = std::chrono::duration<double>(
+         std::chrono::steady_clock::now().time_since_epoch()).count();
+ #ifdef GTA2K_SOURCE_TESTING
+     if(extendedGameplayTestTime>=0)now=extendedGameplayTestTime;
+ #endif
+-    const auto timing = Re3EffectsBlurUpdate(now, timedBlur,
+-        type * 8 + EffectSwitch + Re3EffectsSetting(RE3_EFFECT_GAMEPLAY_BLUR) * 64, TheCamera.Get_Just_Switched_Status());
+-    if (timing.reset) bJustInitialised = true;
++    const int mode = type * 8 + EffectSwitch + Re3EffectsSetting(RE3_EFFECT_GAMEPLAY_BLUR) * 64;
++    const bool cut = TheCamera.Get_Just_Switched_Status();
++    const auto timing = Re3EffectsBlurUpdate(now, timedBlur, mode, cut);
++    const auto frame = gameplayBlur.update(CTimer::GetRenderFrameCounter(),
++        CTimer::GetRenderFrameLength(), gameplay, mode, cut || CTimer::GetIsPaused());
++    if(frame.reset || (!gameplay && timing.reset)) bJustInitialised = true;
++    const double seconds = gameplay ? frame.seconds : timing.seconds;
+     if(NeedBackBuffer() || timedBlur)
+         GetBackBuffer(cam);
+ 
+@@ -570,7 +587,7 @@
+ 	}else switch(EffectSwitch){
+ 	case POSTFX_OFF:
+         if(timedBlur && !bJustInitialised)
+-            Re3RenderTimedBlur(255,255,255,0,bluralpha,timing.seconds);
++            Re3RenderTimedBlur(255,255,255,0,bluralpha,seconds);
+         break;
+ 	case POSTFX_SIMPLE:
+ 		RenderOverlaySimple(cam, red, green, blue, blur);
+@@ -578,7 +595,7 @@
+ 	case POSTFX_NORMAL:
+ 		if(MotionBlurOn){
+             if(!bJustInitialised) {
+-                if(timedBlur) Re3RenderTimedBlur(red, green, blue, blur, bluralpha, timing.seconds);
++                if(timedBlur) Re3RenderTimedBlur(red, green, blue, blur, bluralpha, seconds);
+                 else RenderOverlayBlur(cam, red, green, blue, blur);
+             }
+ 		}else{
+@@ -590,7 +607,13 @@
+ 		break;
+ 	}
+ 
+-	// TODO? maybe we want this even without motion blur on sometimes?
++    // Simple and Mobile draw their own colour first. Blend the filtered
++    // result once, without applying the Normal tint a second time.
++    if(timedBlur && !bJustInitialised &&
++       (EffectSwitch == POSTFX_SIMPLE || EffectSwitch == POSTFX_MOBILE)){
++        GetBackBuffer(cam);
++        Re3RenderTimedBlur(255,255,255,0,bluralpha,seconds);
++    }
+ 	if(MotionBlurOn && !timedBlur)
+ 		if(!bJustInitialised)
+ 			RenderMotionBlur(cam, bluralpha);

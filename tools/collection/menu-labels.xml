@@ -1,0 +1,34 @@
+<labels>
+  <mod id="alpha-weapons" name="Alpha Weapons" />
+  <mod id="alpha-particles" name="Alpha Particle Effects" />
+  <mod id="beta-luigi-maria" name="Beta Characters" />
+  <mod id="e3-player" name="Beta Claude" />
+  <mod id="beta-pager-help" name="Pager Help Messages" />
+  <mod id="e3-weapon-icons" name="E3 Weapon Icons" />
+  <mod id="e3-red-dyablo" name="Dyablo (High Wing)" />
+  <mod id="loose-vehicle-8cb4826603cf7797e970" name="Dyablo (E3)" />
+  <mod id="loose-vehicle-571f18525be589544f1a" name="E3 Vehicle Paint" />
+  <mod id="loose-vehicle-68c5a492512f0fb647bf" name="E3 Police Officer" />
+  <mod id="pack-e3-city-details" name="E3 Storefront and Radar" />
+  <mod id="pack-gta2000-frontend" name="GTA 2000 Menus and Loading Screens" />
+  <mod id="pack-gta2000-hud" name="GTA 2000 HUD and Radar" />
+  <mod id="pack-rd-characters" name="Alpha Story Characters" />
+  <mod id="pack-beta-characters" name="Beta Claude and Catalina" />
+  <mod id="pack-beta-city" name="Beta Liberty City" />
+  <mod id="pack-beta-vehicles" name="Beta Vehicles" />
+  <mod id="pack-e3-presentation" name="E3 Menus and Loading Screens" />
+  <mod id="pack-classic-wheels" name="Classic Wheels and Rims" />
+  <mod id="pack-forever-interface" name="GTA Forever Interface" />
+  <mod id="pack-sa-characters" name="San Andreas Claude and Catalina" />
+  <mod id="valkyrie-modern-catalina" name="Modern Catalina" />
+  <mod id="valkyrie-darkel-missions" name="Darkel Missions" />
+  <mod id="valkyrie-radar-symbols" name="Alpha Radar Icons" />
+  <mod id="valkyrie-reclined-occupants" name="Reclined Driving Poses" />
+  <mod id="world-materials" name="GTA 2000 Paint and Building Materials" />
+  <mod id="world-language" name="GTA 2000 Text and Languages" />
+  <mod id="forever-skins" name="GTA Forever Player Skins" />
+  <mod id="vc-beta-wheels" name="VC Beta Wheels and Paint" />
+  <mod id="g2k-newspaper" name="Alpha Newspaper" />
+  <mod id="fusionfix-re3" name="FusionFix" />
+  <mod id="rc-vehicle-antennas" name="Long RC Antennas" />
+</labels>

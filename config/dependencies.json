@@ -1,0 +1,50 @@
+{
+  "engine": {
+    "repository": "x87/gta-extended-2025",
+    "revision": "f8142f1a7cefcfd6bcd778ed8802e21c93b97c91",
+    "url": "https://codeload.github.com/x87/gta-extended-2025/zip/f8142f1a7cefcfd6bcd778ed8802e21c93b97c91",
+    "sha256": "006b2ebaa852885b286adbdca46f272e2149741a45effb10c1a640048876ff38"
+  },
+  "librw": {
+    "repository": "aap/librw",
+    "revision": "5501c4fdc7425ff926be59369a13593bb6c81b54",
+    "url": "https://codeload.github.com/aap/librw/zip/5501c4fdc7425ff926be59369a13593bb6c81b54",
+    "sha256": "2d3310f7065da7315b8edca78bf6dd837caf22bb9e033854296e84c1933b0f8d"
+  },
+  "modloader": {
+    "repository": "Cowboy-69/modloader",
+    "revision": "76c127e983069bcb1308b198c11ce8b81147b0bc",
+    "url": "https://codeload.github.com/Cowboy-69/modloader/zip/76c127e983069bcb1308b198c11ce8b81147b0bc",
+    "sha256": "3e9d152c7ed67decb4101359147d6bf9e2f36f32aea81ac7579ef3f95ee2e41b"
+  },
+  "hez": {
+    "repository": "Hezkore/hez-gta-re3",
+    "revision": "4b9007403805304b0c8eeb1f87a40b46ac99b9eb",
+    "url": "https://codeload.github.com/Hezkore/hez-gta-re3/zip/4b9007403805304b0c8eeb1f87a40b46ac99b9eb",
+    "sha256": "65e10953577e2ca2ddc6938d6d8830053b7eaae42f96e49c72a8175b28cf253a"
+  },
+  "rw": {
+    "repository": "Hezkore/librw",
+    "revision": "e5e485b345b34557d5a4ae6020eaf848503edea4",
+    "url": "https://codeload.github.com/Hezkore/librw/zip/e5e485b345b34557d5a4ae6020eaf848503edea4",
+    "sha256": "e9efefa70d01c80e007b8e34b0ba94d1bdabb287c8186e4441e844a18e97dee3"
+  },
+  "ancestor": {
+    "repository": "Hezkore/hez-gta-re3",
+    "revision": "3233ffe1c4b99e8efb4c41c6794b4fce880cf503",
+    "url": "https://codeload.github.com/Hezkore/hez-gta-re3/zip/3233ffe1c4b99e8efb4c41c6794b4fce880cf503",
+    "sha256": "d66ea7d277de15a693b9dbe209488079967bf72f9796e69610ae69d2d4139c39"
+  },
+  "metahost.h": {
+    "repository": "dotnet/runtime",
+    "revision": "v8.0.0",
+    "url": "https://raw.githubusercontent.com/dotnet/runtime/v8.0.0/src/coreclr/pal/prebuilt/inc/metahost.h",
+    "sha256": "e6eb6d0a447f7c1d2f1b66873ae4d6f05da160a5f6be5036d04919fb484f44fd"
+  },
+  "mscoree.h": {
+    "repository": "dotnet/runtime",
+    "revision": "v8.0.0",
+    "url": "https://raw.githubusercontent.com/dotnet/runtime/v8.0.0/src/coreclr/pal/prebuilt/inc/mscoree.h",
+    "sha256": "3a869919d0be5b88eb5d0df5d65366fdd541d69555778af9edcf97685f9671c5"
+  }
+}

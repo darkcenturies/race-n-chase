@@ -1,0 +1,503 @@
+--- a/src/audio/MusicManager.cpp
++++ b/src/audio/MusicManager.cpp
+@@ -1,3 +1,4 @@
++#include "CollectionFeatures.h"
+ #include "RadioHost.h"
+ #include "HudHost.h"
+ #include "common.h"
+@@ -86,6 +87,7 @@
+ void
+ cMusicManager::DisplayRadioStationName()
+ {
++	if (CollectionFeatures::IiiBeta()) return;
+ #ifdef EX_PHOTO_MODE // Don't draw a radio station name during photo mode
+ 	if (CPhotoMode::IsPhotoModeEnabled())
+ 		return;
+--- a/src/core/Frontend.cpp
++++ b/src/core/Frontend.cpp
+@@ -2191,7 +2191,7 @@
+ 			if (aScreens[m_nCurrScreen].m_aEntries[i].m_Action == MENUACTION_RADIO) {
+ if(!Re3CampaignRadioRow(*this,headerHeight+nextYToUse)){
+ #ifdef EX_RADIO_ICONS // Draw radio icons in the menu
+-			if (CTxdStore::FindTxdSlot("radio") >= 0) {
++			if (!CollectionFeatures::IiiBeta() && CTxdStore::FindTxdSlot("radio") >= 0) {
+ 				ProcessRadioIcon(m_aFrontEndRadioSprites[HEAD_RADIO], MENU_X_LEFT_ALIGNED(30.0f), MENU_Y(nextYToUse), 0, HOVEROPTION_RADIO_0);
+ 				ProcessRadioIcon(m_aFrontEndRadioSprites[DOUBLE_CLEF], MENU_X_LEFT_ALIGNED(90.0f), MENU_Y(nextYToUse), 1, HOVEROPTION_RADIO_1);
+ 				ProcessRadioIcon(m_aFrontEndRadioSprites[JAH_RADIO], MENU_X_LEFT_ALIGNED(150.0f), MENU_Y(nextYToUse), 2, HOVEROPTION_RADIO_2);
+--- a/src/core/re3.cpp
++++ b/src/core/re3.cpp
+@@ -1,3 +1,4 @@
++#include "CollectionFeatures.h"
+ #include "SettingsHost.h"
+ #include <csignal>
+ #define WITHWINDOWS
+@@ -218,7 +219,7 @@
+ #endif
+ mINI::INIStructure featuresCfg;
+ 
+-uint8 bInitFeaturesIni = featuresIni.read(featuresCfg);
++uint8 bInitFeaturesIni = !CollectionFeatures::IiiBeta() && featuresIni.read(featuresCfg);
+ 
+ uint16 ReadAndGetFeature(const char* key)
+ {
+--- a/src/core/Pad.cpp
++++ b/src/core/Pad.cpp
+@@ -1,3 +1,4 @@
++#include "CollectionFeatures.h"
+ #include "ControllerDiscovery.h"
+ #define WITHDINPUT
+ #include "common.h"
+@@ -1196,25 +1197,27 @@
+ 		NastyLimbsCheat();
+ 
+ #ifdef EX_CHEATS
+-	// IAMINVINCIBLE
+-	if (!_CHEATCMP("ELBICNIVNIMAI"))
+-		InvincibleCheat();
+-
+-	// AIRWAYS
+-	if (!_CHEATCMP("SYAWRIA"))
+-		AirWaysCheat();
+-
+-	// AEZAKMI
+-	if (!_CHEATCMP("IMKAZEA"))
+-		NoWantedCheat();
+-
+-	// RCROCKET
+-	if (!_CHEATCMP("TEKCORCR"))
+-		RCRocketCheat();
+-
+-	// BIGHEADS
+-	if (!_CHEATCMP("SDAEHGIB"))
+-		BigHeadsCheat();
++	if (!CollectionFeatures::IiiBeta()) {
++		// IAMINVINCIBLE
++		if (!_CHEATCMP("ELBICNIVNIMAI"))
++			InvincibleCheat();
++
++		// AIRWAYS
++		if (!_CHEATCMP("SYAWRIA"))
++			AirWaysCheat();
++
++		// AEZAKMI
++		if (!_CHEATCMP("IMKAZEA"))
++			NoWantedCheat();
++
++		// RCROCKET
++		if (!_CHEATCMP("TEKCORCR"))
++			RCRocketCheat();
++
++		// BIGHEADS
++		if (!_CHEATCMP("SDAEHGIB"))
++			BigHeadsCheat();
++	}
+ #endif
+ 
+ #ifdef KANGAROO_CHEAT
+@@ -2765,6 +2768,7 @@
+ #ifdef EX_PC_WALK // GetPedWalk
+ bool CPad::GetPedWalk()
+ {
++	if (CollectionFeatures::IiiBeta()) return false;
+ 	if (ArePlayerControlsDisabled())
+ 		return false;
+ 
+@@ -2775,6 +2779,7 @@
+ #ifdef EX_RADAR_ZOOM // GetRadarZoomOut
+ bool CPad::GetRadarZoomOut(void)
+ {
++	if (CollectionFeatures::IiiBeta()) return false;
+ 	if (ArePlayerControlsDisabled())
+ 		return false;
+ 
+--- a/src/core/Radar.cpp
++++ b/src/core/Radar.cpp
+@@ -1,3 +1,4 @@
++#include "CollectionFeatures.h"
+ #include "MapHost.h"
+ #include "PoliceHost.h"
+ #include "HudHost.h"
+@@ -999,7 +1000,7 @@
+ {
+ 	// thank plugin-sdk\examples\GPS
+ 
+-	if (!FrontEndMenuManager.m_PrefsGPS)
++	if (CollectionFeatures::IiiBeta() || CollectionFeatures::BetaStory() || !FrontEndMenuManager.m_PrefsGPS)
+ 		return;
+ 
+ 	CVehicle* vehicle = FindPlayerVehicle();
+--- a/src/core/Camera.cpp
++++ b/src/core/Camera.cpp
+@@ -1,3 +1,4 @@
++#include "CollectionFeatures.h"
+ #include "EffectsHost.h"
+ #include "WorldRestorations.h"
+ #include "common.h"
+@@ -898,6 +899,9 @@
+ 						PedZoomIndicator = CAM_ZOOM_2;
+ #endif
+ 					CarZoomIndicator--;
++#ifdef EX_FIRST_PERSON
++					if (CollectionFeatures::IiiBeta() && CarZoomIndicator == CAM_ZOOM_REAL_1ST_PERSON) CarZoomIndicator--;
++#endif
+ #ifdef EX_FIRST_PERSON // ZoomIndicator
+ 					if (CarZoomIndicator == CAM_ZOOM_REAL_1ST_PERSON)
+ 						PedZoomIndicator = CAM_ZOOM_REAL_1ST_PERSON;
+@@ -907,6 +911,9 @@
+ 				   (m_bLookingAtPlayer || WhoIsInControlOfTheCamera == CAMCONTROL_OBBE) &&
+ 				   !m_WideScreenOn){
+ 					CarZoomIndicator++;
++#ifdef EX_FIRST_PERSON
++					if (CollectionFeatures::IiiBeta() && CarZoomIndicator == CAM_ZOOM_REAL_1ST_PERSON) CarZoomIndicator++;
++#endif
+ 				}
+ 
+ #ifdef EX_FIRST_PERSON // ZoomIndicator
+@@ -1139,7 +1146,7 @@
+ 					PedZoomIndicator = CAM_ZOOM_3;
+ 					CarZoomIndicator = CAM_ZOOM_2;
+ #ifdef EX_FIRST_PERSON // PedZoomIndicator
+-				} else if (PedZoomIndicator == CAM_ZOOM_TOPDOWN) {
++				} else if (!CollectionFeatures::IiiBeta() && PedZoomIndicator == CAM_ZOOM_TOPDOWN) {
+ 					PedZoomIndicator = CAM_ZOOM_REAL_1ST_PERSON;
+ 					CarZoomIndicator = CAM_ZOOM_REAL_1ST_PERSON;
+ 				} else {
+@@ -1182,7 +1189,7 @@
+ 			// disabled obbe's cam here
+ 			if(PedZoomIndicator < CAM_ZOOM_1) PedZoomIndicator = CAM_ZOOM_TOPDOWN;
+ #ifdef EX_FIRST_PERSON // PedZoomIndicator
+-			else if(PedZoomIndicator > CAM_ZOOM_REAL_1ST_PERSON) PedZoomIndicator = CAM_ZOOM_1;
++			else if(PedZoomIndicator > (CollectionFeatures::IiiBeta() ? CAM_ZOOM_TOPDOWN : CAM_ZOOM_REAL_1ST_PERSON)) PedZoomIndicator = CAM_ZOOM_1;
+ #else
+ 			else if(PedZoomIndicator > CAM_ZOOM_TOPDOWN) PedZoomIndicator = CAM_ZOOM_1;
+ #endif
+--- a/src/extras/photoMode.cpp
++++ b/src/extras/photoMode.cpp
+@@ -1,3 +1,4 @@
++#include "CollectionFeatures.h"
+ #include "PhotoMode.h"
+ #include "FrameRate.h"
+ 
+@@ -92,6 +93,7 @@
+ 
+ void CPhotoMode::EnablePhotoMode()
+ {
++	if (CollectionFeatures::IiiBeta()) return;
+ 	DMAudio.SetEffectsFadeVol(0);
+ 	DMAudio.SetMusicFadeVol(0);
+ 
+--- a/src/core/PlayerInfo.cpp
++++ b/src/core/PlayerInfo.cpp
+@@ -308,7 +308,7 @@
+ 	}
+ 
+ #ifdef EX_CAN_SHUT_DOWN_CAR // Implementation
+-	if (m_pPed->InVehicle()) {
++	if (!CollectionFeatures::IiiBeta() && m_pPed->InVehicle()) {
+ 		if (CPad::GetPad(0)->GetExitVehicle() && m_nTimeVehicleEngineOff < CTimer::GetTimeInMilliseconds())
+ 			m_nTimeVehicleEngineOff = CTimer::GetTimeInMilliseconds() + 500;
+ 		else if (!CPad::GetPad(0)->GetExitVehicle())
+--- a/src/peds/PlayerPed.cpp
++++ b/src/peds/PlayerPed.cpp
+@@ -525,7 +525,7 @@
+ CPlayerPed::DoWeaponSmoothSpray(void)
+ {
+ #ifdef EX_AIMING // DoWeaponSmoothSpray: It's need for right movement during shooting
+-	return false;
++	if (!CollectionFeatures::IiiBeta()) return false;
+ #endif
+ 	if (m_nPedState == PED_ATTACK && !m_pPointGunAt) {
+ 		eWeaponType weapon = eWeaponType(Re3AlphaWeaponIconBase(GetWeapon()->m_eWeaponType));
+@@ -1043,56 +1043,59 @@
+ 	}
+ 	if (!m_pFire) {
+ #ifdef EX_AIMING // Aiming
+-		if (GetWeapon()->m_eWeaponType == WEAPONTYPE_ROCKETLAUNCHER ||
+-			GetWeapon()->m_eWeaponType == WEAPONTYPE_SNIPERRIFLE) {
+-			if (padUsed->TargetJustDown()) {
+-				SetStoredState();
+-				SetPedState(PED_SNIPER_MODE);
+-
+-				if (CCamera::bFreeCam && TheCamera.Cams[0].Using3rdPersonMouseCam()) {
+-					m_fRotationCur = CGeneral::LimitRadianAngle(-TheCamera.Orientation);
+-					SetHeading(m_fRotationCur);
+-				}
+-
+-				if (GetWeapon()->m_eWeaponType == WEAPONTYPE_ROCKETLAUNCHER)
+-					TheCamera.SetNewPlayerWeaponMode(CCam::MODE_ROCKETLAUNCHER, 0, 0);
+-				else if (GetWeapon()->m_eWeaponType == WEAPONTYPE_SNIPERRIFLE)
+-					TheCamera.SetNewPlayerWeaponMode(CCam::MODE_SNIPER, 0, 0);
+-				else
+-					TheCamera.SetNewPlayerWeaponMode(CCam::MODE_M16_1STPERSON, 0, 0);
+-
+-				m_fMoveSpeed = 0.0f;
+-				CAnimManager::BlendAnimation(GetClump(), ASSOCGRP_STD, ANIM_STD_IDLE, 1000.0f);
+-			}
+-			if (GetWeapon()->m_eWeaponType == WEAPONTYPE_ROCKETLAUNCHER || GetWeapon()->m_eWeaponType == WEAPONTYPE_SNIPERRIFLE
+-				|| TheCamera.PlayerWeaponMode.Mode == CCam::MODE_M16_1STPERSON)
+-				return;
+-		} else if (weaponInfo->IsFlagSet(WEAPONFLAG_CANAIM) && !weaponInfo->IsFlagSet(WEAPONFLAG_CANAIM_WITHARM) ||
+-				   GetWeapon()->m_eWeaponType == WEAPONTYPE_FLAMETHROWER) {
+-
+-			if (padUsed->GetTarget() && TheCamera.Cams[TheCamera.ActiveCam].Mode != CCam::MODE_TOP_DOWN_PED && GetWeapon()->m_eWeaponState != WEAPONSTATE_RELOADING) {
+-
+-				SetAimFlag(m_fRotationCur);
+-				m_fFPSMoveHeading = TheCamera.Find3rdPersonQuickAimPitch();
+-
+-				float heading = TheCamera.Cams[0].Front.Heading();
+-				m_fRotationCur = heading;
+-				m_fRotationDest = heading;
+-
+-				//if (slot == WEAPONSLOT_RIFLE || weapon == WEAPONTYPE_M60)
+-					//TheCamera.Cams[TheCamera.ActiveCam].AimingFOV = 40.0f;
+-				//else
+-					TheCamera.Cams[TheCamera.ActiveCam].AimingFOV = 55.0f;
+-
+-				if (m_nPedState != PED_ATTACK)
+-					SetPointGunAt(nil);
+-			} else if (!padUsed->GetTarget() && bIsAimingGun && m_nPedState != PED_ATTACK) {
+-				ClearAimFlag();
+-				ClearPointGunAt();
+-				bIsAimingGun = false;
+-			}
+-		}
+-#else
++		if (!CollectionFeatures::IiiBeta()) {
++			if (GetWeapon()->m_eWeaponType == WEAPONTYPE_ROCKETLAUNCHER ||
++				GetWeapon()->m_eWeaponType == WEAPONTYPE_SNIPERRIFLE) {
++				if (padUsed->TargetJustDown()) {
++					SetStoredState();
++					SetPedState(PED_SNIPER_MODE);
++
++					if (CCamera::bFreeCam && TheCamera.Cams[0].Using3rdPersonMouseCam()) {
++						m_fRotationCur = CGeneral::LimitRadianAngle(-TheCamera.Orientation);
++						SetHeading(m_fRotationCur);
++					}
++
++					if (GetWeapon()->m_eWeaponType == WEAPONTYPE_ROCKETLAUNCHER)
++						TheCamera.SetNewPlayerWeaponMode(CCam::MODE_ROCKETLAUNCHER, 0, 0);
++					else if (GetWeapon()->m_eWeaponType == WEAPONTYPE_SNIPERRIFLE)
++						TheCamera.SetNewPlayerWeaponMode(CCam::MODE_SNIPER, 0, 0);
++					else
++						TheCamera.SetNewPlayerWeaponMode(CCam::MODE_M16_1STPERSON, 0, 0);
++
++					m_fMoveSpeed = 0.0f;
++					CAnimManager::BlendAnimation(GetClump(), ASSOCGRP_STD, ANIM_STD_IDLE, 1000.0f);
++				}
++				if (GetWeapon()->m_eWeaponType == WEAPONTYPE_ROCKETLAUNCHER || GetWeapon()->m_eWeaponType == WEAPONTYPE_SNIPERRIFLE
++					|| TheCamera.PlayerWeaponMode.Mode == CCam::MODE_M16_1STPERSON)
++					return;
++			} else if (weaponInfo->IsFlagSet(WEAPONFLAG_CANAIM) && !weaponInfo->IsFlagSet(WEAPONFLAG_CANAIM_WITHARM) ||
++					   GetWeapon()->m_eWeaponType == WEAPONTYPE_FLAMETHROWER) {
++
++				if (padUsed->GetTarget() && TheCamera.Cams[TheCamera.ActiveCam].Mode != CCam::MODE_TOP_DOWN_PED && GetWeapon()->m_eWeaponState != WEAPONSTATE_RELOADING) {
++
++					SetAimFlag(m_fRotationCur);
++					m_fFPSMoveHeading = TheCamera.Find3rdPersonQuickAimPitch();
++
++					float heading = TheCamera.Cams[0].Front.Heading();
++					m_fRotationCur = heading;
++					m_fRotationDest = heading;
++
++					//if (slot == WEAPONSLOT_RIFLE || weapon == WEAPONTYPE_M60)
++						//TheCamera.Cams[TheCamera.ActiveCam].AimingFOV = 40.0f;
++					//else
++						TheCamera.Cams[TheCamera.ActiveCam].AimingFOV = 55.0f;
++
++					if (m_nPedState != PED_ATTACK)
++						SetPointGunAt(nil);
++				} else if (!padUsed->GetTarget() && bIsAimingGun && m_nPedState != PED_ATTACK) {
++					ClearAimFlag();
++					ClearPointGunAt();
++					bIsAimingGun = false;
++				}
++			}
++		} else
++#endif
++		{
+ 		if (GetWeapon()->m_eWeaponType == WEAPONTYPE_ROCKETLAUNCHER ||
+ 			GetWeapon()->m_eWeaponType == WEAPONTYPE_SNIPERRIFLE || GetWeapon()->m_eWeaponType == WEAPONTYPE_M16) {
+ 			if (padUsed->TargetJustDown()) {
+@@ -1118,10 +1121,11 @@
+ 				|| TheCamera.PlayerWeaponMode.Mode == CCam::MODE_M16_1STPERSON)
+ 				return;
+ 		}
+-#endif
++		}
+ 	}
+ 
+ #ifdef EX_RELOAD // Implementation
++	if (!CollectionFeatures::IiiBeta() || CollectionFeatures::ManualReload()) {
+ 	// Changing the attack logic
+ 	if (padUsed->GetMeleeWeapon() && GetWeapon()->IsTypeMelee() && m_nMoveState != PEDMOVE_SPRINT) {
+ 		if (m_nSelectedWepSlot == m_currentWeapon) {
+@@ -1199,7 +1203,9 @@
+ 			}
+ 		}
+ 	}
+-#else
++	} else
++#endif
++	{
+ 	if (padUsed->GetWeapon() && m_nMoveState != PEDMOVE_SPRINT) {
+ 		if (m_nSelectedWepSlot == m_currentWeapon) {
+ 			if (m_pPointGunAt) {
+@@ -1235,7 +1241,7 @@
+ 			bIsAttacking = false;
+ 		}
+ 	}
+-#endif
++	}
+ 
+ #ifdef FREE_CAM
+ 	static int8 changedHeadingRate = 0;
+@@ -1354,23 +1360,26 @@
+ 					FindNextWeaponLockOnTarget(m_pPointGunAt, false);
+ 			}
+ #ifdef EX_AIMING // We turn the camera to the target during autoaim
+-			CCam& camera = TheCamera.Cams[0];
+-
+-			CVector distForBeta = m_pPointGunAt->GetPosition() - GetPosition();
+-			if (camera.Mode == CCam::MODE_REAL_1ST_PERSON)
+-				camera.Beta = distForBeta.Heading() - DEGTORAD(90.0f);
+-			else
+-				camera.Beta = distForBeta.Heading() + DEGTORAD(95.0f);
+-
+-			CVector dist = GetPosition() - m_pPointGunAt->GetPosition();
+-			float groundDist = dist.Magnitude2D();
+-			camera.Alpha = CGeneral::GetATanOfXY(groundDist, -dist.z);
+-			while (camera.Alpha >= PI) camera.Alpha -= 2.0f * PI;
+-			while (camera.Alpha < -PI) camera.Alpha += 2.0f * PI;
+-#else
++		if (!CollectionFeatures::IiiBeta()) {
++				CCam& camera = TheCamera.Cams[0];
++
++				CVector distForBeta = m_pPointGunAt->GetPosition() - GetPosition();
++				if (camera.Mode == CCam::MODE_REAL_1ST_PERSON)
++					camera.Beta = distForBeta.Heading() - DEGTORAD(90.0f);
++				else
++					camera.Beta = distForBeta.Heading() + DEGTORAD(95.0f);
++
++				CVector dist = GetPosition() - m_pPointGunAt->GetPosition();
++				float groundDist = dist.Magnitude2D();
++				camera.Alpha = CGeneral::GetATanOfXY(groundDist, -dist.z);
++				while (camera.Alpha >= PI) camera.Alpha -= 2.0f * PI;
++				while (camera.Alpha < -PI) camera.Alpha += 2.0f * PI;
++		} else
++#endif
++		{
+ 			TheCamera.SetNewPlayerWeaponMode(CCam::MODE_SYPHON, 0, 0);
+ 			TheCamera.UpdateAimingCoors(m_pPointGunAt->GetPosition());
+-#endif
++		}
+ 		}
+ #ifdef FREE_CAM
+ 		else if ((CCamera::bFreeCam && weaponInfo->m_eWeaponFire == WEAPON_FIRE_MELEE) || (weaponInfo->IsFlagSet(WEAPONFLAG_CANAIM) && !CCamera::m_bUseMouse3rdPerson)) {
+@@ -1378,7 +1387,7 @@
+ 		else if (weaponInfo->IsFlagSet(WEAPONFLAG_CANAIM) && !CCamera::m_bUseMouse3rdPerson) {
+ #endif
+ #if defined EX_CONTROL && defined EX_AIMING // Aiming and autoaim
+-			if (!m_pPointGunAt)
++			if (CollectionFeatures::IiiBeta() ? padUsed->TargetJustDown() : !m_pPointGunAt)
+ #else
+ 			if (padUsed->TargetJustDown())
+ #endif
+--- a/src/weapons/Weapon.cpp
++++ b/src/weapons/Weapon.cpp
+@@ -1,3 +1,4 @@
++#include "CollectionFeatures.h"
+ #include "AlphaWeaponHost.h"
+ #include "DarkelRewardHost.h"
+ #include "DarkelWeaponHost.h"
+@@ -598,7 +599,7 @@
+ 
+ #ifdef EX_MELEE_ATTACK_ON_VEHICLES // FireMelee
+ 	CVehicle *nearVeh = (CVehicle*)CWorld::TestSphereAgainstWorld(fireSource, info->m_fRadius, nil, false, true, false, false, false, false);
+-	if (nearVeh && nearVeh->IsCar())
++	if (!CollectionFeatures::IiiBeta() && nearVeh && nearVeh->IsCar())
+ 	{
+ 		CAutomobile *nearCar = (CAutomobile*)nearVeh;
+ 		m_eWeaponState = WEAPONSTATE_MELEE_MADECONTACT;
+@@ -803,7 +804,7 @@
+ 
+ 		CWorld::bIncludeDeadPeds = true;
+ #ifdef EX_BURST_TYRES // FireInstantHit
+-		CWorld::bIncludeCarTyres = true;
++		CWorld::bIncludeCarTyres = !CollectionFeatures::IiiBeta();
+ #endif
+ 		ProcessLineOfSight(src, trgt,point, victim, m_eWeaponType, shooter, true, true, true, true, true, true, false);
+ #ifdef EX_BURST_TYRES // FireInstantHit
+@@ -1459,7 +1460,7 @@
+ 			target += source;
+ 
+ #ifdef EX_BURST_TYRES // FireShotgun
+-			CWorld::bIncludeCarTyres = true;
++			CWorld::bIncludeCarTyres = !CollectionFeatures::IiiBeta();
+ #endif
+ 			ProcessLineOfSight(source, target, point, victim, m_eWeaponType, shooter, true, true, true, true, true, true, false);
+ #ifdef EX_BURST_TYRES // FireShotgun
+@@ -1924,7 +1925,7 @@
+ 	CColPoint point;
+ 	CEntity *victim;
+ 
+-	CWorld::bIncludeCarTyres = true;
++	CWorld::bIncludeCarTyres = !CollectionFeatures::IiiBeta();
+ 	CWorld::pIgnoreEntity = shooter;
+ 	CWorld::bIncludeDeadPeds = true;
+ 
+@@ -2675,7 +2676,7 @@
+ #ifdef EX_BREAKABLE_WINDSHIELDS
+ void CWeapon::CheckForShootingVehicleOccupant(CEntity** victim, CColPoint* point, eWeaponType weapon, CVector const& source, CVector const& target)
+ {
+-	if (!(*victim)->IsVehicle())
++	if (CollectionFeatures::IiiBeta() || !(*victim)->IsVehicle())
+ 		return;
+ 
+ 	CColSphere headSphere;
+--- a/src/weapons/BulletInfo.cpp
++++ b/src/weapons/BulletInfo.cpp
+@@ -1,3 +1,4 @@
++#include "CollectionFeatures.h"
+ #include "common.h"
+ 
+ #include "BulletInfo.h"
+@@ -110,7 +111,7 @@
+ 		}
+ 		CVector vecOldPos = pBullet->m_vecPosition;
+ 		CVector vecNewPos = pBullet->m_vecPosition + pBullet->m_vecSpeed * CTimer::GetTimeStep() * 0.5f;
+-		CWorld::bIncludeCarTyres = true;
++		CWorld::bIncludeCarTyres = !CollectionFeatures::IiiBeta();
+ 		CWorld::bIncludeDeadPeds = true;
+ 		CWorld::pIgnoreEntity = pBullet->m_pSource;
+ 		CColPoint point;
+--- a/src/peds/PedFight.cpp
++++ b/src/peds/PedFight.cpp
+@@ -1,3 +1,4 @@
++#include "CollectionFeatures.h"
+ #include "AlphaWeaponHost.h"
+ #include "DarkelRewardHost.h"
+ #include "GripHost.h"
+@@ -381,7 +382,7 @@
+ #ifdef EX_MELEE_ATTACK_ON_VEHICLES // If a player is standing with a bat on a car, he will attack the car
+ 				PedOnGroundState pedOnGround = CheckForPedsOnGroundToAttack(this, nil);
+ 				if ((GetWeapon()->IsTypeMelee() && GetWeapon()->m_eWeaponType != WEAPONTYPE_UNARMED) &&
+-					(pedOnGround > PED_IN_FRONT_OF_ATTACKER || pedOnGround == NO_PED && bIsStanding && m_pCurSurface && m_pCurSurface->IsVehicle())) {
++					(pedOnGround > PED_IN_FRONT_OF_ATTACKER || !CollectionFeatures::IiiBeta() && pedOnGround == NO_PED && bIsStanding && m_pCurSurface && m_pCurSurface->IsVehicle())) {
+ 
+ 					animAssoc = CAnimManager::BlendAnimation(GetClump(), ASSOCGRP_STD, curWeapon->m_Anim2ToPlay, animDelta);
+ 				} else {
+--- a/src/vehicles/Automobile.cpp
++++ b/src/vehicles/Automobile.cpp
+@@ -1,3 +1,4 @@
++#include "CollectionFeatures.h"
+ #include "PixelHost.h"
+ #include "SmaaHost.h"
+ #include "PipelineHost.h"
+@@ -4634,6 +4635,7 @@
+ void
+ CAutomobile::BurstTyre(uint8 wheel, bool applyForces)
+ {
++	if (CollectionFeatures::IiiBeta()) return;
+ 	if(GetModelIndex() == MI_RHINO)
+ 		return;
+ 
