@@ -206,6 +206,7 @@ class Recipes:
         return True
 
     def write(self, folder):
-        for k in sorted({c.get("source") for c in self.xml.iter("copy")}):
+        required = {"models/gta3.img", "models/gta3.dir", "data/main.scm"}
+        for k in sorted(required | {c.get("source") for c in self.xml.iter("copy")}):
             ET.SubElement(self.xml, "source", path=k, sha=digest(self.source(k)))
         (folder / "recipes.gz").write_bytes(gzip.compress(ET.tostring(self.xml, encoding="utf-8"), mtime=0))

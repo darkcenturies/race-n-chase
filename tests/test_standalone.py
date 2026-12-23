@@ -18,7 +18,7 @@ class StandaloneTests(unittest.TestCase):
             "GTA III Beta Demo.lnk": "--demo",
             "GTA III Beta.lnk": "--story",
         })
-        launcher = (SOURCE / "Launcher.cs").read_text(encoding="utf-8")
+        launcher = (SOURCE / "FirstLaunch.cs").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r'"([^"]+\.lnk)"', launcher), list(LAUNCH))
 
     def test_source_bundle_requires_all_compiled_targets(self):
@@ -78,6 +78,10 @@ class StandaloneTests(unittest.TestCase):
             "modloader/Oicho-Kabu Casino/casino.dff": "modloader/City & Roads/Oicho-Kabu Casino/casino.dff",
             "modloader/shared/Classic Wheels/Dark Wheels/variants/GTA III Beta/texture-overlays/models/misc.txd":
                 "modloader/Beta Vehicles/Dark Wheels/variants/Beta/texture-overlays/models/misc.txd",
+            HOST: "re3.exe",
+            "runtime/re3/modloader.asi": "modloader.asi",
+            "runtime/re3/ModLoaderMenu.dll": "ModLoaderMenu.dll",
+            "runtime/re3/OpenAL32.dll": "OpenAL32.dll",
             "runtime/re3/models/menu.txd": DATA + "resources/models/menu.txd",
             "runtime/re3/modloader/.data/plugins/gta3/std.fx.dll": DATA + "plugins/gta3/std.fx.dll",
         }.items():

@@ -60,7 +60,7 @@ def inputs(work, pair):
     if previous != commit:
         subprocess.run(["git", "merge-base", "--is-ancestor", previous, commit], cwd=ROOT, check=True)
         require(not git("diff", "--name-only", previous, commit, "--", "src", "tools", "assets", "config",
-                        "modloader", "profiles", "prepare.py", "missions.py"),
+                        "modloader", "profiles", "standalone", "prepare.py", "missions.py"),
                 "Engine inputs changed. Rebuild from the current revision")
     files = binaries(work)
     require(expected == {name: digest(path) for name, path in files.items()}, "Compiled outputs changed")
