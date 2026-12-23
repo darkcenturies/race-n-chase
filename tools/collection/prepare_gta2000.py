@@ -231,8 +231,16 @@ def prepare(cache, engine, librw, ancestor, output, *, collection_host=False, in
             patch_beta_visuals(engine_root)
             from tools.collection.beta_night import patch as patch_beta_night
             patch_beta_night(engine_root)
+            from tools.collection.beta_headlight_flares import patch as patch_headlight_flares
+            patch_headlight_flares(engine_root)
             from tools.collection.beta_camera import patch as patch_beta_camera
             patch_beta_camera(engine_root)
+            from tools.collection.beta_press import patch as patch_press
+            from tools.collection.beta_details import patch as patch_details
+            patch_details(engine_root, cache)
+            patch_press(engine_root)
+            from tools.collection.save_slots import patch as patch_save_slots
+            patch_save_slots(engine_root)
             if integrated_beta:
                 from tools.collection.direct_beta import defer_profile_settings, integrate
                 from tools.collection.verify_beta import add_verification

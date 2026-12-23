@@ -1408,11 +1408,12 @@ bool CollectionVerifyLiveSwitches(bool frontend)
             const bool ao=entry.id=="e3-ambient-occlusion";
             const bool filter=entry.id=="e3-colour-filter";
             const bool visuallyTested=ao || filter;
-            const bool preview=entry.id=="e3-light-glows" || entry.id=="e3-weather" || entry.id=="beta-no-light-streaks";
+            const bool preview=entry.id=="e3-light-glows" || entry.id=="e3-weather" ||
+                               entry.id=="beta-no-light-streaks" || entry.id=="beta-headlight-flares";
             static unsigned settle;
             if(settle){--settle;liveVerificationPending=true;return true;}
             if(Enabled("BETA_EFFECTS_ONLY") && !visuallyTested && !BetaLive::visual(entry.id) &&
-               entry.id!="e3-weather" && entry.id!="pack-beta-world")continue;
+               entry.id!="e3-weather" && entry.id!="pack-beta-world" && entry.id!="beta-alpha-sidearms")continue;
             auto drawCount=[&](){return ao ? CollectionBetaAoFrames() : BetaColourFilterFrames();};
             auto capture=[&](const char* stage) {
                 if(!visuallyTested && !preview)return true;
@@ -1626,6 +1627,11 @@ const char* CollectionGenericFile(bool wheels,const char* name)
 {
     static std::string path;
     if(profile.root.empty())return nullptr;
+#ifdef INTEGRATED_BETA
+    // The linked editions mount a composed weapon clump. Ignore stale
+    // whole-Alpha switch files left in the cache by other installations.
+    if(!wheels && CollectionFeatures::LinkedBeta() && !strcmp(name,"weapons.dff"))return nullptr;
+#endif
     auto file=std::filesystem::path(profile.root)/"collection-live"/(wheels?"vc-beta-wheels":"alpha-weapons")/
               (CollectionFeatures::GenericPack(wheels)?"on":"off")/name;
     if(!std::filesystem::is_regular_file(file))return nullptr;

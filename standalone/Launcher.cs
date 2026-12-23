@@ -177,12 +177,15 @@ namespace GtaCollection
                     string ini = Path.Combine(profiles, "Beta.ini");
                     // An interrupted December tester setup left its untouched default preset behind.
                     // Preserve settings whenever the user has edited them.
-                    if (!File.Exists(ini) || Hash(ini) == "1f7b14159bbc361920225f9f023744b9d61c884ac959ce8b93f9ba7c4962d226")
+                    if (!File.Exists(ini) ||
+                        Hash(ini) == "9b8aa2772cee02611dbc1cedecc169d65ab3942b5d096d7e5102cda921a7c4c1" ||
+                        Hash(ini) == "1f7b14159bbc361920225f9f023744b9d61c884ac959ce8b93f9ba7c4962d226")
                         File.Copy(Path.Combine(Mods, "modloader.ini"), ini, true);
                     Stage(cache, map);
                     BetaAssets.Build(cache, original, cache, Root);
-                    string cli = "-modprof \"GTA III Beta" + (mode == "--demo" ? "" : " Story") + "\"";
-                    if (mode == "--stock") cli += " --stock";
+                    string profile = mode == "--stock" ? "Clean re3" :
+                        mode == "--demo" ? "GTA III Beta" : "GTA III Beta Story";
+                    string cli = "-modprof \"" + profile + "\"";
                     if (test && args[3] == "prepare") cli += " --prepare-only";
                     else if (test && args[3] == "verify" && mode != "--stock") cli += " --verify-beta";
                     var start = new ProcessStartInfo(Path.Combine(cache, @"runtime\re3\gta3.exe"), cli);

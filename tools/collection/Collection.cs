@@ -117,7 +117,10 @@ namespace GtaCollection
         static readonly HashSet<string> BetaEffects = new HashSet<string> {
             "e3-weather", "e3-effects", "e3-water", "e3-handling", "e3-particles",
             "beta-dark-glass", "beta-vehicle-lighting", "beta-gang-sprint", "beta-no-light-streaks",
-            "beta-no-camera-shake", "e3-hud", "beta-blips",
+            "beta-manana-horn", "beta-gold-bullion", "beta-yakuza-trim", "beta-bagels",
+            "beta-space-paint", "beta-lc-plates", "beta-donkey-magazine",
+            "beta-no-camera-shake", "beta-door-cover", "beta-blast-light", "beta-impact-blood", "beta-detached-heads", "beta-shot-kick", "beta-player-walk", "beta-alpha-sidearms",
+            "beta-headlight-flares", "e3-hud", "beta-blips",
             "e3-light-glows", "e3-colour-filter", "e3-lit-tiles", "e3-mission-portraits",
             "e3-orange-radar", "e3-gray-radar-rim", "e3-ambient-occlusion",
             "beta-mafia", "beta-zaibatsu", "beta-diablos", "beta-colombians"
@@ -275,7 +278,7 @@ namespace GtaCollection
 #if !PORTABLE_BETA
                 // Verify the selected game in parallel with discovering the mod
                 // library. Keep the picker and explicit imports on this thread.
-                var original = edition.ContentPreset == "GTA III Beta" && source == null
+                var original = (edition.ContentPreset == "GTA III Beta" || (edition.IsClean && edition.Engine == "re3")) && source == null
                     ? BetaOriginal.CheckSaved() : null;
 #endif
                 var mods = stock ? new List<Mod>() : Discover(edition);
@@ -334,7 +337,7 @@ namespace GtaCollection
         {
             string destination = BasePath(engine);
 #if !PORTABLE_BETA
-            if (engine == "re3" && edition.ContentPreset == "GTA III Beta" && BetaOriginal.UsePath(source, destination))
+            if (engine == "re3" && (edition.IsClean || edition.ContentPreset == "GTA III Beta") && BetaOriginal.UsePath(source, destination))
                 return BetaOriginal.SelectOriginal(source, unattended);
 #endif
             string key;
@@ -643,11 +646,15 @@ namespace GtaCollection
             var scopes = new[] { "shared" }.Concat(origins.Select(item => item.Name));
             foreach (string scope in scopes)
             {
+                if (edition.IsClean && scope != "shared" && scope != edition.Name) continue;
                 Edition owner = origins.FirstOrDefault(item => item.Name == scope);
                 string directory = Path.Combine(contentRoot, "modloader", scope);
                 foreach (var entry in CollectionModProfile.Folders(directory, bundled))
                 {
                     string folder = entry.Key;
+                    if (edition.IsClean && scope == "shared" && !new[] {
+                            "Manual Reload", "FusionFix for re3", "Long RC Antennas" }
+                            .Contains(Path.GetFileName(folder), Paths)) continue;
                     XElement pack = entry.Value;
                     string manifest = Path.Combine(folder, "mod.xml");
                     XElement xml;
@@ -715,7 +722,11 @@ namespace GtaCollection
                     bool sharedAntennas = feature == "rc-vehicle-antennas" && id == feature && scope == "shared";
                     bool betaNative = (id == "beta-dark-glass" || id == "beta-vehicle-lighting" ||
                         id == "beta-gang-sprint" || id == "beta-no-light-streaks" ||
-                        id == "beta-no-camera-shake" ||
+                        id == "beta-manana-horn" || id == "beta-gold-bullion" || id == "beta-yakuza-trim" || id == "beta-bagels" ||
+                        id == "beta-space-paint" || id == "beta-lc-plates" || id == "beta-donkey-magazine" ||
+                        id == "beta-no-camera-shake" || id == "beta-headlight-flares" ||
+                        id == "beta-door-cover" || id == "beta-blast-light" ||
+                        id == "beta-impact-blood" || id == "beta-detached-heads" || id == "beta-shot-kick" || id == "beta-player-walk" ||
                         id == "e3-light-glows" || id == "e3-colour-filter" || id == "e3-lit-tiles" ||
                         id == "e3-gray-radar-rim" || id == "e3-ambient-occlusion") &&
                         id == feature && scope == "GTA III Beta" && engines.SequenceEqual(new[] { "re3" });
@@ -746,16 +757,22 @@ namespace GtaCollection
             // User-created folders immediately below modloader are shared by both Betas.
             // Never scan the packaged categories, other games or loader internals as mods.
             string library = Path.Combine(contentRoot, "modloader");
-            if (edition.ContentPreset == "GTA III Beta" && Directory.Exists(library))
+            if ((edition.ContentPreset == "GTA III Beta" || edition.IsClean) && Directory.Exists(library))
             {
                 var skip = new HashSet<string>(scopes, Paths);
+                // The launcher records user folders separately from bundled root overlays.
+                var additions = Path.Combine(contentRoot, "add-ons.txt");
+                var userMods = edition.IsClean && File.Exists(additions)
+                    ? new HashSet<string>(File.ReadLines(additions).Select(f => f.Split(Path.DirectorySeparatorChar)[0]), Paths)
+                    : null;
                 if (bundled != null)
                     foreach (var row in bundled.Elements("library"))
                         skip.Add((string)row.Attribute("section") ?? (string)row.Attribute("folder"));
                 foreach (string folder in Directory.EnumerateDirectories(library))
                 {
                     string name = Path.GetFileName(folder);
-                    if (name.StartsWith(".") || skip.Contains(name)) continue;
+                    if (name.StartsWith(".") || skip.Contains(name) ||
+                        (userMods != null && !userMods.Contains(name))) continue;
                     Mod mod = DiscoverDropIn(folder, "root");
                     if (mod == null) continue;
                     mod.Scope = edition.Name;
@@ -1066,7 +1083,7 @@ namespace GtaCollection
                     saved.Mods.Add("e3-weapon-icons");
                     saved.HasNewDropIns = true;
                 }
-                SelectShared(edition, available, saved, rows);
+                if (!edition.IsClean) SelectShared(edition, available, saved, rows);
                 saved.Mods.RemoveWhere(id => id.StartsWith(LooseModPrefix, StringComparison.Ordinal) &&
                     !available.Any(mod => mod.Id == id));
                 if (edition.Name == "GTA 2000" && available.Any(mod => mod.Id == "valkyrie-poster-loading") &&
@@ -1080,7 +1097,7 @@ namespace GtaCollection
             var firstLaunch = new LaunchProfile(new HashSet<string>());
             if (edition.IsClean)
             {
-                SelectShared(edition, home, firstLaunch, new string[0]);
+                // Framework defaults are empty, even when a shared mod has a preset default.
                 return firstLaunch;
             }
             EnableNewDropIns(firstLaunch, home.Where(m => m.Scope == edition.Name), new string[0]);
@@ -1191,6 +1208,7 @@ namespace GtaCollection
             bool linked = PortableBeta.Active(edition);
 #if INTEGRATED_BETA
             if (linked) requested.RemoveWhere(PortableBeta.RetiredPart);
+            if (edition.IsClean) requested.RemoveWhere(id => id.StartsWith(LooseModPrefix) && !byId.ContainsKey(id));
 #endif
             // An uninstalled catalog folder cannot participate in this launch. Keep its saved switch.
             var catalog = requested.Any(id => !byId.ContainsKey(id)) ? ReleaseData.Read(Root, "bundled-mods.xml") : null;
@@ -1350,7 +1368,7 @@ namespace GtaCollection
             string executable = edition.Engine + ".exe";
 #if INTEGRATED_BETA
             // The standalone Open Beta pair ships just the GTA III host.
-            if (edition.ContentPreset == "GTA III Beta")
+            if (edition.ContentPreset == "GTA III Beta" || edition.IsClean)
                 executable = Path.GetFileName(Assembly.GetExecutingAssembly().Location);
 #endif
 #endif

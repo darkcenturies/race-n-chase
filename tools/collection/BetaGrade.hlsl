@@ -46,12 +46,12 @@ float4 grade(float3 v)
     float ember = smoothstep(.05, .24, v.r - v.b) * (1 - smoothstep(.49, .73, v.r));
     dusk += float3(.125, .037, .0) * ember;
 
-    // Restrict the stronger cool cast to low-saturation surfaces at night.
-    float3 dark = v * float3(1.23, 1.32, 1.39);
-    float fill = smoothstep(.008, .16, y);
+    // Keep colored lamps distinct. Neutral night surfaces no longer get
+    // an additive cyan fill that turns black windows into blue panels.
+    float3 dark = v * float3(1.23, 1.29, 1.30);
     float mask = neutral * (1 - smoothstep(.48, .81, y));
-    dark += mask * fill * float3(-.042, .039, .074);
-    dark += correction.x * mask * fill * float3(-.037, -.014, .146);
+    dark += mask * y * (float3(-.045, -.025, .09) +
+                        correction.x * float3(-.055, -.02, .19));
     float3 c = lerp(lerp(dusk, light, day), dark, night);
 
     // Lower the global neutral lift, keeping highlights distinct from asphalt.
@@ -63,6 +63,13 @@ float4 grade(float3 v)
     float3 early = lerp(noon, late, evening);
     c = lerp(c, lerp(sunsetGray, early, day),
         quiet * (1 - smoothstep(20.8,21.5,hour)) * (1 - night) * smoothstep(.02,.23,y) * (1 - smoothstep(.75,.95,y)) * .90);
+    // Broad S curve around the midtones. Ease the amber balance off deep
+    // black and bright whites and preserve saturated vehicle and light colors.
+    float luma = saturate(dot(c, float3(.25, .65, .10)));
+    float mid = 4 * luma * (1 - luma);
+    float contrast = (.12 + .19 * night) * (.55 + .45 * neutral);
+    c *= 1 + contrast * (luma - .43) * (1 - luma) * 2;
+    c += neutral * mid * lerp(float3(.013,.003,-.012), float3(.018,.004,-.012), night);
     // A soft shoulder preserves headroom for headlights and bright storefronts.
     float3 excess = max(0, c - .82);
     return float4(min(c, .82) + .18 * (1 - exp(-excess / .18)), 1);

@@ -20,8 +20,8 @@ int CollectionStartPreset(const wchar_t* engine)
     if (!argv) return 1;
     const bool preset = argc > 1 && wcscmp(argv[1], L"-modprof") == 0;
 #ifdef INTEGRATED_BETA
-    const bool beta = preset && argc >= 3 && (!_wcsicmp(argv[2], L"GTA III Beta") ||
-        !_wcsicmp(argv[2], L"GTA III Beta Story"));
+    const bool embedded = preset && argc >= 3 && (!_wcsicmp(argv[2], L"GTA III Beta") ||
+        !_wcsicmp(argv[2], L"GTA III Beta Story") || !_wcsicmp(argv[2], L"Clean re3"));
 #endif
     bool unattended = false;
     for (int i = 2; i < argc; ++i) unattended |= wcscmp(argv[i], L"--base-game") == 0 ||
@@ -44,7 +44,7 @@ int CollectionStartPreset(const wchar_t* engine)
 #endif
 #ifdef INTEGRATED_BETA
     // LINK merges the C# module into the normal Windows executable at build time.
-    if (beta) assembly = path;
+    if (embedded) assembly = path;
 #endif
     DWORD result = 1;
     using Microsoft::WRL::ComPtr;

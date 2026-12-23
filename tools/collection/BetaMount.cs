@@ -116,7 +116,10 @@ namespace GtaCollection
             {
                 case "manual-reload": case "e3-light-glows": case "e3-colour-filter":
                 case "e3-ambient-occlusion": case "e3-lit-tiles": case "beta-no-light-streaks":
-                case "beta-no-camera-shake": return !Directory.Exists(mod.AssetRoot);
+                case "beta-door-cover": case "beta-blast-light": case "beta-impact-blood": case "beta-detached-heads": case "beta-shot-kick": case "beta-player-walk":
+                case "beta-manana-horn": case "beta-gold-bullion": case "beta-yakuza-trim": case "beta-bagels":
+                case "beta-space-paint": case "beta-lc-plates": case "beta-donkey-magazine":
+                case "beta-no-camera-shake": case "beta-headlight-flares": return !Directory.Exists(mod.AssetRoot);
                 default: return false;
             }
         }

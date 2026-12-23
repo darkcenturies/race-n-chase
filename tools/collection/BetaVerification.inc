@@ -305,7 +305,9 @@ static void VerifyBetaFrame()
             else if (!strcmp(key,"DEAD") || !strcmp(key,"BUSTED"))
                 CMessages::AddBigMessage(TheText.Get(key),5000,2);
             if (CollectionFeatures::Enabled("BETA_HUD_CHECK")) {
-                CMessages::AddMessageJumpQ(TheText.Get("UPSIDE"), 5000, 0);
+                // Both profiles include this fare with a white destination between green words.
+                const char* caption = !strcmp(key, "FARE10") ? "FARE10" : "UPSIDE";
+                CMessages::AddMessageJumpQ(TheText.Get(caption), 5000, 0);
                 for (int i = -1; i <= 1; ++i) {
                     const CVector pos = FindPlayerCoors() + CVector(30.f * i, 26.f, 12.f * i);
                     const int marker = CRadar::SetCoordBlip(BLIP_COORD, pos, RADAR_TRACE_GREEN, BLIP_DISPLAY_BLIP_ONLY);

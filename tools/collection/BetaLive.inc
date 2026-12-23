@@ -47,15 +47,16 @@ namespace fs=std::filesystem;
 static unsigned transactions;
 static std::string observed;
 static bool visual(const std::string& id) {
-    return id=="e3-colour-filter" || id=="e3-light-glows" ||
-           id=="e3-lit-tiles" || id=="beta-no-light-streaks";
+    return id=="beta-door-cover" || id=="beta-blast-light" || id=="beta-impact-blood" || id=="beta-detached-heads" ||
+           id=="beta-manana-horn" || id=="beta-shot-kick" || id=="beta-player-walk" || id=="e3-colour-filter" || id=="e3-light-glows" ||
+           id=="e3-lit-tiles" || id=="beta-no-light-streaks" || id=="beta-headlight-flares";
 }
 static bool supported(const std::string& id) {
     static const std::set<std::string> ids={
         "pack-beta-cast","pack-beta-city","pack-beta-vehicles","pack-beta-animations",
         "iii-beta-demo","pack-beta-loading","beta-paramedic","beta-darkel","pack-beta-peds",
         "pack-beta-radar","pack-beta-audio","pack-beta-sounds","pack-beta-story-cars",
-        "pack-beta-finish","pack-beta-world",
+        "pack-beta-finish","pack-beta-world","beta-alpha-sidearms",
         "e3-weather","e3-ambient-occlusion"
     };
     return betaComposer && (ids.count(id) || visual(id)) && !(id=="pack-beta-loading" && CollectionFeatures::BetaStory());
@@ -140,7 +141,13 @@ static bool apply(const std::string& id,bool enabled) try {
         return betaWorldTimeRead;
     };
     bool ok=false;
-    if(id=="pack-beta-audio" || id=="pack-beta-sounds") {
+    if(id=="beta-alpha-sidearms") {
+        if(playing)ok=BetaStream::refreshWeapons(root);
+        else {
+            BetaStream::pendingWeapons=root;
+            ok=true;
+        }
+    }else if(id=="pack-beta-audio" || id=="pack-beta-sounds") {
         ok=BetaLiveAudio(id,enabled,path);
         if(ok && BetaStory() && id=="pack-beta-audio")ok=BetaLiveScript(path,id.c_str(),enabled);
     }else if(id=="pack-beta-animations"){
