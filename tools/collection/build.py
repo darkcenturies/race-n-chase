@@ -15,6 +15,17 @@ def check_player_hold(expected):
     # A later real-time detection supersedes an earlier clean packaging scan.
     if expected.lower() == "7c11b4f279aeba6b7aa6d2ade5625a04d90ac3bb6322f37087cf8008892d65ca":
         raise ValueError("Release held after Microsoft Defender quarantine. See docs/QA.md.")
+    # Private review records stay on the build machine. Check before any file access
+    # to the engine, including when a previous packaging scan completed successfully.
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        holds = Path(local) / "Race-n-Chase/held-players.txt"
+        try:
+            entries = holds.read_text(encoding="utf-8-sig").splitlines()
+        except FileNotFoundError:
+            return
+        if expected.lower() in {entry.strip().lower() for entry in entries}:
+            raise ValueError("Release held for local security review.")
 
 
 def verify_re3_release(path, expected):
