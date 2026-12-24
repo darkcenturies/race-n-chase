@@ -18,7 +18,6 @@ def binaries(work):
     loader = work / "modloader/bin/Release"
     return {
         HOST: engine / "re3.exe",
-        "runtime/re3/ModLoaderMenu.dll": engine / "ModLoaderMenu.dll",
         "runtime/re3/modloader.asi": loader / "modloader.asi",
         **{"runtime/re3/modloader/.data/plugins/gta3/" + name + ".dll": loader / (name + ".dll")
            for name in PLUGINS},

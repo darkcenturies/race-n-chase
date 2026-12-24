@@ -143,20 +143,20 @@ wchar* CollectionModMenu::NativeCaption(const char* key, wchar* text, bool right
 namespace {
 const ModMenu::Api* LoadMenu()
 {
-    // Keep the module loaded for the lifetime of the registered engine callbacks.
+    // The integrated host keeps the menu tables inside the executable.
 #ifdef PORTABLE_BETA
     HMODULE dll = LoadLibraryExW(L"modloader.asi", nullptr,
                                  LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
-#else
-    HMODULE dll = LoadLibraryExW(L"ModLoaderMenu.dll", nullptr,
-                                 LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
-#endif
     if (!dll) return nullptr;
     auto get = reinterpret_cast<ModMenu::GetApi>(GetProcAddress(dll, "GetModLoaderMenu"));
     const auto* api = get ? get(ModMenu::version) : nullptr;
     if (api && api->size == sizeof(ModMenu::Api)) return api;
     FreeLibrary(dll);
     return nullptr;
+#else
+    const auto* api = GetModLoaderMenu(ModMenu::version);
+    return api && api->size == sizeof(ModMenu::Api) ? api : nullptr;
+#endif
 }
 const ModMenu::Api* menuApi;
 std::vector<ModMenu::Item> entries;

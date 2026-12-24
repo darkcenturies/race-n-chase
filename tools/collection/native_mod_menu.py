@@ -98,10 +98,8 @@ def patch(source, vice):
         (b"MENUPAGE_OUTRO" if vice else b"MENUPAGE_UNK") + b" + 4\n", 1))
     with (source / "src/CMakeLists.txt").open("a", encoding="ascii") as cmake:
         cmake.write("""
-add_library(ModLoaderMenu SHARED ../mod-menu/ModLoaderMenu.cpp)
-target_include_directories(ModLoaderMenu PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
-target_compile_features(ModLoaderMenu PRIVATE cxx_std_17)
-add_dependencies(${EXECUTABLE} ModLoaderMenu)
+target_sources(${EXECUTABLE} PRIVATE ../mod-menu/ModLoaderMenu.cpp)
+target_include_directories(${EXECUTABLE} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/core")
 """)
         cmake.write("\ntarget_compile_features(${EXECUTABLE} PRIVATE cxx_std_17)\n")
         if vice:

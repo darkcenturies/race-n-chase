@@ -19,8 +19,10 @@ from .recipes import Recipes, digest as sha
 SOURCE = Path(__file__).parent.resolve()
 HELD_TESTER = "7c11b4f279aeba6b7aa6d2ade5625a04d90ac3bb6322f37087cf8008892d65ca"
 HEADER = "bd569c910a7c465e481fd50af84e2871e81e2154e30ac510d98f953cc0d5a546"
-OMIT = {"concrt140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "msvcp140_atomic_wait.dll",
-        "vccorlib140.dll", "vcruntime140_threads.dll"}
+OMIT = {"concrt140.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll",
+        "msvcp140_atomic_wait.dll", "msvcp140_codecvt_ids.dll", "vccorlib140.dll",
+        "vcruntime140.dll", "vcruntime140_1.dll", "vcruntime140_threads.dll",
+        "ModLoaderMenu.dll"}
 GROUPS = json.loads((HERE / "components.json").read_bytes())
 GROUPS.update({label: [item["path"]] for label, item in additions.EXTRA.items()})
 LAUNCH = {
@@ -131,20 +133,6 @@ def stage(archive, base, root, work, compiled, player, extra):
     print(len(recipes.xml.findall("file")), "reconstructed files", dict(recipes.counts), flush=True)
 
 
-def build_setup(output, resources=None):
-    """Build the same managed API for engine compilation and the final data-bearing library."""
-    csc = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-    library = output / "RaceNChase.Setup.dll"
-    subprocess.run([csc, "/nologo", "/target:library", "/optimize+", "/warnaserror+",
-                    "/define:STANDALONE", "/reference:System.Xml.Linq.dll", "/reference:Microsoft.CSharp.dll",
-                    "/out:" + str(library),
-                    *([f"/resource:{resources / name},{name}" for name in ("recipes.gz", "layout.gz")]
-                      if resources else []),
-                    SOURCE / "FirstLaunch.cs", SOURCE / "SetupGuard.cs",
-                    HERE.parent / "tools/collection/BetaAssets.cs"], check=True)
-    return library
-
-
 def compile_support(root, work, header, notices):
     require(digest(header) == HEADER, "Use the pinned dr_flac.h")
     notice = header.read_text(encoding="utf-8").split("ALTERNATIVE 2 - MIT No Attribution")[-1].split("*/")[0]
@@ -164,7 +152,8 @@ def compile_support(root, work, header, notices):
     metadata = ET.fromstring(gzip.decompress(layout_file.read_bytes()))
     metadata.set("decoder", digest(root / DATA / "Flac.dll"))
     layout_file.write_bytes(gzip.compress(ET.tostring(metadata, encoding="utf-8"), mtime=0))
-    build_setup(root, work)
+    shutil.copyfile(layout_file, root / DATA / "layout.gz")
+    shutil.copyfile(work / "recipes.gz", root / DATA / "recipes.gz")
     write_links(root)
 
 
@@ -180,8 +169,7 @@ def verify_tree(root, player):
     check_player_hold(player)
     require({p.name for p in root.iterdir()} == set(LAUNCH) | {
                 "Read Me.txt", "credits.txt", "re3.exe", "modloader", "modloader.asi",
-                "RaceNChase.Setup.dll", "OpenAL32.dll", "libmpg123-0.dll", "ModLoaderMenu.dll",
-                "msvcp140.dll", "msvcp140_codecvt_ids.dll", "vcruntime140.dll", "vcruntime140_1.dll"},
+                "OpenAL32.dll", "libmpg123-0.dll"},
             "Unexpected standalone root")
     require(list(root.rglob("*.exe")) == [root / "re3.exe"], "Unexpected additional executable")
     visible = {p.name for p in (root / "modloader").iterdir() if p.is_dir() and p.name != ".data"}
@@ -247,7 +235,6 @@ def build(pair, base, header, root, output, source_work=None, collection=None):
         compile_support(root, work, header, archive.read("credits.txt"))
     verify_tree(root, player)
     verify_re3_release(root / "re3.exe", player)
-    verify_re3_release(root / "RaceNChase.Setup.dll", digest(root / "RaceNChase.Setup.dll"))
     verify_re3_release(root / DATA / "Flac.dll", digest(root / DATA / "Flac.dll"))
     files = scan_staging(root, player)
     with ZipFile(output, "x", ZIP_DEFLATED, compresslevel=5) as z:

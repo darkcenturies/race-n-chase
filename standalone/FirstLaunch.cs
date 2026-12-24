@@ -5,7 +5,6 @@ using System.IO;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Linq;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -260,7 +259,7 @@ namespace GtaCollection
                 using (SetupGuard.OpenSession(cache))
                 {
                     XElement map;
-                    using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("layout.gz"))
+                    using (var stream = File.OpenRead(BetaAssets.CheckedPath(Root, "modloader/.data/layout.gz")))
                     using (var inflater = new GZipStream(stream, CompressionMode.Decompress))
                         map = XElement.Load(inflater);
                     if (Hash(BetaAssets.CheckedPath(Root, "modloader/.data/Flac.dll")) != (string)map.Attribute("decoder"))

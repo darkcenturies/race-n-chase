@@ -120,11 +120,16 @@ foreach ($entry in $shortcuts.PSObject.Properties) {
 def build_profile_library(destination, metadata=None, *, portable=False, integrated=False, standalone=False):
     compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     setup = []
+    setup_sources = []
     if standalone:
         if not integrated:
             raise ValueError("Standalone setup requires an integrated engine")
-        from standalone.build import build_setup
-        setup = ["/define:RNC_STANDALONE", f"/reference:{build_setup(destination)}"]
+        setup = ["/define:RNC_STANDALONE", "/define:STANDALONE",
+                 "/reference:System.Windows.Forms.dll", "/reference:System.IO.Compression.dll",
+                 "/reference:Microsoft.CSharp.dll"]
+        repo = SOURCE.parents[1]
+        setup_sources = [str(repo / "standalone/FirstLaunch.cs"), str(repo / "standalone/SetupGuard.cs"),
+                         str(SOURCE / "BetaAssets.cs")]
     launch = destination / ("BetaProfiles.dll" if portable else PROFILE_LIBRARY)
     if integrated:
         if portable or metadata:
@@ -145,6 +150,7 @@ def build_profile_library(destination, metadata=None, *, portable=False, integra
             str(SOURCE / "StoryLoading.cs"), str(SOURCE / "BetaPresence.cs"), str(SOURCE / "BetaAssets.cs")] if portable else []),
          *([] if portable else [str(SOURCE / "BetaOriginal.cs")]),
          *([str(SOURCE / "DirectBeta.cs")] if integrated else []),
+         *setup_sources,
          str(SOURCE / "PortableBeta.cs"), str(SOURCE / "BetaJobs.cs")],
         check=True,
     )

@@ -14,7 +14,7 @@ python -B missions.py
 python -B -m unittest discover -s tests
 ```
 
-- **prepare.py** generates the editable engine and loader under **build/source** and compiles **build/engine/src/Release/re3.exe**, **ModLoaderMenu.dll** and the loader under **build/modloader/bin/Release**. Omit **--compile** for source preparation only. To select a toolchain, add **--generator "Visual Studio 18 2026"**. Preparation requires a fresh output directory to avoid overwriting your edits. Use **--work build2** to start a new one.
+- **prepare.py** generates the editable engine and loader under **build/source** and compiles **build/engine/src/Release/re3.exe** and the loader under **build/modloader/bin/Release**. The menu tables are linked into the executable. Omit **--compile** for source preparation only. To select a toolchain, add **--generator "Visual Studio 18 2026"**. Preparation requires a fresh output directory to avoid overwriting your edits. Use **--work build2** to start a new one.
 - **missions.py** compiles the E3 mission from the pinned freeroam template. Add **--game "C:\Games\GTA III"** to generate Marty’s payphone and Paramedic changes from a supported original PC script. The tool writes to **build/modloader** and checks every output against the 1.0 manifest. Pass the same **--work** used in preparation.
 - **tests** runs the native and managed profile checks. Set **OPEN_BETA_ROOT** to an extracted 1.0 package for the Claude model test. The asset-dependent test reports a skip when its inputs are absent.
 
@@ -51,11 +51,11 @@ python -B -m standalone.build $assets $game $header $folder $zip --source-work $
 
 Use the private Collection installation for **$collection** and the [pinned title artwork](https://github.com/darkcenturies/race-n-chase-collection/blob/3c7a9792f67939570727e1d81ccf19ae400cb992/assets/editions/iii-beta/magazine/title.ppm) for **$title**. The private builder requires the generated magazine title. Ordinary source builds without the artwork omit that replacement. The [supplement](../standalone/additions.json) names the 148 permitted model and texture inputs and pins each hash. The Collection executable, profiles and other files are excluded.
 
-[Source preparation](../standalone/source.py) compiles the game, menu, Mod Loader and eight plugins and records their hashes and source revision in **compiled.json**. Keep this local record with the ZIP, SHA-256 sidecar and per-file manifest. The [packager](../standalone/build.py) requires all eleven outputs. It uses the repository preset and reads mod assets, the trainer and required runtime libraries from the locked archive. It checks Defender Antivirus and real-time protection before and after each scan, scans the complete staging folder and compares its contents before ZIP creation. A passing build is only a private candidate. Follow the [release checklist](../PUBLISHING.md) and stop on any detection.
+[Source preparation](../standalone/source.py) compiles the game, Mod Loader and eight plugins and records their hashes and source revision in **compiled.json**. Keep this local record with the ZIP, SHA-256 sidecar and per-file manifest. The [packager](../standalone/build.py) requires all ten outputs. It uses the repository preset and reads mod assets, the trainer and required runtime libraries from the locked archive. It checks Defender Antivirus and real-time protection before and after each scan, scans the complete staging folder and compares its contents before ZIP creation. A passing build is only a private candidate. Follow the [release checklist](../PUBLISHING.md) and stop on any detection.
 
 ### Standalone startup
 
-The root **re3.exe** is the source-built game. **modloader.asi**, **ModLoaderMenu.dll**, **RaceNChase.Setup.dll** and the runtime DLLs sit beside it. The setup library contains the matching layout and reconstruction recipes. The copy compiled during source preparation supplies the managed reference only. Packaging builds the final library with the resources for that exact engine.
+The root **re3.exe** is the source-built game. **modloader.asi**, **OpenAL32.dll** and **libmpg123-0.dll** sit beside it, matching the Collection layout. First-launch setup and the reconstruction recipes live in the executable and **modloader/.data**. The engine is linked with the static Visual C++ runtime, so the package does not ship the VC runtime DLLs.
 
 | Shortcut | Argument | Profile |
 | --- | --- | --- |

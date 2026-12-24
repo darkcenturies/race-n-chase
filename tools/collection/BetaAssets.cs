@@ -29,7 +29,12 @@ namespace GtaCollection
 #endif
         static byte[] Resource(string name)
         {
+#if STANDALONE
+            using (var stream = File.OpenRead(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
+                                                           "modloader", ".data", name + ".gz")))
+#else
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name + ".gz"))
+#endif
             using (var inflater = new GZipStream(stream, CompressionMode.Decompress))
             using (var buffer = new MemoryStream())
             {

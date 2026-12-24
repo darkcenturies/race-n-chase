@@ -25,7 +25,7 @@ class StandaloneTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)
             binaries = source.binaries(path)
-            self.assertEqual(len(binaries), 11)
+            self.assertEqual(len(binaries), 10)
             self.assertEqual(binaries[HOST], path / "engine/src/Release/re3.exe")
             archive = path / "assets"
             archive.write_bytes(b"fixture")
@@ -80,7 +80,6 @@ class StandaloneTests(unittest.TestCase):
                 "modloader/Beta Vehicles/Dark Wheels/variants/Beta/texture-overlays/models/misc.txd",
             HOST: "re3.exe",
             "runtime/re3/modloader.asi": "modloader.asi",
-            "runtime/re3/ModLoaderMenu.dll": "ModLoaderMenu.dll",
             "runtime/re3/OpenAL32.dll": "OpenAL32.dll",
             "runtime/re3/models/menu.txd": DATA + "resources/models/menu.txd",
             "runtime/re3/modloader/.data/plugins/gta3/std.fx.dll": DATA + "plugins/gta3/std.fx.dll",
@@ -88,8 +87,8 @@ class StandaloneTests(unittest.TestCase):
             self.assertEqual(destination(source, routes), expected)
         with self.assertRaises(ValueError):
             destination("modloader/shared/Unknown/mod.xml", routes)
-        self.assertFalse({"vcruntime140.dll", "msvcp140.dll", "vcruntime140_1.dll",
-                          "msvcp140_codecvt_ids.dll"} & OMIT)
+        self.assertTrue({"vcruntime140.dll", "msvcp140.dll", "vcruntime140_1.dll",
+                         "msvcp140_codecvt_ids.dll", "ModLoaderMenu.dll"} <= OMIT)
 
     def test_native_folders_survive_zip_extraction(self):
         names = {"modloader/" + group.split(" / ")[-1] + "/Read Me.txt" for group in GROUPS}

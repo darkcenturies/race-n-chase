@@ -30,6 +30,8 @@ def main():
         for project in ("engine", "modloader"):
             build = root / project
             flags = ["-G", args.generator] if args.generator else []
+            flags += ["-DCMAKE_POLICY_DEFAULT_CMP0091=NEW",
+                      "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded"]
             if project == "engine":
                 flags += ["-DLIBRW_PLATFORM=D3D9", "-DRE3_AUDIO=OAL",
                           f"-DOPENAL_INCLUDE_DIR={sdk}/openal-soft/include",
