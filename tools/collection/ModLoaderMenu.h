@@ -20,3 +20,5 @@ struct Api {
 constexpr uint32_t version = 1;
 using GetApi = const Api* (*)(uint32_t);
 }
+
+extern "C" const ModMenu::Api* GetModLoaderMenu(uint32_t requested);

@@ -97,7 +97,7 @@ const char* Label(const char* key)
 }
 }
 
-extern "C" __declspec(dllexport) const ModMenu::Api* GetModLoaderMenu(uint32_t requested)
+extern "C" const ModMenu::Api* GetModLoaderMenu(uint32_t requested)
 {
     static const ModMenu::Api api{sizeof(ModMenu::Api), ModKey, Populate, Order, Find, Alternative, Label};
     return requested == ModMenu::version ? &api : nullptr;

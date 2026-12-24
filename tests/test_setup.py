@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from standalone.build import LAUNCH, SOURCE, build, build_setup, scan_staging, write_links
+from standalone.build import LAUNCH, SOURCE, build, scan_staging, write_links
 from tools.collection.build import scan_defender, verify_re3_release
 from verify import digest
 
@@ -61,7 +61,8 @@ class SetupTests(unittest.TestCase):
                             "$ErrorActionPreference='Stop'; New-Item -ItemType Junction -Path linked "
                             "-Target (Resolve-Path ../retail).Path | Out-Null"], cwd=root, check=True)
             recipe = '<assets><source path="data/main.scm" sha="' + digest(source / "data/main.scm") + '"/></assets>'
-            (root / "recipes.gz").write_bytes(gzip.compress(recipe.encode()))
+            (root / "modloader/.data").mkdir(parents=True)
+            (root / "modloader/.data/recipes.gz").write_bytes(gzip.compress(recipe.encode()))
             probe = root / "StageTest.cs"
             probe.write_text(r"""
 using System;
@@ -116,7 +117,7 @@ class StageTest {
 """, encoding="ascii")
             subprocess.run([compiler, "/nologo", "/warnaserror+", "/define:STANDALONE",
                             "/reference:System.Xml.Linq.dll", "/reference:Microsoft.CSharp.dll",
-                            "/resource:recipes.gz,recipes.gz",
+                            "/reference:System.Windows.Forms.dll", "/reference:System.IO.Compression.dll",
                             "/main:StageTest", probe, SOURCE / "FirstLaunch.cs", SOURCE / "SetupGuard.cs",
                             SOURCE.parent / "tools/collection/BetaAssets.cs"], cwd=root, check=True)
             subprocess.run([probe.with_suffix(".exe")], cwd=root, check=True, timeout=15)
@@ -150,7 +151,7 @@ class ProfileProbe {
 }
 """, encoding="ascii")
             subprocess.run([compiler, "/nologo", "/warnaserror+", "/platform:x64",
-                            "/addmodule:Collection.netmodule", "/reference:RaceNChase.Setup.dll",
+                            "/addmodule:Collection.netmodule",
                             "/out:re3.exe", probe], cwd=root, check=True)
             retail = Path(temp) / "Retail"
             retail.mkdir()
@@ -166,8 +167,7 @@ class ProfileProbe {
                       f'<file path="runtime/re3/modloader.asi" src="modloader.asi" sha="{digest(asi)}"/></layout>')
             recipe = f'<assets><source path="fixture.dat" sha="{digest(retail / "fixture.dat")}"/></assets>'
             for name, value in (("layout.gz", layout), ("recipes.gz", recipe)):
-                (root / name).write_bytes(gzip.compress(value.encode()))
-            build_setup(root, root)
+                (mods / ".data" / name).write_bytes(gzip.compress(value.encode()))
             shell = """$ErrorActionPreference='Stop'
 $shell = New-Object -ComObject Shell.Application
 $dir = $shell.Namespace((Get-Location).Path)

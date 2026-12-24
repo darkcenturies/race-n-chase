@@ -1,7 +1,7 @@
 Race'n'Chase with Open Beta | Private Windows x64 playtest
 
 Extract to a new writable folder outside classic GTA III.
-Keep re3.exe, modloader.asi, the DLLs and the modloader folder together.
+Keep re3.exe, modloader.asi, OpenAL32.dll, libmpg123-0.dll and the modloader folder together.
 Choose Race'n'Chase for the classic game, GTA III Beta for Story,
 or GTA III Beta Demo for the E3 demo. Opening re3.exe starts Classic.
 Select the root folder of your clean classic PC GTA III installation.
