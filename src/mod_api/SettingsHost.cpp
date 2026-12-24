@@ -305,22 +305,38 @@ void ApplySettingsScroll(CMenuManager& menu,int first,int visible,int total){
  menu.m_nScrollbarTopMargin=total>0?int(re3settings::ScrollBarHeight/float(total)*float(first)):0;
 }
 }
+bool NativeListScreen(int screen){
+ if(screen==MENUPAGE_MULTIPLAYER_FIND_GAME || screen==MENUPAGE_SKIN_SELECT)return true;
+#ifdef EX_CONTROL
+ return screen==MENUPAGE_PC_FOOT_CONTROLS || screen==MENUPAGE_PC_VEHICLE_CONTROLS;
+#else
+ return screen==MENUPAGE_KEYBOARD_CONTROLS;
+#endif
+}
+float ScrollMenuX(float ref){
+ if(Re3CampaignMenuLayoutActive())return Re3CampaignMenuX(ref);
+ return re3settings::CenteredMenuX(ref,float(SCREEN_WIDTH),float(SCREEN_HEIGHT));
+}
+float ScrollMenuY(float ref){
+ if(Re3CampaignMenuLayoutActive())return Re3CampaignMenuY(ref);
+ return re3settings::CenteredMenuY(ref,float(SCREEN_HEIGHT));
+}
 bool Re3SettingsScrollInput(CMenuManager& menu){
  static bool dragging=false;static float grab=0;
- if(!Re3SettingsPageActive() || menu.m_nCurrScreen==MENUPAGE_MOD_SETTINGS_9){dragging=false;return false;}
+ const bool settings=Re3SettingsPageActive();
+ if(menu.m_nCurrScreen==MENUPAGE_MOD_SETTINGS_9 || (!settings && NativeListScreen(menu.m_nCurrScreen))){dragging=false;return false;}
  auto* pad=CPad::GetPad(0);if(!pad)return false;
- const int visible=std::max(1,Re3SettingsVisibleRows(12));
+ const int visible=std::max(1,settings?Re3SettingsVisibleRows(12):(menu.m_nCurrScreen==MENUPAGE_DISPLAY_SETTINGS?14:12));
  const int total=GetOptionCount(menu.m_nCurrScreen);
  menu.m_nTotalListRow=total;
  const int maximum=re3settings::ScrollMaximum(total,visible);
  if(!maximum){dragging=false;menu.m_nFirstVisibleRowOnList=0;return false;}
  menu.m_nFirstVisibleRowOnList=re3settings::ScrollShift(menu.m_nFirstVisibleRowOnList,total,visible,0);
  const float step=Re3SettingsRowStep(34);
- const bool campaign=Re3CampaignMenuLayoutActive();
- const float left=campaign?Re3CampaignMenuX(re3settings::ScrollLeft):re3settings::ScrollLeft*float(SCREEN_WIDTH)/640.f;
- const float right=campaign?Re3CampaignMenuX(re3settings::ScrollRight):re3settings::ScrollRight*float(SCREEN_WIDTH)/640.f;
- const float top=campaign?Re3CampaignMenuY(re3settings::ScrollTop):re3settings::ScrollTop*float(SCREEN_HEIGHT)/480.f;
- const float bottom=campaign?Re3CampaignMenuY(re3settings::ScrollBottom(visible,step)):re3settings::ScrollBottom(visible,step)*float(SCREEN_HEIGHT)/480.f;
+ const float left=ScrollMenuX(re3settings::ScrollLeft);
+ const float right=ScrollMenuX(re3settings::ScrollRight);
+ const float top=ScrollMenuY(re3settings::ScrollTop);
+ const float bottom=settings?ScrollMenuY(re3settings::ScrollBottom(visible,step)):(Re3CampaignMenuLayoutActive()?Re3CampaignMenuY(480.f-125.f):re3settings::NativeScrollBottom(float(SCREEN_HEIGHT)));
  const float track=std::max(1.f,bottom-top),thumb=track*std::min(1.f,float(visible)/float(total));
  const float travel=std::max(1.f,track-thumb);
  const float thumbTop=top+travel*float(menu.m_nFirstVisibleRowOnList)/float(maximum);

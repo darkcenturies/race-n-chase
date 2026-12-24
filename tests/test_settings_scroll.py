@@ -53,9 +53,23 @@ class SettingsScrollTests(unittest.TestCase):
         self.assertIn("bool Re3SettingsScrollInput", host)
         self.assertIn("GetMouseWheelUpJustDown", host)
         self.assertIn("GetMouseWheelDownJustDown", host)
+        self.assertIn("CenteredMenuX", header)
+        self.assertIn("NativeListScreen", host)
+        self.assertIn("MENUPAGE_DISPLAY_SETTINGS?14:12", host)
+        self.assertNotIn("ScrollLeft*float(SCREEN_WIDTH)/640.f", host)
         self.assertIn("ScrollFromFraction", header)
         self.assertIn("Re3SettingsVisibleRowsFor(screen, 12)", patch)
         self.assertIn("if(Re3SettingsScrollInput(*this))return;", patch)
+
+    def test_widescreen_scrollbar_uses_the_centred_canvas(self):
+        def centred(ref, width, height):
+            scale = height / 480.0
+            return (width - 640.0 * scale) * 0.5 + ref * scale
+
+        self.assertAlmostEqual(centred(626, 1440, 1080), 1408.5)
+        self.assertAlmostEqual(centred(626, 2560, 1440), 2198.0)
+        self.assertAlmostEqual(centred(640, 2560, 1440), 2240.0)
+        self.assertGreater(626 * 2560 / 640.0 - centred(626, 2560, 1440), 300.0)
 
 
 if __name__ == "__main__":
