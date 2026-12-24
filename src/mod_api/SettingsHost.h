@@ -4,7 +4,9 @@
 class CMenuManager;
 void Re3SettingsPrepare();
 bool Re3ModListInput(CMenuManager&);
+bool Re3SettingsScrollInput(CMenuManager&);
 int Re3SettingsVisibleRows(int fallback);
+int Re3SettingsVisibleRowsFor(int screen,int fallback);
 float Re3SettingsRowStep(float fallback);
 bool Re3SettingsPageActive();
 void Re3SettingsRowText(CMenuManager&,int,unsigned short*&,unsigned short*&,bool&);

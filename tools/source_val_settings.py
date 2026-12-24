@@ -3,7 +3,7 @@ from pathlib import Path
 from tools.source_distances import one
 ROOT=Path(__file__).resolve().parents[1]
 def patch(files):
-    for name in ('SettingsHost.cpp','SettingsHost.h','SettingsService.h','ModListScroll.h'):
+    for name in ('SettingsHost.cpp','SettingsHost.h','SettingsService.h','ModListScroll.h','SettingsScroll.h'):
         files['src/extras/'+name]=(ROOT/'src/mod_api'/name).read_bytes()
     path='src/core/Frontend.h';s=files[path].decode('utf8')
     s=one(s,'\tMENUPAGE_UNK,',''.join('\tMENUPAGE_MOD_SETTINGS_'+str(i)+',\n' for i in range(11))+'\tMENUPAGE_UNK,')
@@ -21,7 +21,7 @@ def patch(files):
     path='src/core/Frontend.cpp';s='#include "SettingsHost.h"\n'+files[path].decode('utf8')
     s=one(s,'CMenuManager::Draw()\n{','CMenuManager::Draw()\n{\n    Re3SettingsPrepare();')
     s=one(s,'    Re3PrepareCampaignMenu(*this);','    Re3SettingsPrepare();\n    Re3PrepareCampaignMenu(*this);')
-    s=one(s,'    if(Re3CampaignMenuInput(*this))return;', '    if(Re3CampaignMenuInput(*this))return;\n    if(Re3ModListInput(*this))return;')
+    s=one(s,'    if(Re3CampaignMenuInput(*this))return;', '    if(Re3CampaignMenuInput(*this))return;\n    if(Re3ModListInput(*this))return;\n    if(Re3SettingsScrollInput(*this))return;')
     s=one(s,'#define MAX_VISIBLE_OPTION 12','#define MAX_VISIBLE_OPTION Re3SettingsVisibleRows(12)')
     s=one(s,'            const bool campaignRow=Re3CampaignMenuItem','            Re3SettingsRowText(*this,i,leftText,rightText,campaignDisabled);\n            const bool campaignRow=Re3CampaignMenuItem')
     for direction in ('Decrease','Increase'):
@@ -30,6 +30,7 @@ def patch(files):
         s=one(s,marker,'if (CPad::GetPad(0)->Get'+pad+'JustDown() || CPad::GetPad(0)->GetDPad'+pad+'JustDown() || CTimer::GetTimeInMillisecondsPauseMode() - lastSlider'+direction+' > 150)')
     s=one(s,'CMenuManager::DisplayHelperText()\n{','CMenuManager::DisplayHelperText()\n{\n    if(Re3SettingsPageActive() && m_nHelperTextMsgId==0)return;')
     s=s.replace('#define SCROLLBAR_RIGHT_X 36.0f','#define SCROLLBAR_RIGHT_X 16.0f').replace('#define SCROLLBAR_WIDTH 9.5f','#define SCROLLBAR_WIDTH 14.0f')
+    s=one(s,'	if (SCREEN_HAS_AUTO_SCROLLBAR) {\n		// Scrollbar background','	if (SCREEN_HAS_AUTO_SCROLLBAR && !Re3SettingsPageActive()) {\n		// Scrollbar background')
     advance='nextYToUse += campaignRow?lineHeight:lineHeight*CFont::GetNumberLines(MENU_X_LEFT_ALIGNED(60.f),MENU_Y(nextYToUse),leftText);'
     s=one(s,advance,advance+'\n            if(!strcmp(aScreens[m_nCurrScreen].m_aEntries[i].m_EntryName,"FM_LOGO"))nextYToUse+=36;')
     files[path]=s.encode('utf8')

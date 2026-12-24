@@ -7,6 +7,15 @@
 +#define MAX_VISIBLE_OPTION CollectionModMenu::VisibleRows(m_nCurrScreen, Re3SettingsVisibleRows(12))
  #define MAX_VISIBLE_OPTION_ON_SCREEN (hasNativeList(m_nCurrScreen) ? MAX_VISIBLE_LIST_ROW : MAX_VISIBLE_OPTION)
  #define SCREEN_HAS_AUTO_SCROLLBAR (m_nTotalListRow > MAX_VISIBLE_OPTION && !hasNativeList(m_nCurrScreen))
+@@ -147,7 +147,7 @@
+ #define SETUP_SCROLLING(screen) \
+ 		if (!hasNativeList(screen)) { \
+ 			m_nTotalListRow = GetOptionCount(screen); \
+-			if (m_nTotalListRow > MAX_VISIBLE_OPTION) { \
++			if (m_nTotalListRow > CollectionModMenu::VisibleRows(screen, Re3SettingsVisibleRowsFor(screen, 12))) { \
+ 				m_nSelectedListRow = 0; \
+ 				m_nFirstVisibleRowOnList = 0; \
+ 				m_nScrollbarTopMargin = 0; \
 @@ -1364,5 +1364,16 @@
  		
  		SET_FONT_FOR_MENU_HEADER
@@ -45,9 +54,10 @@
 +
  	m_bMenuStateChanged = false;
  
-@@ -5293,4 +5307,5 @@
+@@ -5293,5 +5308,6 @@
      if(Re3CampaignMenuInput(*this))return;
      if(Re3ModListInput(*this))return;
+     if(Re3SettingsScrollInput(*this))return;
 +    CollectionModMenu::Scroll(m_nCurrScreen);
  
  	if (hasNativeList(m_nCurrScreen)) {
