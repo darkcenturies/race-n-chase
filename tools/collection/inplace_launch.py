@@ -71,3 +71,41 @@ def patch(engine):
             '\tstrcpy(szUserFiles, Re3UserFilesFolder());\n#else\n\tstrcpy(szUserFiles, Re3UserFilesFolder());\n#endif',
         )
         win.write_text(text, encoding="latin-1")
+    if "Re3LoadControlSettings" not in text:
+        text = win.read_text(encoding="latin-1")
+        text = replace_once(
+            text,
+            "static int RunGame(HINSTANCE instance, CMDSTR cmdLine, int cmdShow)\n{\n",
+            "static int RunGame(HINSTANCE instance, CMDSTR cmdLine, int cmdShow)\n{\n"
+            "\tRe3LoadControlSettings();\n",
+        )
+        win.write_text(text, encoding="latin-1")
+
+    resource = engine / "src/skel/win/win.rc"
+    text = resource.read_text(encoding="latin-1")
+    text = text.replace('VALUE "ProductName", "Liberty Extended"',
+                        'VALUE "ProductName", "Race\'n\'Chase"')
+    if 'VALUE "FileDescription"' not in text:
+        text = text.replace('VALUE "FileVersion", "2.0.0.0"',
+                            'VALUE "FileDescription", "Race\'n\'Chase"\n'
+                            '            VALUE "FileVersion", "2.0.0.0"')
+    resource.write_text(text, encoding="latin-1")
+
+    stream = engine / "vendor/librw/src/base.cpp"
+    text = stream.read_text(encoding="latin-1")
+    if "Re3GameDataPath" not in text:
+        text = replace_once(
+            text,
+            "\tthis->file = fopen(path, mode);",
+            "\textern const char* Re3GameDataPath(const char*, bool);\n"
+            "\tconst bool reading = mode && mode[0] == 'r' && !strchr(mode, '+');\n"
+            "\tthis->file = fopen(reading ? Re3GameDataPath(path, true) : path, mode);",
+        )
+        stream.write_text(text, encoding="latin-1")
+
+    audio = engine / "src/audio/oal/stream.cpp"
+    text = audio.read_text(encoding="latin-1")
+    if "Re3Fopen" not in text:
+        text = '#include "GameDataPath.h"\n' + text
+        text = text.replace('fopen(path, "rb")', 'Re3Fopen(path, "rb")')
+        audio.write_text(text, encoding="latin-1")

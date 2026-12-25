@@ -10,6 +10,7 @@ namespace {
 char gDataPath[MAX_PATH]{};
 char gCachePath[MAX_PATH]{};
 char gUserFiles[MAX_PATH]{};
+char gGameRoot[MAX_PATH]{};
 bool gLoaded = false;
 
 std::string ExeDirectory()
@@ -36,17 +37,94 @@ bool Exists(const char* path)
 	return path && path[0] && GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
 }
 
+void TrimSlash(char* path)
+{
+	const size_t length = path ? strlen(path) : 0;
+	if (length && (path[length - 1] == '\\' || path[length - 1] == '/'))
+		path[length - 1] = 0;
+}
+
+bool Prefix(const char* path, const char* root)
+{
+	if (!path || !root || !root[0]) return false;
+	const size_t length = strlen(root);
+	if (_strnicmp(path, root, length) != 0) return false;
+	return path[length] == 0 || path[length] == '\\' || path[length] == '/';
+}
+
+void Join(char* out, const char* left, const char* right)
+{
+	if (!right || !right[0]) {
+		strncpy(out, left, MAX_PATH - 1);
+		out[MAX_PATH - 1] = 0;
+		return;
+	}
+	if (!left || !left[0]) {
+		strncpy(out, right, MAX_PATH - 1);
+		out[MAX_PATH - 1] = 0;
+		return;
+	}
+	std::snprintf(out, MAX_PATH, "%s\\%s", left, right);
+}
+
+void RelativeFromRoot(const char* filename, char* relative)
+{
+	relative[0] = 0;
+	if (!filename || !filename[0]) return;
+
+	char cwd[MAX_PATH]{};
+	GetCurrentDirectoryA(MAX_PATH, cwd);
+	TrimSlash(cwd);
+
+	const char* tail = filename;
+	char combined[MAX_PATH]{};
+	if (Absolute(filename)) {
+		if (gGameRoot[0] && Prefix(filename, gGameRoot))
+			tail = filename + strlen(gGameRoot);
+		else if (gCachePath[0] && Prefix(filename, gCachePath))
+			tail = filename + strlen(gCachePath);
+		else {
+			strncpy(relative, filename, MAX_PATH - 1);
+			relative[MAX_PATH - 1] = 0;
+			return;
+		}
+		while (*tail == '\\' || *tail == '/') ++tail;
+		strncpy(relative, tail, MAX_PATH - 1);
+		relative[MAX_PATH - 1] = 0;
+		return;
+	}
+
+	if (gGameRoot[0] && Prefix(cwd, gGameRoot)) {
+		const char* folder = cwd + strlen(gGameRoot);
+		while (*folder == '\\' || *folder == '/') ++folder;
+		if (*folder)
+			Join(combined, folder, filename);
+		else
+			strncpy(combined, filename, MAX_PATH - 1);
+	} else {
+		strncpy(combined, filename, MAX_PATH - 1);
+	}
+	combined[MAX_PATH - 1] = 0;
+	strncpy(relative, combined, MAX_PATH - 1);
+	relative[MAX_PATH - 1] = 0;
+}
+
 void Load()
 {
 	if (gLoaded) return;
 	gLoaded = true;
+	GetCurrentDirectoryA(MAX_PATH, gGameRoot);
+	TrimSlash(gGameRoot);
 	const std::string ini = ControlPath();
 	GetPrivateProfileStringA("Game", "DataPath", "", gDataPath, MAX_PATH, ini.c_str());
+	TrimSlash(gDataPath);
 	Re3CutsceneBlur = GetPrivateProfileIntA("Cutscenes", "Blur", 1, ini.c_str()) ? 1 : 0;
 	Re3CutsceneStopMotion = GetPrivateProfileIntA("Cutscenes", "StopMotion", 0, ini.c_str()) ? 1 : 0;
 	const char* cache = std::getenv("GTA_COLLECTION_CACHE");
-	if (cache && cache[0])
+	if (cache && cache[0]) {
 		strncpy(gCachePath, cache, MAX_PATH - 1);
+		TrimSlash(gCachePath);
+	}
 	const char* configured = std::getenv("GTA_COLLECTION_USERFILES");
 	if (configured && configured[0])
 		strncpy(gUserFiles, configured, MAX_PATH - 1);
@@ -59,13 +137,24 @@ const char* Prefer(const char* filename, char* resolved)
 {
 	if (Exists(filename))
 		return filename;
+
+	char relative[MAX_PATH]{};
+	RelativeFromRoot(filename, relative);
+	if (!relative[0] || Absolute(relative))
+		return filename;
+
+	if (gGameRoot[0]) {
+		Join(resolved, gGameRoot, relative);
+		if (Exists(resolved))
+			return resolved;
+	}
 	if (gCachePath[0]) {
-		std::snprintf(resolved, MAX_PATH, "%s\\%s", gCachePath, filename);
+		Join(resolved, gCachePath, relative);
 		if (Exists(resolved))
 			return resolved;
 	}
 	if (gDataPath[0]) {
-		std::snprintf(resolved, MAX_PATH, "%s\\%s", gDataPath, filename);
+		Join(resolved, gDataPath, relative);
 		if (Exists(resolved))
 			return resolved;
 	}
@@ -103,8 +192,14 @@ void Re3SaveCutsceneSettings()
 const char* Re3GameDataPath(const char* filename, bool readOnly)
 {
 	Load();
-	if (!readOnly || !filename || !filename[0] || Absolute(filename))
+	if (!readOnly || !filename || !filename[0])
 		return filename;
 	thread_local char resolved[MAX_PATH]{};
 	return Prefer(filename, resolved);
+}
+
+FILE* Re3Fopen(const char* filename, const char* mode)
+{
+	const bool readOnly = mode && mode[0] == 'r' && !strchr(mode, '+');
+	return fopen(Re3GameDataPath(filename, readOnly), mode);
 }
