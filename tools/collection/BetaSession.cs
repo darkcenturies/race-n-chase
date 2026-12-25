@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace GtaCollection
@@ -97,6 +98,7 @@ namespace GtaCollection
             if (lines.Length != 3 || !String.Equals(edition, lines[0], StringComparison.OrdinalIgnoreCase)
                 || !Regex.IsMatch(lines[1], @"\A[a-zA-Z0-9_-]+\z") || !Int64.TryParse(lines[2], out stamp))
             {
+                if (AdoptUnmarked(session, edition, keepMount)) return;
                 Preserve(session);
                 return;
             }
@@ -126,6 +128,43 @@ namespace GtaCollection
             }
             if (keepMount) File.Delete(marker);
             else Directory.Delete(session, true);
+        }
+
+        // Older leftover folders may lack a session record. Restore saves when
+        // the destination is unambiguous, otherwise keep them in Recovered.
+        static bool AdoptUnmarked(string session, string edition, bool keepMount)
+        {
+            string saves = Path.Combine(session, "userfiles");
+            if (!Directory.Exists(edition) || (File.GetAttributes(edition) & FileAttributes.ReparsePoint) != 0)
+                return false;
+            string[] variants = Directory.GetDirectories(edition)
+                .Select(Path.GetFileName)
+                .Where(name => Regex.IsMatch(name, @"\A[a-zA-Z0-9_-]+\z"))
+                .ToArray();
+            string variant = variants.Length == 1 ? variants[0] :
+                variants.Length == 0 || variants.Any(name => String.Equals(name, "classic", StringComparison.OrdinalIgnoreCase))
+                    ? "classic" : null;
+            if (variant == null) return false;
+            string original = Path.Combine(edition, variant);
+            Directory.CreateDirectory(original);
+            if ((File.GetAttributes(original) & FileAttributes.ReparsePoint) != 0) return false;
+            string target = Path.Combine(original, "userfiles");
+            if (Directory.Exists(saves))
+            {
+                if (Directory.Exists(target) || File.Exists(target)) return false;
+                Directory.Move(saves, target);
+            }
+            string ini = Path.Combine(session, "re3.ini");
+            string dest = Path.Combine(original, "re3.ini");
+            if (File.Exists(ini) && !File.Exists(dest) && new FileInfo(ini).Length != 0)
+                Collection.ReplaceFile(ini, dest);
+            if (keepMount)
+            {
+                string marker = Path.Combine(session, Owner);
+                if (File.Exists(marker)) File.Delete(marker);
+            }
+            else Directory.Delete(session, true);
+            return true;
         }
     }
 }

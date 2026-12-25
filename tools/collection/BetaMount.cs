@@ -62,7 +62,15 @@ namespace GtaCollection
             {
                 BetaSession.CheckIdle(root);
                 if (Directory.Exists(Path.Combine(root, "userfiles")))
+                {
+#if RNC_STANDALONE
+                    // A leftover session must not block the next shortcut launch.
+                    BetaSession.Recover(root, edition);
+                    if (!Directory.Exists(root)) return;
+#else
                     throw new IOException("Unexpected saves in " + root);
+#endif
+                }
             }
         }
 

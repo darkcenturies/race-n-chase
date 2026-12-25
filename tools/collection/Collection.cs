@@ -1406,7 +1406,7 @@ namespace GtaCollection
 #endif
             using (File.Open(Path.Combine(modProfile, "session.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
             {
-#if PORTABLE_BETA
+#if PORTABLE_BETA || RNC_STANDALONE
                 BetaSession.Recover(legacy, editionProfile);
 #else
                 if (Directory.Exists(legacy))
@@ -2056,7 +2056,7 @@ namespace GtaCollection
                     }
                     StageCleanFeatures(edition, stock, editionProfile, scratch);
                     if (useModMenu) CollectionModProfile.Stage(scratch, edition, available, selected);
-#if PORTABLE_BETA
+#if PORTABLE_BETA || RNC_STANDALONE
                     BetaSession.Remember(scratch, profile);
 #else
                     if (direct) BetaSession.Remember(scratch, profile);

@@ -231,9 +231,112 @@ namespace GtaCollection
 
         public static string Cache(string[] args)
         {
-            return TestMode(args) ? BetaAssets.CheckedPath(Root, ".test") :
-                BetaAssets.CheckedPath(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                                       "Race-n-Chase/Open Beta");
+            if (TestMode(args)) return BetaAssets.CheckedPath(Root, ".test");
+            // Keep saves, settings and generated files with this install, the
+            // way PortableGTA and a portable GTA III folder keep userfiles.
+            string folder = BetaAssets.CheckedPath(Root, "Open Beta");
+            MigrateLocalAppData(folder);
+            return folder;
+        }
+
+        static string LocalAppDataCache()
+        {
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            return String.IsNullOrEmpty(local) ? null :
+                Path.Combine(local, "Race-n-Chase", "Open Beta");
+        }
+
+        static void CopyMissing(string source, string target)
+        {
+            if (!Directory.Exists(source)) return;
+            Plain(source);
+            Directory.CreateDirectory(target);
+            foreach (string directory in Directory.GetDirectories(source))
+                CopyMissing(directory, Path.Combine(target, Path.GetFileName(directory)));
+            foreach (string file in Directory.GetFiles(source))
+            {
+                Plain(file);
+                string destination = Path.Combine(target, Path.GetFileName(file));
+                if (!File.Exists(destination) && !Directory.Exists(destination))
+                    File.Copy(file, destination);
+            }
+        }
+
+        static string UniqueFolder(string parent, string name)
+        {
+            Directory.CreateDirectory(parent);
+            string path = Path.Combine(parent, name);
+            if (!Directory.Exists(path) && !File.Exists(path)) return path;
+            return Path.Combine(parent, name + "-" + Guid.NewGuid().ToString("N"));
+        }
+
+        static void CarrySession(string sourceRoot, string destinationRoot, string sessionRelative, string edition)
+        {
+            string session = Path.Combine(sourceRoot, sessionRelative);
+            string saves = Path.Combine(session, "userfiles");
+            if (!Directory.Exists(saves)) return;
+            Plain(session);
+            Plain(saves);
+            string editionFolder = Path.Combine(destinationRoot, "profiles", edition);
+            Directory.CreateDirectory(editionFolder);
+            string variant = "classic";
+            string marker = Path.Combine(session, BetaSession.Owner);
+            if (File.Exists(marker))
+            {
+                string[] lines = File.ReadAllLines(marker);
+                if (lines.Length >= 2 && System.Text.RegularExpressions.Regex.IsMatch(lines[1], @"\A[a-zA-Z0-9_-]+\z"))
+                    variant = lines[1];
+            }
+            else
+            {
+                string[] variants = Directory.GetDirectories(editionFolder)
+                    .Select(Path.GetFileName).ToArray();
+                if (variants.Length == 1) variant = variants[0];
+                else if (variants.Length > 1 && !variants.Contains("classic", StringComparer.OrdinalIgnoreCase))
+                {
+                    CopyMissing(saves, UniqueFolder(Path.Combine(destinationRoot, "Recovered"),
+                        Path.GetFileName(session) + "-migrated"));
+                    return;
+                }
+            }
+            string profile = Path.Combine(editionFolder, variant);
+            Directory.CreateDirectory(profile);
+            string target = Path.Combine(profile, "userfiles");
+            if (Directory.Exists(target) || File.Exists(target))
+            {
+                CopyMissing(saves, UniqueFolder(Path.Combine(destinationRoot, "Recovered"),
+                    Path.GetFileName(session) + "-migrated"));
+                return;
+            }
+            CopyMissing(saves, target);
+            string ini = Path.Combine(session, "re3.ini");
+            string destIni = Path.Combine(profile, "re3.ini");
+            if (File.Exists(ini) && !File.Exists(destIni))
+            {
+                Plain(ini);
+                File.Copy(ini, destIni);
+            }
+        }
+
+        // Copy once. Leave the LocalAppData originals in place so a failed
+        // first launch cannot lose the only remaining saves.
+        static void MigrateLocalAppData(string destination)
+        {
+            string marker = Path.Combine(destination, ".migrated-localappdata");
+            if (File.Exists(marker)) return;
+            string source = LocalAppDataCache();
+            if (source == null || !Directory.Exists(source)) return;
+            if (String.Equals(Path.GetFullPath(source), Path.GetFullPath(destination),
+                              StringComparison.OrdinalIgnoreCase)) return;
+            Plain(source);
+            Directory.CreateDirectory(destination);
+            CopyMissing(Path.Combine(source, "profiles"), Path.Combine(destination, "profiles"));
+            CarrySession(source, destination, Path.Combine(".play", "re3"), "Clean re3");
+            CarrySession(source, destination, Path.Combine(".cache", "Beta", "Demo"), "GTA III Beta");
+            CarrySession(source, destination, Path.Combine(".cache", "Beta", "Story"), "GTA III Beta Story");
+            File.WriteAllText(marker,
+                "Copied saves and settings from " + source + Environment.NewLine +
+                "Original LocalAppData files were left in place." + Environment.NewLine);
         }
 
         public static int Run(string[] args, Func<string[], int> play)
