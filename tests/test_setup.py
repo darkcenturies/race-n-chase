@@ -181,7 +181,8 @@ ConvertTo-Json -InputObject $links -Compress"""
             links = json.loads(subprocess.check_output(
                 ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", shell], cwd=root))
             self.assertEqual(links, {k: [str(root / "re3.exe"), v] for k, v in LAUNCH.items()})
-            profiles = {"--stock": "Clean re3", "--story": "GTA III Beta Story", "--demo": "GTA III Beta"}
+            profiles = {"--stock": "Clean re3", "--story": "GTA III Beta Story", "--demo": "GTA III Beta",
+                        "--forever": "GTA III Forever"}
             for target, mode in links.values():
                 with subprocess.Popen([target, mode, "--test", retail, "play"], cwd=temp) as parent:
                     self.assertEqual(parent.wait(timeout=15), 0)

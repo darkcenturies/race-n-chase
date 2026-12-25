@@ -9,7 +9,7 @@ bool AppearanceFileEnabled(const char* path);
 void DrawMarks(const char* key, const wchar* label, float x, float y);
 void ChangeMark(const char* name, bool enabled);
 const char* DependencyHint(const char* name);
-void Scroll(int screen);
+bool Scroll(int screen);
 bool IsOffRow(int screen, const char* key);
 wchar* Text(const char* key);
 #ifndef COLLECTION_MENU_VICE

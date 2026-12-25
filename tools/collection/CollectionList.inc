@@ -30,8 +30,8 @@ void ListInput(bool searched)
     if (pad->GetEndJustDown()) { firstMod = LastTop(); m.m_nCurrOption = std::max(0, ModRows()-1); }
     if (pad->GetPageUpJustDown()) firstMod = ModOffset(firstMod - ModRows());
     if (pad->GetPageDownJustDown()) firstMod = ModOffset(firstMod + ModRows());
-    if (pad->GetMouseWheelUpJustDown()) firstMod = ModOffset(firstMod - 1);
-    if (pad->GetMouseWheelDownJustDown()) firstMod = ModOffset(firstMod + 1);
+    if (pad->GetMouseWheelUp()) firstMod = ModOffset(firstMod - 1);
+    if (pad->GetMouseWheelDown()) firstMod = ModOffset(firstMod + 1);
     if (click && LastTop() && x >= rightEdge && x < railEnd && y >= topEdge && y < bottomEdge) {
         if (y < railTop) firstMod = ModOffset(firstMod - 1);
         else if (y >= railBottom) firstMod = ModOffset(firstMod + 1);
@@ -54,6 +54,82 @@ void ListInput(bool searched)
     }
 }
 }
+
+#ifdef INTEGRATED_BETA
+bool CollectionVerifyPixelSwitch()
+{
+    auto entry = std::find_if(mods.begin(), mods.end(), [](const auto& m){return m.id=="pixelgfx";});
+    if (entry == mods.end()) return CollectionFeatures::BetaStory();
+    const int previous = selectedMod;
+    const bool original = entry->enabled;
+    selectedMod = int(entry - mods.begin());
+    ToggleMod(FEOPTION_ACTION_SELECT);
+    const bool changed = entry->enabled != original && CollectionPixelMatches(!original);
+    ToggleMod(FEOPTION_ACTION_SELECT);
+    selectedMod = previous;
+    return changed && entry->enabled == original && CollectionPixelMatches(original);
+}
+
+bool CollectionVerifyScroll()
+{
+    auto& menu = FrontEndMenuManager;
+    if (modifications == MENUPAGE_NONE || LastTop() < 2) return false;
+    const auto oldScreen = menu.m_nCurrScreen;
+    const auto oldOption = menu.m_nCurrOption;
+    const auto before = CPad::NewMouseControllerState;
+    menu.m_nCurrScreen = modifications;
+    menu.m_nCurrOption = 0;
+    firstMod = 0;
+    const int first = CatalogIndex(0);
+    CPad::NewMouseControllerState.WHEELDN = true;
+    menu.ProcessButtonPresses();
+    menu.ProcessButtonPresses();
+    const int advanced = firstMod;
+    CPad::NewMouseControllerState.WHEELDN = false;
+    CPad::NewMouseControllerState.WHEELUP = true;
+    menu.ProcessButtonPresses();
+    const int returned = firstMod;
+    const auto oldFirst = menu.m_nFirstVisibleRowOnList;
+    const auto oldSelected = menu.m_nSelectedListRow;
+    const auto oldTotal = menu.m_nTotalListRow;
+    const auto oldMargin = menu.m_nScrollbarTopMargin;
+    bool settingsOk = true;
+    std::ofstream checks("verify-settings.txt");
+    extern int GetOptionCount(int);
+    for (int page : { MENUPAGE_DISPLAY_SETTINGS, MENUPAGE_GRAPHICS_SETTINGS }) {
+        menu.m_nCurrScreen = page;
+        menu.m_nFirstVisibleRowOnList = menu.m_nCurrOption = 0;
+        const int count = GetOptionCount(page);
+        const int visible = CollectionModMenu::VisibleRows(page, 12);
+        checks << "page=" << page << " total=" << count << " visible=" << visible;
+        if (count > visible) {
+            CPad::NewMouseControllerState.WHEELUP = false;
+            CPad::NewMouseControllerState.WHEELDN = true;
+            menu.ProcessButtonPresses();
+            const int down = menu.m_nFirstVisibleRowOnList;
+            CPad::NewMouseControllerState.WHEELDN = false;
+            CPad::NewMouseControllerState.WHEELUP = true;
+            menu.ProcessButtonPresses();
+            checks << " down=" << down << " up=" << menu.m_nFirstVisibleRowOnList;
+            settingsOk &= down == 1 && menu.m_nFirstVisibleRowOnList == 0;
+        }
+        checks << std::endl;
+    }
+    menu.m_nFirstVisibleRowOnList = oldFirst;
+    menu.m_nSelectedListRow = oldSelected;
+    menu.m_nTotalListRow = oldTotal;
+    menu.m_nScrollbarTopMargin = oldMargin;
+    CPad::NewMouseControllerState = before;
+    menu.m_nCurrScreen = oldScreen;
+    menu.m_nCurrOption = oldOption;
+    firstMod = 0;
+    if (FILE* f = fopen("verify-scroll.txt", "w")) {
+        fprintf(f, "rows=%d down=%d up=%d\n", int(listOrder.size()), advanced, returned);
+        fclose(f);
+    }
+    return settingsOk && advanced == 2 && returned == 1 && first != CatalogIndex(advanced);
+}
+#endif
 
 int CollectionModMenu::VisibleRows(int screen, int fallback)
 {

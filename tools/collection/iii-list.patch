@@ -56,9 +56,9 @@
  
 @@ -5293,5 +5308,6 @@
      if(Re3CampaignMenuInput(*this))return;
++    if(CollectionModMenu::Scroll(m_nCurrScreen))return;
      if(Re3ModListInput(*this))return;
      if(Re3SettingsScrollInput(*this))return;
-+    CollectionModMenu::Scroll(m_nCurrScreen);
  
  	if (hasNativeList(m_nCurrScreen)) {
 @@ -5766,4 +5781,5 @@

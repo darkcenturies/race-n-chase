@@ -2,6 +2,42 @@
 from pathlib import Path
 
 
+def harbor_windows(edit):
+    pixel = "extras/PixelHost.cpp"
+    # The shared DX9 route normally selects unqualified apartment panes only.
+    # Harbor also has the original GTA III office model IDs and their LODs.
+    edit(pixel, '#include "FacadeWindowLayouts.h"',
+         '#include "FacadeWindowLayouts.h"\n#include "../../vendor/librw/src/PixelBuildingSurface.h"')
+    edit(pixel, "void Re3PixelFacadeMaterial(", """static bool harborWindows=false;
+bool CollectionReplacesWindow(CEntity* entity){
+    if(!harborWindows || !entity || !entity->IsBuilding())return false;
+    auto* model=CModelInfo::GetModelInfo(entity->GetModelIndex());
+    return model && gta2k::pixel::HasMeasuredWindowReplacement(model->GetModelName());
+}
+void Re3PixelFacadeMaterial(""")
+    edit(pixel, "collectingMaterials=Re3PixelUsesSurface();", """collectingMaterials=Re3PixelUsesSurface();
+        static const bool offices=CollectionFeatures::Enabled("GTA_COLLECTION_HARBOR_WINDOWS");
+        harborWindows=offices && collectingMaterials && NightFixtureIntensity()>0.f &&
+            rw::d3d::d3ddevice && MakeFacadeAtlas(rw::d3d::d3ddevice);""")
+    edit(pixel, "submittedMaterials.clear();submittedMaterialSet.clear();collectingMaterials=false;",
+         "submittedMaterials.clear();submittedMaterialSet.clear();collectingMaterials=false;harborWindows=false;")
+    edit(pixel, "SelectFacadeWindow(texture->name,texture->raster->width,texture->raster->height,",
+         """const auto tile=FindFacadeTile(texture->name,texture->raster->width,texture->raster->height);
+        if(tile)ApplyFacadeTile(tile,FacadeLayouts[tile-1].warmPercent*.01f,""")
+    edit(pixel, "night,gta2k::pixel::FacadeSeed(entity->GetPosition()),layout);",
+         "night,gta2k::pixel::FacadeSeed(entity->GetPosition()),layout,harborWindows?entity->GetModelIndex():-1);")
+    # Skip the original geometry before depth, fading, material and bloom passes.
+    edit("extras/PixelHost.h", "bool Re3PixelReplaceBeam(CEntity*);",
+         "bool Re3PixelReplaceBeam(CEntity*);\nbool CollectionReplacesWindow(CEntity*);")
+    for path, arg in (("entities/Entity.cpp", "this"), ("renderer/Renderer.cpp", "ent"),
+                      ("rw/VisibilityPlugins.cpp", "e"), (pixel, "entity")):
+        old = f"Re3PixelReplaceBeam({arg})"
+        edit(path, old, f"{old} || CollectionReplacesWindow({arg})")
+    edit(pixel, "if(Re3PixelIsWindowOverlay(e))Draw", "if(Re3PixelIsWindowOverlay(e) && !CollectionReplacesWindow(e))Draw")
+    edit("extras/PipelineD3D9.h", "waterWindowOverlay=Re3PixelIsWindowOverlay(entity);",
+         "if(CollectionReplacesWindow(entity))continue;\n            waterWindowOverlay=Re3PixelIsWindowOverlay(entity);")
+
+
 def beta_ao(source, edit):
     pixel = "extras/PixelHost.cpp"
     for part in ("BetaAO.h", "BetaAO.inc"):
@@ -14,8 +50,8 @@ def beta_ao(source, edit):
     return id==1 ? BetaAO::Depth(camera,native,selected) : selected;""")
     edit(pixel, "void Release(){if(const auto* api=Service())",
          "void Release(){BetaAO::Release();if(const auto* api=Service())")
-    edit(pixel, "void Re3PixelRender(){if(const auto* api=Bind())api->render(api->user);}",
-         """void Re3PixelRender(){if(const auto* api=Bind())api->render(api->user);BetaAO::Render();}
+    edit(pixel, "void Re3PixelRender(){WeatherPass(false,false);if(const auto* api=Bind())api->render(api->user);}",
+         """void Re3PixelRender(){WeatherPass(false,false);if(const auto* api=Bind())api->render(api->user);BetaAO::Render();}
 unsigned CollectionBetaAoFrames(){return BetaAO::frames;}
 bool CollectionBetaAoSupported(){
     return BetaAO::Supported();
@@ -1058,6 +1094,7 @@ public:
         edit("extras/DialogueHost.cpp", "const Re3DialogueService* Service(){", "const Re3DialogueService* Service(){if(!CollectionFeatures::Portraits())return nullptr;")
 
 
+        harbor_windows(edit)
         beta_ao(source, edit)
         beta_live_sources(edit)
         pixel = "extras/PixelHost.cpp"

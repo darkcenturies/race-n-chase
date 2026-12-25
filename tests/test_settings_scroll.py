@@ -51,8 +51,10 @@ class SettingsScrollTests(unittest.TestCase):
         self.assertIn("Re3SettingsScrollInput(*this)", settings)
         self.assertIn("!Re3SettingsPageActive()", settings)
         self.assertIn("bool Re3SettingsScrollInput", host)
-        self.assertIn("GetMouseWheelUpJustDown", host)
-        self.assertIn("GetMouseWheelDownJustDown", host)
+        self.assertIn("GetMouseWheelUp()", host)
+        self.assertIn("GetMouseWheelDown()", host)
+        self.assertLess(patch.index("if(CollectionModMenu::Scroll(m_nCurrScreen))return;"),
+                        patch.index("if(Re3SettingsScrollInput(*this))return;"))
         self.assertIn("CenteredMenuX", header)
         self.assertIn("NativeListScreen", host)
         self.assertIn("MENUPAGE_DISPLAY_SETTINGS?14:12", host)

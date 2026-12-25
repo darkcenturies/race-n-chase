@@ -9,6 +9,7 @@
 #include "main.h"
 #include "Timecycle.h"
 #include "Weather.h"
+#include "ZoneCull.h"
 #include "Clock.h"
 #include "Timer.h"
 #include "WaterLevel.h"
@@ -48,6 +49,7 @@ namespace rw {namespace d3d {
 extern void* (*re3PixelDepthProvider)(Camera*,void*);
 extern void (*re3PixelReleaseProvider)();
 void setDepthSurface(void*);
+void setPixelWeatherFog(bool);
 void re3PixelMaterialReplay(void (*)(void*),void*);
 extern float gta2kWorldPrelight;
 extern bool gta2kWorldEmission;
@@ -299,7 +301,30 @@ Re3PixelFrame Frame(){
 #undef RE3_PIXEL_COLOUR
     return out;
 }
-const Re3PixelService* Bind(){const auto* api=Service();if(api){const auto frame=Frame();api->bind(api->user,&host,&frame);}return api;}
+void SampleFogMotion(Re3PixelFrame& frame){
+    if(!FindPlayerPed())return;
+    const auto p=FindPlayerCoors();
+    frame.wake_source=FindPlayerVehicle()?RE3_WAKE_VEHICLE:RE3_WAKE_FOOT;
+    frame.wake_position[0]=p.x;frame.wake_position[1]=p.y;frame.wake_position[2]=p.z;
+}
+const Re3PixelService* Bind(bool begin=false){
+    const auto* api=Service();
+    if(api){
+        auto frame=Frame();
+        if(begin && frame.valid){
+            SampleFogMotion(frame);
+            frame.weather_flags=RE3_PIXEL_FOG|RE3_PIXEL_RAIN;
+            frame.outdoor_visibility=(64.f-CTimeCycle::GetFogReduction())/64.f;
+            if(CCullZones::CamNoRain() || CCullZones::PlayerNoRain())frame.weather_flags|=RE3_PIXEL_SHELTER;
+#ifdef EX_FIRST_PERSON
+            if(TheCamera.Cams[TheCamera.ActiveCam].Mode==CCam::MODE_REAL_1ST_PERSON &&
+               FindPlayerVehicle() && FindPlayerVehicle()->CarHasRoof())frame.weather_flags|=RE3_PIXEL_SHELTER;
+#endif
+        }
+        api->bind(api->user,&host,&frame);
+    }
+    return api;
+}
 void* Depth(rw::Camera* camera,void* native){
     const auto* api=Bind();if(!api)return native;uint64_t id=camera==Scene.camera?1u:0u;
     for(unsigned i=0;i<cameras.size();++i)if(camera==cameras[i])id=i+2;
@@ -344,13 +369,23 @@ void Re3PixelLitterColour(const CVector& position,unsigned char& r,unsigned char
     }
 }
 void Re3PixelHostInit(){rw::d3d::re3PixelDepthProvider=Depth;rw::d3d::re3PixelReleaseProvider=Release;}
+static bool weatherFog,weatherRain;
+bool Re3PixelFog(){return weatherFog;}
+bool Re3PixelRain(){return weatherRain;}
+static void WeatherPass(bool fog,bool rain){
+    weatherFog=fog;weatherRain=rain;
+    rw::d3d::setPixelWeatherFog(fog);
+}
 void Re3PixelBeginWorld(){
+    WeatherPass(false,false);
     submittedMaterials.clear();submittedMaterialSet.clear();collectingMaterials=false;
     rw::d3d::gta2kWorldPrelight=1;
-    if(const auto* api=Bind()){
+    if(const auto* api=Bind(true)){
         collectingMaterials=Re3PixelUsesSurface();
         if(Gta2kTimecycle==0 && !CWeather::LightningFlash)rw::d3d::gta2kWorldPrelight=api->setting(api->user,17);
         api->begin_world(api->user);
+        WeatherPass(api->setting(api->user,RE3_PIXEL_HANDLES_FOG)==1,
+                    api->setting(api->user,RE3_PIXEL_HANDLES_RAIN)==1);
         // Collect authored fixtures once, independent of model streaming and
         // the legacy near-light list. Dynamic vehicle/effect lights remain in
         // that list; native fixture submissions are suppressed below.
@@ -567,7 +602,7 @@ void Re3PixelLight(unsigned char type,const CVector& position,const CVector& dir
         api->light(api->user,type==CPointLights::LIGHT_POINT?0u:1u,p,d,radius,red,green,blue);
     }
 }
-void Re3PixelRender(){if(const auto* api=Bind())api->render(api->user);}
+void Re3PixelRender(){WeatherPass(false,false);if(const auto* api=Bind())api->render(api->user);}
 void Re3PixelSurface(){collectingMaterials=false;if(const auto* api=Bind())if(api->size>=offsetof(Re3PixelService,surface)+sizeof(api->surface) && api->surface)api->surface(api->user);}
 bool Re3PixelUsesSurface(){const auto* api=Service();return api && api->size>=offsetof(Re3PixelService,surface)+sizeof(api->surface) && api->surface && api->setting(api->user,22)==1;}
 void Re3PixelBeginCoronas(){if(const auto* api=Service())if(api->size>=offsetof(Re3PixelService,sample_litter) && api->begin_coronas && api->end_coronas){rw::d3d::flushCache();api->begin_coronas(api->user);}}

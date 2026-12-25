@@ -215,6 +215,10 @@ static void VerifyBetaFrame()
     static bool launched;
     auto& menu = FrontEndMenuManager;
     if (!launched && menu.m_bGameNotLoaded && menu.m_bMenuActive && ++menuFrames >= 30) {
+        if (menuFrames == 30 && CollectionFeatures::Enabled("RNC_VERIFY_SCROLL")) {
+            extern bool CollectionVerifyScroll();
+            if (!CollectionVerifyScroll()) { RsGlobal.quit = true; return; }
+        }
         if (menuFrames == 30 && !BetaCapture("verify-menu.ppm")) { RsGlobal.quit = true; return; }
 #ifdef CUSTOM_FRONTEND_OPTIONS
         extern bool CollectionVerifyLiveSwitches(bool frontend);
@@ -361,7 +365,18 @@ static void VerifyBetaFrame()
                     int(CTheScripts::NumberOfMissionScripts), CollectionFeatures::ManualReload(),
                     selected ? selected : "");
             fclose(f);
-            betaComplete = valid && frame && ready && moved > 0.5f;
+            extern bool CollectionPixelMatches(bool);
+            const bool wantsPixel = CollectionFeatures::Enabled("GTA_COLLECTION_PIXEL");
+            const bool pixelReady = wantsPixel && CollectionPixelMatches(true);
+            extern bool CollectionVerifyPixelSwitch();
+            const bool toggled = !CollectionFeatures::Enabled("RNC_VERIFY_SCROLL") || CollectionVerifyPixelSwitch();
+            if (FILE* status = fopen("verify-pixel.txt","w")) {
+                fprintf(status,"switch_check=%d\n",toggled);
+                fprintf(status,"requested=%d ready=%d harbor=%d\n",wantsPixel,pixelReady,
+                    CollectionFeatures::Enabled("GTA_COLLECTION_HARBOR_WINDOWS"));
+                fclose(status);
+            }
+            betaComplete = valid && frame && ready && moved > 0.5f && (!wantsPixel || pixelReady) && toggled;
         }
         RsGlobal.quit = true;
     }

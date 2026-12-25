@@ -102,3 +102,20 @@ float4 cloud(float2 uv : TEXCOORD0, float2 pixel : VPOS) : COLOR0
     float3 mixed = lerp(grade(bg).rgb, white, cover);
     return float4(lerp(grade(v).rgb, mixed, weight), 1);
 }
+
+// Data-driven variant of the pre-HUD filter. c12 holds interpolated
+// contrast, saturation, cool balance and shadow lift, all in unit space.
+float4 preset(float2 uv : TEXCOORD0) : COLOR0
+{
+    float3 v = tex2D(screen, uv).rgb;
+    float y = dot(v, float3(.25, .65, .10));
+    float chroma = max(v.r, max(v.g, v.b)) - min(v.r, min(v.g, v.b));
+    float neutral = 1 - smoothstep(.08, .35, chroma);
+    float mid = 4 * y * (1 - y);
+    float shade = neutral * mid * (1 - smoothstep(.32, .82, y));
+    float3 c = v + (v - y) * (correction.y - 1) * mid;
+    c += (correction.x - 1) * (y - .42) * mid;
+    c += shade * (correction.w + correction.z * float3(-.50, .09, .40));
+    // Protect highly saturated signals, car paint and bright lamp cores.
+    return float4(saturate(lerp(v, c, .30 + .70 * neutral)), 1);
+}

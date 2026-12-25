@@ -17,8 +17,8 @@ namespace GtaCollection
     {
         static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
         static readonly string Mods = Path.Combine(Root, "modloader");
-        static readonly string[] Links = { "Race'n'Chase.lnk", "GTA III Beta Demo.lnk", "GTA III Beta.lnk" };
-        static readonly string[] Modes = { "--stock", "--demo", "--story" };
+        static readonly string[] Links = { "Race'n'Chase.lnk", "GTA III Beta Demo.lnk", "GTA III Beta.lnk", "GTA III Forever.lnk" };
+        static readonly string[] Modes = { "--stock", "--demo", "--story", "--forever" };
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
         static extern bool CreateHardLink(string link, string existing, IntPtr reserved);
@@ -61,7 +61,7 @@ namespace GtaCollection
         static void Mount(string source, string target, string expected)
         {
             Plain(source);
-            bool binary = new[] { ".dll", ".exe", ".asi" }.Contains(Path.GetExtension(source).ToLowerInvariant());
+            bool binary = new[] { ".dll", ".exe", ".asi", ".val" }.Contains(Path.GetExtension(source).ToLowerInvariant());
             if (binary && (expected == null || Hash(source) != expected))
                 throw new InvalidDataException("Unverified program file " + source);
             Directory.CreateDirectory(Path.GetDirectoryName(target));
@@ -86,7 +86,7 @@ namespace GtaCollection
 
         static bool InternalFolder(string name)
         {
-            return new[] { "GTA 2000", "GTA III Beta", "GTA III Beta Story", "shared", "Oicho-Kabu Casino" }
+            return new[] { "GTA III Forever", "GTA 2000", "GTA III Beta", "GTA III Beta Story", "shared", "Oicho-Kabu Casino" }
                 .Contains(name, StringComparer.OrdinalIgnoreCase);
         }
 
@@ -285,7 +285,7 @@ namespace GtaCollection
                 File.Copy(BetaAssets.CheckedPath(Root, "modloader/modloader.ini"), ini, true);
             Stage(cache, map);
             BetaAssets.Build(cache, original, cache, Root);
-            string profile = mode == "--stock" ? "Clean re3" :
+            string profile = mode == "--forever" ? "GTA III Forever" : mode == "--stock" ? "Clean re3" :
                 mode == "--demo" ? "GTA III Beta" : "GTA III Beta Story";
             var profileArgs = new List<string> { "-modprof", profile };
             if (test && args[3] == "prepare") profileArgs.Add("--prepare-only");
