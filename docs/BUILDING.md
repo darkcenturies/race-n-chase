@@ -63,11 +63,24 @@ The root **re3.exe** is the source-built game. **modloader.asi**, **OpenAL32.dll
 | GTA III Beta Demo | `--demo` | E3 demo |
 | GTA III Beta | `--story` | Story |
 
-Following [FulGer's first-launch convention](https://github.com/FulGerNet/III-beta/blob/v0.2.0/README.md), choose the classic GTA III root once. Keep the installation available. The engine saves `DataPath` under `[Game]` in `re3betamod.ini` beside the executable and asks again for missing or incompatible data. Canceling leaves the saved selection intact.
+Following [FulGer's first-launch convention](https://github.com/FulGerNet/III-beta/blob/v0.2.0/README.md), choose the classic GTA III root once. Keep the installation available. The engine saves `DataPath` under `[Game]` in `race-n-chase.ini` beside the executable and asks again for missing or incompatible data. Canceling leaves the saved selection intact. That file is the global control: the banner, Extended features and cutscene blur or stop-motion. Classic reads the original game files in place.
 
 Each shortcut opens the same executable. After folder selection the first instance calls `Process.Start` once for a game instance of the same root executable and waits for its exit code. The game instance stages data, owns the session lock, initializes Mod Loader and runs the native game. Beta contributes the mod selection and missions. Live resource changes stay in the game process.
 
 The **modloader** directory contains 53 shared features, the E3 mission and a private **.data** directory. Both Open Beta modes use the same mod selection and separate saves. The classic shortcut uses the embedded Clean re3 profile. Its mod selection starts empty. Modifications still lists the full catalog, including Open Beta mods and user folders. The classic preset only sets priority and on or off. The classic profile saves changes independently of Open Beta. First launch resolves shortcut icons and initializes settings under **%LOCALAPPDATA%/Race-n-Chase/Open Beta**. An untouched preset from the tester or the 35-switch standalone is replaced with the source preset. Customized settings are preserved.
+
+### Campaign smoke test
+
+Use an isolated, Defender-checked staging folder. Run each profile twice on the same cache to exercise first launch and restart. Verification uses the hidden D3D9 renderer, silent audio and internal controller input. The supplied classic installation is used only for the test session.
+
+```powershell
+foreach ($mode in '--stock', '--story', '--demo', '--stock', '--story', '--demo') {
+    & .\re3.exe $mode --test $game verify | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Campaign verification failed for $mode" }
+}
+```
+
+Check fresh `verify-result.txt` reports under `.test` for Classic and `.test/.cache/Beta/Story` and `.test/.cache/Beta/Demo` for the two Beta modes. Expect 80 missions for each campaign, one for Demo, matching settings, a captured frame and movement over 0.5 units. Graphics logs should appear in the corresponding `userfiles/classic`, `userfiles/story` and `userfiles/demo` folders beside the player.
 
 ### Mod priorities
 

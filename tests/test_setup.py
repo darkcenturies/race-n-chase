@@ -76,14 +76,14 @@ class StageTest {
         Directory.CreateDirectory("cache/profiles");
         int prompts = 0;
         Func<string, string> choose = reason => { prompts++; return @"..\retail"; };
-        if (FirstLaunch.Original("cache", null, _ => null) != null ||
-            File.Exists("re3betamod.ini")) return 5;
+        if (FirstLaunch.Original("cache", null, _ => null) != null) return 5;
         string original = FirstLaunch.Original("cache", null, choose);
+        string control = File.ReadAllText("race-n-chase.ini");
         if (File.ReadAllText("cache/profiles/GTA III.path").Trim() != original ||
             original != Path.GetFullPath(@"..\retail") || Directory.Exists("GTA III") ||
-            File.ReadAllText("re3betamod.ini") != "[Game]\r\nDataPath=" + original + "\r\n") return 6;
+            !control.Contains("Race'n'Chase") || !control.Contains("DataPath=" + original)) return 6;
         if (FirstLaunch.Original("cache", null, choose) != original || prompts != 1) return 7;
-        File.WriteAllText("re3betamod.ini", "[Game]\r\nDataPath=X:\\missing\\missing\r\n");
+        File.WriteAllText("race-n-chase.ini", control.Replace("DataPath=" + original, "DataPath=X:\\missing\\missing"));
         if (FirstLaunch.Original("cache", null, choose) != original || prompts != 2) return 9;
         File.WriteAllText(@"..\retail\data\main.scm", "different");
         if (FirstLaunch.Original("cache", null, _ => null) != null) return 10;
@@ -119,7 +119,7 @@ class StageTest {
                             "/reference:System.Xml.Linq.dll", "/reference:Microsoft.CSharp.dll",
                             "/reference:System.Windows.Forms.dll", "/reference:System.IO.Compression.dll",
                             "/main:StageTest", probe, SOURCE / "FirstLaunch.cs", SOURCE / "SetupGuard.cs",
-                            SOURCE.parent / "tools/collection/BetaAssets.cs"], cwd=root, check=True)
+                            SOURCE / "RaceControl.cs", SOURCE.parent / "tools/collection/BetaAssets.cs"], cwd=root, check=True)
             subprocess.run([probe.with_suffix(".exe")], cwd=root, check=True, timeout=15)
 
     @unittest.skipUnless(os.name == "nt", "Windows shell and .NET profile host")
@@ -189,9 +189,15 @@ ConvertTo-Json -InputObject $links -Compress"""
                     self.assertNotEqual(int(pid), parent.pid)
                     self.assertEqual(profile, "-modprof|" + profiles[mode])
                     (root / "profile.txt").unlink()
+                    self.assertEqual(subprocess.call([target, mode, "--test", retail, "verify"],
+                                                     cwd=temp, timeout=15), 0)
+                    self.assertEqual((root / "profile.txt").read_text().split("|", 1)[1],
+                                     "-modprof|" + profiles[mode] + "|--verify-beta")
+                    (root / "profile.txt").unlink()
             self.assertFalse(list((root / ".test").rglob("*.exe")))
             self.assertFalse(list((root / ".test").rglob("*.asi")))
             self.assertFalse((root / "re3betamod.ini").exists())
+            self.assertTrue((root / "race-n-chase.ini").exists())
             asi.write_bytes(b"changed")
             self.assertEqual(subprocess.call([root / "re3.exe", "--stock", "--test", retail, "play"],
                                              cwd=temp, timeout=15), 1)

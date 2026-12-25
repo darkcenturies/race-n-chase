@@ -129,7 +129,7 @@ def build_profile_library(destination, metadata=None, *, portable=False, integra
                  "/reference:Microsoft.CSharp.dll"]
         repo = SOURCE.parents[1]
         setup_sources = [str(repo / "standalone/FirstLaunch.cs"), str(repo / "standalone/SetupGuard.cs"),
-                         str(SOURCE / "BetaAssets.cs")]
+                         str(repo / "standalone/RaceControl.cs"), str(SOURCE / "BetaAssets.cs")]
     launch = destination / ("BetaProfiles.dll" if portable else PROFILE_LIBRARY)
     if integrated:
         if portable or metadata:

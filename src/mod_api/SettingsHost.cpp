@@ -369,7 +369,7 @@ bool Re3SettingsScrollInput(CMenuManager& menu){
 bool Re3ModListInput(CMenuManager& menu){
  static bool dragging=false;if(menu.m_nCurrScreen!=MENUPAGE_MOD_SETTINGS_9){dragging=false;return false;}
  auto* pad=CPad::GetPad(0);if(!pad)return false;const int count=int(modEntries.size()),maximum=re3mod::ModListMaximum(count);
- const float left=Re3CampaignMenuX(626),right=Re3CampaignMenuX(640),top=Re3CampaignMenuY(64),bottom=Re3CampaignMenuY(262);
+ const float left=ScrollMenuX(626),right=ScrollMenuX(640),top=ScrollMenuY(64),bottom=ScrollMenuY(262);
  const float track=bottom-top,thumb=count>0?track*(std::min)(1.f,float(re3mod::ModListVisible)/count):track;
  if(maximum && pad->GetLeftMouseJustDown() && menu.m_nMousePosX>=left && menu.m_nMousePosX<=right && menu.m_nMousePosY>=top && menu.m_nMousePosY<=bottom)dragging=true;
  if(dragging){menu.m_nHoverOption=HOVEROPTION_NOT_HOVERING;if(pad->GetLeftMouse()){modFirst=re3mod::ModListFromFraction(count,(menu.m_nMousePosY-top-thumb*.5f)/(track-thumb));return true;}dragging=false;return true;}
@@ -431,7 +431,7 @@ void Re3SettingsHelp(const Re3MenuFrame& frame,const Re3MenuHost* canvas){auto* 
  else if(b->page==RE3_SETTINGS_MODDETAIL){if(const auto* m=CurrentMod()){help=m->name+(!_stricmp(m->name.c_str(),"valkyrie-vehicle-deformation")?" - disabling takes effect now; loading requires a restart.":m->restart==2?" - bundled campaign resources cannot be switched here.":m->restart?" - changes take effect after restarting.":" - enabled and priority follow the active Mod Loader profile.");row.help=help.c_str();}}
  s->draw_help(s->user,canvas,&frame,&row);}
  if(canvas && canvas->rectangle && FrontEndMenuManager.m_nCurrScreen==MENUPAGE_MOD_SETTINGS_9 && modEntries.size()>re3mod::ModListVisible){
-  const float left=Re3CampaignMenuX(628),right=Re3CampaignMenuX(638),top=Re3CampaignMenuY(64),bottom=Re3CampaignMenuY(262),height=bottom-top;
+  const float left=ScrollMenuX(628),right=ScrollMenuX(638),top=ScrollMenuY(64),bottom=ScrollMenuY(262),height=bottom-top;
   const float thumb=height*float(re3mod::ModListVisible)/float(modEntries.size());const int maximum=re3mod::ModListMaximum(int(modEntries.size()));
   const float pos=top+(height-thumb)*float(modFirst)/float(maximum);
   const Re3MenuQuad track{left,top,right,bottom,0,0,1,1,{75,75,75,200}},handle{left,pos,right,pos+thumb,0,0,1,1,{180,28,33,255}};
@@ -440,7 +440,7 @@ void Re3SettingsHelp(const Re3MenuFrame& frame,const Re3MenuHost* canvas){auto* 
   const int visible=std::max(1,Re3SettingsVisibleRows(12)),total=GetOptionCount(FrontEndMenuManager.m_nCurrScreen),maximum=re3settings::ScrollMaximum(total,visible);
   if(maximum){
    const float step=Re3SettingsRowStep(34);
-   const float left=Re3CampaignMenuX(628),right=Re3CampaignMenuX(638),top=Re3CampaignMenuY(re3settings::ScrollTop),bottom=Re3CampaignMenuY(re3settings::ScrollBottom(visible,step)),height=bottom-top;
+   const float left=ScrollMenuX(628),right=ScrollMenuX(638),top=ScrollMenuY(re3settings::ScrollTop),bottom=ScrollMenuY(re3settings::ScrollBottom(visible,step)),height=bottom-top;
    const float thumb=height*std::min(1.f,float(visible)/float(total));
    const int first=re3settings::ScrollShift(FrontEndMenuManager.m_nFirstVisibleRowOnList,total,visible,0);
    const float pos=top+(height-thumb)*float(first)/float(maximum);

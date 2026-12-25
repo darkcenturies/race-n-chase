@@ -65,7 +65,7 @@ void Re3CampaignParamedic(int level){
     player.m_bGetOutOfHospitalFree=true;
     if(const auto* message=api->text(api->user,"PARAREW"))CHud::SetHelpMessage(const_cast<wchar*>(message),true);
 }
-const char* Re3CampaignApplicationName(){const auto* api=Service(RE3_CAMPAIGN_BYTES_THROUGH(application_name));return api && api->application_name?api->application_name:"re3 Extended";}
+const char* Re3CampaignApplicationName(){const auto* api=Service(RE3_CAMPAIGN_BYTES_THROUGH(application_name));return api && api->application_name?api->application_name:"Race'n'Chase";}
 bool Re3CampaignWorldEntityVisible(CEntity* entity){
     if(!entity || !(entity->IsBuilding() || entity->IsObject() || entity->IsDummy()))return true;
     const auto* api =

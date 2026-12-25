@@ -61,7 +61,13 @@ namespace GtaCollection
             else
             {
                 BetaSession.CheckIdle(root);
-                if (Directory.Exists(Path.Combine(root, "userfiles")))
+                // Earlier standalone builds wrote this diagnostic into the mount
+                // even though saves live beside the player. Keep rejecting any
+                // other entry, including directories, before a possible reset.
+                var saves = new DirectoryInfo(Path.Combine(root, "userfiles"));
+                if (saves.Exists && saves.EnumerateFileSystemInfos().Any(entry =>
+                    !(entry is FileInfo) || !String.Equals(entry.Name, "graphics-backend.log",
+                                                          StringComparison.OrdinalIgnoreCase)))
                     throw new IOException("Unexpected saves in " + root);
             }
         }

@@ -191,6 +191,17 @@ class Probe {
     static void Main(string[] args) {
         Check(Collection.Root == args[0], "probe escaped the synthetic root");
         {
+            string mount = Path.Combine(Collection.Root, "relaunch");
+            string files = Directory.CreateDirectory(Path.Combine(mount, "userfiles")).FullName;
+            File.WriteAllText(Path.Combine(mount, ".beta-mount"), "Collection Beta mount 1");
+            File.WriteAllText(Path.Combine(files, "graphics-backend.log"), "Native Direct3D 9");
+            new BetaMount(mount, null);
+            string save = Path.Combine(files, "GTA3sf1.b");
+            File.WriteAllText(save, "preserve");
+            Reject(() => new BetaMount(mount, null));
+            Check(File.ReadAllText(save) == "preserve", "unexpected save lost");
+        }
+        {
             var cleanGame = Collection.CleanEditions.Single(e => e.Engine == "re3");
             var beta = Collection.Editions.Single(e => e.IsBetaStory);
             var custom = Directory.CreateDirectory(Path.Combine(Collection.Root, "defaults")).FullName;
@@ -254,7 +265,7 @@ class Probe {
             var clean = Collection.CleanEditions.Single(e => e.Engine == "re3");
             var framework = Collection.Discover(clean, args[1]);
             Check(framework.Any(m => m.Id == reload) && framework.Any(m => m.Id == "fusionfix-re3") &&
-                  framework.All(m => m.Scope == "shared" || m.RootFolder), "clean mod loader catalog");
+                  framework.Any(m => m.Id == "beta-pager") && framework.Any(m => m.Id == "beta-darkel"), "clean mod loader catalog");
             var empty = Collection.ReadProfile(clean, framework, false);
             Check(empty.Mods.Count == 0, "clean defaults");
             empty.Mods.Add(reload);

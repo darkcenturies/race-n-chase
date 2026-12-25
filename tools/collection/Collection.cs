@@ -256,7 +256,7 @@ namespace GtaCollection
                     else if (args[i] == "--prepare-only" && edition.ContentPreset == "GTA III Beta" && !prepareOnly)
                         prepareOnly = true;
 #if INTEGRATED_BETA
-                    else if (args[i] == "--verify-beta" && edition.ContentPreset == "GTA III Beta")
+                    else if (args[i] == "--verify-beta" && (edition.ContentPreset == "GTA III Beta" || edition.IsClean))
                         continue;
 #endif
                     else if (args[i] == "--configure" && !configure)
@@ -594,6 +594,25 @@ namespace GtaCollection
         internal static void StageCleanFeatures(Edition edition, bool stock, string editionProfile, string scratch)
         {
             if (edition.Engine != "re3" || (!edition.IsClean && !stock)) return;
+#if RNC_STANDALONE
+            string package = AppDomain.CurrentDomain.BaseDirectory;
+            RaceControl.Ensure(package);
+            string previous = Path.Combine(editionProfile, "features.ini");
+            if (File.Exists(previous))
+            {
+                foreach (string raw in File.ReadAllLines(previous))
+                {
+                    string line = raw.Trim();
+                    int split = line.IndexOf('=');
+                    if (split <= 0 || line.StartsWith("[")) continue;
+                    string key = line.Substring(0, split).Trim();
+                    string current = RaceControl.Read(package, "Features", key);
+                    string fallback = key == "HealthRegenerationUpToHalf" || key == "EnableDistantLights" ? "1" : "0";
+                    if (String.IsNullOrEmpty(current) || current == fallback)
+                        RaceControl.Write(package, "Features", key, line.Substring(split + 1).Trim());
+                }
+            }
+#else
             string target = Path.Combine(scratch, "features.ini");
             if (File.Exists(target)) return;
             const string defaults = "[Features]\r\nHealthRegenerationUpToHalf=1\r\nEnableDistantLights=1\r\n";
@@ -605,6 +624,25 @@ namespace GtaCollection
             string custom = File.ReadAllText(settings);
             string session = custom == defaults ? defaults : defaults + custom;
             File.WriteAllText(target, session, new UTF8Encoding(false));
+#endif
+        }
+
+        static void RecoverStandalonePlay(string play, string profileSaves)
+        {
+            if (!Directory.Exists(play)) return;
+            string leftover = Path.Combine(play, "userfiles");
+            string classic = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "userfiles", "classic");
+            if (Directory.Exists(leftover))
+            {
+                string dest = Directory.Exists(classic) || Directory.Exists(profileSaves) ? profileSaves : classic;
+                if (!Directory.Exists(dest))
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                    Directory.Move(leftover, dest);
+                }
+            }
+            if (!Directory.Exists(leftover))
+                Directory.Delete(play, true);
         }
 
         static void StageRuntime(Dictionary<string, string> files, string runtime, string engine)
@@ -1317,7 +1355,11 @@ namespace GtaCollection
             bool redDyablo = dropIns.Any(m => m.Id == "e3-red-dyablo");
             if (redDyablo)
                 dropIns.RemoveAll(m => m.Id == "loose-vehicle-8cb4826603cf7797e970"); // E3 Dyablo (wingless)
-            bool components = available.Any(mod => !String.IsNullOrEmpty(mod.ComponentOf));
+            // Classic discovers no catalog, so an unset component list would keep
+            // the campaign menu, HUD and font defaults. Configure an empty list.
+            // Classic starts Collection as Clean re3 and never receives --stock.
+            // Configure the component list anyway so retail menu, HUD and fonts stay off.
+            bool components = edition.IsClean || stock || available.Any(mod => !String.IsNullOrEmpty(mod.ComponentOf));
             var active = new HashSet<string>(enabled.Select(mod => mod.Id));
             Mod gta2000Campaign = enabled.SingleOrDefault(mod => mod.Id == NativeGta2000.Campaign && NativeGta2000.IsContent(mod));
             bool nativeGta2000 = gta2000Campaign != null;
@@ -1351,6 +1393,10 @@ namespace GtaCollection
             string scratch = Path.Combine(Root, ".play", stock || edition.IsClean ? edition.Engine : (Array.IndexOf(Editions, edition) + 1).ToString());
 #endif
             string legacy = scratch;
+#if RNC_STANDALONE
+            string package = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+            bool inplace = true;
+#endif
             bool direct = edition.ContentPreset == "GTA III Beta" && !configure && !stock &&
                 BetaMount.Supported(Root, edition.Engine);
 #if INTEGRATED_BETA
@@ -1358,11 +1404,18 @@ namespace GtaCollection
             if (!direct && !edition.IsClean && !configure)
                 throw new InvalidOperationException("The selected game requires the streaming plugin.");
 #endif
-            if (DirectBeta.Verify && !direct) throw new InvalidOperationException("Verification requires the Beta mount.");
+            if (DirectBeta.Verify && !direct
+#if RNC_STANDALONE
+                && !edition.IsClean
+#endif
+                ) throw new InvalidOperationException("Verification requires the Beta mount.");
 #endif
             if (prepareOnly && !direct)
                 throw new InvalidOperationException("Preparing a Beta requires the streaming plugin and a normal profile.");
             if (direct) scratch = Path.Combine(Root, ".cache", "Beta", edition.IsBetaStory && !delivery ? "Story" : "Demo");
+#if RNC_STANDALONE
+            if (!direct) scratch = Root;
+#endif
             // Both upstream Windows builds reserve 128 bytes for the working directory.
             if (System.Text.Encoding.Default.GetByteCount(scratch) >= 126)
                 throw new InvalidOperationException("The legacy engine needs a shorter collection path. Move the collection to a folder closer to the drive root.");
@@ -1409,8 +1462,12 @@ namespace GtaCollection
 #if PORTABLE_BETA
                 BetaSession.Recover(legacy, editionProfile);
 #else
+#if RNC_STANDALONE
+                RecoverStandalonePlay(legacy, Path.Combine(profile, "userfiles"));
+#else
                 if (Directory.Exists(legacy))
                     throw new InvalidOperationException("An interrupted session still has local files at " + legacy);
+#endif
 #endif
                 var files = new Dictionary<string, string>(Paths);
 #if !PORTABLE_BETA
@@ -1693,6 +1750,14 @@ namespace GtaCollection
                 }
 #endif
                 string sessionSaves = Path.Combine(scratch, "userfiles");
+#if RNC_STANDALONE
+                sessionSaves = Path.Combine(package, "userfiles", stock || edition.IsClean ? "classic" :
+                    delivery ? "demo" : "story");
+                Directory.CreateDirectory(Path.GetDirectoryName(sessionSaves));
+                if (!Directory.Exists(sessionSaves) && Directory.Exists(saves))
+                    Directory.Move(saves, sessionSaves);
+                saves = sessionSaves;
+#endif
                 bool betaWeaponHudStaged = false;
                 var interfaceParts = !stock && !configure && PortableBeta.Active(edition)
                     ? BetaInterfaceParts(edition, available, enabled) : new List<Mod>();
@@ -1709,6 +1774,28 @@ namespace GtaCollection
 #endif
                     if (!reuse)
                     {
+#if RNC_STANDALONE
+                        // Classic reads the prepared cache and DataPath in place.
+                        // Copying the file tree into that cache fails on the next
+                        // launch when particle.cfg and the other staged files remain.
+                        if (inplace && !direct)
+                        {
+                            Directory.CreateDirectory(scratch);
+                            string stagedConfig = Path.Combine(scratch, configPath);
+                            string configSource;
+                            if (files.TryGetValue(configPath, out configSource))
+                            {
+                                Directory.CreateDirectory(Path.GetDirectoryName(stagedConfig));
+                                File.Copy(configSource, stagedConfig, true);
+                            }
+                            // The prepared cache still holds the full Mod Loader library.
+                            // Classic must load only the enabled folders, otherwise Beta
+                            // Menu Colours replaces menu.txd and the GTA logo draws blank.
+                            StageInPlaceLoader(scratch, enabled);
+                        }
+                        else
+                        {
+#endif
                         Directory.CreateDirectory(scratch);
 #if PORTABLE_BETA
                         var blue = edition.IsBetaStory && !stock && !configure
@@ -1726,6 +1813,7 @@ namespace GtaCollection
                             ArchiveReuse reused;
                             if (reusedImages.TryGetValue(file.Key, out reused))
                                 reused.Build(file.Value, target, BasePath);
+                            else if (File.Exists(target)) { }
                             else if (!RestoreFrontendText(file.Key, file.Value, runtime, modFiles, target) &&
                                      !((Under(file.Value, baseline) || SharedMedia(file.Key) || (direct && BetaMount.Linkable(file.Key))) && LockAndLink(file.Value, target, handles)))
                                 File.Copy(file.Value, target);
@@ -1971,11 +2059,18 @@ namespace GtaCollection
                         if (symbolSheet != null) DirectBeta.StageSymbols(scratch, symbolSheet);
 #endif
                         if (direct) mount.Complete(betaWeaponHudStaged);
+#if RNC_STANDALONE
+                        }
+#endif
                     }
                     var start = new ProcessStartInfo(Path.Combine(scratch, executable)) {
                         WorkingDirectory = scratch, UseShellExecute = false, Arguments = spawnCar == null ? "" : "-spawncar " + spawnCar
                     };
                     start.EnvironmentVariables["GTA_COLLECTION_DELIVERY"] = delivery ? "1" : "0";
+#if RNC_STANDALONE
+                    start.EnvironmentVariables["GTA_COLLECTION_CACHE"] = Root;
+                    start.EnvironmentVariables["GTA_COLLECTION_USERFILES"] = sessionSaves;
+#endif
                     start.EnvironmentVariables["GTA_COLLECTION_LINKED_BETA"] = direct ? "1" : "0";
                     start.EnvironmentVariables["GTA_COLLECTION_BETA_STORY"] = edition.IsBetaStory && !stock && !configure ? "1" : "0";
                     // Resolve the voice even on an off launch so the live switch can enable it.
@@ -2061,7 +2156,11 @@ namespace GtaCollection
 #else
                     if (direct) BetaSession.Remember(scratch, profile);
 #endif
+#if RNC_STANDALONE
+                    Directory.CreateDirectory(sessionSaves);
+#else
                     if (Directory.Exists(saves)) Directory.Move(saves, sessionSaves);
+#endif
                     if (direct) mount.Started = true;
                     string ini = edition.Engine + ".ini";
                     string oldIni = Path.Combine(profile, ini);
@@ -2182,9 +2281,13 @@ namespace GtaCollection
                 {
                     foreach (var handle in handles) handle.Dispose();
                     // A failed save move leaves the session intact for recovery.
+#if RNC_STANDALONE
+                    if (direct) mount.Close();
+#else
                     if ((!direct || mount.Started) && Directory.Exists(sessionSaves)) Directory.Move(sessionSaves, saves);
                     if (direct) mount.Close();
                     else Directory.Delete(scratch, true);
+#endif
                 }
             }
         }
@@ -2632,6 +2735,39 @@ namespace GtaCollection
                 }
             }
             File.WriteAllText(Path.Combine(root, "parts"), (weapons != null ? "1" : "0") + (pager ? "1" : "0"));
+        }
+
+        static void StageInPlaceLoader(string scratch, List<Mod> enabled)
+        {
+            string library = Path.Combine(scratch, "modloader");
+            Directory.CreateDirectory(library);
+            // SetDir chdirs into these folders. Empty placeholders keep the
+            // original relative opens working so DataPath can supply the files.
+            foreach (string folder in new[] { "anim", "audio", "data", "models", "movies", "mp3", "skins", "text", "txd" })
+                Directory.CreateDirectory(Path.Combine(scratch, folder));
+            var include = new HashSet<string>(Paths);
+            foreach (Mod mod in enabled)
+            {
+                if (string.IsNullOrEmpty(mod.AssetRoot) || !Directory.Exists(mod.AssetRoot)) continue;
+                string folder = mod.AssetRoot;
+                if (Paths.Equals(Path.GetFileName(folder), "files"))
+                    folder = Path.GetDirectoryName(folder);
+                if (string.IsNullOrEmpty(folder) || !Under(folder, library)) continue;
+                string relative = folder.Substring(library.TrimEnd('\\').Length).TrimStart('\\');
+                if (relative.Length == 0) continue;
+                include.Add(relative.Split('\\')[0]);
+                include.Add(Path.GetFileName(folder));
+            }
+            var lines = new List<string> {
+                "[Folder.Config]",
+                "Profile=Default",
+                "[Profiles.Default.Config]",
+                "IgnoreAllMods=" + (include.Count == 0 ? "true" : "false"),
+                "ExcludeAllMods=true",
+                "[Profiles.Default.IncludeMods]"
+            };
+            lines.AddRange(include);
+            File.WriteAllLines(Path.Combine(library, "modloader.ini"), lines, new UTF8Encoding(false));
         }
 
         static bool SharedMedia(string relative) { return BaseFile(relative) && MediaTypes.Contains(Path.GetExtension(relative)); }
