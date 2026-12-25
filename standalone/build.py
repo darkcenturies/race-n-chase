@@ -128,6 +128,7 @@ def stage(archive, base, root, work, compiled, player, extra):
     save("modloader/Manual Reload/Read Me.txt", b"Press R to reload. Toggle Manual Reload in Modifications.\r\n")
     save("modloader/modloader.ini", additions.preset(compiled[PRESET].read_bytes()))
     save("Read Me.txt", (SOURCE / "Read Me.txt").read_bytes())
+    save("race-n-chase.ini", (SOURCE / "race-n-chase.ini").read_bytes())
     recipes.write(work)
     (work / "layout.gz").write_bytes(gzip.compress(ET.tostring(manifest, encoding="utf-8"), mtime=0))
     print(len(recipes.xml.findall("file")), "reconstructed files", dict(recipes.counts), flush=True)
@@ -169,7 +170,7 @@ def verify_tree(root, player):
     check_player_hold(player)
     require({p.name for p in root.iterdir()} == set(LAUNCH) | {
                 "Read Me.txt", "credits.txt", "re3.exe", "modloader", "modloader.asi",
-                "OpenAL32.dll", "libmpg123-0.dll"},
+                "OpenAL32.dll", "libmpg123-0.dll", "race-n-chase.ini"},
             "Unexpected standalone root")
     require(list(root.rglob("*.exe")) == [root / "re3.exe"], "Unexpected additional executable")
     visible = {p.name for p in (root / "modloader").iterdir() if p.is_dir() and p.name != ".data"}

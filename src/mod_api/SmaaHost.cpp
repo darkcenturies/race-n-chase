@@ -3,6 +3,7 @@
 #endif
 #include "common.h"
 #include "SmaaHost.h"
+extern void Re3SaveCutsceneSettings();
 #include "SmaaService.h"
 #include "CampaignService.h"
 #include "Re3ModApi.h"
@@ -177,8 +178,8 @@ bool Re3SmaaSetSetting(unsigned id,int value){
  const auto* s=Service();
  if(s && s->set_setting)return s->set_setting(s->user,id,value)!=0;
  if(value<0 || value>1)return false;
- if(id==4){Re3CutsceneBlur=std::int8_t(value);return true;}
- if(id==5){Re3CutsceneStopMotion=std::int8_t(value);return true;}
+ if(id==4){Re3CutsceneBlur=std::int8_t(value);Re3SaveCutsceneSettings();return true;}
+ if(id==5){Re3CutsceneStopMotion=std::int8_t(value);Re3SaveCutsceneSettings();return true;}
  return false;
 #else
  return false;

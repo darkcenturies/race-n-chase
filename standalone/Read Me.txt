@@ -6,7 +6,7 @@ Choose Race'n'Chase for the classic game, GTA III Beta for Story,
 or GTA III Beta Demo for the E3 demo. Opening re3.exe starts Classic.
 Select the root folder of your clean classic PC GTA III installation.
 Keep that installation available. The game reads the original files in place
-and saves the path in re3betamod.ini beside re3.exe. If the path becomes
+and saves the path in race-n-chase.ini beside re3.exe. If the path becomes
 invalid, select the game folder again.
 The first launch rebuilds changed files and decodes the radio tracks. Allow
 several minutes and at least 4 GB of free space. Requires .NET Framework 4.
@@ -18,10 +18,10 @@ folders while the game is closed. Keep .data intact. The supplied INI sets
 the initial choices. The classic game starts with all mods off. Its Extended
 controls and Mod Loader remain available. Enable your own folders there.
 Health regenerates up to 50 and distant lights start on in the classic game.
-Set either value to 0 in the clean profile's features.ini to turn it off.
+Set either value to 0 in race-n-chase.ini beside re3.exe to turn it off.
 Open Beta has 53 switches shared across its two shortcuts. Restart when a
 change is marked pending. Canopy Shadows needs City & Roads enabled.
-Saves, settings and generated files live in %LOCALAPPDATA%\Race-n-Chase\Open Beta.
+Saves live in userfiles beside re3.exe. Generated files stay in %LOCALAPPDATA%\Race-n-Chase\Open Beta.
 The modes use separate saves. Menu Colours starts off.
 
 Based on Hezkore's re3 and x87's GTA Extended

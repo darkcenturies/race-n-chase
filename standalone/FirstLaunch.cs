@@ -140,20 +140,6 @@ namespace GtaCollection
             File.WriteAllLines(list, owned);
         }
 
-        static string ReadPath(string ini)
-        {
-            if (!File.Exists(ini)) return null;
-            bool game = false;
-            foreach (var raw in File.ReadLines(ini))
-            {
-                string line = raw.Trim();
-                if (line.StartsWith("[")) game = line.Equals("[Game]", StringComparison.OrdinalIgnoreCase);
-                if (game && line.StartsWith("DataPath=", StringComparison.OrdinalIgnoreCase))
-                    return line.Substring(9).Trim();
-            }
-            return null;
-        }
-
         static string Pick(string reason)
         {
             using (var picker = new FolderBrowserDialog())
@@ -167,8 +153,8 @@ namespace GtaCollection
         internal static string Original(string cache, string supplied, Func<string, string> pick)
         {
             string saved = BetaAssets.CheckedPath(cache, "profiles/GTA III.path");
-            string ini = BetaAssets.CheckedPath(Root, "re3betamod.ini");
-            string previous = supplied == null ? ReadPath(ini) : null;
+            RaceControl.Ensure(Root);
+            string previous = supplied == null ? RaceControl.Read(Root, "Game", "DataPath") : null;
             string original = supplied ?? previous;
             string reason = "";
             for (;;)
@@ -200,24 +186,7 @@ namespace GtaCollection
                 }
             }
             if (supplied == null && previous != original)
-            {
-                var lines = File.Exists(ini) ? File.ReadAllLines(ini).ToList() : new List<string>();
-                int game = lines.FindIndex(line => line.Trim().Equals("[Game]", StringComparison.OrdinalIgnoreCase));
-                if (game < 0) { game = lines.Count; lines.Add("[Game]"); }
-                int index = game + 1;
-                while (index < lines.Count && !lines[index].TrimStart().StartsWith("[") &&
-                       !lines[index].TrimStart().StartsWith("DataPath=", StringComparison.OrdinalIgnoreCase)) index++;
-                if (index < lines.Count && !lines[index].TrimStart().StartsWith("[")) lines.RemoveAt(index);
-                lines.Insert(index, "DataPath=" + original);
-                string pending = ini + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                try
-                {
-                    File.WriteAllLines(pending, lines, new UTF8Encoding(false));
-                    if (File.Exists(ini)) File.Replace(pending, ini, null);
-                    else File.Move(pending, ini);
-                }
-                finally { if (File.Exists(pending)) File.Delete(pending); }
-            }
+                RaceControl.Write(Root, "Game", "DataPath", original);
             if (!File.Exists(saved) || File.ReadAllText(saved).Trim() != original)
                 File.WriteAllText(saved, original + Environment.NewLine);
             return original;

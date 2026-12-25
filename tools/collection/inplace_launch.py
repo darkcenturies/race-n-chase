@@ -1,0 +1,73 @@
+"""Read classic game files in place and keep control in race-n-chase.ini."""
+from pathlib import Path
+
+from tools.collection.prepare_re3 import replace_once
+
+SOURCE = Path(__file__).resolve().parents[2] / "src/mod_api"
+
+
+def patch(engine):
+    extras = engine / "src/extras"
+    for name in ("GameDataPath.cpp", "GameDataPath.h"):
+        (extras / name).write_bytes((SOURCE / name).read_bytes())
+
+    files = engine / "src/core/FileMgr.cpp"
+    text = files.read_text(encoding="latin-1")
+    if "GameDataPath.h" not in text:
+        text = '#include "GameDataPath.h"\n' + text
+        text = replace_once(
+            text,
+            "const auto worldFile=worldReadMode ? Gta2kUpstateFile(filename) : std::string(filename);\n"
+            "\tmyfiles[fd].file = fcaseopen(worldFile.c_str(), realmode);",
+            "const auto worldFile=worldReadMode ? Gta2kUpstateFile(filename) : std::string(filename);\n"
+            "\tmyfiles[fd].file = fcaseopen(Re3GameDataPath(worldFile.c_str(), worldReadMode), realmode);",
+        )
+        files.write_text(text, encoding="latin-1")
+
+    stream = engine / "src/core/CdStream.cpp"
+    text = stream.read_text(encoding="latin-1")
+    if "GameDataPath.h" not in text:
+        text = '#include "GameDataPath.h"\n' + text
+        text = replace_once(
+            text,
+            "gImgFiles[gNumImages] = CreateFile(ModLoader_GetCdStreamPath_Unsafe(path),",
+            "gImgFiles[gNumImages] = CreateFile(Re3GameDataPath(ModLoader_GetCdStreamPath_Unsafe(path), true),",
+        )
+        stream.write_text(text, encoding="latin-1")
+
+    loader = engine / "src/extras/modloader.cpp"
+    text = loader.read_text(encoding="latin-1")
+    if "GameDataPath.h" not in text:
+        text = '#include "GameDataPath.h"\n' + text
+        text = replace_once(
+            text,
+            "        return modloader_re3_share.callback_table->GetCdStreamPath_Unsafe(filepath);\n    return filepath;",
+            "        return Re3GameDataPath(modloader_re3_share.callback_table->GetCdStreamPath_Unsafe(filepath), true);\n"
+            "    return Re3GameDataPath(filepath, true);",
+        )
+        text = replace_once(
+            text,
+            "        return modloader_re3_share.callback_table->GetCdDirectoryPath_Unsafe(filepath);\n	return filepath;",
+            "        return Re3GameDataPath(modloader_re3_share.callback_table->GetCdDirectoryPath_Unsafe(filepath), true);\n"
+            "	return Re3GameDataPath(filepath, true);",
+        )
+        loader.write_text(text, encoding="latin-1")
+
+    settings = engine / "src/core/re3.cpp"
+    text = settings.read_text(encoding="latin-1")
+    if "race-n-chase.ini" not in text:
+        text = '#include "GameDataPath.h"\n' + text
+        text = text.replace('mINI::INIFile featuresIni("features.ini");',
+                            'mINI::INIFile featuresIni(Re3ControlIniPath());')
+        settings.write_text(text, encoding="latin-1")
+
+    win = engine / "src/skel/win/win.cpp"
+    text = win.read_text(encoding="latin-1")
+    if "Re3UserFilesFolder" not in text:
+        text = '#include "GameDataPath.h"\n' + text
+        text = replace_once(
+            text,
+            '\tstrcpy(szUserFiles, "userfiles");\n#else\n\tstrcpy(szUserFiles, "userfiles");\n#endif',
+            '\tstrcpy(szUserFiles, Re3UserFilesFolder());\n#else\n\tstrcpy(szUserFiles, Re3UserFilesFolder());\n#endif',
+        )
+        win.write_text(text, encoding="latin-1")

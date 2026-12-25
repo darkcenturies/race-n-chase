@@ -63,7 +63,7 @@ The root **re3.exe** is the source-built game. **modloader.asi**, **OpenAL32.dll
 | GTA III Beta Demo | `--demo` | E3 demo |
 | GTA III Beta | `--story` | Story |
 
-Following [FulGer's first-launch convention](https://github.com/FulGerNet/III-beta/blob/v0.2.0/README.md), choose the classic GTA III root once. Keep the installation available. The engine saves `DataPath` under `[Game]` in `re3betamod.ini` beside the executable and asks again for missing or incompatible data. Canceling leaves the saved selection intact.
+Following [FulGer's first-launch convention](https://github.com/FulGerNet/III-beta/blob/v0.2.0/README.md), choose the classic GTA III root once. Keep the installation available. The engine saves `DataPath` under `[Game]` in `race-n-chase.ini` beside the executable and asks again for missing or incompatible data. Canceling leaves the saved selection intact. That file is the global control: the banner, Extended features and cutscene blur or stop-motion. Classic reads the original game files in place.
 
 Each shortcut opens the same executable. After folder selection the first instance calls `Process.Start` once for a game instance of the same root executable and waits for its exit code. The game instance stages data, owns the session lock, initializes Mod Loader and runs the native game. Beta contributes the mod selection and missions. Live resource changes stay in the game process.
 

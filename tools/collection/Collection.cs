@@ -594,6 +594,25 @@ namespace GtaCollection
         internal static void StageCleanFeatures(Edition edition, bool stock, string editionProfile, string scratch)
         {
             if (edition.Engine != "re3" || (!edition.IsClean && !stock)) return;
+#if RNC_STANDALONE
+            string package = AppDomain.CurrentDomain.BaseDirectory;
+            RaceControl.Ensure(package);
+            string previous = Path.Combine(editionProfile, "features.ini");
+            if (File.Exists(previous))
+            {
+                foreach (string raw in File.ReadAllLines(previous))
+                {
+                    string line = raw.Trim();
+                    int split = line.IndexOf('=');
+                    if (split <= 0 || line.StartsWith("[")) continue;
+                    string key = line.Substring(0, split).Trim();
+                    string current = RaceControl.Read(package, "Features", key);
+                    string fallback = key == "HealthRegenerationUpToHalf" || key == "EnableDistantLights" ? "1" : "0";
+                    if (String.IsNullOrEmpty(current) || current == fallback)
+                        RaceControl.Write(package, "Features", key, line.Substring(split + 1).Trim());
+                }
+            }
+#else
             string target = Path.Combine(scratch, "features.ini");
             if (File.Exists(target)) return;
             const string defaults = "[Features]\r\nHealthRegenerationUpToHalf=1\r\nEnableDistantLights=1\r\n";
@@ -605,6 +624,25 @@ namespace GtaCollection
             string custom = File.ReadAllText(settings);
             string session = custom == defaults ? defaults : defaults + custom;
             File.WriteAllText(target, session, new UTF8Encoding(false));
+#endif
+        }
+
+        static void RecoverStandalonePlay(string play, string profileSaves)
+        {
+            if (!Directory.Exists(play)) return;
+            string leftover = Path.Combine(play, "userfiles");
+            string classic = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "userfiles", "classic");
+            if (Directory.Exists(leftover))
+            {
+                string dest = Directory.Exists(classic) || Directory.Exists(profileSaves) ? profileSaves : classic;
+                if (!Directory.Exists(dest))
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                    Directory.Move(leftover, dest);
+                }
+            }
+            if (!Directory.Exists(leftover))
+                Directory.Delete(play, true);
         }
 
         static void StageRuntime(Dictionary<string, string> files, string runtime, string engine)
@@ -1351,6 +1389,10 @@ namespace GtaCollection
             string scratch = Path.Combine(Root, ".play", stock || edition.IsClean ? edition.Engine : (Array.IndexOf(Editions, edition) + 1).ToString());
 #endif
             string legacy = scratch;
+#if RNC_STANDALONE
+            string package = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+            bool inplace = true;
+#endif
             bool direct = edition.ContentPreset == "GTA III Beta" && !configure && !stock &&
                 BetaMount.Supported(Root, edition.Engine);
 #if INTEGRATED_BETA
@@ -1363,6 +1405,9 @@ namespace GtaCollection
             if (prepareOnly && !direct)
                 throw new InvalidOperationException("Preparing a Beta requires the streaming plugin and a normal profile.");
             if (direct) scratch = Path.Combine(Root, ".cache", "Beta", edition.IsBetaStory && !delivery ? "Story" : "Demo");
+#if RNC_STANDALONE
+            if (!direct) scratch = Root;
+#endif
             // Both upstream Windows builds reserve 128 bytes for the working directory.
             if (System.Text.Encoding.Default.GetByteCount(scratch) >= 126)
                 throw new InvalidOperationException("The legacy engine needs a shorter collection path. Move the collection to a folder closer to the drive root.");
@@ -1409,8 +1454,12 @@ namespace GtaCollection
 #if PORTABLE_BETA
                 BetaSession.Recover(legacy, editionProfile);
 #else
+#if RNC_STANDALONE
+                RecoverStandalonePlay(legacy, Path.Combine(profile, "userfiles"));
+#else
                 if (Directory.Exists(legacy))
                     throw new InvalidOperationException("An interrupted session still has local files at " + legacy);
+#endif
 #endif
                 var files = new Dictionary<string, string>(Paths);
 #if !PORTABLE_BETA
@@ -1693,6 +1742,14 @@ namespace GtaCollection
                 }
 #endif
                 string sessionSaves = Path.Combine(scratch, "userfiles");
+#if RNC_STANDALONE
+                sessionSaves = Path.Combine(package, "userfiles", stock || edition.IsClean ? "classic" :
+                    edition.IsBetaStory ? "story" : "demo");
+                Directory.CreateDirectory(Path.GetDirectoryName(sessionSaves));
+                if (!Directory.Exists(sessionSaves) && Directory.Exists(saves))
+                    Directory.Move(saves, sessionSaves);
+                saves = sessionSaves;
+#endif
                 bool betaWeaponHudStaged = false;
                 var interfaceParts = !stock && !configure && PortableBeta.Active(edition)
                     ? BetaInterfaceParts(edition, available, enabled) : new List<Mod>();
@@ -1709,6 +1766,16 @@ namespace GtaCollection
 #endif
                     if (!reuse)
                     {
+#if RNC_STANDALONE
+                        if (inplace && !direct)
+                        {
+                            foreach (var key in files.Keys.Where(k => {
+                                string source = files[k];
+                                return BetaOriginal.Original != null && Under(source, BetaOriginal.Original);
+                            }).ToList())
+                                files.Remove(key);
+                        }
+#endif
                         Directory.CreateDirectory(scratch);
 #if PORTABLE_BETA
                         var blue = edition.IsBetaStory && !stock && !configure
@@ -1976,6 +2043,10 @@ namespace GtaCollection
                         WorkingDirectory = scratch, UseShellExecute = false, Arguments = spawnCar == null ? "" : "-spawncar " + spawnCar
                     };
                     start.EnvironmentVariables["GTA_COLLECTION_DELIVERY"] = delivery ? "1" : "0";
+#if RNC_STANDALONE
+                    start.EnvironmentVariables["GTA_COLLECTION_CACHE"] = Root;
+                    start.EnvironmentVariables["GTA_COLLECTION_USERFILES"] = sessionSaves;
+#endif
                     start.EnvironmentVariables["GTA_COLLECTION_LINKED_BETA"] = direct ? "1" : "0";
                     start.EnvironmentVariables["GTA_COLLECTION_BETA_STORY"] = edition.IsBetaStory && !stock && !configure ? "1" : "0";
                     // Resolve the voice even on an off launch so the live switch can enable it.
@@ -2061,7 +2132,11 @@ namespace GtaCollection
 #else
                     if (direct) BetaSession.Remember(scratch, profile);
 #endif
+#if RNC_STANDALONE
+                    Directory.CreateDirectory(sessionSaves);
+#else
                     if (Directory.Exists(saves)) Directory.Move(saves, sessionSaves);
+#endif
                     if (direct) mount.Started = true;
                     string ini = edition.Engine + ".ini";
                     string oldIni = Path.Combine(profile, ini);
@@ -2182,9 +2257,13 @@ namespace GtaCollection
                 {
                     foreach (var handle in handles) handle.Dispose();
                     // A failed save move leaves the session intact for recovery.
+#if RNC_STANDALONE
+                    if (direct) mount.Close();
+#else
                     if ((!direct || mount.Started) && Directory.Exists(sessionSaves)) Directory.Move(sessionSaves, saves);
                     if (direct) mount.Close();
                     else Directory.Delete(scratch, true);
+#endif
                 }
             }
         }

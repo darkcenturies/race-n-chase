@@ -298,6 +298,8 @@ def prepare(cache, engine, librw, ancestor, output, *, collection_host=False, in
                 (engine_root / "src/skel/win/gta3.ico").write_bytes(icon.read_bytes())
             patch_photo_camera(engine_root)
             patch_cutscene_settings(engine_root)
+            from tools.collection.inplace_launch import patch as patch_inplace_launch
+            patch_inplace_launch(engine_root)
         write_sources(tree / "modloader", loader)
         receipt = {"hezkore": ENGINE, "librw": LIBRW, "engine_ancestor": ANCESTOR,
                    "extended": revision, "backend": "D3D9", "integrated_beta": integrated_beta,
