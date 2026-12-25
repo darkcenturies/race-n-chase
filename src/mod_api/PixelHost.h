@@ -11,6 +11,8 @@ class CEntity;
 void Re3PixelFixtureLight(CEntity*,int,const CVector&,float,float,float,float);
 void Re3PixelHostInit();
 void Re3PixelBeginWorld();
+bool Re3PixelFog();
+bool Re3PixelRain();
 #ifdef RW_D3D11
 void Re3PixelAtmosphere(bool lightning);
 void Re3PixelD3D11EndWorldProjection();

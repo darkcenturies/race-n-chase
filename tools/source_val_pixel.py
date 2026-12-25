@@ -4,6 +4,36 @@ def one(text,old,new):
     if text.count(old)!=1:raise ValueError('Pinned PixelGFX host insertion differs: '+old[:80])
     return text.replace(old,new)
 
+def patch_weather(files):
+    for name, anchor, replacement in (
+        ("Weather", "void CWeather::RenderRainStreaks(void)\n{",
+         "void CWeather::RenderRainStreaks(void)\n{\n\tif(Re3PixelRain())return;"),
+        ("Particle", "bool canDraw = true;", "bool canDraw = i != PARTICLE_RAINDROP_2D || !Re3PixelRain();"),
+        ("PointLights", "fogginess = aLights[i].fogType == FOG_NORMAL ? CWeather::Foggyness : 1.0f;",
+         "if(Re3PixelFog() && aLights[i].fogType == FOG_NORMAL)continue;\n\t\t"
+         "fogginess = aLights[i].fogType == FOG_NORMAL ? CWeather::Foggyness : 1.0f;"),
+    ):
+        path = f"src/renderer/{name}.cpp"
+        text = one(files[path].decode("latin1"), anchor, replacement)
+        files[path] = ('#include "PixelHost.h"\n' + text).encode("latin1")
+    path = "vendor/librw/src/d3d/d3ddevice.cpp"
+    files[path] = patch_distance_fog(files[path].decode("latin1")).encode("latin1")
+
+
+def patch_distance_fog(text):
+    text = one(text, "D3dShaderState d3dShaderState;", """D3dShaderState d3dShaderState;
+static bool pixelWeatherFog;
+void setPixelWeatherFog(bool enabled)
+{
+    if(pixelWeatherFog != enabled) d3dShaderState.fogDirty = true;
+    pixelWeatherFog = enabled;
+}""")
+    text = one(text, "d3ddevice->SetVertexShaderConstantF(VSLOC_fogData, (float*)&d3dShaderState.fogData, 1);",
+               "auto fog = d3dShaderState.fogData;\n\t\tif(pixelWeatherFog) fog.disable = 1.0f;\n"
+               "\t\td3ddevice->SetVertexShaderConstantF(VSLOC_fogData, (float*)&fog, 1);")
+    return text
+
+
 def patch(files,native_d3d9=True):
     name='src/renderer/Rubbish.cpp';text=files[name].decode('latin1')
     text=one(text,'\t\t\t\tint v = TempBufferVerticesStored;',
@@ -151,6 +181,7 @@ float Re3FixtureCoronaRange(CEntity* entity,float authored,const CVector& positi
     text=one(text,'CRenderer::RenderOneBuilding(CEntity *ent, float camdist)\n{','CRenderer::RenderOneBuilding(CEntity *ent, float camdist)\n{\n    if(Re3PixelReplaceBeam(ent))return;\n    Re3PixelSelectWorldEmission(ent);')
     files[name]=('#include "PixelHost.h"\n'+text).encode('latin1')
     if not native_d3d9:return
+    patch_weather(files)
     name='vendor/librw/src/d3d/d3ddevice.cpp';text=files[name].decode('latin1')
     text=one(text,'D3d9Globals d3d9Globals;','D3d9Globals d3d9Globals;\nvoid* (*re3PixelDepthProvider)(Camera*,void*)=nil;\nvoid (*re3PixelReleaseProvider)()=nil;')
     text=one(text,'\t\tsetDepthSurface(natras->texture);','\t\tsetDepthSurface(re3PixelDepthProvider?re3PixelDepthProvider(cam,natras->texture):natras->texture);')

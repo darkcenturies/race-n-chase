@@ -1538,15 +1538,15 @@ int CollectionModMenu::ListIndex(unsigned row)
 }
 #endif
 
-void CollectionModMenu::Scroll(int screen)
+bool CollectionModMenu::Scroll(int screen)
 {
-    if (modifications == MENUPAGE_NONE) return;
+    if (modifications == MENUPAGE_NONE) return false;
     if (screen != modifications) {
 #ifndef COLLECTION_MENU_VICE
         dragging = false;
 #endif
         if (screen == configuration) firstMod = 0;
-        return;
+        return false;
     }
     auto* pad = CPad::GetPad(0);
     static std::string search;
@@ -1571,12 +1571,17 @@ void CollectionModMenu::Scroll(int screen)
     }
 #ifndef COLLECTION_MENU_VICE
     ListInput(changed);
+    // The catalog owns its viewport. Do not scroll the native menu behind it
+    // or interpret the same wheel tick as a priority adjustment.
+    return dragging || pad->GetMouseWheelUp() || pad->GetMouseWheelDown() ||
+           pad->GetPageUpJustDown() || pad->GetPageDownJustDown();
 #else
-    if (listOrder.size() <= visibleMods) return;
+    if (listOrder.size() <= visibleMods) return false;
     if (pad->GetMouseWheelUpJustDown())
         firstMod = ModOffset(firstMod - 1);
     if (pad->GetMouseWheelDownJustDown())
         firstMod = ModOffset(firstMod + 1);
+    return false;
 #endif
 }
 
@@ -1786,7 +1791,7 @@ const char* CollectionModMenu::StreamFile(const char*,bool) { return nullptr; }
 void CollectionModMenu::SelectSceneAssets(bool) {}
 bool CollectionModMenu::AppearanceFileEnabled(const char*) { return true; }
 void CollectionModMenu::Install() {}
-void CollectionModMenu::Scroll(int) {}
+bool CollectionModMenu::Scroll(int) { return false; }
 void CollectionModMenu::DrawMarks(const char*, const wchar*, float, float) {}
 void CollectionModMenu::ChangeMark(const char*, bool) {}
 const char* CollectionModMenu::DependencyHint(const char*) { return ""; }

@@ -52,7 +52,7 @@ def patch(engine):
                    cwd=engine, check=True)
     from tools.collection import beta_body
     beta_body.patch(engine)
-    for name in ("BetaGrade.inc", "BetaTiles.inc", "BetaVisuals.inc"):
+    for name in ("BetaGrade.inc", "ColourPreset.h", "PresetGrade.inc", "BetaTiles.inc", "BetaVisuals.inc"):
         (engine / "src/extras" / name).write_bytes((SOURCE / name).read_bytes())
 
 

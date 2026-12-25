@@ -1,0 +1,35 @@
+"""Private GTA III Forever inputs from the reviewed Harbor Nights Collection build."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from xml.etree import ElementTree as ET
+
+from tools.collection.harbor_night import stage
+from verify import digest, require
+
+PIXEL = "d4df8103675c499f58731329a8fed2c260aa7c5368ea21a6cf6b2cc52013e760"
+SETTINGS = "4ae0c259a2f02f32bf6b6cd885087e08f15b0dca317e9d9a2e24f37e895934dc"
+
+
+def add(root, manifest, collection):
+    """Keep the original four Harbor data overrides out of Classic and Beta."""
+    def put(relative, data):
+        src = "modloader/.data/forever/" + relative
+        target = root / src
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        ET.SubElement(manifest, "file", path="modloader/" + relative, src=src, sha=digest(target))
+
+    shared = collection / "modloader/shared/PixelGFX"
+    for filename, expected in (("native/PixelGFX.val", PIXEL), ("PixelGFX.ini", SETTINGS)):
+        source = shared / filename
+        require(digest(source) == expected, "Use the reviewed Collection PixelGFX input " + filename)
+        put("shared/PixelGFX/" + filename, source.read_bytes())
+    put("shared/PixelGFX/mod.xml",
+        b'<mod schema="1" id="pixelgfx" name="PixelGFX" engines="re3" feature="pixelgfx" />\n')
+    with TemporaryDirectory(dir=root.parent) as temp:
+        pack = Path(temp) / "pack"
+        stage(collection, pack)
+        harbor = pack / "modloader/GTA III Harbor Nights Forever"
+        for file in sorted(harbor.rglob("*")):
+            if file.is_file():
+                put("GTA III Forever/" + file.relative_to(harbor).as_posix(), file.read_bytes())

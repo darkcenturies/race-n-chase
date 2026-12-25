@@ -49,7 +49,7 @@ python -B missions.py --work $work --game $game
 python -B -m standalone.build $assets $game $header $folder $zip --source-work $work --collection $collection
 ```
 
-Use the private Collection installation for **$collection** and the [pinned title artwork](https://github.com/darkcenturies/race-n-chase-collection/blob/3c7a9792f67939570727e1d81ccf19ae400cb992/assets/editions/iii-beta/magazine/title.ppm) for **$title**. The private builder requires the generated magazine title. Ordinary source builds without the artwork omit that replacement. The [supplement](../standalone/additions.json) names the 148 permitted model and texture inputs and pins each hash. The Collection executable, profiles and other files are excluded.
+Use the private Collection installation for **$collection** and the [pinned title artwork](https://github.com/darkcenturies/race-n-chase-collection/blob/3c7a9792f67939570727e1d81ccf19ae400cb992/assets/editions/iii-beta/magazine/title.ppm) for **$title**. The private builder requires the generated magazine title. Ordinary source builds without the artwork omit that replacement. The [supplement](../standalone/additions.json) names the 148 permitted model and texture inputs and pins each hash. [Forever staging](../standalone/forever.py) checks the Collection PixelGFX module, configuration and classic weather and particle tables against pinned hashes. The Harbor Nights presets and window replacement rules come from Collection revision `b349783f`. The Collection executable and profiles are excluded.
 
 [Source preparation](../standalone/source.py) compiles the game, Mod Loader and eight plugins and records their hashes and source revision in **compiled.json**. Keep this local record with the ZIP, SHA-256 sidecar and per-file manifest. The [packager](../standalone/build.py) requires all ten outputs. It uses the repository preset and reads mod assets, the trainer and required runtime libraries from the locked archive. It checks Defender Antivirus and real-time protection before and after each scan, scans the complete staging folder and compares its contents before ZIP creation. A passing build is only a private candidate. Follow the [release checklist](../PUBLISHING.md) and stop on any detection.
 
@@ -62,6 +62,7 @@ The root **re3.exe** is the source-built game. **modloader.asi**, **OpenAL32.dll
 | Race'n'Chase | `--stock` or no argument | Classic |
 | GTA III Beta Demo | `--demo` | E3 demo |
 | GTA III Beta | `--story` | Story |
+| GTA III Forever | `--forever` | Harbor Nights |
 
 Following [FulGer's first-launch convention](https://github.com/FulGerNet/III-beta/blob/v0.2.0/README.md), choose the classic GTA III root once. Keep the installation available. The engine saves `DataPath` under `[Game]` in `race-n-chase.ini` beside the executable and asks again for missing or incompatible data. Canceling leaves the saved selection intact. That file is the global control: the banner, Extended features and cutscene blur or stop-motion. Classic reads the original game files in place.
 
@@ -74,13 +75,14 @@ The **modloader** directory contains 53 shared features, the E3 mission and a pr
 Use an isolated, Defender-checked staging folder. Run each profile twice on the same cache to exercise first launch and restart. Verification uses the hidden D3D9 renderer, silent audio and internal controller input. The supplied classic installation is used only for the test session.
 
 ```powershell
-foreach ($mode in '--stock', '--story', '--demo', '--stock', '--story', '--demo') {
+$env:RNC_VERIFY_SCROLL = '1'
+foreach ($mode in '--stock', '--forever', '--story', '--demo', '--stock', '--forever', '--story', '--demo') {
     & .\re3.exe $mode --test $game verify | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Campaign verification failed for $mode" }
 }
 ```
 
-Check fresh `verify-result.txt` reports under `.test` for Classic and `.test/.cache/Beta/Story` and `.test/.cache/Beta/Demo` for the two Beta modes. Expect 80 missions for each campaign, one for Demo, matching settings, a captured frame and movement over 0.5 units. Graphics logs should appear in the corresponding `userfiles/classic`, `userfiles/story` and `userfiles/demo` folders beside the player.
+Check fresh `verify-result.txt` reports under `.test` for Classic, `.test/.cache/Forever` for Forever and `.test/.cache/Beta/Story` and `.test/.cache/Beta/Demo` for the two Beta modes. Expect 80 missions for each campaign, one for Demo, matching settings, a captured frame and movement over 0.5 units. Graphics logs should appear in the corresponding `userfiles/classic`, `userfiles/forever`, `userfiles/story` and `userfiles/demo` folders beside the player. Check `verify-scroll.txt` for two steps down and one up, `verify-settings.txt` for each overflowing settings page and `verify-pixel.txt` for live switching. With MSAA off, expect PixelGFX ready on Forever and off by default on Classic.
 
 ### Mod priorities
 

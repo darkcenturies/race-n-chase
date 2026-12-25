@@ -23,11 +23,18 @@ namespace GtaCollection
         internal const string ModId = "pixelgfx";
         internal const string RuntimeFile = "gta-2k.ini";
 
-        internal static string[] Settings(Mod provider)
+        internal static string[] Settings(Mod provider, string profilePath)
         {
             if (provider == null) return null;
             var path = Path.Combine(Path.GetDirectoryName(provider.AssetRoot), "PixelGFX.ini");
             if (!File.Exists(path)) return null;
+            var defaults = ReadSection(path);
+            if (!File.Exists(profilePath)) return defaults;
+            return Merge(defaults, ReadControls(ReadSection(profilePath)));
+        }
+
+        static string[] ReadSection(string path)
+        {
             var settings = File.ReadAllLines(path);
             var headers = settings.Select(line => line.Trim()).Where(line => line.StartsWith("[")).ToArray();
             if (headers.Length != 1 || !headers[0].Equals("[PixelGFX]", StringComparison.OrdinalIgnoreCase))
@@ -56,7 +63,7 @@ namespace GtaCollection
             return result;
         }
 
-        // Only numeric controls are shared. Each game retains its own on/off switch.
+        // The profile overrides numeric controls only. Mod Loader owns the master switch.
         static readonly HashSet<string> Controls = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "betterSky", "clouds", "heightFog", "bloom", "sunShadows", "cloudsStyle", "cloudsVolumeLook",
             "cloudPaintedQuality", "cloudVolumeSAQuality", "cloudVolumeRealQuality", "bloomIntensity",
@@ -86,7 +93,13 @@ namespace GtaCollection
             return item.Key + "=" + item.Value.ToString(CultureInfo.InvariantCulture);
         }
 
-        internal static void SaveControls(string scratch, Mod provider, string[] initial)
+        static string[] Merge(IEnumerable<string> lines, Dictionary<string, decimal> changes)
+        {
+            return lines.Where(line => !changes.ContainsKey(line.Split('=')[0].Trim()))
+                .Concat(changes.Select(ControlLine)).ToArray();
+        }
+
+        internal static void SaveControls(string scratch, string path, string[] initial)
         {
             string marker = Path.Combine(scratch, "collection-pixel-edited");
             if (!File.Exists(marker) || initial == null) return;
@@ -96,18 +109,16 @@ namespace GtaCollection
                 .ToDictionary(item => item.Key, item => item.Value, StringComparer.OrdinalIgnoreCase);
             if (changes.Count == 0) return;
 
-            // Merge only edited keys so another open game's unrelated changes survive.
-            var path = Path.Combine(Path.GetDirectoryName(provider.AssetRoot), "PixelGFX.ini");
+            // Re-read under the lock to keep other edits to this profile.
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
             using (var guard = new System.Threading.Mutex(false, @"Local\GTAForeverCollectionPixelGFX"))
             {
                 try { guard.WaitOne(); }
                 catch (System.Threading.AbandonedMutexException) { }
                 try
                 {
-                    var current = Settings(provider);
-                    if (current == null) return;
-                    File.WriteAllLines(marker, current.Where(line => !changes.ContainsKey(line.Split('=')[0].Trim()))
-                        .Concat(changes.Select(ControlLine)));
+                    var current = File.Exists(path) ? ReadSection(path) : new[] { "[PixelGFX]" };
+                    File.WriteAllLines(marker, Merge(current, changes));
                     Collection.ReplaceFile(marker, path);
                 }
                 finally { guard.ReleaseMutex(); }
@@ -125,7 +136,7 @@ namespace GtaCollection
             string destination = nativeGta2000 ? Path.Combine(workingDirectory, "modloader", "valkyrie-pixelgfx") :
                 Path.Combine(workingDirectory, "native", "PixelGFX");
             Directory.CreateDirectory(destination);
-            File.Copy(source, Path.Combine(destination, nativeGta2000 ? "gta2k-pixelgfx.val" : "PixelGFX.val"));
+            Collection.ReplaceFile(source, Path.Combine(destination, nativeGta2000 ? "gta2k-pixelgfx.val" : "PixelGFX.val"));
         }
     }
 }

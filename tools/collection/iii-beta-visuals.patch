@@ -166,7 +166,7 @@ diff --git a/src/extras/postfx.cpp b/src/extras/postfx.cpp
  		rw::d3d::destroyPixelShader(contrast_PS);
  		contrast_PS = nil;
  	}
-@@ -636,6 +644,83 @@
+@@ -636,6 +644,84 @@
  	}else
  		bJustInitialised = true;
  
@@ -180,7 +180,7 @@ diff --git a/src/extras/postfx.cpp b/src/extras/postfx.cpp
 +// The E3 grade is independent of the player's native motion blur preference.
 +void BetaRenderColourOnly(RwCamera* cam, uint32 red, uint32 blue)
 +{
-+    if (!betaFilterEnabled) return;
++    if (!ActiveColourGrade()) return;
 +    if (!CPostFX::pFrontBuffer) CPostFX::Open(cam);
 +    DefinedState();
 +    BetaRenderColour(cam, red, blue, MOTION_BLUR_NONE, false);
@@ -191,7 +191,7 @@ diff --git a/src/extras/postfx.cpp b/src/extras/postfx.cpp
 +    // Keep the ungraded blur history and the original frame for both passes.
 +    const bool gameplaySky = !scriptedIntro && !CCutsceneMgr::IsRunning() &&
 +        TheCamera.m_ScreenReductionPercentage <= 0.0f && (type == MOTION_BLUR_NONE || type == MOTION_BLUR_LIGHT_SCENE);
-+    if(betaFilterEnabled && betaGrade){
++    if(ActiveColourGrade()){
 +        CPostFX::GetBackBuffer(cam);
 +        RwRenderStateSet(rwRENDERSTATEFOGENABLE, (void*)FALSE);
 +        RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void*)rwFILTERNEAREST);
@@ -208,16 +208,17 @@ diff --git a/src/extras/postfx.cpp b/src/extras/postfx.cpp
 +        const float skySpan = Abs(CTimeCycle::GetSkyTopBlue() - CTimeCycle::GetSkyTopRed());
 +        const float overcast = 1.f - Min(1.f, skySpan / 45.f);
 +        const float daylight = Min(1.f, Max(0.f, Min(hour - 6.f, 18.5f - hour)));
-+        const float correction[4]={dim*warmth*(0.35f+0.65f*amber),hour,overcast,daylight};
++        float correction[4]={dim*warmth*(0.35f+0.65f*amber),hour,overcast,daylight};
++        if (!betaFilterEnabled) colourPreset.evaluate(hour, correction);
 +        float oldCorrection[4]={};
 +        rw::d3d::d3ddevice->GetPixelShaderConstantF(12,oldCorrection,1);
 +        rw::d3d::d3ddevice->SetPixelShaderConstantF(12,correction,1);
 +        auto* previousPS = rw::d3d::im2dOverridePS;
-+        rw::d3d::im2dOverridePS = betaGrade;
++        rw::d3d::im2dOverridePS = ActiveColourGrade();
 +        RwIm2DRenderIndexedPrimitive(rwPRIMTYPETRILIST, Vertex, 4, Index, 6);
 +        BetaObserveGrade();
 +        // Reuse the main camera depth. No INTZ dependency or additional target.
-+        if(gameplaySky && betaCloud && daylight > 0.f && CTimeCycle::GetSkyTopBlue() > CTimeCycle::GetSkyTopRed() + 30){
++        if(betaFilterEnabled && gameplaySky && betaCloud && daylight > 0.f && CTimeCycle::GetSkyTopBlue() > CTimeCycle::GetSkyTopRed() + 30){
 +            const float gradient[8] = {
 +                CTimeCycle::GetSkyTopRed()/255.f, CTimeCycle::GetSkyTopGreen()/255.f,
 +                CTimeCycle::GetSkyTopBlue()/255.f, CClouds::ms_horizonZ,

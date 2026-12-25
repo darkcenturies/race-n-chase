@@ -11,7 +11,7 @@ from xml.etree import ElementTree as ET
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from .source import binaries, inputs
-from . import additions
+from . import additions, forever
 from tools.collection.build import check_player_hold, scan_defender, verify_re3_release, write_profile_shortcuts
 from verify import HERE, HOST, PRESET, digest, require
 from .recipes import Recipes, digest as sha
@@ -29,6 +29,7 @@ LAUNCH = {
     "Race'n'Chase.lnk": "--stock",
     "GTA III Beta Demo.lnk": "--demo",
     "GTA III Beta.lnk": "--story",
+    "GTA III Forever.lnk": "--forever",
 }
 DATA = "modloader/.data/"
 HUD_NOTE = b"Beta HUD is built into the player. Toggle it under Mod Loader > Modifications.\r\n"
@@ -233,6 +234,10 @@ def build(pair, base, header, root, output, source_work=None, collection=None):
     with TemporaryDirectory(dir=root.parent) as temp, ZipFile(pair) as archive:
         work = Path(temp)
         stage(archive, base, root, work, compiled, player, extra)
+        layout_file = work / "layout.gz"
+        manifest = ET.fromstring(gzip.decompress(layout_file.read_bytes()))
+        forever.add(root, manifest, collection)
+        layout_file.write_bytes(gzip.compress(ET.tostring(manifest, encoding="utf-8"), mtime=0))
         compile_support(root, work, header, archive.read("credits.txt"))
     verify_tree(root, player)
     verify_re3_release(root / "re3.exe", player)

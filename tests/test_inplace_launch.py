@@ -30,7 +30,7 @@ class InPlaceLaunchTests(unittest.TestCase):
         self.assertIn("if (!Directory.Exists(leftover))", launcher)
         self.assertIn("Classic reads the prepared cache and DataPath in place.", launcher)
         self.assertIn("File.Copy(configSource, stagedConfig, true);", launcher)
-        self.assertIn("StageInPlaceLoader(scratch, enabled);", launcher)
+        self.assertIn("StageInPlaceLoader(scratch, enabled, availablePixel != null);", launcher)
         self.assertIn("ExcludeAllMods=true", launcher)
         self.assertIn("IgnoreAllMods=", launcher)
         self.assertIn('"txd"', launcher)

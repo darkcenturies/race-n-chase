@@ -2,6 +2,8 @@
 // a menu change only publish a shader after all its inputs are available.
 #include "BetaPress.h"
 #include "BetaGrade.inc"
+#include "ColourPreset.h"
+#include "PresetGrade.inc"
 #include "BetaTiles.inc"
 namespace rw { namespace d3d9 { void* betaTiles = nil; } }
 extern bool BetaLightGlowsEnabled();
@@ -9,6 +11,12 @@ extern bool BetaNoLightStreaks();
 extern bool BetaHeadlightFlaresEnabled();
 static void *betaGrade, *betaCloud, *betaTileShader;
 static bool betaFilterEnabled;
+static ColourPreset colourPreset;
+static void* presetShader;
+
+static void* ActiveColourGrade() {
+    return betaFilterEnabled ? betaGrade : presetShader;
+}
 static unsigned betaGradeFrames;
 
 bool BetaColourFilterMatches(bool enabled)
@@ -56,6 +64,10 @@ bool BetaApplyVisual(const char* id, bool enabled)
 
 static void BetaVisualsOpen()
 {
+    if (!presetShader && colourPreset.load()) {
+        presetShader = rw::d3d::createPixelShader(const_cast<BYTE*>(presetCode));
+        if (!presetShader) debug("Could not initialise colour filter preset\n");
+    }
     for (const char* id : {"e3-colour-filter", "e3-lit-tiles"})
         if (!BetaApplyVisual(id, CollectionFeatures::Component(id, false)))
             debug("Could not initialise %s pixel shader\n", id);
@@ -65,7 +77,7 @@ static void BetaVisualsClose()
 {
     betaFilterEnabled = false;
     rw::d3d9::betaTiles = nil;
-    for (auto** shader : {&betaGrade, &betaCloud, &betaTileShader}) {
+    for (auto** shader : {&betaGrade, &betaCloud, &betaTileShader, &presetShader}) {
         if (*shader) rw::d3d::destroyPixelShader(*shader);
         *shader = nil;
     }

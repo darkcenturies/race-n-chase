@@ -358,8 +358,8 @@ bool Re3SettingsScrollInput(CMenuManager& menu){
   dragging=false;return true;
  }
  int delta=0;
- if(pad->GetMouseWheelUpJustDown())delta=-1;
- else if(pad->GetMouseWheelDownJustDown())delta=1;
+ if(pad->GetMouseWheelUp())delta=-1;
+ else if(pad->GetMouseWheelDown())delta=1;
  if(delta){
   ApplySettingsScroll(menu,re3settings::ScrollShift(menu.m_nFirstVisibleRowOnList,total,visible,delta),visible,total);
   menu.m_bShowMouse=true;return true;
@@ -373,7 +373,7 @@ bool Re3ModListInput(CMenuManager& menu){
  const float track=bottom-top,thumb=count>0?track*(std::min)(1.f,float(re3mod::ModListVisible)/count):track;
  if(maximum && pad->GetLeftMouseJustDown() && menu.m_nMousePosX>=left && menu.m_nMousePosX<=right && menu.m_nMousePosY>=top && menu.m_nMousePosY<=bottom)dragging=true;
  if(dragging){menu.m_nHoverOption=HOVEROPTION_NOT_HOVERING;if(pad->GetLeftMouse()){modFirst=re3mod::ModListFromFraction(count,(menu.m_nMousePosY-top-thumb*.5f)/(track-thumb));return true;}dragging=false;return true;}
- int delta=0;if(pad->GetMouseWheelUpJustDown())delta=-1;else if(pad->GetMouseWheelDownJustDown())delta=1;
+ int delta=0;if(pad->GetMouseWheelUp())delta=-1;else if(pad->GetMouseWheelDown())delta=1;
  else if(pad->GetPageUpJustDown())delta=-re3mod::ModListVisible;else if(pad->GetPageDownJustDown())delta=re3mod::ModListVisible;
  if(delta){modFirst=re3mod::ModListShift(modFirst,count,delta);return true;}
  const bool down=pad->GetDownJustDown() || pad->GetDPadDownJustDown() || pad->GetAnaloguePadDown();

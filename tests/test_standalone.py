@@ -17,6 +17,7 @@ class StandaloneTests(unittest.TestCase):
             "Race'n'Chase.lnk": "--stock",
             "GTA III Beta Demo.lnk": "--demo",
             "GTA III Beta.lnk": "--story",
+            "GTA III Forever.lnk": "--forever",
         })
         launcher = (SOURCE / "FirstLaunch.cs").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r'"([^"]+\.lnk)"', launcher), list(LAUNCH))

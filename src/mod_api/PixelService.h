@@ -15,7 +15,18 @@ typedef struct Re3PixelFrame {
     /* Optional tail: paused/scaled simulation time, never presentation time. */
     uint64_t simulation_ms;
     float directional[3];
+    /* Optional weather handoff. Check size before reading past directional padding. */
+    uint32_t weather_flags;
+    float outdoor_visibility;
+    /* Optional main-view movement in world metres. Zero means no sample. */
+    uint32_t wake_source;
+    float wake_position[3];
 } Re3PixelFrame;
+enum {
+    RE3_WAKE_FOOT = 1, RE3_WAKE_VEHICLE = 2,
+    RE3_PIXEL_FOG = 1, RE3_PIXEL_RAIN = 2, RE3_PIXEL_SHELTER = 4,
+    RE3_PIXEL_HANDLES_FOG = 24, RE3_PIXEL_HANDLES_RAIN = 25
+};
 typedef struct Re3PixelShadowRequest {
     uint32_t index,size;
     float eye[3],sun[3],radius;
