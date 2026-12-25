@@ -34,6 +34,14 @@ def patch(engine):
             "gImgFiles[gNumImages] = CreateFile(Re3GameDataPath(ModLoader_GetCdStreamPath_Unsafe(path), true),",
         )
         stream.write_text(text, encoding="latin-1")
+    text = stream.read_text(encoding="latin-1")
+    if "gImgFiles[gNumImages] == INVALID_HANDLE_VALUE" not in text:
+        text = replace_once(
+            text,
+            "	if ( gImgFiles[gNumImages] == NULL )\n		return false;",
+            "	if ( gImgFiles[gNumImages] == NULL || gImgFiles[gNumImages] == INVALID_HANDLE_VALUE )\n		return false;",
+        )
+        stream.write_text(text, encoding="latin-1")
 
     loader = engine / "src/extras/modloader.cpp"
     text = loader.read_text(encoding="latin-1")
@@ -211,3 +219,92 @@ def patch(engine):
             "	CVisibilityPlugins::SetClumpModelInfo(clone, this);\n",
         )
         clumps.write_text(text, encoding="latin-1")
+
+    audio_oal = engine / "src/audio/sampman_oal.cpp"
+    text = audio_oal.read_text(encoding="latin-1")
+    if "Re3Fopen" not in text:
+        text = '#include "GameDataPath.h"\n' + text
+        text = text.replace('fopen(candidate,"rb")', 'Re3Fopen(candidate,"rb")')
+        audio_oal.write_text(text, encoding="latin-1")
+
+    peds = engine / "src/peds/PedAI.cpp"
+    text = peds.read_text(encoding="latin-1")
+    if "enterAnim->hierarchy" not in text:
+        text = replace_once(
+            text,
+            "	CAnimBlendHierarchy *enterAssoc = CAnimManager::GetAnimAssociation(ASSOCGRP_STD, ANIM_STD_JACKEDCAR_LHS)->hierarchy;\n"
+            "	CAnimBlendSequence *seq = enterAssoc->sequences;",
+            "	CAnimBlendAssociation *enterAnim = CAnimManager::GetAnimAssociation(ASSOCGRP_STD, ANIM_STD_JACKEDCAR_LHS);\n"
+            "	if(enterAnim == nil || enterAnim->hierarchy == nil)\n"
+            "		return;\n"
+            "	CAnimBlendHierarchy *enterAssoc = enterAnim->hierarchy;\n"
+            "	CAnimBlendSequence *seq = enterAssoc->sequences;",
+        )
+        peds.write_text(text, encoding="latin-1")
+
+    patch_modloader_cd_paths(engine.parent / "modloader")
+
+
+def patch_modloader_cd_paths(loader):
+    backend = loader / "src/plugins/gta3/std.stream/backend.cpp"
+    if not backend.exists():
+        return
+    text = backend.read_text(encoding="latin-1")
+    if "Re3ResolveCdPath" in text:
+        return
+    helper = r'''
+// Classic keeps empty models/anim folders beside the player. Mod Loader opens
+// gta3.dir with a relative name, so a missing local archive must fall back to
+// DataPath from race-n-chase.ini.
+static bool Re3CdFileExists(const char* path)
+{
+    if(!path || !path[0]) return false;
+    const DWORD attributes = GetFileAttributesA(path);
+    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
+}
+
+static const char* Re3ResolveCdPath(const char* path)
+{
+    if(Re3CdFileExists(path)) return path;
+    char exe[MAX_PATH]{};
+    if(!GetModuleFileNameA(nullptr, exe, MAX_PATH)) return path;
+    char* slash = strrchr(exe, '\\');
+    if(!slash) return path;
+    *slash = 0;
+    char ini[MAX_PATH]{};
+    char data[MAX_PATH]{};
+    std::snprintf(ini, MAX_PATH, "%s\\race-n-chase.ini", exe);
+    GetPrivateProfileStringA("Game", "DataPath", "", data, MAX_PATH, ini);
+    if(!data[0]) return path;
+    const char* relative = path;
+    if(path[1] == ':' || path[0] == '\\' || path[0] == '/'){
+        char cwd[MAX_PATH]{};
+        GetCurrentDirectoryA(MAX_PATH, cwd);
+        const size_t root = std::strlen(cwd);
+        if(_strnicmp(path, cwd, root) == 0 && (path[root] == '\\' || path[root] == '/'))
+            relative = path + root + 1;
+        else
+            return path;
+    }
+    static thread_local char resolved[MAX_PATH]{};
+    std::snprintf(resolved, MAX_PATH, "%s\\%s", data, relative);
+    for(char* cursor = resolved; *cursor; ++cursor)
+        if(*cursor == '/') *cursor = '\\';
+    return Re3CdFileExists(resolved) ? resolved : path;
+}
+
+'''
+    text = text.replace(
+        "const char* CAbstractStreaming::GetCdStreamPath(const char* filepath_)\n",
+        helper + "const char* CAbstractStreaming::GetCdStreamPath(const char* filepath_)\n",
+        1,
+    )
+    text = text.replace(
+        "        return filepath_;\n    }\n\n    // It's abstract, ignore name but actually have a valid openable name\n    return modloader::szNullFile;\n}",
+        "        return Re3ResolveCdPath(filepath_);\n    }\n\n    // It's abstract, ignore name but actually have a valid openable name\n    return modloader::szNullFile;\n}",
+        1,
+    )
+    if "Re3ResolveCdPath" not in text:
+        raise ValueError("Mod Loader CD path resolver was not applied")
+    backend.write_text(text, encoding="latin-1")
+
