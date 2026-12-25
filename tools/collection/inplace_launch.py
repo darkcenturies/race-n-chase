@@ -122,3 +122,40 @@ def patch(engine):
         text = text.replace("sf_open(path, SFM_READ, &m_soundInfo)",
                             "sf_open(Re3GameDataPath(path, true), SFM_READ, &m_soundInfo)")
         audio.write_text(text, encoding="latin-1")
+
+    txd = engine / "src/rw/TxdStore.cpp"
+    text = txd.read_text(encoding="latin-1")
+    if "if(def && def->texDict)" not in text:
+        text = replace_once(
+            text,
+            "CTxdStore::SetCurrentTxd(int slot)\n{\n	RwTexDictionarySetCurrent(GetSlot(slot)->texDict);\n}",
+            "CTxdStore::SetCurrentTxd(int slot)\n{\n"
+            "	TxdDef *def = slot >= 0 ? GetSlot(slot) : nil;\n"
+            "	if(def && def->texDict)\n"
+            "		RwTexDictionarySetCurrent(def->texDict);\n}",
+        )
+        txd.write_text(text, encoding="latin-1")
+
+    vehicles = engine / "src/modelinfo/VehicleModelInfo.cpp"
+    text = vehicles.read_text(encoding="latin-1")
+    if "if(ms_pEnvironmentMaps[i])\n\t\t\tRwTextureSetFilterMode" not in text:
+        text = replace_once(
+            text,
+            "		ms_pEnvironmentMaps[i] = RwTextureRead(texnames[i], nil);\n"
+            "		RwTextureSetFilterMode(ms_pEnvironmentMaps[i], rwFILTERLINEAR);",
+            "		ms_pEnvironmentMaps[i] = RwTextureRead(texnames[i], nil);\n"
+            "		if(ms_pEnvironmentMaps[i])\n"
+            "			RwTextureSetFilterMode(ms_pEnvironmentMaps[i], rwFILTERLINEAR);",
+        )
+        text = replace_once(
+            text,
+            "		gpWhiteTexture = RwTextureRead(\"white\", nil);\n"
+            "		RwTextureGetName(gpWhiteTexture)[0] = '@';\n"
+            "		RwTextureSetFilterMode(gpWhiteTexture, rwFILTERLINEAR);",
+            "		gpWhiteTexture = RwTextureRead(\"white\", nil);\n"
+            "		if(gpWhiteTexture){\n"
+            "			RwTextureGetName(gpWhiteTexture)[0] = '@';\n"
+            "			RwTextureSetFilterMode(gpWhiteTexture, rwFILTERLINEAR);\n"
+            "		}",
+        )
+        vehicles.write_text(text, encoding="latin-1")

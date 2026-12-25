@@ -52,19 +52,35 @@ bool Prefix(const char* path, const char* root)
 	return path[length] == 0 || path[length] == '\\' || path[length] == '/';
 }
 
+void NormalizeSlash(char* path)
+{
+	if (!path) return;
+	for (; *path; ++path)
+		if (*path == '/')
+			*path = '\\';
+}
+
+bool Qualified(const char* filename)
+{
+	return filename && (strchr(filename, '\\') || strchr(filename, '/'));
+}
+
 void Join(char* out, const char* left, const char* right)
 {
 	if (!right || !right[0]) {
 		strncpy(out, left, MAX_PATH - 1);
 		out[MAX_PATH - 1] = 0;
+		NormalizeSlash(out);
 		return;
 	}
 	if (!left || !left[0]) {
 		strncpy(out, right, MAX_PATH - 1);
 		out[MAX_PATH - 1] = 0;
+		NormalizeSlash(out);
 		return;
 	}
 	std::snprintf(out, MAX_PATH, "%s\\%s", left, right);
+	NormalizeSlash(out);
 }
 
 void RelativeFromRoot(const char* filename, char* relative)
@@ -94,7 +110,10 @@ void RelativeFromRoot(const char* filename, char* relative)
 		return;
 	}
 
-	if (gGameRoot[0] && Prefix(cwd, gGameRoot)) {
+	// Names such as MODELS/PARTICLE.TXD are already relative to the game root.
+	// SetDir leaves the process in models, txd, data and the other folders, so
+	// prepending that folder would look for models\MODELS\PARTICLE.TXD.
+	if (!Qualified(filename) && gGameRoot[0] && Prefix(cwd, gGameRoot)) {
 		const char* folder = cwd + strlen(gGameRoot);
 		while (*folder == '\\' || *folder == '/') ++folder;
 		if (*folder)
@@ -105,6 +124,7 @@ void RelativeFromRoot(const char* filename, char* relative)
 		strncpy(combined, filename, MAX_PATH - 1);
 	}
 	combined[MAX_PATH - 1] = 0;
+	NormalizeSlash(combined);
 	strncpy(relative, combined, MAX_PATH - 1);
 	relative[MAX_PATH - 1] = 0;
 }
@@ -163,6 +183,11 @@ const char* Prefer(const char* filename, char* resolved)
 		Join(resolved, gDataPath, relative);
 		if (Exists(resolved))
 			return resolved;
+		if (Qualified(filename) && !Absolute(filename)) {
+			Join(resolved, gDataPath, filename);
+			if (Exists(resolved))
+				return resolved;
+		}
 		if (!strchr(relative, '\\') && !strchr(relative, '/')) {
 			static const char* folders[] = {
 				"models", "txd", "data", "audio", "text", "anim", "movies", "mp3"
