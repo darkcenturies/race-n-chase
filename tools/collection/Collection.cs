@@ -1355,7 +1355,9 @@ namespace GtaCollection
             bool redDyablo = dropIns.Any(m => m.Id == "e3-red-dyablo");
             if (redDyablo)
                 dropIns.RemoveAll(m => m.Id == "loose-vehicle-8cb4826603cf7797e970"); // E3 Dyablo (wingless)
-            bool components = available.Any(mod => !String.IsNullOrEmpty(mod.ComponentOf));
+            // Classic discovers no catalog, so an unset component list would keep
+            // the campaign menu, HUD and font defaults. Configure an empty list.
+            bool components = stock || available.Any(mod => !String.IsNullOrEmpty(mod.ComponentOf));
             var active = new HashSet<string>(enabled.Select(mod => mod.Id));
             Mod gta2000Campaign = enabled.SingleOrDefault(mod => mod.Id == NativeGta2000.Campaign && NativeGta2000.IsContent(mod));
             bool nativeGta2000 = gta2000Campaign != null;

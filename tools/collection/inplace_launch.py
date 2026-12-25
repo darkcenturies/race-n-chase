@@ -159,3 +159,55 @@ def patch(engine):
             "		}",
         )
         vehicles.write_text(text, encoding="latin-1")
+
+    platform = engine / "src/skel/crossplatform.h"
+    text = platform.read_text(encoding="latin-1")
+    if "Re3Fcaseopen" not in text:
+        text = replace_once(
+            text,
+            '#define fcaseopen fopen\n',
+            '#include <stdio.h>\n'
+            'FILE* Re3Fcaseopen(const char* filename, const char* mode);\n'
+            '#define fcaseopen Re3Fcaseopen\n',
+        )
+        platform.write_text(text, encoding="latin-1")
+
+    anims = engine / "src/animation/AnimManager.cpp"
+    text = anims.read_text(encoding="latin-1")
+    if "LoadAllRequestedModels(false)" not in text:
+        if '#include "Streaming.h"' not in text:
+            text = replace_once(text, '#include "AnimManager.h"\n', '#include "AnimManager.h"\n#include "Streaming.h"\n')
+        text = replace_once(
+            text,
+            "		CBaseModelInfo *mi = CModelInfo::GetModelInfo(ms_aAnimAssocDefinitions[i].modelIndex);\n"
+            "		RpClump *clump = (RpClump*)mi->CreateInstance();\n"
+            "		RpAnimBlendClumpInit(clump);",
+            "		CBaseModelInfo *mi = CModelInfo::GetModelInfo(ms_aAnimAssocDefinitions[i].modelIndex);\n"
+            "		if(mi == nil)\n"
+            "			continue;\n"
+            "		if(mi->GetRwObject() == nil){\n"
+            "			CStreaming::RequestModel(ms_aAnimAssocDefinitions[i].modelIndex, STREAMFLAGS_DONT_REMOVE);\n"
+            "			CStreaming::LoadAllRequestedModels(false);\n"
+            "		}\n"
+            "		RpClump *clump = (RpClump*)mi->CreateInstance();\n"
+            "		if(clump == nil)\n"
+            "			continue;\n"
+            "		RpAnimBlendClumpInit(clump);",
+        )
+        anims.write_text(text, encoding="latin-1")
+
+    clumps = engine / "src/modelinfo/ClumpModelInfo.cpp"
+    text = clumps.read_text(encoding="latin-1")
+    if "if(!clone)\n		return nil;" not in text:
+        text = replace_once(
+            text,
+            "	if(!clone)clone=Re3CharacterCloneCutscene(m_clump, GetModelName());\n"
+            "	if(clone)CVisibilityPlugins::SetClumpModelInfo(clone, this);\n",
+            "	if(!clone)clone=Re3CharacterCloneCutscene(m_clump, GetModelName());\n"
+            "	if(!clone)\n"
+            "		clone = RpClumpClone(m_clump);\n"
+            "	if(!clone)\n"
+            "		return nil;\n"
+            "	CVisibilityPlugins::SetClumpModelInfo(clone, this);\n",
+        )
+        clumps.write_text(text, encoding="latin-1")

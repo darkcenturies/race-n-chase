@@ -34,7 +34,11 @@ bool Absolute(const char* filename)
 
 bool Exists(const char* path)
 {
-	return path && path[0] && GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
+	if (!path || !path[0]) return false;
+	const DWORD attributes = GetFileAttributesA(path);
+	// Empty Classic folders such as audio and models exist beside the player.
+	// A directory is not a readable game file, so DataPath still has to supply it.
+	return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
 }
 
 void TrimSlash(char* path)
@@ -245,4 +249,9 @@ FILE* Re3Fopen(const char* filename, const char* mode)
 {
 	const bool readOnly = mode && mode[0] == 'r' && !strchr(mode, '+');
 	return fopen(Re3GameDataPath(filename, readOnly), mode);
+}
+
+FILE* Re3Fcaseopen(const char* filename, const char* mode)
+{
+	return Re3Fopen(filename, mode);
 }

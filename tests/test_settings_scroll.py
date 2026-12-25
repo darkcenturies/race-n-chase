@@ -60,6 +60,8 @@ class SettingsScrollTests(unittest.TestCase):
         self.assertIn("ScrollFromFraction", header)
         self.assertIn("Re3SettingsVisibleRowsFor(screen, 12)", patch)
         self.assertIn("if(Re3SettingsScrollInput(*this))return;", patch)
+        self.assertIn("ScrollMenuX(626)", host)
+        self.assertIn("ScrollMenuY(64)", host)
 
     def test_widescreen_scrollbar_uses_the_centred_canvas(self):
         def centred(ref, width, height):
