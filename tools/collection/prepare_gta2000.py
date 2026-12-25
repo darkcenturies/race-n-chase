@@ -199,6 +199,7 @@ def prepare(cache, engine, librw, ancestor, output, *, collection_host=False, in
             if data is not None:
                 result[name] = data
         write_sources(tree / "engine", result)
+        write_sources(tree / "modloader", loader)
         subprocess.run(["git", "apply", "--whitespace=nowarn", str(SOURCE / "gta2000-native.patch")],
                        cwd=tree / "engine", check=True)
         cmake = tree / "engine/CMakeLists.txt"
@@ -300,7 +301,6 @@ def prepare(cache, engine, librw, ancestor, output, *, collection_host=False, in
             patch_cutscene_settings(engine_root)
             from tools.collection.inplace_launch import patch as patch_inplace_launch
             patch_inplace_launch(engine_root)
-        write_sources(tree / "modloader", loader)
         receipt = {"hezkore": ENGINE, "librw": LIBRW, "engine_ancestor": ANCESTOR,
                    "extended": revision, "backend": "D3D9", "integrated_beta": integrated_beta,
                    "runtime_acceptance": False}

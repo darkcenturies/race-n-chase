@@ -69,6 +69,19 @@ Each shortcut opens the same executable. After folder selection the first instan
 
 The **modloader** directory contains 53 shared features, the E3 mission and a private **.data** directory. Both Open Beta modes use the same mod selection and separate saves. The classic shortcut uses the embedded Clean re3 profile. Its mod selection starts empty. Modifications still lists the full catalog, including Open Beta mods and user folders. The classic preset only sets priority and on or off. The classic profile saves changes independently of Open Beta. First launch resolves shortcut icons and initializes settings under **%LOCALAPPDATA%/Race-n-Chase/Open Beta**. An untouched preset from the tester or the 35-switch standalone is replaced with the source preset. Customized settings are preserved.
 
+### Campaign smoke test
+
+Use an isolated, Defender-checked staging folder. Run each profile twice on the same cache to exercise first launch and restart. Verification uses the hidden D3D9 renderer, silent audio and internal controller input. The supplied classic installation is used only for the test session.
+
+```powershell
+foreach ($mode in '--stock', '--story', '--demo', '--stock', '--story', '--demo') {
+    & .\re3.exe $mode --test $game verify | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Campaign verification failed for $mode" }
+}
+```
+
+Check fresh `verify-result.txt` reports under `.test` for Classic and `.test/.cache/Beta/Story` and `.test/.cache/Beta/Demo` for the two Beta modes. Expect 80 missions for each campaign, one for Demo, matching settings, a captured frame and movement over 0.5 units. Graphics logs should appear in the corresponding `userfiles/classic`, `userfiles/story` and `userfiles/demo` folders beside the player.
+
 ### Mod priorities
 
 The integrated menu uses the [Mod Loader](https://github.com/thelink2012/modloader) range of 0 through 100. Left and right change priority. Select resets it to 50. Zero disables the mod. Higher priorities load last and win file conflicts. Equal priorities load in case-insensitive folder order. Settings persist when the game closes normally and take effect on restart.

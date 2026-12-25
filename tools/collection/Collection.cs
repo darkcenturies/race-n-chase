@@ -256,7 +256,7 @@ namespace GtaCollection
                     else if (args[i] == "--prepare-only" && edition.ContentPreset == "GTA III Beta" && !prepareOnly)
                         prepareOnly = true;
 #if INTEGRATED_BETA
-                    else if (args[i] == "--verify-beta" && edition.ContentPreset == "GTA III Beta")
+                    else if (args[i] == "--verify-beta" && (edition.ContentPreset == "GTA III Beta" || edition.IsClean))
                         continue;
 #endif
                     else if (args[i] == "--configure" && !configure)
@@ -1404,7 +1404,11 @@ namespace GtaCollection
             if (!direct && !edition.IsClean && !configure)
                 throw new InvalidOperationException("The selected game requires the streaming plugin.");
 #endif
-            if (DirectBeta.Verify && !direct) throw new InvalidOperationException("Verification requires the Beta mount.");
+            if (DirectBeta.Verify && !direct
+#if RNC_STANDALONE
+                && !edition.IsClean
+#endif
+                ) throw new InvalidOperationException("Verification requires the Beta mount.");
 #endif
             if (prepareOnly && !direct)
                 throw new InvalidOperationException("Preparing a Beta requires the streaming plugin and a normal profile.");
@@ -1748,7 +1752,7 @@ namespace GtaCollection
                 string sessionSaves = Path.Combine(scratch, "userfiles");
 #if RNC_STANDALONE
                 sessionSaves = Path.Combine(package, "userfiles", stock || edition.IsClean ? "classic" :
-                    edition.IsBetaStory ? "story" : "demo");
+                    delivery ? "demo" : "story");
                 Directory.CreateDirectory(Path.GetDirectoryName(sessionSaves));
                 if (!Directory.Exists(sessionSaves) && Directory.Exists(saves))
                     Directory.Move(saves, sessionSaves);

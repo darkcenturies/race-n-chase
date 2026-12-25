@@ -139,7 +139,12 @@ void Refresh()
 	GetCurrentDirectoryA(MAX_PATH, gGameRoot);
 	TrimSlash(gGameRoot);
 	const std::string ini = ControlPath();
-	GetPrivateProfileStringA("Game", "DataPath", "", gDataPath, MAX_PATH, ini.c_str());
+	// The launcher validates this path, including isolated --test imports.
+	const char* original = std::getenv("GTA_COLLECTION_ORIGINAL");
+	if (original && *original && strlen(original) < MAX_PATH)
+		strcpy(gDataPath, original);
+	else
+		GetPrivateProfileStringA("Game", "DataPath", "", gDataPath, MAX_PATH, ini.c_str());
 	TrimSlash(gDataPath);
 	Re3CutsceneBlur = GetPrivateProfileIntA("Cutscenes", "Blur", 1, ini.c_str()) ? 1 : 0;
 	Re3CutsceneStopMotion = GetPrivateProfileIntA("Cutscenes", "StopMotion", 0, ini.c_str()) ? 1 : 0;

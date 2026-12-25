@@ -247,10 +247,8 @@ def patch(engine):
 
 def patch_modloader_cd_paths(loader):
     backend = loader / "src/plugins/gta3/std.stream/backend.cpp"
-    if not backend.exists():
-        return
     text = backend.read_text(encoding="latin-1")
-    if "Re3ResolveCdPath" in text:
+    if "return Re3ResolveCdPath(filepath_);" in text:
         return
     helper = r'''
 // Classic keeps empty models/anim folders beside the player. Mod Loader opens
@@ -274,7 +272,9 @@ static const char* Re3ResolveCdPath(const char* path)
     char ini[MAX_PATH]{};
     char data[MAX_PATH]{};
     std::snprintf(ini, MAX_PATH, "%s\\race-n-chase.ini", exe);
-    GetPrivateProfileStringA("Game", "DataPath", "", data, MAX_PATH, ini);
+    const DWORD length = GetEnvironmentVariableA("GTA_COLLECTION_ORIGINAL", data, MAX_PATH);
+    if(!length || length >= MAX_PATH)
+        GetPrivateProfileStringA("Game", "DataPath", "", data, MAX_PATH, ini);
     if(!data[0]) return path;
     const char* relative = path;
     if(path[1] == ':' || path[0] == '\\' || path[0] == '/'){
@@ -304,7 +304,7 @@ static const char* Re3ResolveCdPath(const char* path)
         "        return Re3ResolveCdPath(filepath_);\n    }\n\n    // It's abstract, ignore name but actually have a valid openable name\n    return modloader::szNullFile;\n}",
         1,
     )
-    if "Re3ResolveCdPath" not in text:
+    if "return Re3ResolveCdPath(filepath_);" not in text or "static const char* Re3ResolveCdPath" not in text:
         raise ValueError("Mod Loader CD path resolver was not applied")
     backend.write_text(text, encoding="latin-1")
 

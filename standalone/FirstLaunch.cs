@@ -289,7 +289,8 @@ namespace GtaCollection
                 mode == "--demo" ? "GTA III Beta" : "GTA III Beta Story";
             var profileArgs = new List<string> { "-modprof", profile };
             if (test && args[3] == "prepare") profileArgs.Add("--prepare-only");
-            else if (test && args[3] == "verify" && mode != "--stock") profileArgs.Add("--verify-beta");
+            else if (test && args[3] == "verify") profileArgs.Add("--verify-beta");
+            Environment.SetEnvironmentVariable("GTA_COLLECTION_ORIGINAL", original);
             return play(profileArgs.ToArray());
         }
     }

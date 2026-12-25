@@ -189,6 +189,11 @@ ConvertTo-Json -InputObject $links -Compress"""
                     self.assertNotEqual(int(pid), parent.pid)
                     self.assertEqual(profile, "-modprof|" + profiles[mode])
                     (root / "profile.txt").unlink()
+                    self.assertEqual(subprocess.call([target, mode, "--test", retail, "verify"],
+                                                     cwd=temp, timeout=15), 0)
+                    self.assertEqual((root / "profile.txt").read_text().split("|", 1)[1],
+                                     "-modprof|" + profiles[mode] + "|--verify-beta")
+                    (root / "profile.txt").unlink()
             self.assertFalse(list((root / ".test").rglob("*.exe")))
             self.assertFalse(list((root / ".test").rglob("*.asi")))
             self.assertFalse((root / "re3betamod.ini").exists())

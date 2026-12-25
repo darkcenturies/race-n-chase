@@ -142,7 +142,10 @@ namespace GtaCollection
             if (edition.ContentPreset != "GTA III Beta" ||
                 !mods.Any(m => m.PackId == City && m.Scope == edition.ContentPreset))
                 return m => m.PackId;
-            return m => m.PackId ?? (m.Scope == edition.ContentPreset && CityParts.Contains(m.Id) ? City : null);
+            // Story uses its blue screens with the shared loading delay. Leaving
+            // the delay in the Demo-only pack makes that row vanish when disabled.
+            return m => edition.IsBetaStory && m.Id == "e3-loading-hold" ? m.Id :
+                m.PackId ?? (m.Scope == edition.ContentPreset && CityParts.Contains(m.Id) ? City : null);
         }
 
         // A linked preset exposes features. Keep the actual IDs in IncludeMods so
@@ -201,7 +204,7 @@ namespace GtaCollection
                 (edition.IsBetaStory ? " beta-ps2-dialogue" : ""));
             add("pack-beta-sounds", "Sound Effects", "beta-teaser-sounds e3-effects");
             add("pack-beta-loading", "Loading Screens and Menus",
-                edition.IsBetaStory ? "story-blue-loading" : "pack-e3-presentation");
+                edition.IsBetaStory ? "story-blue-loading e3-loading-hold" : "pack-e3-presentation");
             if (edition.IsBetaStory)
                 add("pack-beta-story-cars", "Story Mission Revisions",
                     "beta-story-cars beta-campus-heights beta-love-butler beta-luigis-girls beta-marty");

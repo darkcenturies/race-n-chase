@@ -1,4 +1,7 @@
+import tempfile
 import unittest
+
+from tools.collection.inplace_launch import patch_modloader_cd_paths
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +26,7 @@ class InPlaceLaunchTests(unittest.TestCase):
         self.assertIn("RecoverStandalonePlay(legacy", launcher)
         self.assertIn('GTA_COLLECTION_CACHE', launcher)
         self.assertIn('GTA_COLLECTION_USERFILES', launcher)
+        self.assertIn('delivery ? "demo" : "story"', launcher)
         self.assertIn("if (!Directory.Exists(leftover))", launcher)
         self.assertIn("Classic reads the prepared cache and DataPath in place.", launcher)
         self.assertIn("File.Copy(configSource, stagedConfig, true);", launcher)
@@ -69,6 +73,26 @@ class InPlaceLaunchTests(unittest.TestCase):
         launch = (ROOT / "standalone/FirstLaunch.cs").read_text(encoding="utf-8")
         self.assertIn('RaceControl.Write(Root, "Game", "DataPath", original)', launch)
         self.assertNotIn("re3betamod.ini", launch)
+
+    def test_streaming_patch_requires_materialized_loader_and_real_call_site(self):
+        with tempfile.TemporaryDirectory() as folder:
+            loader = Path(folder)
+            backend = loader / "src/plugins/gta3/std.stream/backend.cpp"
+            with self.assertRaises(FileNotFoundError):
+                patch_modloader_cd_paths(loader)
+            backend.parent.mkdir(parents=True)
+            signature = "const char* CAbstractStreaming::GetCdStreamPath(const char* filepath_)\n"
+            backend.write_text(signature + "{ return filepath_; }")
+            with self.assertRaises(ValueError):
+                patch_modloader_cd_paths(loader)
+            backend.write_text(signature + "{\n    if(filepath_){\n        return filepath_;\n    }\n\n"
+                               "    // It's abstract, ignore name but actually have a valid openable name\n"
+                               "    return modloader::szNullFile;\n}")
+            patch_modloader_cd_paths(loader)
+            patch_modloader_cd_paths(loader)
+            source = backend.read_text()
+            self.assertEqual(source.count("return Re3ResolveCdPath(filepath_);"), 1)
+            self.assertIn("GTA_COLLECTION_ORIGINAL", source)
 
     def test_docs_name_the_global_control_file(self):
         guide = (ROOT / "docs/BUILDING.md").read_text(encoding="utf-8")
