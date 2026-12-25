@@ -1672,7 +1672,15 @@ namespace GtaCollection
                 if (components && useForever && !active.Contains("forever-tommy"))
                     files[@"data\main.scm"] = Path.Combine(runtime, "data", "freeroam_miami.scm");
                 var handles = new List<FileStream>();
+#if RNC_STANDALONE
+                // The game reads and writes this folder directly, the way
+                // PortableGTA keeps userfiles beside the executable.
+                string saves = FirstLaunch.UserFiles(stock || edition.IsClean ? "Clean re3" :
+                    delivery ? "GTA III Beta" : edition.Name, variant);
+                Directory.CreateDirectory(saves);
+#else
                 string saves = Path.Combine(profile, "userfiles");
+#endif
 #if INTEGRATED_BETA
                 // Model slots and archive indices are established before streaming.
                 // Reserve the installed Story contact's private resources even when
@@ -1692,7 +1700,9 @@ namespace GtaCollection
                     }
                 }
 #endif
+#if !RNC_STANDALONE
                 string sessionSaves = Path.Combine(scratch, "userfiles");
+#endif
                 bool betaWeaponHudStaged = false;
                 var interfaceParts = !stock && !configure && PortableBeta.Active(edition)
                     ? BetaInterfaceParts(edition, available, enabled) : new List<Mod>();
@@ -2061,7 +2071,12 @@ namespace GtaCollection
 #else
                     if (direct) BetaSession.Remember(scratch, profile);
 #endif
+#if !RNC_STANDALONE
                     if (Directory.Exists(saves)) Directory.Move(saves, sessionSaves);
+#endif
+#if RNC_STANDALONE
+                    start.EnvironmentVariables["GTA_COLLECTION_USERFILES"] = saves;
+#endif
                     if (direct) mount.Started = true;
                     string ini = edition.Engine + ".ini";
                     string oldIni = Path.Combine(profile, ini);
@@ -2182,7 +2197,12 @@ namespace GtaCollection
                 {
                     foreach (var handle in handles) handle.Dispose();
                     // A failed save move leaves the session intact for recovery.
+#if RNC_STANDALONE
+                    // userfiles stays beside the executable. A leftover session
+                    // copy is recovered on the next launch instead of moved here.
+#else
                     if ((!direct || mount.Started) && Directory.Exists(sessionSaves)) Directory.Move(sessionSaves, saves);
+#endif
                     if (direct) mount.Close();
                     else Directory.Delete(scratch, true);
                 }

@@ -109,12 +109,26 @@ namespace GtaCollection
                 return;
             }
             string saves = Path.Combine(session, "userfiles");
+#if RNC_STANDALONE
+            string target = FirstLaunch.UserFilesForProfile(edition, lines[1]);
+            if (Directory.Exists(saves))
+            {
+                if (!Directory.Exists(target) && !File.Exists(target))
+                    Directory.Move(saves, target);
+                else
+                {
+                    FirstLaunch.CopyMissing(saves, target, false);
+                    Directory.Delete(saves, true);
+                }
+            }
+#else
             string target = Path.Combine(original, "userfiles");
             if (Directory.Exists(saves))
             {
                 if (Directory.Exists(target) || File.Exists(target)) { Preserve(session); return; }
                 Directory.Move(saves, target);
             }
+#endif
             string ini = Path.Combine(session, "re3.ini");
             if (File.Exists(ini))
             {
@@ -148,12 +162,26 @@ namespace GtaCollection
             string original = Path.Combine(edition, variant);
             Directory.CreateDirectory(original);
             if ((File.GetAttributes(original) & FileAttributes.ReparsePoint) != 0) return false;
+#if RNC_STANDALONE
+            string target = FirstLaunch.UserFilesForProfile(edition, variant);
+            if (Directory.Exists(saves))
+            {
+                if (!Directory.Exists(target) && !File.Exists(target))
+                    Directory.Move(saves, target);
+                else
+                {
+                    FirstLaunch.CopyMissing(saves, target, false);
+                    Directory.Delete(saves, true);
+                }
+            }
+#else
             string target = Path.Combine(original, "userfiles");
             if (Directory.Exists(saves))
             {
                 if (Directory.Exists(target) || File.Exists(target)) return false;
                 Directory.Move(saves, target);
             }
+#endif
             string ini = Path.Combine(session, "re3.ini");
             string dest = Path.Combine(original, "re3.ini");
             if (File.Exists(ini) && !File.Exists(dest) && new FileInfo(ini).Length != 0)

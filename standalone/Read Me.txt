@@ -21,11 +21,11 @@ Health regenerates up to 50 and distant lights start on in the classic game.
 Set either value to 0 in the clean profile's features.ini to turn it off.
 Open Beta has 53 switches shared across its two shortcuts. Restart when a
 change is marked pending. Canopy Shadows needs City & Roads enabled.
-Saves, settings, gallery files and generated files live in the Open Beta
-folder beside re3.exe. Classic uses Open Beta\profiles\Clean re3, Demo uses
-Open Beta\profiles\GTA III Beta, and Story uses Open Beta\profiles\GTA III Beta Story.
-Each mode keeps its own userfiles folder. The first launch copies any earlier
-saves from %LOCALAPPDATA%\Race-n-Chase\Open Beta and leaves those originals in place.
+Saves, settings and gallery files stay beside re3.exe while you play and after
+you exit. Classic uses userfiles, Demo uses userfiles E3, and Story uses
+userfiles Story. The game reads and writes those folders directly. The first
+launch copies any earlier saves from %LOCALAPPDATA%\Race-n-Chase\Open Beta and
+leaves those originals in place.
 Menu Colours starts off.
 
 Based on Hezkore's re3 and x87's GTA Extended

@@ -44,6 +44,22 @@ extern "C" __declspec(dllexport) int WINAPI CollectionPlay(char *args)
 static int RunGame(HINSTANCE instance, CMDSTR cmdLine, int cmdShow)
 {""")
     text = replace_once(text, "\tcmdLine = GetCommandLine();", "\t// cmdLine already includes the executable.")
+    # PortableGTA keeps userfiles beside the executable. The standalone launcher
+    # names the Classic, E3 and Story folders through this environment variable.
+    user_files = """ static CHAR szUserFiles[1024];
+ const char *configured = getenv("GTA_COLLECTION_USERFILES");
+ if (configured && configured[0] && strlen(configured) < sizeof(szUserFiles))
+  strcpy(szUserFiles, configured);
+ else
+  strcpy(szUserFiles, "userfiles");
+ _psCreateFolder(szUserFiles);
+ return szUserFiles;"""
+    spaced = """ static CHAR szUserFiles[256];
+ strcpy(szUserFiles, "userfiles");
+ _psCreateFolder(szUserFiles);
+ return szUserFiles;"""
+    tabbed = "\tstatic CHAR szUserFiles[256];\n\tstrcpy(szUserFiles, \"userfiles\");\n\t_psCreateFolder(szUserFiles);\n\treturn szUserFiles;"
+    text = replace_once(text, spaced if spaced in text else tabbed, user_files)
     win.write_bytes(text.encode("latin-1"))
     # CollectionPlay already entered the selected profile. Raw game launches
     # still start in the executable directory.

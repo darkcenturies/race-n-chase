@@ -2,6 +2,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include "GraphicsBackend.h"
+#include <cstdlib>
 #include <fstream>
 #include <stdexcept>
 #include <string>
@@ -24,11 +25,13 @@ void Gta2kPrepareGraphicsBackend(const std::filesystem::path& root){
     if(!size || size>=32768)throw std::runtime_error("Cannot identify the graphics executable");
     const bool vulkan=_wcsicmp(std::filesystem::path(executable).filename().c_str(),L"re3-vulkan.exe")==0;
     std::filesystem::path library;
-    std::filesystem::create_directories(root/L"userfiles");
+    const char* configured=std::getenv("GTA_COLLECTION_USERFILES");
+    const auto saves=configured && configured[0] ? std::filesystem::path(configured) : root/L"userfiles";
+    std::filesystem::create_directories(saves);
     if(vulkan){
         library=root/L"renderers/vulkan/d3d9.dll";
-        SetEnvironmentVariableW(L"DXVK_LOG_PATH",(root/L"userfiles").c_str());
-        const auto cache=root/L"userfiles/dxvk-cache";std::filesystem::create_directories(cache);
+        SetEnvironmentVariableW(L"DXVK_LOG_PATH",saves.c_str());
+        const auto cache=saves/L"dxvk-cache";std::filesystem::create_directories(cache);
         SetEnvironmentVariableW(L"DXVK_SHADER_CACHE_PATH",cache.c_str());
     }else{
         wchar_t system[32768]{};const auto length=GetSystemDirectoryW(system,32768);
@@ -39,7 +42,7 @@ void Gta2kPrepareGraphicsBackend(const std::filesystem::path& root){
     if(!graphicsLibrary || !GetProcAddress(graphicsLibrary,"Direct3DCreate9"))
         throw std::runtime_error(vulkan?"Cannot load the bundled Vulkan renderer. Check the Vulkan driver and restore the complete mod files.":"Cannot load native Direct3D 9.");
     // Keep the module loaded through engine/trainer destruction and process exit.
-    std::ofstream log(root/L"userfiles/graphics-backend.log");
+    std::ofstream log(saves/L"graphics-backend.log");
     log<<"backend="<<(vulkan?"Vulkan (DXVK)":"Native Direct3D 9")<<"\nlibrary="<<library.u8string()<<'\n';
 }
 #endif

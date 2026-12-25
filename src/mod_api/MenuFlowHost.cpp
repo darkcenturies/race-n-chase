@@ -15,6 +15,7 @@
 #include "Upstate.h"
 #include "main.h"
 #include "GameResourcePath.h"
+#include <cstdlib>
 #include <filesystem>
 #include <array>
 #include <algorithm>
@@ -43,7 +44,9 @@ uint32_t BindSave(void*,const char* directory){
     try{
         const auto path=std::filesystem::u8path(directory);wchar_t executable[32768]{};
         const auto length=GetModuleFileNameW(nullptr,executable,32768);if(!length || length>=32768)return 0;
-        const auto base=std::filesystem::path(executable).parent_path()/"userfiles/gta3d-campaign/profiles";
+        const char* configured=std::getenv("GTA_COLLECTION_USERFILES");
+        const auto base=(configured && configured[0] ? std::filesystem::path(configured) :
+            std::filesystem::path(executable).parent_path()/"userfiles")/"gta3d-campaign/profiles";
         const auto relative=gta2k_path::Relative(path,base);
         if(std::strlen(directory)>235 || relative.empty() || !relative.parent_path().empty() || !std::filesystem::is_directory(path) ||
            (GetFileAttributesW(path.c_str())&FILE_ATTRIBUTE_REPARSE_POINT))return 0;
