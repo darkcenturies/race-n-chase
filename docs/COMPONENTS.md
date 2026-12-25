@@ -54,4 +54,4 @@ Canopy Shadows, Cartel Summer D and Petrol Advertising are three additional loca
 
 ## Original package inventory
 
-The [1.0 inventory](../release/components.json) also contains the E3 Demo Mission script and four earlier presentation variants. The shortcut selects the mission independently of the mod menu. Neither shortcut selects E3 Demo Startup and Pause, E3 GTA III Logo, Longer Loading Screens or Revival Loading Screen in the shared preset. The [original switch report](../release/switches.csv) records the older player.
+The [1.0 inventory](../release/components.json) also contains the E3 Demo Mission script and four earlier presentation variants. The shortcut selects the mission independently of the mod menu. The shared preset enables Longer Loading Screens. Neither shortcut selects E3 Demo Startup and Pause, E3 GTA III Logo or Revival Loading Screen. The [original switch report](../release/switches.csv) records the older player.

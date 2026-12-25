@@ -67,7 +67,7 @@ Following [FulGer's first-launch convention](https://github.com/FulGerNet/III-be
 
 Each shortcut opens the same executable. After folder selection the first instance calls `Process.Start` once for a game instance of the same root executable and waits for its exit code. The game instance stages data, owns the session lock, initializes Mod Loader and runs the native game. Beta contributes the mod selection and missions. Live resource changes stay in the game process.
 
-The **modloader** directory contains 53 shared features, the E3 mission and a private **.data** directory. Both Open Beta modes use the same mod selection and separate saves. The classic shortcut uses the embedded Clean re3 profile. Its mod selection starts empty. Shared framework switches and user folders remain available in Mod Loader. The classic profile saves changes independently of Open Beta. First launch resolves shortcut icons and initializes settings under **%LOCALAPPDATA%/Race-n-Chase/Open Beta**. An untouched preset from the tester or the 35-switch standalone is replaced with the source preset. Customized settings are preserved.
+The **modloader** directory contains 53 shared features, the E3 mission and a private **.data** directory. Both Open Beta modes use the same mod selection and separate saves. The classic shortcut uses the embedded Clean re3 profile. Its mod selection starts empty. Modifications still lists the full catalog, including Open Beta mods and user folders. The classic preset only sets priority and on or off. The classic profile saves changes independently of Open Beta. First launch resolves shortcut icons and initializes settings under **%LOCALAPPDATA%/Race-n-Chase/Open Beta**. An untouched preset from the tester or the 35-switch standalone is replaced with the source preset. Customized settings are preserved.
 
 ### Mod priorities
 
@@ -92,7 +92,7 @@ The packager verifies the input, scans the staged executable with Microsoft Defe
 
 After extraction, run **Set up shortcuts.cmd** once. Windows Explorer needs an absolute path for the icon. The script updates only the target and icon of the three shortcuts in the extracted folder. Run it again after moving the folder. The ZIP itself contains relative paths for the icon and runtime.
 
-The base shortcut uses the embedded Story entry point with **--stock**, which bypasses discovery, selects no mods and writes saves under **profiles/Clean re3/classic/userfiles**. The clean profile runs the engine in a separate session. Do not select the desktop Collection’s Clean re3 profile directly in this standalone package.
+The base shortcut uses the embedded Story entry point with **--stock**, selects no mods and writes saves under **profiles/Clean re3/classic/userfiles**. Modifications still lists every installed mod. The clean profile runs the engine in a separate session. Do not select the desktop Collection’s Clean re3 profile directly in this standalone package.
 
 Maintainers with private inputs can instead run [build.ps1](../build.ps1) with the locked Collection worktree, Workshop revision, reviewed installation, approved player, x64 VC runtime and notices. This route first validates the two-profile source inventory. The [private build guide](https://github.com/darkcenturies/race-n-chase-collection/blob/979c4bb5a9087632580b8af40d0e903d92be00c3/docs/OPEN-BETA.md) documents the verification environment. A new compilation needs its own review before replacing the pinned executable.
 

@@ -1,6 +1,6 @@
 # Race'n'Chase
 
-**Race'n'Chase** is a Windows x64 modding framework for classic *Grand Theft Auto III*. It combines [Hezkore’s re3][hez] and [x87’s GTA Extended][extended]. The classic shortcut starts with no mods selected. It keeps Extended controls and **Options → Mod Loader → Modifications** available, with separate settings and saves. Add your own mod folders under **modloader** and enable them in the game.
+**Race'n'Chase** is a Windows x64 modding framework for classic *Grand Theft Auto III*. It combines [Hezkore’s re3][hez] and [x87’s GTA Extended][extended]. The classic shortcut starts with no mods selected. Modifications lists the same catalog as Open Beta, and the classic preset only sets priority and on or off. It keeps Extended controls and **Options → Mod Loader → Modifications** available, with separate settings and saves. Add your own mod folders under **modloader** and enable them in the game.
 
 The first phase of our rollout pairs Race'n'Chase with the **Open Beta** modpack. We plan to follow it with **Open Alpha** and **expansions for GTA III**, all built on the same framework.
 

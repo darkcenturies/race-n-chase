@@ -413,19 +413,19 @@ inline bool& BetaWeaponHud()
 
 inline bool& BetaHud()
 {
-    static bool enabled = (IiiBeta() || BetaStory()) && Component("e3-hud", true);
+    static bool enabled = Component("e3-hud", IiiBeta() || BetaStory());
     return enabled;
 }
 
 inline bool& BetaBlips()
 {
-    static bool enabled = (IiiBeta() || BetaStory()) && Component("beta-blips", false);
+    static bool enabled = Component("beta-blips", false);
     return enabled;
 }
 
 inline bool& BetaFonts()
 {
-    static bool enabled = (IiiBeta() || BetaStory()) && Component("e3-fonts", IiiBeta());
+    static bool enabled = Component("e3-fonts", IiiBeta());
     return enabled;
 }
 

@@ -160,6 +160,12 @@ namespace GtaCollection
             ids.RemoveWhere(id => id.StartsWith("loose-vehicle-", StringComparison.Ordinal) && !available.Any(m => m.Id == id));
             if (configure) ids.IntersectWith(available.Select(m => m.Id));
             var selected = new LaunchProfile(ids);
+            if (!lines.Any(line => line.Trim() == "# loading-hold-v1") &&
+                available.Any(mod => mod.Id == "e3-loading-hold"))
+            {
+                ids.Add("e3-loading-hold");
+                selected.HasNewDropIns = true;
+            }
             foreach (var mod in available.Where(m => TrackFolder(m) && !seen.Contains(m.Id)))
             {
 #if INTEGRATED_BETA
@@ -220,6 +226,8 @@ namespace GtaCollection
                     Set(lines, "Beta", "KnownFolders", folders);
                 Set(lines, "Beta", "IncludeMods", selection.Where(id => !Local.Contains(id)));
                 Set(lines, Child(edition), "IncludeMods", selection.Where(Local.Contains));
+                if (!lines.Any(line => line.Trim() == "# loading-hold-v1"))
+                    lines.Add("# loading-hold-v1");
             });
         }
 

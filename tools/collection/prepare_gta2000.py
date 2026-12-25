@@ -84,6 +84,50 @@ def merge_source(name, base, pinned, extended, temp, reviewed_conflicts):
     return subprocess.check_output(command[:3] + ["--theirs"] + command[3:] + inputs)
 
 
+def patch_photo_camera(engine):
+    # Photo mode writes the free camera during CGame::Process. The later
+    # per-frame camera pass would otherwise put the gameplay camera back.
+    main = engine / "src/core/main.cpp"
+    text = main.read_text(encoding="latin-1")
+    text = replace_once(text,
+        "if(!CTimer::GetIsPaused() && CReplay::ShouldStandardCameraBeProcessed())\n\t\tTheCamera.Process();",
+        "if(!CTimer::GetIsPaused() && CReplay::ShouldStandardCameraBeProcessed()\n"
+        "#ifdef EX_PHOTO_MODE\n"
+        "\t\t&& !CPhotoMode::IsPhotoModeEnabled()\n"
+        "#endif\n"
+        "\t\t)\n"
+        "\t\tTheCamera.Process();")
+    skip = "if (StorySceneSkip::active && !CTimer::GetIsPaused()) TheCamera.Process();"
+    if skip in text:
+        text = replace_once(text, skip,
+            "if (StorySceneSkip::active && !CTimer::GetIsPaused()\n"
+            "#ifdef EX_PHOTO_MODE\n"
+            " && !CPhotoMode::IsPhotoModeEnabled()\n"
+            "#endif\n"
+            ") TheCamera.Process();")
+    main.write_text(text, encoding="latin-1")
+
+
+def patch_cutscene_settings(engine):
+    # The standalone player has no GTA 2000 campaign module. Keep the 2K
+    # cutscene blur and stop-motion switches on the native Display page.
+    extras = engine / "src/extras"
+    source = SOURCE.parents[1] / "src/mod_api"
+    for name in ("SmaaHost.cpp", "SmaaHost.h"):
+        (extras / name).write_bytes((source / name).read_bytes())
+    menu = engine / "src/core/MenuScreensCustom.cpp"
+    text = menu.read_text(encoding="latin-1")
+    if "SmaaHost.h" not in text:
+        text = replace_once(text, '#include "common.h"\n', '#include "common.h"\n#include "SmaaHost.h"\n')
+    row = (
+        '\t\tMENUACTION_CFO_SELECT, "FM_CBLR", { new CCFOSelect((int8*)&Re3CutsceneBlur, "Cutscenes", "Blur", off_on, 2, false) },\n'
+        '\t\tMENUACTION_CFO_SELECT, "FM_CSTP", { new CCFOSelect((int8*)&Re3CutsceneStopMotion, "Cutscenes", "StopMotion", off_on, 2, false) },\n'
+    )
+    if "FM_CBLR" not in text:
+        text = text.replace("\t\tCUTSCENE_BORDERS_TOGGLE\n", "\t\tCUTSCENE_BORDERS_TOGGLE\n" + row)
+    menu.write_text(text, encoding="latin-1")
+
+
 def patch_optional_radio_atlas(engine):
     # Classic GTA III keeps the station logos in frontend.txd. Extended can
     # additionally load models/radio.txd from a campaign mount.
@@ -117,8 +161,8 @@ def patch_optional_radio_atlas(engine):
         if (pRetune < 0) return;
         const int sprite = pRetune == RADIO_OFF ? NUM_RADIOS : pRetune;
         const auto texture = FrontEndMenuManager.m_aFrontEndRadioSprites[sprite].m_pTexture;
-        if (!CollectionFeatures::BetaStory() || (texture && RwTextureGetRaster(texture))) {""")
-    # Keep the original icon draws. Only a missing Story image falls through.
+        if (texture && RwTextureGetRaster(texture)) {""")
+    # Keep the original icon draws. A missing station image falls through to the classic name.
     text = (before + marker + icons + "\n            return;\n        }\n#endif\n"
             + classic + end + after)
     music.write_text(text, encoding="latin-1")
@@ -252,6 +296,8 @@ def prepare(cache, engine, librw, ancestor, output, *, collection_host=False, in
                 # The window, taskbar and portable links use the same executable resource.
                 icon = SOURCE.parents[1] / "assets/race-n-chase.ico"
                 (engine_root / "src/skel/win/gta3.ico").write_bytes(icon.read_bytes())
+            patch_photo_camera(engine_root)
+            patch_cutscene_settings(engine_root)
         write_sources(tree / "modloader", loader)
         receipt = {"hezkore": ENGINE, "librw": LIBRW, "engine_ancestor": ANCESTOR,
                    "extended": revision, "backend": "D3D9", "integrated_beta": integrated_beta,
