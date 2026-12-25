@@ -24,6 +24,8 @@ class InPlaceLaunchTests(unittest.TestCase):
         self.assertIn('GTA_COLLECTION_CACHE', launcher)
         self.assertIn('GTA_COLLECTION_USERFILES', launcher)
         self.assertIn("if (!Directory.Exists(leftover))", launcher)
+        self.assertIn("Classic reads the prepared cache and DataPath in place.", launcher)
+        self.assertIn("File.Copy(configSource, stagedConfig, true);", launcher)
         prepare = (ROOT / "tools/collection/prepare_gta2000.py").read_text(encoding="utf-8")
         self.assertIn("patch_inplace_launch(engine_root)", prepare)
         patch = (ROOT / "tools/collection/inplace_launch.py").read_text(encoding="utf-8")

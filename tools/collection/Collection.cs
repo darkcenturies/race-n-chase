@@ -1767,14 +1767,22 @@ namespace GtaCollection
                     if (!reuse)
                     {
 #if RNC_STANDALONE
+                        // Classic reads the prepared cache and DataPath in place.
+                        // Copying the file tree into that cache fails on the next
+                        // launch when particle.cfg and the other staged files remain.
                         if (inplace && !direct)
                         {
-                            foreach (var key in files.Keys.Where(k => {
-                                string source = files[k];
-                                return BetaOriginal.Original != null && Under(source, BetaOriginal.Original);
-                            }).ToList())
-                                files.Remove(key);
+                            Directory.CreateDirectory(scratch);
+                            string stagedConfig = Path.Combine(scratch, configPath);
+                            string configSource;
+                            if (files.TryGetValue(configPath, out configSource))
+                            {
+                                Directory.CreateDirectory(Path.GetDirectoryName(stagedConfig));
+                                File.Copy(configSource, stagedConfig, true);
+                            }
                         }
+                        else
+                        {
 #endif
                         Directory.CreateDirectory(scratch);
 #if PORTABLE_BETA
@@ -1793,6 +1801,7 @@ namespace GtaCollection
                             ArchiveReuse reused;
                             if (reusedImages.TryGetValue(file.Key, out reused))
                                 reused.Build(file.Value, target, BasePath);
+                            else if (File.Exists(target)) { }
                             else if (!RestoreFrontendText(file.Key, file.Value, runtime, modFiles, target) &&
                                      !((Under(file.Value, baseline) || SharedMedia(file.Key) || (direct && BetaMount.Linkable(file.Key))) && LockAndLink(file.Value, target, handles)))
                                 File.Copy(file.Value, target);
@@ -2038,6 +2047,9 @@ namespace GtaCollection
                         if (symbolSheet != null) DirectBeta.StageSymbols(scratch, symbolSheet);
 #endif
                         if (direct) mount.Complete(betaWeaponHudStaged);
+#if RNC_STANDALONE
+                        }
+#endif
                     }
                     var start = new ProcessStartInfo(Path.Combine(scratch, executable)) {
                         WorkingDirectory = scratch, UseShellExecute = false, Arguments = spawnCar == null ? "" : "-spawncar " + spawnCar
