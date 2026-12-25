@@ -109,9 +109,8 @@ void RelativeFromRoot(const char* filename, char* relative)
 	relative[MAX_PATH - 1] = 0;
 }
 
-void Load()
+void Refresh()
 {
-	if (gLoaded) return;
 	gLoaded = true;
 	GetCurrentDirectoryA(MAX_PATH, gGameRoot);
 	TrimSlash(gGameRoot);
@@ -120,6 +119,7 @@ void Load()
 	TrimSlash(gDataPath);
 	Re3CutsceneBlur = GetPrivateProfileIntA("Cutscenes", "Blur", 1, ini.c_str()) ? 1 : 0;
 	Re3CutsceneStopMotion = GetPrivateProfileIntA("Cutscenes", "StopMotion", 0, ini.c_str()) ? 1 : 0;
+	gCachePath[0] = 0;
 	const char* cache = std::getenv("GTA_COLLECTION_CACHE");
 	if (cache && cache[0]) {
 		strncpy(gCachePath, cache, MAX_PATH - 1);
@@ -131,6 +131,12 @@ void Load()
 	else
 		strncpy(gUserFiles, (ExeDirectory() + "\\userfiles").c_str(), MAX_PATH - 1);
 	CreateDirectoryA(gUserFiles, nullptr);
+}
+
+void Load()
+{
+	if (gLoaded) return;
+	Refresh();
 }
 
 const char* Prefer(const char* filename, char* resolved)
@@ -157,6 +163,18 @@ const char* Prefer(const char* filename, char* resolved)
 		Join(resolved, gDataPath, relative);
 		if (Exists(resolved))
 			return resolved;
+		if (!strchr(relative, '\\') && !strchr(relative, '/')) {
+			static const char* folders[] = {
+				"models", "txd", "data", "audio", "text", "anim", "movies", "mp3"
+			};
+			for (const char* folder : folders) {
+				char nested[MAX_PATH]{};
+				Join(nested, folder, relative);
+				Join(resolved, gDataPath, nested);
+				if (Exists(resolved))
+					return resolved;
+			}
+		}
 	}
 	return filename;
 }
@@ -164,7 +182,7 @@ const char* Prefer(const char* filename, char* resolved)
 
 void Re3LoadControlSettings()
 {
-	Load();
+	Refresh();
 }
 
 const char* Re3ControlIniPath()

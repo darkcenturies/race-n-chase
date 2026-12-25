@@ -1780,6 +1780,10 @@ namespace GtaCollection
                                 Directory.CreateDirectory(Path.GetDirectoryName(stagedConfig));
                                 File.Copy(configSource, stagedConfig, true);
                             }
+                            // The prepared cache still holds the full Mod Loader library.
+                            // Classic must load only the enabled folders, otherwise Beta
+                            // Menu Colours replaces menu.txd and the GTA logo draws blank.
+                            StageInPlaceLoader(scratch, enabled);
                         }
                         else
                         {
@@ -2723,6 +2727,39 @@ namespace GtaCollection
                 }
             }
             File.WriteAllText(Path.Combine(root, "parts"), (weapons != null ? "1" : "0") + (pager ? "1" : "0"));
+        }
+
+        static void StageInPlaceLoader(string scratch, List<Mod> enabled)
+        {
+            string library = Path.Combine(scratch, "modloader");
+            Directory.CreateDirectory(library);
+            // SetDir chdirs into these folders. Empty placeholders keep the
+            // original relative opens working so DataPath can supply the files.
+            foreach (string folder in new[] { "anim", "audio", "data", "models", "movies", "mp3", "skins", "text", "txd" })
+                Directory.CreateDirectory(Path.Combine(scratch, folder));
+            var include = new HashSet<string>(Paths);
+            foreach (Mod mod in enabled)
+            {
+                if (string.IsNullOrEmpty(mod.AssetRoot) || !Directory.Exists(mod.AssetRoot)) continue;
+                string folder = mod.AssetRoot;
+                if (Paths.Equals(Path.GetFileName(folder), "files"))
+                    folder = Path.GetDirectoryName(folder);
+                if (string.IsNullOrEmpty(folder) || !Under(folder, library)) continue;
+                string relative = folder.Substring(library.TrimEnd('\\').Length).TrimStart('\\');
+                if (relative.Length == 0) continue;
+                include.Add(relative.Split('\\')[0]);
+                include.Add(Path.GetFileName(folder));
+            }
+            var lines = new List<string> {
+                "[Folder.Config]",
+                "Profile=Default",
+                "[Profiles.Default.Config]",
+                "IgnoreAllMods=" + (include.Count == 0 ? "true" : "false"),
+                "ExcludeAllMods=true",
+                "[Profiles.Default.IncludeMods]"
+            };
+            lines.AddRange(include);
+            File.WriteAllLines(Path.Combine(library, "modloader.ini"), lines, new UTF8Encoding(false));
         }
 
         static bool SharedMedia(string relative) { return BaseFile(relative) && MediaTypes.Contains(Path.GetExtension(relative)); }

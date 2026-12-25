@@ -109,3 +109,16 @@ def patch(engine):
         text = '#include "GameDataPath.h"\n' + text
         text = text.replace('fopen(path, "rb")', 'Re3Fopen(path, "rb")')
         audio.write_text(text, encoding="latin-1")
+    text = audio.read_text(encoding="latin-1")
+    if "filename=Re3GameDataPath(filename, true);" not in text:
+        text = replace_once(
+            text,
+            "    const auto selected=Gta2kUpstateFile(filename);filename=selected.c_str();\n",
+            "    const auto selected=Gta2kUpstateFile(filename);filename=selected.c_str();\n"
+            "    filename=Re3GameDataPath(filename, true);\n",
+        )
+        text = text.replace("mpg123_open(track, path)",
+                            "mpg123_open(track, Re3GameDataPath(path, true))")
+        text = text.replace("sf_open(path, SFM_READ, &m_soundInfo)",
+                            "sf_open(Re3GameDataPath(path, true), SFM_READ, &m_soundInfo)")
+        audio.write_text(text, encoding="latin-1")
