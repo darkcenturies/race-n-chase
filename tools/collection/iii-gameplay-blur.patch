@@ -78,7 +78,7 @@
 +        TheCamera.m_ScreenReductionPercentage <= 0.0f && !CCutsceneMgr::IsRunning();
 +    if(gameplay && bluralpha == 0)
 +        bluralpha = CollectionBlur::strength;
-+    if(gameplay && type == MOTION_BLUR_NONE)
++    if(gameplay)
 +        blur = 0;
      const bool cinematicGameplay = scriptedIntro || ((Re3EffectsSetting(RE3_EFFECT_GAMEPLAY_BLUR)==1 || bluralpha>0) &&
          (type==MOTION_BLUR_NONE || type==MOTION_BLUR_LIGHT_SCENE));

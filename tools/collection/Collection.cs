@@ -672,15 +672,11 @@ namespace GtaCollection
             var scopes = new[] { "shared" }.Concat(origins.Select(item => item.Name));
             foreach (string scope in scopes)
             {
-                if (edition.IsClean && scope != "shared" && scope != edition.Name) continue;
                 Edition owner = origins.FirstOrDefault(item => item.Name == scope);
                 string directory = Path.Combine(contentRoot, "modloader", scope);
                 foreach (var entry in CollectionModProfile.Folders(directory, bundled))
                 {
                     string folder = entry.Key;
-                    if (edition.IsClean && scope == "shared" && !new[] {
-                            "Manual Reload", "FusionFix for re3", "Long RC Antennas" }
-                            .Contains(Path.GetFileName(folder), Paths)) continue;
                     XElement pack = entry.Value;
                     string manifest = Path.Combine(folder, "mod.xml");
                     XElement xml;
@@ -707,13 +703,13 @@ namespace GtaCollection
                     string id = (string)xml.Attribute("id") ?? "";
                     string name = (string)xml.Attribute("name") ?? "";
 #if PORTABLE_BETA
-                    if ((id == StoryLoading.Id && !edition.IsBetaStory) ||
-                        (id == "e3-loading" && edition.IsBetaStory)) continue;
+                    if (!edition.IsClean && ((id == StoryLoading.Id && !edition.IsBetaStory) ||
+                        (id == "e3-loading" && edition.IsBetaStory))) continue;
 #endif
-                    if (BetaJobs.StoryOnly(id) && !edition.IsBetaStory) continue;
-                    if (id == "beta-pager" && edition.ContentPreset != "GTA III Beta") continue;
+                    if (!edition.IsClean && BetaJobs.StoryOnly(id) && !edition.IsBetaStory) continue;
+                    if (!edition.IsClean && id == "beta-pager" && edition.ContentPreset != "GTA III Beta") continue;
                     // The placement filter only targets the two Beta profiles' Liberty City.
-                    if ((id == "beta-no-vegetation" || BetaEffects.Contains(id)) &&
+                    if (!edition.IsClean && (id == "beta-no-vegetation" || BetaEffects.Contains(id)) &&
                         edition.ContentPreset != "GTA III Beta") continue;
                     if (edition.IsBetaStory && id == "e3-player") name = "Default Beta Claude";
                     string category = (string)xml.Attribute("category");

@@ -16,12 +16,15 @@ inline BlurWeights TimedBlurWeights(double tint, double overlay, double motion,
     tint = std::clamp(tint, 0.0, 1.0);
     overlay = std::clamp(overlay, 0.0, 1.0);
     motion = std::clamp(motion, 0.0, 1.0);
-    const double history = overlay * tint * (1.0 - motion) + motion;
+    double history = overlay * tint * (1.0 - motion) + motion;
     const double current = (1.0 - overlay) * (1.0 - motion);
     if (!std::isfinite(seconds) || seconds <= 0.0) seconds = 1.0 / 30.0;
-    if (history >= 1.0) return {0.0, 1.0};
+    // A history weight of 1 keeps the previous image forever. Leave a little
+    // of the new frame so the trail always decays, including after a camera move.
+    if (history >= 1.0) history = 0.999;
     const double retention = history > 0.0 ? std::pow(history, seconds * 30.0) : 0.0;
-    return {current * (1.0 - retention) / (1.0 - history), retention};
+    const double incoming = current > 0.0 ? current : (1.0 - history);
+    return {incoming * (1.0 - retention) / (1.0 - history), retention};
 }
 
 struct BlurFrame {

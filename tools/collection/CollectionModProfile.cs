@@ -228,7 +228,7 @@ namespace GtaCollection
 #endif
             "beta-no-vegetation", "alpha-weather", "story-catalina-black", "beta-mafia",
             "loose-vehicle-b22785ceebca5a251b1f", "e3-red-dyablo", "beta-vehicle-lighting",
-            "beta-gta3d-reflections", "e3-effects", "e3-loading-hold"
+            "beta-gta3d-reflections", "e3-effects"
         };
 
         static IEnumerable<string> RestoreParts(string[] ids, HashSet<string> paused)
