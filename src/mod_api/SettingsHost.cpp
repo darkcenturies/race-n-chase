@@ -1,6 +1,7 @@
 #include "common.h"
 #include "SettingsHost.h"
 #include "ModListScroll.h"
+#include "SettingsScroll.h"
 #include "MenuPresentationHost.h"
 #include "CampaignService.h"
 #include "Re3ModApi.h"
@@ -296,6 +297,75 @@ void Re3SettingsPrepare(){
  }
  const int page=FrontEndMenuManager.m_nCurrScreen;if(page<0 || page>=MENUPAGES)return;for(int row=0;row<NUM_MENUROWS;++row)if(auto* b=Current(page,row)){if(b->row.kind==RE3_SETTING_SLIDER)b->value=Read(nullptr,b->row.setting);}
 }
+namespace {
+void ApplySettingsScroll(CMenuManager& menu,int first,int visible,int total){
+ menu.m_nFirstVisibleRowOnList=first;
+ menu.m_nCurrOption=re3settings::KeepRowVisible(menu.m_nCurrOption,first,visible,total);
+ menu.m_nSelectedListRow=menu.m_nCurrOption;
+ menu.m_nScrollbarTopMargin=total>0?int(re3settings::ScrollBarHeight/float(total)*float(first)):0;
+}
+}
+bool NativeListScreen(int screen){
+ if(screen==MENUPAGE_MULTIPLAYER_FIND_GAME || screen==MENUPAGE_SKIN_SELECT)return true;
+#ifdef EX_CONTROL
+ return screen==MENUPAGE_PC_FOOT_CONTROLS || screen==MENUPAGE_PC_VEHICLE_CONTROLS;
+#else
+ return screen==MENUPAGE_KEYBOARD_CONTROLS;
+#endif
+}
+float ScrollMenuX(float ref){
+ if(Re3CampaignMenuLayoutActive())return Re3CampaignMenuX(ref);
+ return re3settings::CenteredMenuX(ref,float(SCREEN_WIDTH),float(SCREEN_HEIGHT));
+}
+float ScrollMenuY(float ref){
+ if(Re3CampaignMenuLayoutActive())return Re3CampaignMenuY(ref);
+ return re3settings::CenteredMenuY(ref,float(SCREEN_HEIGHT));
+}
+bool Re3SettingsScrollInput(CMenuManager& menu){
+ static bool dragging=false;static float grab=0;
+ const bool settings=Re3SettingsPageActive();
+ if(menu.m_nCurrScreen==MENUPAGE_MOD_SETTINGS_9 || (!settings && NativeListScreen(menu.m_nCurrScreen))){dragging=false;return false;}
+ auto* pad=CPad::GetPad(0);if(!pad)return false;
+ const int visible=std::max(1,settings?Re3SettingsVisibleRows(12):(menu.m_nCurrScreen==MENUPAGE_DISPLAY_SETTINGS?14:12));
+ const int total=GetOptionCount(menu.m_nCurrScreen);
+ menu.m_nTotalListRow=total;
+ const int maximum=re3settings::ScrollMaximum(total,visible);
+ if(!maximum){dragging=false;menu.m_nFirstVisibleRowOnList=0;return false;}
+ menu.m_nFirstVisibleRowOnList=re3settings::ScrollShift(menu.m_nFirstVisibleRowOnList,total,visible,0);
+ const float step=Re3SettingsRowStep(34);
+ const float left=ScrollMenuX(re3settings::ScrollLeft);
+ const float right=ScrollMenuX(re3settings::ScrollRight);
+ const float top=ScrollMenuY(re3settings::ScrollTop);
+ const float bottom=settings?ScrollMenuY(re3settings::ScrollBottom(visible,step)):(Re3CampaignMenuLayoutActive()?Re3CampaignMenuY(480.f-125.f):re3settings::NativeScrollBottom(float(SCREEN_HEIGHT)));
+ const float track=std::max(1.f,bottom-top),thumb=track*std::min(1.f,float(visible)/float(total));
+ const float travel=std::max(1.f,track-thumb);
+ const float thumbTop=top+travel*float(menu.m_nFirstVisibleRowOnList)/float(maximum);
+ const bool over=menu.m_nMousePosX>=left && menu.m_nMousePosX<=right && menu.m_nMousePosY>=top && menu.m_nMousePosY<=bottom;
+ if(!pad->GetLeftMouse())dragging=false;
+ if(pad->GetLeftMouseJustDown() && over){
+  menu.m_bShowMouse=true;menu.m_nHoverOption=HOVEROPTION_NOT_HOVERING;
+  if(menu.m_nMousePosY<thumbTop)ApplySettingsScroll(menu,re3settings::ScrollShift(menu.m_nFirstVisibleRowOnList,total,visible,-visible),visible,total);
+  else if(menu.m_nMousePosY>=thumbTop+thumb)ApplySettingsScroll(menu,re3settings::ScrollShift(menu.m_nFirstVisibleRowOnList,total,visible,visible),visible,total);
+  else{dragging=true;grab=float(menu.m_nMousePosY)-thumbTop;}
+  return true;
+ }
+ if(dragging){
+  menu.m_nHoverOption=HOVEROPTION_NOT_HOVERING;
+  if(pad->GetLeftMouse()){
+   ApplySettingsScroll(menu,re3settings::ScrollFromFraction(total,visible,(float(menu.m_nMousePosY)-top-grab)/travel),visible,total);
+   return true;
+  }
+  dragging=false;return true;
+ }
+ int delta=0;
+ if(pad->GetMouseWheelUpJustDown())delta=-1;
+ else if(pad->GetMouseWheelDownJustDown())delta=1;
+ if(delta){
+  ApplySettingsScroll(menu,re3settings::ScrollShift(menu.m_nFirstVisibleRowOnList,total,visible,delta),visible,total);
+  menu.m_bShowMouse=true;return true;
+ }
+ return false;
+}
 bool Re3ModListInput(CMenuManager& menu){
  static bool dragging=false;if(menu.m_nCurrScreen!=MENUPAGE_MOD_SETTINGS_9){dragging=false;return false;}
  auto* pad=CPad::GetPad(0);if(!pad)return false;const int count=int(modEntries.size()),maximum=re3mod::ModListMaximum(count);
@@ -314,19 +384,29 @@ bool Re3ModListInput(CMenuManager& menu){
  return false;
 }
 namespace {
-bool CurrentSettingsPage(Re3SettingsPageInfo& info)
+bool CurrentSettingsPageFor(int screen,Re3SettingsPageInfo& info)
 {
  if(!SettingsFrontendActive())return false;
- const auto page=SemanticPage(FrontEndMenuManager.m_nCurrScreen);
+ const auto page=SemanticPage(screen);
  if(page==RE3_SETTINGS_NONE)return false;
  const auto* settings=Service();
  if(!settings)return false;
  const auto facts=Facts();
  return settings->page(settings->user,page,&facts,&info)!=0;
 }
+bool CurrentSettingsPage(Re3SettingsPageInfo& info)
+{
+ return CurrentSettingsPageFor(FrontEndMenuManager.m_nCurrScreen,info);
+}
+int VisibleRowsFor(int screen,int fallback)
+{
+ Re3SettingsPageInfo info{sizeof(info)};
+ return CurrentSettingsPageFor(screen,info) && info.visible_rows>0 && info.visible_rows<=NUM_MENUROWS?int(info.visible_rows):fallback;
+}
 }
 bool Re3SettingsPageActive(){Re3SettingsPageInfo info{sizeof(info)};return CurrentSettingsPage(info);}
-int Re3SettingsVisibleRows(int fallback){Re3SettingsPageInfo info{sizeof(info)};return CurrentSettingsPage(info) && info.visible_rows>0 && info.visible_rows<=NUM_MENUROWS?int(info.visible_rows):fallback;}
+int Re3SettingsVisibleRowsFor(int screen,int fallback){return VisibleRowsFor(screen,fallback);}
+int Re3SettingsVisibleRows(int fallback){return Re3SettingsVisibleRowsFor(FrontEndMenuManager.m_nCurrScreen,fallback);}
 float Re3SettingsRowStep(float fallback){Re3SettingsPageInfo info{sizeof(info)};return CurrentSettingsPage(info) && std::isfinite(info.row_step) && info.row_step>0?info.row_step:fallback;}
 void Re3SettingsRowText(CMenuManager& menu,int row,unsigned short*& label,unsigned short*& value,bool& disabled){auto* b=Current(menu.m_nCurrScreen,row);if(!b)return;Refresh(size_t(b-bindings.data()));disabled=disabled || b->row.disabled!=0;
  if((menu.m_PrefsLanguage==CMenuManager::LANGUAGE_AMERICAN || b->page==RE3_SETTINGS_MODLIST) && b->row.label){size_t n=0;for(;b->row.label[n] && n+1<b->label.size();++n)b->label[n]=uint8_t(b->row.label[n]);b->label[n]=0;label=b->label.data();}
@@ -350,12 +430,23 @@ void Re3SettingsHelp(const Re3MenuFrame& frame,const Re3MenuHost* canvas){auto* 
  if(b->page==RE3_SETTINGS_MODLIST){help=modSearch.empty()?"Scroll to browse. Type to search.":"Search: "+modSearch;row.help=help.c_str();}
  else if(b->page==RE3_SETTINGS_MODDETAIL){if(const auto* m=CurrentMod()){help=m->name+(!_stricmp(m->name.c_str(),"valkyrie-vehicle-deformation")?" - disabling takes effect now; loading requires a restart.":m->restart==2?" - bundled campaign resources cannot be switched here.":m->restart?" - changes take effect after restarting.":" - enabled and priority follow the active Mod Loader profile.");row.help=help.c_str();}}
  s->draw_help(s->user,canvas,&frame,&row);}
- if(FrontEndMenuManager.m_nCurrScreen==MENUPAGE_MOD_SETTINGS_9 && canvas && canvas->rectangle && modEntries.size()>re3mod::ModListVisible){
+ if(canvas && canvas->rectangle && FrontEndMenuManager.m_nCurrScreen==MENUPAGE_MOD_SETTINGS_9 && modEntries.size()>re3mod::ModListVisible){
   const float left=Re3CampaignMenuX(628),right=Re3CampaignMenuX(638),top=Re3CampaignMenuY(64),bottom=Re3CampaignMenuY(262),height=bottom-top;
   const float thumb=height*float(re3mod::ModListVisible)/float(modEntries.size());const int maximum=re3mod::ModListMaximum(int(modEntries.size()));
   const float pos=top+(height-thumb)*float(modFirst)/float(maximum);
   const Re3MenuQuad track{left,top,right,bottom,0,0,1,1,{75,75,75,200}},handle{left,pos,right,pos+thumb,0,0,1,1,{180,28,33,255}};
   canvas->rectangle(canvas->user,&track);canvas->rectangle(canvas->user,&handle);
+ }else if(canvas && canvas->rectangle && Re3SettingsPageActive()){
+  const int visible=std::max(1,Re3SettingsVisibleRows(12)),total=GetOptionCount(FrontEndMenuManager.m_nCurrScreen),maximum=re3settings::ScrollMaximum(total,visible);
+  if(maximum){
+   const float step=Re3SettingsRowStep(34);
+   const float left=Re3CampaignMenuX(628),right=Re3CampaignMenuX(638),top=Re3CampaignMenuY(re3settings::ScrollTop),bottom=Re3CampaignMenuY(re3settings::ScrollBottom(visible,step)),height=bottom-top;
+   const float thumb=height*std::min(1.f,float(visible)/float(total));
+   const int first=re3settings::ScrollShift(FrontEndMenuManager.m_nFirstVisibleRowOnList,total,visible,0);
+   const float pos=top+(height-thumb)*float(first)/float(maximum);
+   const Re3MenuQuad track{left,top,right,bottom,0,0,1,1,{75,75,75,200}},handle{left,pos,right,pos+thumb,0,0,1,1,{180,28,33,255}};
+   canvas->rectangle(canvas->user,&track);canvas->rectangle(canvas->user,&handle);
+  }
  }}
 const uint16_t* Re3SettingsPageTitle(){
  if(FrontEndMenuManager.m_nCurrScreen!=MENUPAGE_MOD_SETTINGS_10 || modSelected.empty())return nullptr;
