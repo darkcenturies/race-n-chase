@@ -54,6 +54,15 @@ class ClassicPlayTests(unittest.TestCase):
         self.assertIn("PresentStopMotion()", host)
         self.assertIn("Re3CutsceneBlur", host)
 
+    def test_standalone_recovers_an_interrupted_play_folder(self):
+        launcher = (ROOT / "tools/collection/Collection.cs").read_text(encoding="utf-8")
+        session = (ROOT / "tools/collection/BetaSession.cs").read_text(encoding="utf-8")
+        self.assertIn("#elif RNC_STANDALONE\n                BetaSession.RecoverPlay(legacy);", launcher.replace("\r\n", "\n"))
+        self.assertIn("#if PORTABLE_BETA || RNC_STANDALONE\n                    BetaSession.Remember(scratch, profile);", launcher.replace("\r\n", "\n"))
+        self.assertIn("internal static void RecoverPlay(string session)", session)
+        self.assertIn("The previous session is still in use:", session)
+        self.assertIn("An interrupted session still has local files at", launcher)
+
 
 if __name__ == "__main__":
     unittest.main()

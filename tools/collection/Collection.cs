@@ -1408,6 +1408,8 @@ namespace GtaCollection
             {
 #if PORTABLE_BETA
                 BetaSession.Recover(legacy, editionProfile);
+#elif RNC_STANDALONE
+                BetaSession.RecoverPlay(legacy);
 #else
                 if (Directory.Exists(legacy))
                     throw new InvalidOperationException("An interrupted session still has local files at " + legacy);
@@ -2056,7 +2058,7 @@ namespace GtaCollection
                     }
                     StageCleanFeatures(edition, stock, editionProfile, scratch);
                     if (useModMenu) CollectionModProfile.Stage(scratch, edition, available, selected);
-#if PORTABLE_BETA
+#if PORTABLE_BETA || RNC_STANDALONE
                     BetaSession.Remember(scratch, profile);
 #else
                     if (direct) BetaSession.Remember(scratch, profile);

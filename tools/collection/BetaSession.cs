@@ -86,6 +86,39 @@ namespace GtaCollection
             RecoverChecked(session, edition, false);
         }
 
+        // Standalone play folders are disposable mounts. An interrupted launch
+        // must return saves to the recorded profile and continue, not refuse to start.
+        internal static void RecoverPlay(string session)
+        {
+            if (!Directory.Exists(session)) return;
+            CheckTree(session);
+            CheckIdle(session);
+            string marker = Path.Combine(session, Owner);
+            if (File.Exists(marker))
+            {
+                string[] lines = File.ReadAllLines(marker);
+                string profiles = Path.Combine(Collection.Root, "profiles") + Path.DirectorySeparatorChar;
+                if (lines.Length == 3 && Directory.Exists(lines[0]) &&
+                    lines[0].StartsWith(profiles, StringComparison.OrdinalIgnoreCase) &&
+                    (File.GetAttributes(lines[0]) & FileAttributes.ReparsePoint) == 0)
+                {
+                    RecoverChecked(session, lines[0], false);
+                    return;
+                }
+            }
+            // Older leftovers have no owner. Keep any saves instead of guessing.
+            if (Directory.Exists(Path.Combine(session, "userfiles")))
+            {
+                Preserve(session);
+                return;
+            }
+            try { Directory.Delete(session, true); }
+            catch (IOException e)
+            {
+                throw new IOException("The previous session is still in use: " + session, e);
+            }
+        }
+
         // A linked mount can survive an interrupted session. Only release the
         // marker once both saves and preferences have returned to their owner.
         internal static void RecoverChecked(string session, string edition, bool keepMount)
