@@ -413,7 +413,7 @@ inline bool& BetaWeaponHud()
 
 inline bool& BetaHud()
 {
-    static bool enabled = Component("e3-hud", IiiBeta() || BetaStory());
+    static bool enabled = Component("e3-hud", false);
     return enabled;
 }
 
@@ -425,7 +425,7 @@ inline bool& BetaBlips()
 
 inline bool& BetaFonts()
 {
-    static bool enabled = Component("e3-fonts", IiiBeta());
+    static bool enabled = Component("e3-fonts", false);
     return enabled;
 }
 

@@ -769,7 +769,9 @@ namespace GtaCollection
                         (mount.Length > 0 && (scope != "GTA 2000" || component.Length == 0)))
                         throw new InvalidDataException("Invalid component in " + manifest);
                     bool looseNative = (string)xml.Attribute("layout") == "loose";
-                    bool defaultEnabled = (bool?)xml.Attribute("defaultEnabled") ?? false;
+                    // Older bundles opted the two interface replacements in automatically.
+                    bool optionalUi = id == "e3-hud" || id == "e3-fonts";
+                    bool defaultEnabled = !optionalUi && ((bool?)xml.Attribute("defaultEnabled") ?? false);
                     bool sharedMusicians = scope == "shared" && id == "valkyrie-buskers" && nativeFolder == id;
                     if (nativeFolder.Length != 0 && ((scope != "GTA 2000" && !sharedMusicians) ||
                         !ValidId(nativeFolder) || (!looseNative && !Directory.Exists(Path.Combine(folder, "native"))) ||
@@ -785,6 +787,8 @@ namespace GtaCollection
                         throw new InvalidDataException("No files folder for " + name);
                     if (id == PixelGfx.ModId && edition.ContentPreset == "GTA III Beta") continue;
                     bool sharedPixel = feature == PixelGfx.ModId && id == feature && scope == "shared";
+                    bool harborInterface = edition.Harbor && scope == edition.Name && feature == id &&
+                        (id == "harbor-hud" || id == "harbor-menu") && engines.SequenceEqual(new[] { "re3" });
                     bool sharedAntennas = feature == "rc-vehicle-antennas" && id == feature && scope == "shared";
                     bool betaNative = (id == "beta-dark-glass" || id == "beta-vehicle-lighting" ||
                         id == "beta-gang-sprint" || id == "beta-no-light-streaks" ||
@@ -796,7 +800,7 @@ namespace GtaCollection
                         id == "e3-light-glows" || id == "e3-colour-filter" || id == "e3-lit-tiles" ||
                         id == "e3-gray-radar-rim" || id == "e3-ambient-occlusion") &&
                         id == feature && scope == "GTA III Beta" && engines.SequenceEqual(new[] { "re3" });
-                    if (feature.Length != 0 && !betaNative && feature != "manual-reload" && !sharedPixel && !sharedAntennas &&
+                    if (feature.Length != 0 && !harborInterface && !betaNative && feature != "manual-reload" && !sharedPixel && !sharedAntennas &&
                         !(feature == "fusionfix-re3" && id == feature && scope == "shared" && engines.SequenceEqual(new[] { "re3" })) &&
                         !(feature == "trainer" && id == TrainerId && scope == "shared") &&
                         (owner == null || feature != owner.DefaultMod || id != feature || variant.Length == 0 ||
@@ -812,7 +816,7 @@ namespace GtaCollection
                     }
                     mods.Add(new Mod { DropInAssets = replacements,
                                        PackId = (string)pack.Attribute("id"), PackName = (string)pack.Attribute("name"),
-                                       Previous = xml.Elements("previous").ToArray(), DefaultIn = (string)xml.Attribute("defaultIn"),
+                                       Previous = xml.Elements("previous").ToArray(), DefaultIn = optionalUi ? null : (string)xml.Attribute("defaultIn"),
                                        AutoEnableDropIn = replacements != null && id.StartsWith(LooseModPrefix, StringComparison.Ordinal) &&
                                            (bool?)xml.Attribute("autoEnableDropIn") == true, Id = id, Name = name, Scope = scope, GameVariant = variant, Dependencies = dependencies,
                                        AssetRoot = assets, NativeFeature = feature,
@@ -1176,7 +1180,7 @@ namespace GtaCollection
                     var localNames = new HashSet<string>(home.Where(mod => mod.Scope == edition.Name)
                         .Select(mod => mod.Name), Paths);
                     defaults.UnionWith(home.Where(mod => mod.Scope == edition.ContentPreset &&
-                        !localNames.Contains(mod.Name) && (mod.AutoEnableDropIn || mod.Id == "e3-fonts" || mod.Id == E3Paint) &&
+                        !localNames.Contains(mod.Name) && (mod.AutoEnableDropIn || mod.Id == E3Paint) &&
                         demoSelection.Contains(mod.Id)).Select(mod => mod.Id));
                     defaults.UnionWith(home.Where(mod => mod.NativeFeature == "manual-reload").Select(mod => mod.Id));
                 }
@@ -1827,7 +1831,7 @@ namespace GtaCollection
                                     else File.Copy(source, target, true);
                                 }
                             }
-                            StageInPlaceLoader(scratch, enabled, availablePixel != null);
+                            StageInPlaceLoader(scratch, enabled, availablePixel != null, edition.Harbor);
                         }
                         else
                         {
@@ -2778,7 +2782,7 @@ namespace GtaCollection
             File.WriteAllText(Path.Combine(root, "parts"), (weapons != null ? "1" : "0") + (pager ? "1" : "0"));
         }
 
-        static void StageInPlaceLoader(string scratch, List<Mod> enabled, bool pixelAvailable)
+        static void StageInPlaceLoader(string scratch, List<Mod> enabled, bool pixelAvailable, bool harbor)
         {
             string library = Path.Combine(scratch, "modloader");
             Directory.CreateDirectory(library);
@@ -2790,6 +2794,21 @@ namespace GtaCollection
             // Load the provider in standby so Classic can toggle it at runtime.
             // Re3PixelHostInit suspends rendering until the player enables it.
             if (pixelAvailable) include.Add("valkyrie-pixelgfx");
+#if RNC_STANDALONE
+            if (harbor)
+            {
+                foreach (string id in new[] { "harbor-menu", "harbor-hud" })
+                {
+                    var mod = enabled.SingleOrDefault(m => m.NativeFeature == id);
+                    string target = BetaAssets.CheckedPath(library, id + "/" + id + ".val");
+                    if (mod == null) { if (File.Exists(target)) File.Delete(target); continue; }
+                    string source = BetaAssets.CheckedPath(Path.GetDirectoryName(mod.AssetRoot), "native/" + id + ".val");
+                    Directory.CreateDirectory(Path.GetDirectoryName(target));
+                    ReplaceFile(source, target);
+                    include.Add(id);
+                }
+            }
+#endif
             foreach (Mod mod in enabled)
             {
                 if (mod.Id == PixelGfx.ModId) continue;

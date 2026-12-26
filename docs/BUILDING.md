@@ -72,6 +72,12 @@ Each shortcut opens the same executable. After folder selection the first instan
 
 The **modloader** directory contains 53 shared features, the E3 mission and a private **.data** directory. Both Open Beta modes use the same mod selection and separate saves. The classic shortcut uses the embedded Clean re3 profile. Its mod selection starts empty. Modifications still lists the full catalog, including Open Beta mods and user folders. The classic preset only sets priority and on or off. The classic profile saves changes independently of Open Beta. First launch resolves shortcut icons and initializes settings under **%LOCALAPPDATA%/Race-n-Chase/Open Beta**. An untouched preset from the tester or the 35-switch standalone is replaced with the source preset. Customized settings are preserved.
 
+### Interface checks
+
+Basic Fonts and Beta HUD start off across all four modes. The separate Harbor Night Menus and Harbor Night HUD modules are opt-in for GTA III Forever. Restart after changing either Harbor module. The build generates both .val files alongside re3.exe. The packager records their hashes in the launcher manifest.
+
+Set \`RNC_VERIFY_PHOTO_RADIO=1\` during the campaign smoke test to move the photo camera with simulated W input and check the nine station textures after leaving the menu. Check \`verify-photo-radio.txt\` alongside each result. A loaded texture does not establish that the station was selected or displayed. Check station changes in a vehicle as well.
+
 ### Campaign smoke test
 
 Use an isolated, Defender-checked staging folder. Run each profile twice on the same cache to exercise first launch and restart. Verification uses the hidden D3D9 renderer, silent audio and internal controller input. The supplied classic installation is used only for the test session.

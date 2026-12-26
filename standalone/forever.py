@@ -42,3 +42,19 @@ def add_extra_lights(put):
         b'category="Effects" layout="replacements" defaultEnabled="true" />\n')
     put("GTA III Forever/Extra Lights/files/data/extra-lights.dat",
         Path(__file__).with_name("extra-lights.dat").read_bytes())
+
+
+def add_interface(root, manifest, binaries):
+    """Package the two optional native replacements only for GTA III Forever."""
+    for part, label in (("hud", "HUD"), ("menu", "Menus")):
+        key = "harbor-" + part
+        row = ET.Element("mod", schema="1", id=key, name="Harbor Night " + label,
+                         engines="re3", category="Interface", feature=key, defaultEnabled="false")
+        for path, data in (("mod.xml", ET.tostring(row, encoding="utf-8")),
+                           ("native/" + key + ".val", (binaries / (key + ".val")).read_bytes())):
+            relative = "GTA III Forever/Harbor Night " + label + "/" + path
+            src = "modloader/.data/forever/" + relative
+            target = root / src
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            ET.SubElement(manifest, "file", path="modloader/" + relative, src=src, sha=digest(target))

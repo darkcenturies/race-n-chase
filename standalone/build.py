@@ -237,6 +237,7 @@ def build(pair, base, header, root, output, source_work=None, collection=None, p
         layout_file = work / "layout.gz"
         manifest = ET.fromstring(gzip.decompress(layout_file.read_bytes()))
         forever.add(root, manifest, collection, pixel_module)
+        forever.add_interface(root, manifest, source_work / "engine/src/Release")
         layout_file.write_bytes(gzip.compress(ET.tostring(manifest, encoding="utf-8"), mtime=0))
         compile_support(root, work, header, archive.read("credits.txt"))
     verify_tree(root, player)

@@ -137,14 +137,30 @@ def patch_optional_radio_atlas(engine):
     start = "#ifdef EX_RADIO_ICONS // LoadAllTextures"
     before, after = text.split(start)
     load, after = after.split("#endif", 1)
-    text = before + start + '\n\tif (std::ifstream(Gta2kUpstateFile("MODELS/RADIO.TXD"), std::ios::binary).good()) {' + load + '\t}\n#endif' + after
-    start = "#ifdef EX_RADIO_ICONS // Draw radio icons in the menu"
-    before, after = text.split(start)
-    extended, after = after.split("#else", 1)
-    classic, after = after.split("#endif", 1)
-    text = before + start + '\n\t\t\tif (CTxdStore::FindTxdSlot("radio") >= 0) {' + extended + '\t\t\t} else\n#endif\n\t\t\t{' + classic + '\t\t\t}' + after
-    text = replace_once(text, 'int radioFrontend = CTxdStore::FindTxdSlot("radio");',
-                        'int radioFrontend = CTxdStore::FindTxdSlot("radio");\n\tif (radioFrontend < 0) return;')
+    # Frontend sprites are deleted on resume. Retain the mounted classic
+    # icons independently for gameplay and prefer available custom artwork.
+    fallback = """
+    // Retail texture numbers follow the Audio menu, not the station enum.
+    const int retail[] = { FE_RADIO1, FE_RADIO2, FE_RADIO5, FE_RADIO7, FE_RADIO8,
+                           FE_RADIO3, FE_RADIO4, FE_RADIO6, FE_RADIO9 };
+    for (int i = 0; i <= 9; ++i) {
+        auto& station = m_aFrontEndRadioSprites[i];
+        if (station.m_pTexture && RwTextureGetRaster(station.m_pTexture)) continue;
+        auto* logo = i == 9 ? m_aMenuSprites[MENUSPRITE_MP3LOGO].m_pTexture
+                            : m_aFrontEndSprites[retail[i]].m_pTexture;
+        if (logo && RwTextureGetRaster(logo)) {
+            station.Delete();
+            station.m_pTexture = RwTextureAddRef(logo);
+        }
+    }
+"""
+    text = (before + start + '\n    UnloadRadioTextures();\n'
+            '    if (std::ifstream(Gta2kUpstateFile("MODELS/RADIO.TXD"), std::ios::binary).good()) {'
+            + load + '    }\n' + fallback + '#endif' + after)
+    text = replace_once(text, 'CTxdStore::RemoveTxd(radioFrontend);',
+                        'if (radioFrontend >= 0 && CTxdStore::GetSlot(radioFrontend)->texDict) {\n'
+                        '\t\tCTxdStore::RemoveRefWithoutDelete(radioFrontend);\n'
+                        '\t\tCTxdStore::RemoveTxd(radioFrontend);\n\t}')
     frontend.write_text(text, encoding="latin-1")
 
     # A classic Story import can lack an individual station icon or the entire
@@ -297,6 +313,8 @@ def prepare(cache, engine, librw, ancestor, output, *, collection_host=False, in
                 # The window, taskbar and portable links use the same executable resource.
                 icon = SOURCE.parents[1] / "assets/race-n-chase.ico"
                 (engine_root / "src/skel/win/gta3.ico").write_bytes(icon.read_bytes())
+            from tools.collection.harbor_ui import patch as patch_harbor_ui
+            patch_harbor_ui(engine_root)
             patch_photo_camera(engine_root)
             patch_cutscene_settings(engine_root)
             from tools.collection.inplace_launch import patch as patch_inplace_launch
