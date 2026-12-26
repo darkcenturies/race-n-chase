@@ -17,6 +17,7 @@ namespace RaceNChase.Updater
     {
         public string Tag { get; internal set; }
         public string Page { get; internal set; }
+        public DateTimeOffset Published { get; internal set; }
         public long Size { get { return Files[2].size; } }
         public string Zip { get { return Files[2].name; } }
         public bool Preview { get; internal set; }
@@ -98,6 +99,7 @@ namespace RaceNChase.Updater
                 files.Add(asset);
             }
             return new Release { Tag = item.tag_name, Preview = item.prerelease.Value, Files = files.ToArray(),
+                Published = DateTimeOffset.Parse(item.published_at, CultureInfo.InvariantCulture),
                 Page = "https://github.com/" + Repo + "/releases/tag/" + Uri.EscapeDataString(item.tag_name) };
         }
 

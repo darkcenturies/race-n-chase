@@ -64,7 +64,7 @@ Build the separate Windows x64 app from the repository root with the .NET Framew
 python -B -m unittest discover -s tests -p "test*update*.py"
 ~~~
 
-Distribute `Race-n-Chase-Updater.exe` separately from the player ZIP. It checks [GitHub Releases](https://github.com/darkcenturies/race-n-chase/releases) online, skips drafts and selects stable releases unless the player opts into pre-releases. Public access needs no credentials. For private releases it uses the signed-in GitHub CLI account, which needs read access to the repository.
+Distribute `Race-n-Chase-Updater.exe` separately from the player ZIP. It checks [GitHub Releases](https://github.com/darkcenturies/race-n-chase/releases) automatically on launch and skips drafts. Private releases require a signed-in GitHub CLI account with read access. The updater checks the remembered game folder, its own directory and `%USERPROFILE%\Games\Race-n-Chase` before prompting for a folder. **Settings** lets players change folders or opt into pre-releases.
 
 For each approved player release, attach exactly one matching Windows bundle to the same GitHub release.
 
@@ -72,7 +72,9 @@ For each approved player release, attach exactly one matching Windows bundle to 
 - `Race-n-Chase-Open-Beta-Win64.zip.sha256`
 - `Race-n-Chase-Open-Beta-Win64.manifest.json`
 
-An optional version suffix such as `-v1.1` follows `Win64` in all three names. Use the same names at build time so the checksum names the correct archive. Upload all three before publishing the draft. The updater compares the manifest against the installed files to catch mod repacks even if the engine is unchanged. The player chooses **Download and review** before the full ZIP is transferred. A future change to the required files or manifest format needs a compatible updater.
+An optional version suffix such as `-v1.1` follows `Win64` in all three names. Use the same names at build time so the checksum names the correct archive. Upload all three before publishing the draft. The updater compares the manifest against installed files to detect mod repacks even when the engine is unchanged.
+
+**Update** downloads and verifies the ZIP. Any warnings require review before installation. The updater remembers the new sibling folder and offers **Open game folder** on success. The original remains available for rollback.
 
 ### Standalone startup
 

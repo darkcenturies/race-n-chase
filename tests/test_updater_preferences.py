@@ -1,0 +1,127 @@
+"""Restart the Windows preference helper in isolated local test trees."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+from tools.collection.build import scan_defender
+
+if __package__:
+    from .test_online_updater import CSC, ROOT, bundle, release
+else:
+    from test_online_updater import CSC, ROOT, bundle, release
+
+CLI = r'''
+using System;
+using System.IO;
+using RaceNChase.Updater;
+
+class PreferencesProbe {
+    static Release Candidate(string name) {
+        return GitHubReleases.Select(File.ReadAllText(name + ".json"), true);
+    }
+    static void Main(string[] args) {
+        var prefs = new Preferences(args[0], args[1]);
+        if (args.Length > 2)
+            Console.WriteLine(prefs.Save(args[2], bool.Parse(args[3]), args.Length == 5 ? Candidate(args[4]) : null));
+        Console.WriteLine(prefs.Folder);
+        Console.WriteLine(prefs.Previews);
+        Console.WriteLine(prefs.InstalledTag);
+        Console.WriteLine(prefs.IsOlder(Candidate("stable")));
+        Console.WriteLine(prefs.IsOlder(Candidate("preview")));
+        Console.WriteLine(Preferences.Destination(prefs.Folder));
+    }
+}
+'''
+
+
+@unittest.skipUnless(os.name == "nt" and CSC.is_file(), "Requires Windows .NET Framework")
+class UpdaterPreferencesTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        cls.folder = Path(temp.name)
+        cls.app = cls.folder / "preferences-probe.exe"
+        (cls.folder / "Probe.cs").write_text(CLI, encoding="utf-8")
+        src = ROOT / "standalone/updater"
+        subprocess.run([CSC, "/nologo", "/target:exe", "/platform:x64", "/langversion:5",
+                        "/r:System.IO.Compression.dll", "/r:System.IO.Compression.FileSystem.dll",
+                        "/r:System.Web.Extensions.dll", "/r:System.Xml.Linq.dll",
+                        "/out:preferences-probe.exe", src / "UpdateEngine.cs", src / "GitHubReleases.cs",
+                        src / "Preferences.cs", "Probe.cs"],
+                       check=True, cwd=cls.folder, creationflags=subprocess.CREATE_NO_WINDOW)
+        scan_defender(cls.folder)
+
+    def setUp(self):
+        tree = tempfile.TemporaryDirectory(dir=self.folder)
+        self.addCleanup(tree.cleanup)
+        self.root = Path(tree.name)
+        self.settings = self.root / "preferences/updater.json"
+        self.original = self.game("Open Beta")
+        payloads = bundle()
+        for name, response in [("stable", release(4, payloads)), ("preview", release(8, payloads, preview=True))]:
+            (self.root / (name + ".json")).write_text(json.dumps([response]), encoding="utf-8")
+
+    def game(self, name):
+        folder = self.root / name
+        (folder / "modloader/.data").mkdir(parents=True)
+        (folder / "re3.exe").write_bytes(b"synthetic player")
+        (folder / "modloader/.data/layout.gz").write_bytes(name.encode())
+        return folder
+
+    def probe(self, app_dir, select=None, previews=False, installed=None, success=True):
+        args = [self.app, app_dir, self.settings]
+        if select is not None:
+            args.extend([select, str(previews)])
+            if installed:
+                args.append(installed)
+        lines = subprocess.check_output(args, cwd=self.root, timeout=30, text=True,
+                                        creationflags=subprocess.CREATE_NO_WINDOW).splitlines()
+        if select is not None:
+            self.assertEqual(lines.pop(0), str(success))
+        self.assertEqual(len(lines), 6, lines)
+        return lines
+
+    def test_detect_game_and_avoid_repeated_updated_suffix(self):
+        first = self.root / "Open Beta - Updated"
+        self.assertEqual(self.probe(self.original), [str(self.original), "False", "", "False", "False", str(first)])
+        self.game(first.name)
+        (self.root / "Open Beta - Updated (2)").write_text("reserved")
+        self.assertEqual(self.probe(first)[-1], str(self.root / "Open Beta - Updated (3)"))
+
+    def test_restart_prefers_latest_sibling_and_keeps_version_after_channel_change(self):
+        upgraded = self.game("Open Beta - Updated")
+        self.probe(self.original, upgraded, True, "preview")
+        self.assertEqual(self.probe(self.original)[:5], [str(upgraded), "True", "v1.8", "True", "False"])
+        self.probe(self.original, upgraded, False)
+        self.assertEqual(self.probe(self.root)[:5], [str(upgraded), "False", "v1.8", "True", "False"])
+        (upgraded / "modloader/.data/layout.gz").write_bytes(b"manual replacement")
+        self.assertEqual(self.probe(self.original)[2:5], ["", "False", "False"])
+
+    def test_explicit_folder_change_and_separate_families(self):
+        other = self.game("Developer Copy")
+        self.probe(self.original, self.original, True, "preview")
+        selected = self.probe(self.original, other, False)
+        self.assertEqual(selected[:5], [str(other), "False", "", "False", "False"])
+        self.assertEqual(self.probe(self.root), selected)
+        self.assertEqual(self.probe(other), selected)
+        self.assertEqual(self.probe(self.original)[:3], [str(self.original), "True", "v1.8"])
+
+    def test_missing_remembered_game_does_not_select_old_saves(self):
+        updated = self.game("Open Beta - Updated")
+        self.probe(self.original, updated, True, "preview")
+        (updated / "modloader/.data/layout.gz").unlink()
+        self.assertEqual(self.probe(self.original), ["", "False", "", "False", "False", ""])
+
+    def test_invalid_settings_and_write_failure(self):
+        self.settings.parent.mkdir()
+        for bad in ("not json", "null", json.dumps([{"Folder": r"\\invalid.invalid\share\game"}])):
+            self.settings.write_text(bad)
+            self.assertEqual(self.probe(self.original)[:3], [str(self.original), "False", ""])
+        self.settings = self.settings.parent
+        self.assertEqual(self.probe(self.original, self.original, True, "preview", success=False)[:3],
+                         [str(self.original), "True", "v1.8"])
+        self.assertEqual([p.name for p in self.settings.iterdir()], ["updater.json"])

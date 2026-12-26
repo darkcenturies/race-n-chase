@@ -2,74 +2,98 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Net;
+using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyTitle("Race’n’Chase Updater")]
-[assembly: System.Reflection.AssemblyProduct("Race’n’Chase")]
+[assembly: AssemblyTitle("Race’n’Chase Updater")]
+[assembly: AssemblyProduct("Race’n’Chase")]
 
 namespace RaceNChase.Updater
 {
     internal sealed class Updater : Form
     {
-        static readonly Color Ink = Color.FromArgb(22, 23, 26), Paper = Color.FromArgb(246, 245, 240),
-            Field = Color.FromArgb(39, 41, 46), Soft = Color.FromArgb(186, 190, 197),
+        static readonly Color Ink = Color.FromArgb(21, 22, 25), Paper = Color.FromArgb(248, 247, 244),
+            Field = Color.FromArgb(43, 45, 50), Soft = Color.FromArgb(186, 190, 197),
             Gold = Color.FromArgb(255, 190, 64);
-        readonly TextBox installed, target, details;
-        readonly Label state, status, caption, channel, edition;
-        readonly Panel bar, track;
-        readonly Button browse, notes, confirm, back;
-        readonly CheckBox trust, previews;
+        enum ActionKind { Check, Pick, Update, Continue, Open, Save, Cancel, None }
+        readonly Preferences prefs;
+        readonly Label title, message, folder;
+        readonly Button primary, options, secondary;
+        readonly Panel home, settings, review, track, fill;
+        readonly TextBox warnings;
+        readonly CheckBox previews;
+        readonly Font strong = new Font("Segoe UI Semibold", 10.5f);
+        readonly Font large = new Font("Segoe UI Semibold", 18);
+        ActionKind action;
         Release release;
-        string download;
-        volatile bool cancelled;
-        bool downloading;
         Plan plan;
-        bool busy, finished;
+        string download, chosen, destination;
+        bool busy, closeAfter, canCancel;
+        volatile bool cancelled;
 
         [STAThread]
         static void Main()
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new Updater());
+            string state = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                @"Race-n-Chase\Updater\settings.json");
+            Application.Run(new Updater(new Preferences(AppDomain.CurrentDomain.BaseDirectory, state)));
         }
 
-        T Put<T>(T control, int x, int y, int width, int height) where T : Control
+        static T Put<T>(Control parent, T item, int x, int y, int width, int height) where T : Control
         {
-            control.SetBounds(x, y, width, height);
-            Controls.Add(control);
-            return control;
+            item.SetBounds(x, y, width, height);
+            parent.Controls.Add(item);
+            return item;
         }
 
-        Label Heading(string text, int x, int y, int w, int h, float size, Color color)
+        Label Line(Control parent, string text, int x, int y, int w, int h, Font font, bool centered = false)
         {
-            return Put(new Label { Text = text, ForeColor = color, UseMnemonic = false,
-                TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI Semibold", size) }, x, y, w, h);
+            return Put(parent, new Label { Text = text, AutoEllipsis = true, UseMnemonic = false, Font = font,
+                ForeColor = font == Font ? Soft : Paper,
+                TextAlign = centered ? ContentAlignment.MiddleCenter : ContentAlignment.MiddleLeft }, x, y, w, h);
         }
 
-        TextBox PathField(string label, int top, int width)
+        Button Link(Control parent, string text, int x, int y, int w)
         {
-            Heading(label, 30, top, 610, 22, 10, Paper);
-            var container = Put(new Panel { BackColor = Field }, 30, top + 26, width, 36);
-            var box = new TextBox { AccessibleName = label, BorderStyle = BorderStyle.None,
-                BackColor = Field, ForeColor = Paper, MaxLength = 255 };
-            box.SetBounds(11, 8, width - 22, 20);
-            container.Controls.Add(box);
-            return box;
-        }
-
-        Button Press(string title, int x, int y, int width, bool primary = false)
-        {
-            var button = Put(new Button { Text = title, FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI Semibold", 10), UseVisualStyleBackColor = false,
-                BackColor = primary ? Gold : Field, ForeColor = primary ? Ink : Paper }, x, y, width, 36);
+            var button = Put(parent, new Button { Text = text, FlatStyle = FlatStyle.Flat, ForeColor = Soft,
+                BackColor = Ink, Cursor = Cursors.Hand, UseMnemonic = false }, x, y, w, 34);
             button.FlatAppearance.BorderSize = 0;
+            button.FlatAppearance.MouseOverBackColor = Field;
             return button;
         }
 
-        internal Updater()
+        // The project icon stores PNG frames. Decode the largest frame directly
+        // so older .NET icon readers do not mistake compressed bytes for pixels.
+        static Bitmap GameArt()
         {
+            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("GameIcon"))
+            using (var reader = new BinaryReader(stream))
+            {
+                stream.Position = 4;
+                int count = reader.ReadUInt16(), largest = 0, offset = 0;
+                for (int i = 0; i < count; ++i)
+                {
+                    stream.Position = 6 + 16 * i;
+                    int width = reader.ReadByte();
+                    if (width == 0) width = 256;
+                    if (width <= largest) continue;
+                    largest = width;
+                    stream.Position += 11;
+                    offset = reader.ReadInt32();
+                }
+                stream.Position = offset;
+                using (var png = Image.FromStream(new MemoryStream(reader.ReadBytes((int)(stream.Length - offset)))))
+                    return new Bitmap(png);
+            }
+        }
+
+        internal Updater(Preferences preferences)
+        {
+            prefs = preferences;
             SuspendLayout();
             Text = "Race’n’Chase Updater";
             AutoScaleDimensions = new SizeF(96, 96);
@@ -77,87 +101,159 @@ namespace RaceNChase.Updater
             Font = new Font("Segoe UI", 10);
             BackColor = Ink;
             ForeColor = Paper;
-            ClientSize = new Size(704, 624);
+            ClientSize = new Size(440, 300);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-            Put(new PictureBox { Image = Icon.ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom }, 28, 22, 54, 54);
-            Heading("Race’n’Chase", 96, 16, 334, 39, 20, Paper);
-            Heading("WINDOWS UPDATER", 99, 52, 300, 21, 9, Gold);
-            state = Heading("01    Check for updates", 402, 25, 272, 42, 12, Soft);
-            state.TextAlign = ContentAlignment.MiddleRight;
-            Put(new Panel { BackColor = Field }, 30, 91, 644, 1);
 
-            installed = PathField("Current installation", 106, 528);
-            browse = Press("Browse…", 568, 132, 106);
-            channel = Heading("GitHub Releases", 30, 180, 640, 24, 10, Paper);
-            edition = Heading("", 30, 207, 460, 36, 10, Soft);
-            edition.Visible = false;
-            previews = Put(new CheckBox { Text = "Include pre-releases" }, 32, 207, 375, 36);
-            notes = Press("View releases", 519, 207, 155);
-            target = PathField("New folder beside the current installation", 256, 644);
-            caption = Heading("Ready to check GitHub", 30, 334, 644, 24, 10, Gold);
-            details = Put(new TextBox { Multiline = true, ReadOnly = true, BackColor = Ink, ForeColor = Soft,
-                BorderStyle = BorderStyle.None, ScrollBars = ScrollBars.Vertical, AccessibleName = "Release details",
-                Text = "Close the game. We’ll compare your installation with the latest release from " +
-                    GitHubReleases.Repo + ".\r\n\r\nYou can review the download before installing. " +
-                    "Your original game and saves stay in place for rollback." }, 32, 365, 642, 108);
-            trust = Put(new CheckBox { Text = "I’ve reviewed this release and want to install it in the new folder.",
-                FlatStyle = FlatStyle.Standard, Visible = false }, 31, 478, 643, 30);
-            status = Heading("Stable releases only", 30, 518, 644, 24, 10, Soft);
-            track = Put(new Panel { BackColor = Field }, 30, 549, 644, 4);
-            bar = new Panel { Dock = DockStyle.Left, Width = 0, BackColor = Gold };
-            track.Controls.Add(bar);
-            back = Press("Back", 30, 570, 108);
-            back.Visible = false;
-            confirm = Press("Check for updates", 482, 570, 192, true);
-            AcceptButton = confirm;
-            installed.TextChanged += delegate { SuggestFolder(); };
-            browse.Click += delegate {
-                using (var dialog = new FolderBrowserDialog { Description = "Select the folder containing re3.exe",
-                    SelectedPath = installed.Text, ShowNewFolderButton = false })
-                    if (dialog.ShowDialog(this) == DialogResult.OK) installed.Text = dialog.SelectedPath;
-            };
-            notes.Click += delegate {
-                try { Process.Start(release == null ? "https://github.com/" + GitHubReleases.Repo + "/releases" : release.Page); }
-                catch (Exception ex) { details.Text = ex.Message; }
-            };
-            previews.CheckedChanged += delegate {
-                Report(previews.Checked ? "Stable releases and pre-releases" : "Stable releases only", 0);
-                caption.Text = "Ready to check GitHub";
-                details.Text = "The next check will use your selected release channel.";
-            };
-            trust.CheckedChanged += delegate { ControlsForStep(); };
-            confirm.Click += async delegate { await Advance(); };
-            back.Click += delegate {
-                if (finished) { Close(); return; }
-                if (downloading) { cancelled = true; back.Enabled = false; return; }
-                ResetReview();
-                caption.Text = "Ready to check GitHub";
-                details.Text = "Select the installation to compare against GitHub Releases.";
-                Report("Ready", 0);
-                ControlsForStep();
-            };
+            home = Put(this, new Panel(), 0, 0, 440, 213);
+            options = Link(home, "Settings", 342, 10, 86);
+            options.Click += delegate { ShowSettings(); };
+            Put(home, new PictureBox { Image = GameArt(), SizeMode = PictureBoxSizeMode.Zoom,
+                AccessibleName = "Race’n’Chase" }, 184, 32, 72, 72);
+            title = Line(home, "", 12, 118, 416, 40, large, true);
+            message = Line(home, "", 22, 159, 396, 48, Font, true);
+
+            settings = Put(this, new Panel { Visible = false }, 0, 0, 440, 213);
+            Line(settings, "Settings", 26, 13, 270, 42, large);
+            Line(settings, "Game folder", 28, 62, 280, 24, strong);
+            folder = Line(settings, "", 28, 86, 290, 40, Font);
+            var change = Link(settings, "Change…", 320, 89, 98);
+            change.Click += delegate { PickFolder(); };
+            previews = Put(settings, new CheckBox { Text = "Include pre-releases" }, 30, 133, 340, 32);
+            var notes = Link(settings, "View releases on GitHub", 16, 171, 166);
+            notes.Click += delegate { Open("https://github.com/" + GitHubReleases.Repo + "/releases"); };
+
+            review = Put(this, new Panel { Visible = false }, 0, 0, 440, 213);
+            Line(review, "Before you update", 26, 14, 400, 40, large);
+            Line(review, "Your current game folder will stay intact.", 28, 56, 390, 27, Font);
+            warnings = Put(review, new TextBox { ReadOnly = true, Multiline = true, BorderStyle = BorderStyle.None,
+                ScrollBars = ScrollBars.Vertical, BackColor = Ink, ForeColor = Soft, AccessibleName = "Update warnings" },
+                30, 98, 380, 106);
+
+            primary = Put(this, new Button { FlatStyle = FlatStyle.Flat, BackColor = Gold, ForeColor = Ink,
+                Cursor = Cursors.Hand, Font = strong, UseMnemonic = false }, 117, 223, 206, 44);
+            primary.FlatAppearance.BorderSize = 0;
+            primary.FlatAppearance.MouseOverBackColor = Color.FromArgb(255, 205, 103);
+            primary.Click += async delegate { await Advance(); };
+            secondary = Link(this, "Cancel", 24, 228, 90);
+            secondary.Click += async delegate { Reset(); await Check(); };
+            track = Put(this, new Panel { BackColor = Field, Visible = false }, 56, 213, 328, 4);
+            fill = new Panel { Dock = DockStyle.Left, Width = 0, BackColor = Gold };
+            track.Controls.Add(fill);
+
+            Shown += async delegate { await Check(); };
             FormClosing += delegate(object sender, FormClosingEventArgs e) {
-                if (busy && e.CloseReason == CloseReason.UserClosing) e.Cancel = true;
+                if (!busy || e.CloseReason != CloseReason.UserClosing) return;
+                e.Cancel = true;
+                closeAfter = true;
+                if (canCancel) cancelled = true;
             };
-            string usual = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @"Games\Race-n-Chase");
-            string local = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
-            if (File.Exists(Path.Combine(local, "re3.exe"))) installed.Text = local;
-            else if (File.Exists(Path.Combine(usual, "re3.exe"))) installed.Text = usual;
             ResumeLayout(true);
         }
 
-        void SuggestFolder()
+        void View(Panel panel, ActionKind next, string button)
         {
-            string root = installed.Text.Trim().TrimEnd('\\', '/');
-            target.Text = "";
-            if (root.Length < 4 || root[1] != ':' || root[2] != '\\') return;
-            string name = root + " - Updated", candidate = name;
-            int i = 2;
-            while (Directory.Exists(candidate) || File.Exists(candidate)) candidate = name + " (" + i++ + ")";
-            target.Text = candidate;
+            home.Visible = panel == home;
+            settings.Visible = panel == settings;
+            review.Visible = panel == review;
+            secondary.Visible = panel != home;
+            options.Visible = !busy;
+            track.Visible = false;
+            primary.Visible = next != ActionKind.None;
+            primary.Text = button;
+            primary.Top = ClientSize.Height - primary.Height * 7 / 4;
+            primary.Left = (ClientSize.Width - primary.Width) / 2;
+            if (panel != home) primary.Left = ClientSize.Width - primary.Width - secondary.Left;
+            action = next;
+            AcceptButton = next == ActionKind.None || next == ActionKind.Continue ? null : primary;
+        }
+
+        void Status(string heading, string body, ActionKind next, string button)
+        {
+            title.Text = heading;
+            message.Text = body;
+            View(home, next, button);
+        }
+
+        void ShowSettings()
+        {
+            chosen = prefs.Folder;
+            folder.Text = String.IsNullOrEmpty(chosen) ? "Choose your game folder" : chosen;
+            previews.Checked = prefs.Previews;
+            View(settings, ActionKind.Save, "Done");
+        }
+
+        bool PickFolder()
+        {
+            using (var dialog = new FolderBrowserDialog { Description = "Choose your Race’n’Chase folder",
+                SelectedPath = chosen ?? prefs.Folder, ShowNewFolderButton = false })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return false;
+                if (!Preferences.Valid(dialog.SelectedPath))
+                {
+                    MessageBox.Show(this, "Choose the folder containing Race’n’Chase and its mods.",
+                        "Game not found", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return false;
+                }
+                folder.Text = chosen = dialog.SelectedPath;
+                return true;
+            }
+        }
+
+        void Open(string path)
+        {
+            try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Information); }
+        }
+
+        async Task Advance()
+        {
+            if (action == ActionKind.Cancel) { cancelled = true; return; }
+            if (busy) return;
+            switch (action)
+            {
+                case ActionKind.Pick:
+                    if (PickFolder()) { prefs.Save(chosen, prefs.Previews); await Check(); }
+                    break;
+                case ActionKind.Save:
+                    if (!Preferences.Valid(chosen) && !PickFolder()) return;
+                    prefs.Save(chosen, previews.Checked);
+                    await Check();
+                    break;
+                case ActionKind.Open: Open(destination); break;
+                case ActionKind.Check: await Check(); break;
+                case ActionKind.Update: await Run(DownloadAndInstall); break;
+                case ActionKind.Continue: await Run(Install); break;
+            }
+        }
+
+        Task Check() { return Run(CheckFeed); }
+
+        async Task Run(Func<Task> work)
+        {
+            if (busy) return;
+            busy = true;
+            cancelled = false;
+            try { await work(); }
+            catch (OperationCanceledException)
+            {
+                Reset();
+                Status("Update cancelled", "Your current game is unchanged.", ActionKind.Check, "Check again");
+            }
+            catch (Exception ex)
+            {
+                Reset();
+                string reason = ex is WebException ? "Check your internet connection and try again." : ex.Message;
+                Status("Couldn’t finish", reason, ActionKind.Check, "Try again");
+            }
+            finally
+            {
+                busy = canCancel = false;
+                options.Visible = true;
+                if (closeAfter) Close();
+            }
         }
 
         string NewDownload()
@@ -182,9 +278,16 @@ namespace RaceNChase.Updater
                     Directory.Delete(download);
                 }
             }
-            catch (IOException) { status.Text = "Unable to remove temporary download " + download; }
-            catch (UnauthorizedAccessException) { status.Text = "Unable to remove temporary download " + download; }
+            catch (IOException) { Trace.WriteLine("Unable to remove the temporary download."); }
+            catch (UnauthorizedAccessException) { Trace.WriteLine("Unable to remove the temporary download."); }
             download = null;
+        }
+
+        void Reset()
+        {
+            Cleanup();
+            plan = null;
+            release = null;
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
@@ -193,149 +296,89 @@ namespace RaceNChase.Updater
             base.OnFormClosed(e);
         }
 
-        void ResetReview()
+        async Task CheckFeed()
         {
-            Cleanup();
-            release = null;
-            plan = null;
-            trust.Checked = false;
-            details.Font = Font;
-        }
-
-        void ControlsForStep()
-        {
-            installed.ReadOnly = busy || release != null;
-            target.ReadOnly = busy || finished;
-            browse.Visible = previews.Visible = !installed.ReadOnly;
-            edition.Visible = installed.ReadOnly;
-            edition.Text = release == null ? GitHubReleases.Repo :
-                (release.Preview ? "Pre-release   " : "Stable   ") + release.Tag;
-            notes.Text = release == null ? "View releases" : "Release notes";
-            back.Visible = release != null;
-            back.Enabled = !busy || downloading;
-            back.Text = finished ? "Close" : downloading ? "Cancel" : "Back";
-            trust.Visible = plan != null && !finished;
-            trust.Enabled = !busy;
-            state.Text = finished ? "04    Installed" : plan != null ? "03    Review changes" :
-                release != null ? "02    Download" : "01    Check for updates";
-            confirm.Text = finished ? "Open new folder" : plan != null ? "Install new copy" :
-                release != null ? "Download and review" : "Check for updates";
-            confirm.Enabled = !busy && (finished || plan == null || trust.Checked);
-            confirm.BackColor = confirm.Enabled ? Gold : Soft;
-        }
-
-        void Report(string message, int value)
-        {
-            if (InvokeRequired) { Invoke(new Action<string, int>(Report), message, value); return; }
-            status.Text = message;
-            bar.Width = track.ClientSize.Width * value / 100;
-        }
-
-        async Task CheckFeed(string root)
-        {
-            if (!File.Exists(Path.Combine(root, "re3.exe")) || !File.Exists(Path.Combine(root, @"modloader\.data\layout.gz")))
-                throw new IOException("Choose the Race’n’Chase installation containing re3.exe and modloader.");
-            bool preview = previews.Checked;
-            Report("Checking GitHub Releases…", 0);
-            release = await Task.Run(() => GitHubReleases.Find(preview));
-            if (release == null)
+            Reset();
+            if (!Preferences.Valid(prefs.Folder))
             {
-                caption.Text = preview ? "No player release is available" : "No stable player release is available";
-                details.Text = "GitHub returned no matching Windows build for this channel.\r\n\r\n" +
-                    (preview ? "You can check again after a release is published." :
-                    "To check for beta builds, select Include pre-releases and check again.");
-                Report("Checked " + GitHubReleases.Repo, 100);
+                Status("Where’s the game?", "Choose your Race’n’Chase folder to check for updates.",
+                    ActionKind.Pick, "Choose game folder");
                 return;
             }
-            Report("Comparing the engine and mod pack with " + release.Tag, 50);
-            bool matches;
+            Status("Checking for updates…", "", ActionKind.None, "");
+            release = await Task.Run(() => GitHubReleases.Find(prefs.Previews));
+            if (release == null)
+            {
+                Status("No updates yet", "New releases will appear here.", ActionKind.Check, "Check again");
+                return;
+            }
+            message.Text = "Checking your game and mods";
             string temp = NewDownload();
-            try { matches = await Task.Run(() => GitHubReleases.Matches(release, temp, root)); }
+            bool matches;
+            try { matches = await Task.Run(() => GitHubReleases.Matches(release, temp, prefs.Folder)); }
             finally { Cleanup(); }
             if (matches)
             {
-                caption.Text = "You’re up to date";
-                details.Text = "The engine and bundled files match " + release.Tag + ".";
-                release = null;
-                Report("Checked " + GitHubReleases.Repo, 100);
+                Status("You’re up to date", "You have " + release.Tag + ".", ActionKind.Check, "Check again");
                 return;
             }
-            caption.Text = "A different build is available";
-            details.Text = String.Format("{0}    •    {1:N0} MB\r\n\r\nCheck the release notes before downloading. " +
-                "A custom installation can differ from the latest published build.", release.Tag, Math.Ceiling(release.Size / 1048576.0));
-            Report("Ready to download from GitHub", 100);
+            if (prefs.IsOlder(release))
+            {
+                Status("You have a newer version", "Switching from " + prefs.InstalledTag + " to " + release.Tag +
+                    " will keep your current copy.", ActionKind.Update, "Install older version");
+                return;
+            }
+            string size = String.Format("{0:N0} MB", Math.Ceiling(release.Size / 1048576.0));
+            Status("Update available", (release.Preview ? "Pre-release " : "") + release.Tag + "   ·   " + size +
+                "\r\nYour current copy stays in place.", ActionKind.Update, "Update");
         }
 
-        async Task Review(string root)
+        void Report(string text, int percent)
         {
+            if (InvokeRequired) { Invoke(new Action<string, int>(Report), text, percent); return; }
+            message.Text = text;
+            fill.Width = track.ClientSize.Width * percent / 100;
+            track.Visible = true;
+        }
+
+        async Task DownloadAndInstall()
+        {
+            destination = Preferences.Destination(prefs.Folder);
+            if (String.IsNullOrEmpty(destination)) throw new IOException("Choose a game folder with room for a new copy.");
             string temp = NewDownload();
-            cancelled = false;
-            downloading = true;
-            ControlsForStep();
-            Report("Requesting release files…", 0);
-            try
-            {
-                await Task.Run(() => GitHubReleases.Download(release, temp, (message, value) => {
-                    if (cancelled) throw new OperationCanceledException();
-                    Report(message, value * 7 / 10);
-                }));
+            Status("Getting your update", "", ActionKind.Cancel, "Cancel");
+            canCancel = true;
+            Report("Downloading " + release.Tag, 0);
+            await Task.Run(() => GitHubReleases.Download(release, temp, (text, value) => {
                 if (cancelled) throw new OperationCanceledException();
+                Report("Downloading " + release.Tag, value / 2);
+            }));
+            if (cancelled) throw new OperationCanceledException();
+            plan = await Task.Run(() => UpdateEngine.Inspect(prefs.Folder, Path.Combine(temp, release.Zip),
+                (text, value) => {
+                    if (cancelled) throw new OperationCanceledException();
+                    Report(text, 50 + value / 5);
+                }));
+            canCancel = false;
+            if (cancelled || closeAfter) throw new OperationCanceledException();
+            if (plan.Warnings.Length != 0)
+            {
+                warnings.Text = String.Join("\r\n\r\n", plan.Warnings);
+                View(review, ActionKind.Continue, "Continue update");
+                return;
             }
-            finally { downloading = false; ControlsForStep(); }
-            plan = await Task.Run(() => UpdateEngine.Inspect(root, Path.Combine(temp, release.Zip),
-                (message, value) => Report(message, 70 + value * 3 / 10)));
-            caption.Text = plan.Summary;
-            details.Font = new Font("Consolas", 10);
-            details.Text = "SHA-256  " + plan.PackageHash + "\r\n\r\n" +
-                (plan.Warnings.Length == 0 ? "No migration conflicts found." : String.Join("\r\n", plan.Warnings));
-            Report(plan.Warnings.Length == 0 ? "Ready for review" : plan.Warnings.Length == 1 ?
-                "Review the warning before installing" : "Review " + plan.Warnings.Length + " warnings before installing", 100);
+            await Install();
         }
 
-        internal async Task Advance()
+        async Task Install()
         {
-            if (busy) return;
-            string root = installed.Text.Trim(), folder = target.Text.Trim();
-            busy = true;
-            ControlsForStep();
-            try
-            {
-                if (finished)
-                {
-                    if (Directory.Exists(folder)) Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
-                    return;
-                }
-                if (release == null) await CheckFeed(root);
-                else if (plan == null) await Review(root);
-                else if (trust.Checked)
-                {
-                    await Task.Run(() => UpdateEngine.Install(plan, folder, Report));
-                    finished = true;
-                    caption.Text = "Your new copy is ready";
-                    details.Font = Font;
-                    details.Text = "Launch re3.exe or a profile shortcut in the new folder. " +
-                        "Check your saves and mods before retiring the original copy.\r\n\r\n" +
-                        "To roll back, close the game and use your original folder. New saves stay in the new copy.";
-                    Cleanup();
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                Cleanup();
-                Report("Download cancelled", 0);
-            }
-            catch (Exception ex)
-            {
-                if (!finished) ResetReview();
-                caption.Text = finished ? "Could not open the folder" : "Could not finish this step";
-                details.Text = ex.Message;
-                Report("Your original installation is unchanged", 0);
-            }
-            finally
-            {
-                busy = false;
-                ControlsForStep();
-            }
+            Status("Installing update", "", ActionKind.None, "");
+            Report("Preparing your new copy", 70);
+            await Task.Run(() => UpdateEngine.Install(plan, destination, (text, value) => Report(text, 70 + value * 3 / 10)));
+            bool saved = prefs.Save(destination, prefs.Previews, release);
+            Reset();
+            Status("Update complete", saved ? "Your new copy is ready to play." :
+                "Your game is ready. Choose the new folder next time you check for updates.", ActionKind.Open, "Open game folder");
         }
     }
 }

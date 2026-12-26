@@ -18,20 +18,17 @@ and bundled mods stay together. Keep the original folder for rollback.
 https://github.com/darkcenturies/race-n-chase/releases
 
 Windows updater
-The separate Race-n-Chase-Updater.exe checks GitHub Releases online.
-Public releases need no sign-in. For private access, sign in to GitHub CLI
-with an account that can read the repository. Until a player release is
-published, there is nothing to install.
+Open Race-n-Chase-Updater.exe to check GitHub Releases automatically.
+Private releases require a signed-in GitHub CLI account with read access.
 
-1. Select the installed folder containing re3.exe and check for updates.
-   Stable releases are the default. You can opt into pre-releases.
-2. Read the release notes and choose Download and review. The updater
-   verifies the files. Review the space required and warnings.
-3. Choose an unused folder name next to the old installation and install.
-   The updater scans the new copy with Microsoft Defender. It copies
-   supported saves, settings, presets and data-only custom mods. If the
-   release includes CLEO, it also copies supported script files. Check the
-   old folder for conflicts, native plugins and edits to bundled mods.
+The updater remembers your game folder and looks beside itself and in
+%USERPROFILE%\Games\Race-n-Chase. If prompted, select the folder containing
+re3.exe. Use Settings to change folders or include pre-releases.
+
+Select Update to download and verify the release. Review any warnings before
+installation. The updater creates a new folder next to the original, copies
+supported saves, settings and custom mods, and remembers the new folder.
+Select Open game folder when it finishes.
 
 Manual update
 Download the matching .zip, .zip.sha256 and .manifest.json files from

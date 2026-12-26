@@ -32,6 +32,7 @@ namespace RaceNChase.Updater
     public static class UpdateEngine
     {
         const string Control = "race-n-chase.ini";
+        const string Dynamics = "modloader/Vehicle Dynamics/VehicleDynamics.ini";
         const string Layout = "modloader/.data/layout.gz";
         const string Recipes = "modloader/.data/recipes.gz";
         const string Held = "7c11b4f279aeba6b7aa6d2ade5625a04d90ac3bb6322f37087cf8008892d65ca";
@@ -96,7 +97,8 @@ namespace RaceNChase.Updater
             {
                 if (Names.Equals(file.Key, Control) || file.Key.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) continue;
                 string path = Path.Combine(root, file.Key);
-                if (!File.Exists(path) || !Names.Equals(Digest(path), file.Value)) return false;
+                if (!File.Exists(path)) return false;
+                if (!Names.Equals(file.Key, Dynamics) && !Names.Equals(Digest(path), file.Value)) return false;
             }
             return true;
         }
@@ -397,9 +399,8 @@ namespace RaceNChase.Updater
             foreach (string path in files.Keys.Where(k => k.StartsWith("modloader/"))) reserved.Add(path.Split('/')[1]);
             reserved.UnionWith(new [] { "GTA 2000", "GTA III Beta", "GTA III Beta Story", "shared", "Oicho-Kabu Casino" });
             string mods = Path.Combine(root, "modloader");
-            const string dynamics = "modloader/Vehicle Dynamics/VehicleDynamics.ini";
-            if (File.Exists(Path.Combine(root, dynamics)) && files.ContainsKey(dynamics) &&
-                Digest(Path.Combine(root, dynamics)) != files[dynamics])
+            if (File.Exists(Path.Combine(root, Dynamics)) && files.ContainsKey(Dynamics) &&
+                Digest(Path.Combine(root, Dynamics)) != files[Dynamics])
                 warnings.Add("Vehicle Dynamics settings differ. Review your previous VehicleDynamics.ini for custom values.");
             foreach (string dir in Directory.EnumerateDirectories(mods))
             {
@@ -451,7 +452,6 @@ namespace RaceNChase.Updater
             var after = Package(plan, null, progress, out files);
             progress("Reviewing save slots, mod choices and personal files", 74);
             var warnings = new List<string>();
-            if (plan.CurrentPlayerHash == plan.PlayerHash) warnings.Add("Both versions use the same player.");
             if (!files.ContainsKey("cleo_redux64.asi") && File.Exists(Path.Combine(plan.Source, "cleo_redux64.asi")))
                 warnings.Add("This package lacks the installed CLEO runtime. It may be an older build.");
             plan.Personal = Personal(plan, before, after, files, warnings);
