@@ -1,5 +1,23 @@
 # Race'n'Chase with Open Beta 1.0
 
+## Standalone presets, 26 December 2026
+
+**Private candidate only.** The player and payload were built from clean main at e21d7b0 with the [preset implementation](https://github.com/darkcenturies/race-n-chase/commit/ba553a692f0c22da70ab1b55067a195a83efb95c). The follow-up README correction at 7ae6572 left the engine and packaging inputs unchanged. The earlier three-shortcut builds below describe older packages. [Build and launch guide](BUILDING.md#mod-presets) and [publication checks](../PUBLISHING.md).
+
+| Windows x64 Release | SHA-256 |
+| --- | --- |
+| re3.exe | 1b7b7643ed2825922306aaf13cd1a0f119569e743bc87c09c55b338d92e6b889 |
+| ZIP | 35dbc7065d439249f7af029c4bb2e6b83b74f11f4e777a4f8e91518c4b630d92 |
+| File manifest | c39552d21437a889726ecee1df0b77c5dc532e0dd83ae095260c765132485a26 |
+
+All 50 source tests passed with the full asset fixture and corrected README. The launcher test imported a prior Classic selection at priority 61. The menu commit test disabled the same mod at 83 in a named preset. Starting new processes restored the preset choice and then the original Classic selection. The warning test used a dummy map, a mission script, a timecycle replacement and an inert save slot. A separate Windows dialog test selected No. No player saves were used.
+
+The ZIP passed all 1,962 CRCs and file hashes. Windows resolved both Beta shortcuts to the extracted player. Classic has no shortcut. The player, staging tree and extracted test copy passed Defender checks with real-time protection on. Gameplay used Windows x64 Direct3D 9 through DXVK 3.1.1 Vulkan at 1280 by 720 on unswitched desktops with silent audio. The test translator stayed outside the ZIP.
+
+Ten processes reached gameplay with fresh renderer reports and captured frames. The first direct Classic launch had zero active mods. Both Beta modes passed 37 in-session checks and 16 pending changes each. After restart with the group disabled, both retained exactly 40 components. Restoring the original selection returned both to 132. A disposable loose timecycle folder then appeared at priority 72 as the sole active component of the City Lights preset. An empty preset and another direct launch both showed zero active mods. The usual selection stayed empty. Only race-n-chase.ini changed among the packaged files. The ZIP hash still matched.
+
+These checks used the isolated verification path with a preselected source directory. The menu commit test used the real managed code with a synthetic menu change file. The save warning used a fixture, separate from the gameplay runs. The prior diagnostic save round trips, native D3D9, audible playback, manual save compatibility and a complete campaign have not been verified on this exact binary. The historical security hold and third-party distribution review remain open.
+
 ## Standalone private candidate from cff93c1, 26 December 2026
 
 **Private testing only.** This new three-shortcut package differs from the earlier desktop playtest and the [held December player](#standalone-build-on-hold). The [publication checklist](../PUBLISHING.md), including security review, the asset permissions in [credits](../CREDITS.md) and review of this new player and lock, remains open. See [engine sources and build steps](BUILDING.md).
