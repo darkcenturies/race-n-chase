@@ -147,3 +147,54 @@ namespace rw { namespace d3d { bool prepareFrame(); } }
     for entry in ("im3DRenderPrimitive(PrimitiveType primType)",
                   "im3DRenderIndexedPrimitive(PrimitiveType primType, void *indices, int32 numIndices)"):
         update(immediate, entry + "\n{", entry + "\n{\n\tif(num3DVertices == 0) return;")
+    stream_immediate_3d(source, replace_once)
+
+
+def stream_immediate_3d(source, replace_once):
+    """Append Im3D batches to the dynamic buffers. Keep each transform valid across draws."""
+    immediate = source / "vendor/librw/src/d3d/d3dimmed.cpp"
+    device = immediate.with_name("d3ddevice.cpp")
+    text = immediate.read_text(encoding="latin-1")
+    start = text.index("static int32 num3DVertices;")
+    head, tail = text[:start], text[start:]
+    tail = replace_once(tail, "static int32 num3DVertices;", """static int32 num3DVertices;
+static int32 first3DVertex, next3DVertex, next3DIndex;
+
+void
+resetIm3DStream(void)
+{
+	num3DVertices = first3DVertex = next3DVertex = next3DIndex = 0;
+}""")
+    tail = replace_once(tail, "openIm3D(void)\n{", "openIm3D(void)\n{\n\tresetIm3DStream();")
+    tail = replace_once(tail,
+        "\tuint8 *lockedvertices = lockVertices(im3dvertbuf, 0, numVertices*sizeof(Im3DVertex), D3DLOCK_DISCARD);",
+        """	// DISCARD renames the entire buffer, even for one small water tile.
+	if(numVertices <= 0 || numVertices > NUMVERTICES){ num3DVertices = 0; return; }
+	first3DVertex = next3DVertex <= NUMVERTICES-numVertices ? next3DVertex : 0;
+	uint8 *lockedvertices = lockVertices(im3dvertbuf, first3DVertex*sizeof(Im3DVertex),
+		numVertices*sizeof(Im3DVertex), first3DVertex ? D3DLOCK_NOOVERWRITE : D3DLOCK_DISCARD);""")
+    tail = replace_once(tail, "\tunlockVertices(im3dvertbuf);",
+        "\tunlockVertices(im3dvertbuf);\n\tnext3DVertex = first3DVertex + numVertices;")
+    tail = replace_once(tail,
+        "\tuint16 *lockedindices = lockIndices(im3dindbuf, 0, numIndices*sizeof(uint16), D3DLOCK_DISCARD);",
+        """	if(numIndices <= 0 || numIndices > NUMINDICES) return;
+	const int32 firstIndex = next3DIndex <= NUMINDICES-numIndices ? next3DIndex : 0;
+	uint16 *lockedindices = lockIndices(im3dindbuf, firstIndex*sizeof(uint16),
+		numIndices*sizeof(uint16), firstIndex ? D3DLOCK_NOOVERWRITE : D3DLOCK_DISCARD);""")
+    tail = replace_once(tail, "\tunlockIndices(im3dindbuf);",
+        "\tunlockIndices(im3dindbuf);\n\tnext3DIndex = firstIndex + numIndices;")
+    # Include any extra draw replaying the same geometry. Stream offsets remain zero.
+    for call in ("DrawPrimitive", "DrawIndexedPrimitive"):
+        prefix = f"d3ddevice->{call}((D3DPRIMITIVETYPE)primTypeMap[primType], "
+        if tail.count(prefix + "0,") not in (1, 2):
+            raise ValueError(f"Unexpected Im3D {call} sites")
+        tail = tail.replace(prefix + "0,", prefix + "first3DVertex,")
+    first = "0, num3DVertices,\n\t                                "
+    if tail.count(first + "0, primCount);") != tail.count("d3ddevice->DrawIndexedPrimitive("):
+        raise ValueError("Unexpected Im3D start index")
+    tail = tail.replace(first + "0, primCount);", first + "firstIndex, primCount);")
+    reset = "\trecreateDynamicVBs();"
+    recovery = replace_once(device.read_text(encoding="latin-1"), reset,
+                            reset + "\n\textern void resetIm3DStream(void);\n\tresetIm3DStream();")
+    immediate.write_text(head + tail, encoding="latin-1")
+    device.write_text(recovery, encoding="latin-1")
