@@ -1,6 +1,6 @@
 # Race'n'Chase
 
-**Race'n'Chase** is a Windows x64 modding framework for classic *Grand Theft Auto III*. It combines [Hezkore’s re3][hez] and [x87’s GTA Extended][extended]. Open **re3.exe** for Classic. It starts with no mods selected. Classic lists the Open Beta mods and PixelGFX. To use PixelGFX, turn MSAA off and enable PixelGFX in Modifications. It keeps Extended controls and **Options → Mod Loader → Modifications** available, with separate settings and saves. Add your own mod folders under **modloader** and enable them in the game.
+**Race'n'Chase** is a Windows x64 modding framework for classic *Grand Theft Auto III*. It combines [Hezkore’s re3][hez] and [x87’s GTA Extended][extended]. Double-click **re3.exe** to play the base game. A fresh install starts with all mods off. To try PixelGFX, turn MSAA off first, then enable PixelGFX under **Options → Mod Loader → Modifications**.
 
 The first phase of our rollout pairs Race'n'Chase with the **Open Beta** modpack. We plan to follow it with **Open Alpha** and **expansions for GTA III**, all built on the same framework.
 
@@ -10,25 +10,58 @@ I encourage **re3 modders** to adopt Race'n'Chase as a shared base for new mods 
 
 Open Beta recreates earlier versions of Liberty City from footage, screenshots and community work. Our map builds on [Alex Moreau’s GTA 3 E3 2001 Edition 2.0][alex] and incorporates Portland scenery and pedestrians from [GTA3D’s *Back to the Streets*][gta3d]. Our own additions include maps, characters, scripts and interpretations of unfinished ideas.
 
-## One profile and named presets
+## Mods, presets and saves
 
-Double-click **re3.exe** for your usual Classic setup. The two supplied shortcuts open the Open Beta modes. Close the game before editing **race-n-chase.ini** next to the executable. After the first Classic launch, `[Mods]` holds your usual choices. To make a separate mod list, add a section like this one.
+A **mod** changes something in the game. A **preset** is a named list of mods and their priorities. For example, you can try a different sky with a preset called **City Lights** and keep your usual setup unchanged. **All custom presets share the base game's save slots.**
 
-```ini
-[Preset.City Lights]
-My Sunset=70
-```
+- Double-click **re3.exe** to use your usual mods. After the first launch, `[Mods]` in `race-n-chase.ini` beside the executable holds that list.
+- Open **GTA III Beta** for Story or **GTA III Beta Demo** for the E3 demo. These shortcuts share their own mod choices. Each has separate saves.
+- To change mods in the game, go to **Options → Mod Loader → Modifications**. In the demo, press **Shift+Esc** for the full menu. Quit normally to save your choices. Restart for changes marked pending.
 
-With a folder called **modloader/My Sunset**, launch `re3.exe --preset "City Lights"`. Or leave the section empty, launch it and use **Options → Mod Loader → Modifications**. Changes on normal exit apply to the list you opened. You can copy a section under another name or remove just that section. Presets share Classic controls, graphics and save slots. Use a new game and an empty slot when changing missions or map definitions. See [preset syntax and upgrades](docs/BUILDING.md#mod-presets).
+### Make or install a mod
 
-## Your first standalone mod
+Close the game before editing any files. Work in the folder containing `re3.exe`. Leave your original GTA III installation and `modloader\.data` alone.
 
-1. Close the game. Create `modloader/My Sunset/data/` in the standalone folder. Leave the original game and the loader's private files untouched.
-2. Copy your own GTA III `data/timecyc.dat` into that folder. Edit the copy in a text editor. For a visible test, change the sky colour for one time and weather combination, preserving the number of columns.
-3. Open **re3.exe → Options → Mod Loader → Modifications**. Enable **My Sunset**, quit normally and restart. Disable other timecycle mods for this test.
-4. Compare the same place, hour and weather with the mod enabled and disabled. To uninstall, close the game and remove only `modloader/My Sunset/`.
+1. Create `modloader\My Sunset\data\`. Copy `data\timecyc.dat` from your own GTA III installation into it. For a downloaded loose file mod, put its folder directly under `modloader` and keep its internal paths intact.
+2. Edit the copy at `modloader\My Sunset\data\timecyc.dat` in a text editor. Try changing the sky colour for one hour and weather type. Keep the same number of columns. A loose file replacement needs no compiler.
+3. Enable **My Sunset** in **Modifications**, quit normally and reopen the same setup. Disable competing sky mods for this test. Compare the same place, hour and weather with the mod on and off.
 
-A loose data replacement needs no compiler. For changes to engine behaviour, see the [source build guide](docs/BUILDING.md).
+**Change or disable a mod** in Modifications. Higher priority wins when two mods replace the same file. To edit the mod itself, close the game and change the files in its folder. Every list using that folder will see the change.
+
+**Uninstall a mod you added** by closing the game and moving its folder out of `modloader`. This removes it from every setup. Entries for missing folders are remembered, so putting the folder back can turn it on again. Remove its lines from the lists where you no longer want it. Disable bundled mods in the menu and leave their files in place.
+
+### Create, switch or remove a preset
+
+1. Close the game. Open `race-n-chase.ini` in Notepad and add this section at the end. Use the exact name of your mod folder.
+
+   ```ini
+   [Preset.City Lights]
+   My Sunset=70
+   ```
+
+2. Save the file. In File Explorer, open the folder containing `re3.exe`, type `cmd` in the address bar and press Enter. Run `re3.exe --preset "City Lights"`. For a shortcut, create one for `re3.exe` and append a space and `--preset "City Lights"` after the closing quote in **Properties → Target**.
+3. Edit the list in **Modifications** and quit normally. Only the list you opened changes. Double-click **re3.exe** any time to return to your usual list. There is no preset to reset.
+
+Each preset is a complete list. An empty section starts with all mods off. To start from your usual setup, copy the lines under `[Mods]` into the new section, stopping before the next heading.
+
+- **Change priority** by setting a value from 1 to 100. Use `My Sunset=0` to disable it. The menu may write `off,70` to remember the previous priority.
+- **Remove a mod from one preset** by deleting its line in that section only. The folder and other presets stay intact.
+- **Copy or rename a preset** by copying its section or editing its heading. Give it a unique name and update the launch command. Use 1–48 letters A–Z, digits, internal spaces, hyphens or underscores. Classic, Story and Demo are reserved.
+- **Delete a preset** by removing its heading and the lines beneath it up to, but excluding, the next heading. Keep `[Mods]` and the other sections. This leaves your mods and saves on disk.
+
+### Find and protect your saves
+
+Open `userfiles` beside `re3.exe`. Pick the folder for the game you launched.
+
+- `userfiles\classic` — base game and **every custom preset**, sharing the same eight slots.
+- `userfiles\story` — GTA III Beta.
+- `userfiles\demo` — GTA III Beta Demo.
+
+**Before changing missions or the map**, keep your current slot and note which mods you used. If a warning lists mods, **No** closes the launcher so you can change the list. **Yes** starts the game with those mods. Choose **New Game** and save in an **empty slot**. For example, keep your usual game in slot 1 and use slot 2 for the new missions. Reopen the matching mod list before loading each save. The warning cannot detect every incompatibility.
+
+**Back up or restore** with the game closed. Copy the whole mode folder somewhere safe and keep a copy of `race-n-chase.ini` with it. Slot 1 is `GTA3sf1.b`. If present, keep `GTA3sf1.b.darkel` with it for Darkel progress. To restore a slot, copy its files back into the same mode folder after preserving any newer progress. To free a slot, move its files out of that folder. Avoid mixing slots between modes.
+
+See [preset syntax and upgrades](docs/BUILDING.md#mod-presets) and the [source build guide](docs/BUILDING.md) for engine changes.
 
 ## Changes from retail GTA III
 
@@ -58,7 +91,7 @@ The **Engine** rows cover Race'n'Chase. The remaining rows cover **Open Beta**, 
 | Combat | **Shoulder aiming** | The AK and shotgun regain the over-the-shoulder view, reticle and camera zoom when aiming on foot. |
 | Movement | **Player Walk** | Hold **Left Alt** to walk, including diagonally or while holding sprint. Claude uses the Gang 1 unarmed walk. |
 | Movement | **Character Animations** | Gang members use Claude’s sprint animation at their own running pace. The sideways hand pose also applies to NPCs holding one-handed weapons.<br><sub>GTA III Gang Sprint · Sideways Hand Animation</sub> |
-| Missions | **Save compatibility** | The engine fixes false corruption warnings on valid classic saves and checks save records before loading. Darkel progress stays in a separate file beside the save. |
+| Missions | **Save compatibility** | The engine fixes false corruption warnings on valid base game saves and checks save records before loading. Darkel progress stays in a separate file beside the save. |
 | Missions | **Story Mission Revisions** | Places a Sentinel in the opening getaway, adjusts script heights around Liberty Campus and adds Donald Love’s silent butler to the rooftop scene.<br><sub>Beta Story Cars · Campus Story Heights · Donald Love's Butler</sub> |
 | Missions | **Luigi’s missions** | The docks encounter uses a pink Perennial, revised character positions and a camera that switches to a higher angle if you block the shot. *Drive Misty for Me* gives you 90 seconds to reach Joey’s. *The Fuzz Ball* lets all eight passengers board one bus or coach. *Luigi’s Girls* supports either pickup order.<br><sub>Luigi's Girls</sub> |
 | Missions | **Marty Chonks** | After *Drive Misty for Me*, a pager message and phone icon lead to the four Trenton jobs. The phone is available from 09:00 to 18:59.<br><sub>Marty Chonks Payphone</sub> |

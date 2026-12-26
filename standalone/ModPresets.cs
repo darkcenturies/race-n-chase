@@ -98,10 +98,10 @@ namespace GtaCollection
                 (m.AssetRoot != null && File.Exists(Path.Combine(m.AssetRoot, "data", "main.scm"))))
                 .Select(m => m.Name).Distinct(Names).ToArray();
             if (affected.Length == 0) return true;
-            return confirm("These mods can change missions or the map.\n\n" +
+            return confirm("Your existing base game saves may not work with these mods.\n\n" +
                 String.Join(", ", affected.Take(6)) + (affected.Length > 6 ? " and more" : "") +
-                "\n\nYour existing Classic saves may be incompatible. Start a new game and save in an empty slot. " +
-                "Choose No to close without starting the game.\n\nContinue?");
+                "\n\nThey can change missions or the map. If you continue, start a new game and save in an empty slot. " +
+                "Choose No to close without starting the game.\n\nStart the game with these mods?");
         }
 
         internal static void Save(List<Mod> mods, LaunchProfile selected, Dictionary<Mod, int> updates)

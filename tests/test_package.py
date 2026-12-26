@@ -43,8 +43,8 @@ class PackageTests(unittest.TestCase):
             rows = list(csv.DictReader(file))
         guide = (HERE.parent / "README.md").read_text(encoding="utf-8")
         catalogue = (HERE.parent / "docs/COMPONENTS.md").read_text(encoding="utf-8")
-        self.assertNotIn("demo", guide.lower())
         table = self.feature_table()
+        self.assertNotIn("demo", table.lower())
         rows = [row for row in rows if row["Story"]]
         self.assertEqual(len(rows), 35)
         for row in rows:
@@ -60,6 +60,14 @@ class PackageTests(unittest.TestCase):
                 self.assertIn(name, table)
                 listed += 1
         self.assertEqual(listed, 128)
+
+    def test_player_guides_cover_shared_slots_and_presets(self):
+        for path in ("README.md", "standalone/Read Me.txt"):
+            guide = (HERE.parent / path).read_text(encoding="utf-8")
+            for term in ("[Mods]", "[Preset.City Lights]", "My Sunset=70", '--preset "City Lights"',
+                         r"userfiles\classic", r"userfiles\story", r"userfiles\demo",
+                         "GTA3sf1.b", ".darkel", "empty slot"):
+                self.assertIn(term, guide, path)
 
     def test_development_features(self):
         guide = self.feature_table()

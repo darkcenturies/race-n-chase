@@ -59,9 +59,10 @@ Use the private Collection installation for **$collection** and the [pinned titl
 
 The root **re3.exe** is the source-built game. **modloader.asi**, **OpenAL32.dll** and **libmpg123-0.dll** sit beside it, matching the Collection layout. First-launch setup and the reconstruction recipes live in the executable and **modloader/.data**. The engine is linked with the static Visual C++ runtime, so the package does not ship the VC runtime DLLs.
 
-| Shortcut | Argument | Profile |
+| Open | Argument | Mode |
 | --- | --- | --- |
-| Race'n'Chase | `--stock` or no argument | Classic |
+| `re3.exe` | None | Base game |
+| `re3.exe` | `--preset "City Lights"` | Base game with a [custom preset](../README.md#create-switch-or-remove-a-preset) |
 | GTA III Beta Demo | `--demo` | E3 demo |
 | GTA III Beta | `--story` | Story |
 
@@ -77,7 +78,7 @@ The standalone build stores mod choices beside the player in **race-n-chase.ini*
 
 Normal exit updates only the selected list. Launching directly uses `[Mods]` again. There is no saved preset selector. The previous Classic list and priorities migrate when first opened. An explicitly empty `[Mods]` stays empty. The shared Beta settings migrate from the prior Beta.ini or start from the packaged defaults under **modloader/.data**. The resulting `[OpenBeta.*]` sections preserve the two mission choices. Use the game menu to edit them. Do not edit the generated cache.
 
-Custom presets share Classic saves and controls. When Classic slots already exist, loose script, map definition or world list replacements can trigger a warning before startup. Cancel to leave the game closed. Use a new game and an empty slot if you continue. This check cannot prove save compatibility. Keep Story and Demo in their respective save folders.
+Custom presets share [base game saves](../README.md#find-and-protect-your-saves) and controls. When base game slots already exist, loose script, map definition or world list replacements can trigger a warning before startup. Choose **No** to leave the game closed. Use a new game and an empty slot if you continue. This check cannot prove save compatibility. Keep Story and Demo in their respective save folders.
 
 ### Interface checks
 

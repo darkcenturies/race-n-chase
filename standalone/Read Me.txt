@@ -2,9 +2,9 @@ Race'n'Chase with Open Beta | Private Windows x64 playtest
 
 Extract to a new writable folder outside classic GTA III.
 Keep re3.exe, modloader.asi, OpenAL32.dll, libmpg123-0.dll and the modloader folder together.
-Double-click re3.exe for Classic. The two shortcuts open GTA III Beta
+Double-click re3.exe for the base game. The two shortcuts open GTA III Beta
 (Story) and GTA III Beta Demo (the E3 demo).
-PixelGFX starts off in Classic. Turn MSAA off before enabling PixelGFX.
+PixelGFX starts off in the base game. Turn MSAA off before enabling PixelGFX.
 Select the root folder of your clean classic PC GTA III installation.
 Keep that installation available. The game reads the original files in place
 and saves the path in race-n-chase.ini beside re3.exe. If the path becomes
@@ -12,33 +12,88 @@ invalid, select the game folder again.
 The first launch rebuilds changed files and decodes the radio tracks. Allow
 several minutes and at least 4 GB of free space. Requires .NET Framework 4.
 
-Use Options > Mod Loader > Modifications to change your selection. In the
-demo press Shift+Esc for the full menu. Save before switching missions.
-Each folder under modloader is one mod. Add your own loose mods in new
-folders while the game is closed. Keep .data intact. The supplied INI sets
-the initial choices. The classic game starts with all mods off. Its Extended
-controls and Mod Loader remain available. Enable your own folders there.
-Health regenerates up to 50 and distant lights start on in the classic game.
-Set either value to 0 in race-n-chase.ini beside re3.exe to turn it off.
-Open Beta has 53 switches shared across its two shortcuts. Restart when a
-change is marked pending. Canopy Shadows needs City & Roads enabled.
-Saves live in userfiles beside re3.exe. Generated files stay in %LOCALAPPDATA%\Race-n-Chase\Open Beta.
-Classic, Story and Demo have separate saves. Menu Colours starts off.
+Choosing mods
+Open Options > Mod Loader > Modifications. In the demo press Shift+Esc
+for the full menu. Quit normally to save changes. Restart when a change
+is marked pending. Save before switching missions.
 
-Custom presets
-Close the game and edit race-n-chase.ini beside re3.exe. [Mods] stores
-your usual selection after first use. Add a section for each separate
-mod list. For example, with a loose folder named modloader\My Sunset
+Double-click re3.exe for your usual list. A fresh install starts with all
+mods off. The two Beta shortcuts share their own mod choices. Canopy Shadows
+needs City & Roads enabled. Menu Colours starts off.
+
+Health regenerates up to 50 and distant lights start on in the base game.
+To turn either off, set HealthRegenerationUpToHalf or EnableDistantLights
+to 0 in race-n-chase.ini beside re3.exe.
+
+Make, change or remove a mod
+Close the game before editing files. Work beside re3.exe. Leave your original
+GTA III files, modloader\.data and the generated cache in
+%LOCALAPPDATA%\Race-n-Chase\Open Beta alone.
+
+1. Make a folder called modloader\My Sunset\data. Copy data\timecyc.dat
+   from your GTA III installation into it. For a downloaded loose file mod,
+   put its folder under modloader and keep the paths inside it intact.
+2. Open modloader\My Sunset\data\timecyc.dat in a text editor. Try changing
+   the sky colour for one hour and weather type. Keep the column count.
+3. Enable My Sunset in Modifications. Disable other sky mods for the test.
+   Quit normally and reopen the same setup. Compare the same place, hour
+   and weather with the mod on and off.
+
+To change the mod itself, edit the copy. Every list using it sees the change.
+To turn it off in one list, disable it in Modifications for that list.
+To uninstall a mod you added, move its folder out of modloader. Putting it
+back can restore its previous choices. Remove unwanted entries from your
+lists too. Disable bundled mods in the menu and leave their files in place.
+
+Make, change or remove a preset
+A preset is a named list of mods and priorities. Close the game and open
+race-n-chase.ini in Notepad. [Mods] holds your usual choices after first
+launch. To try My Sunset separately, add these lines at the end and save.
 
 [Preset.City Lights]
 My Sunset=70
 
-Run re3.exe --preset "City Lights" or add those arguments to a shortcut.
-You can also start with an empty preset section and choose mods in the
-game. Normal exit saves edits to that list. Double-clicking re3.exe always
-uses [Mods]. Priorities are 1 to 100. Higher values win. Zero disables a mod.
-Custom presets share Classic saves and controls. Mission and map mods may
-break existing saves. Start a new game and use an empty slot for those mods.
+In File Explorer, open the folder containing re3.exe. Type cmd in the
+address bar and press Enter. Run this command in the window that opens.
+
+re3.exe --preset "City Lights"
+
+For a shortcut, create one for re3.exe. In Properties > Target, add a
+space and --preset "City Lights" after the quoted path to re3.exe.
+
+- Each preset starts with just the mods you list. Leave the section empty
+  to pick mods in the menu. Quitting normally updates only that list.
+  Double-click re3.exe to go back to your usual list.
+- Use the folder name and a priority from 1 to 100. Higher values win file
+  conflicts. My Sunset=0 turns it off. The menu may write off,70 to keep
+  the priority while the mod is disabled.
+- To remove one mod from a preset, delete its line in that section only.
+- Copy a section or rename its heading to make another setup. Update the
+  command to match. Use a unique name of 1 to 48 letters A-Z, digits,
+  internal spaces, hyphens or underscores. Classic, Story and Demo are
+  reserved.
+- To delete a preset, remove its heading and lines. Stop before the next
+  heading. Keep [Mods]. Your mod files and saves stay in place.
+
+Manage your saves
+Look in userfiles beside re3.exe.
+
+  userfiles\classic   Base game and all custom presets share eight slots
+  userfiles\story     GTA III Beta
+  userfiles\demo      GTA III Beta Demo
+
+Mods that change missions or the map can affect existing base game saves.
+If a warning lists mods, No closes the launcher. Yes starts the game with
+those mods. Choose New Game and save in an empty slot. For example, keep
+your usual game in slot 1 and use slot 2 for the new missions. Reopen the
+matching mod list before loading each save. The warning cannot detect
+every incompatibility.
+
+Close the game before moving saves. To back up, copy the whole mode folder
+and race-n-chase.ini somewhere safe. Slot 1 is GTA3sf1.b. Keep its matching
+GTA3sf1.b.darkel file with it if present for Darkel progress. To free a slot,
+move its files out of the folder. To restore it, preserve any newer progress
+first and copy the matching files back to the same mode folder.
 
 Based on Hezkore's re3 and x87's GTA Extended
 https://github.com/Hezkore/hez-gta-re3

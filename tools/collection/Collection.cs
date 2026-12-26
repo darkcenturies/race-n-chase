@@ -1369,7 +1369,7 @@ namespace GtaCollection
 #if RNC_STANDALONE
             if (edition.IsClean && !configure && !DirectBeta.Verify &&
                 !ModPresets.ConfirmSaves(BetaAssets.CheckedPath(AppDomain.CurrentDomain.BaseDirectory, "userfiles/classic"),
-                    enabled, message => MessageBox.Show(message, "Race'n'Chase - Classic saves",
+                    enabled, message => MessageBox.Show(message, "Race'n'Chase - Base game saves",
                         MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes))
                 return 0;
 #endif

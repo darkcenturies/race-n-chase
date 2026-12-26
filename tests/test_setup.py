@@ -173,7 +173,8 @@ class ProfileProbe {
                 map.DropInAssets.Add("data/main.scm", "fixture");
                 string warning = "";
                 if (!ModPresets.ConfirmSaves(saves, new[] { map }, msg => { warning=msg; return true; }) ||
-                    !warning.Contains("Test City") || File.ReadAllText(slot) != "keep") return 19;
+                    !warning.Contains("Test City") || !warning.Contains("existing base game saves") ||
+                    !warning.Contains("empty slot") || File.ReadAllText(slot) != "keep") return 19;
                 File.Delete(slot);
                 File.WriteAllText("choice.txt", (RaceControl.Preset ?? "base") + "|" +
                     chosen.Mods.Contains(sunset.Id) + "|" + sunset.Priority);
@@ -273,6 +274,14 @@ ConvertTo-Json -InputObject $links -Compress"""
                 self.assertIn(text, control.read_text())
             self.assertNotIn("Active=", control.read_text())
             self.assertEqual((legacy / "enabled-mods.txt").read_text(), key + "\n")
+            # Follow the player guide with the same folder and a second list.
+            control.write_text(control.read_text() + "\n[Preset.Sunset Test]\nMy Sunset=70\n")
+            self.assertEqual(launch("--preset", "Sunset Test"), "Sunset Test|True|70")
+            control.write_text(control.read_text().replace("My Sunset=70\n", ""))
+            self.assertEqual(launch("--preset", "Sunset Test"), "Sunset Test|False|50")
+            control.write_text(control.read_text().replace("[Preset.Sunset Test]\n", ""))
+            launch("--preset", "Sunset Test", expected=1)
+            self.assertEqual(launch(), "base|True|61")
             launch("--preset", "Missing", expected=1)
             launch("--preset", "../Other", expected=1)
             control.write_text(control.read_text() + "\n[Preset.Bad]\nMy Sunset=101\n[Preset.DAY]\n")
