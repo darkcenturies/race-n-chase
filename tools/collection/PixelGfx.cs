@@ -135,6 +135,11 @@ namespace GtaCollection
                 throw new InvalidDataException("PixelGFX must use a regular module file inside its shared folder.");
             string destination = nativeGta2000 ? Path.Combine(workingDirectory, "modloader", "valkyrie-pixelgfx") :
                 Path.Combine(workingDirectory, "native", "PixelGFX");
+#if RNC_STANDALONE
+            var target = BetaAssets.CheckedPath(workingDirectory, nativeGta2000 ?
+                "modloader/valkyrie-pixelgfx/gta2k-pixelgfx.val" : "native/PixelGFX/PixelGFX.val");
+            if (Collection.MatchesStagedFile(source, target)) return;
+#endif
             Directory.CreateDirectory(destination);
             Collection.ReplaceFile(source, Path.Combine(destination, nativeGta2000 ? "gta2k-pixelgfx.val" : "PixelGFX.val"));
         }

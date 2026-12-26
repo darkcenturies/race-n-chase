@@ -149,3 +149,5 @@ static int BetaVerificationHeight()
         vp |= D3DCREATE_NOWINDOWCHANGES;
     }""")
     gfx.write_bytes(("extern bool CollectionVerifying();\n" + gpu).encode("latin-1"))
+    from .menu_probe import instrument
+    instrument(root)

@@ -2,12 +2,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Diagnostics;
 using System.IO.Compression;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Xml.Linq;
 
@@ -138,6 +138,8 @@ namespace GtaCollection
             // let stale cache contents reactivate a removed provider.
             MissingPlugins.Clear();
             var nativeFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var options = new ParallelOptions { MaxDegreeOfParallelism = 4 };
+            var binaries = new List<KeyValuePair<string,string>>();
             const string pixel = "modloader/PixelGFX/PixelGFX.asi";
             if (map.Elements("file").Any(row => (string)row.Attribute("src") == pixel) &&
                 !File.Exists(BetaAssets.CheckedPath(Root, pixel))) MissingPlugins.Add("pixelgfx");
@@ -146,10 +148,16 @@ namespace GtaCollection
                 string path = BetaAssets.CheckedPath(Root, (string)plugin.Attribute("path"));
                 nativeFiles.Add(path);
                 if (!File.Exists(path)) MissingPlugins.Add((string)plugin.Attribute("id"));
-                else if (!String.Equals(Hash(path), (string)plugin.Attribute("sha"), StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("Unverified program file " + path);
+                else binaries.Add(new KeyValuePair<string,string>(path, (string)plugin.Attribute("sha")));
             }
-            var packageFiles = new BetaAssets.LayoutFiles(Root, true);
+            try
+            {
+                Parallel.ForEach(binaries, options, provider => {
+                    if (!String.Equals(Hash(provider.Key), provider.Value, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Unverified program file " + provider.Key);
+                });
+            }
+            catch (AggregateException error) { throw error.Flatten().InnerExceptions[0]; }
             var cacheFiles = new BetaAssets.LayoutFiles(cache, true);
             foreach (XElement dir in map.Elements("directory"))
                 cacheFiles.EnsureDirectory((string)dir.Attribute("path"));
@@ -193,11 +201,24 @@ namespace GtaCollection
                 }
             }
             BetaAssets.SaveReceipt(registrations, previous, current);
+            // Each destination folder stays on one worker. This preserves
+            // declaration order for repeated targets and keeps batched folder
+            // listings private. Mount still verifies both copies of binaries.
+            var folders = new Dictionary<string, List<XElement>>(StringComparer.OrdinalIgnoreCase);
             foreach (XElement file in map.Elements("file"))
             {
-#if RNC_STANDALONE
-                DirectBeta.PumpStartup();
-#endif
+                string path = (string)file.Attribute("path") ?? "";
+                string parent = path.Substring(0, Math.Max(0, path.LastIndexOf('/')));
+                List<XElement> batch;
+                if (!folders.TryGetValue(parent, out batch)) folders.Add(parent, batch = new List<XElement>());
+                batch.Add(file);
+            }
+            Action<List<XElement>> apply = batch =>
+        {
+            var packageFiles = new BetaAssets.LayoutFiles(Root, true);
+            var targets = new BetaAssets.LayoutFiles(cache, true);
+            foreach (var file in batch)
+            {
                 string relative = (string)file.Attribute("src");
                 if (MissingPlugins.Contains("pixelgfx") &&
                     relative.StartsWith("modloader/PixelGFX/", StringComparison.OrdinalIgnoreCase)) continue;
@@ -209,8 +230,11 @@ namespace GtaCollection
                     if (Hash(source.FullName) != expected) throw new InvalidDataException("Unverified program file " + source);
                     continue;
                 }
-                Mount(source, cacheFiles.Resolve((string)file.Attribute("path")), expected);
+                Mount(source, targets.Resolve((string)file.Attribute("path")), expected);
             }
+        };
+            try { Parallel.ForEach(folders.Values, options, apply); }
+            catch (AggregateException error) { throw error.Flatten().InnerExceptions[0]; }
 
             var reserved = new HashSet<string>(map.Elements("mod").Select(m => (string)m.Attribute("name")),
                                                StringComparer.OrdinalIgnoreCase);
@@ -336,23 +360,28 @@ namespace GtaCollection
                 args = args.Skip(1).ToArray();
             }
             bool session = args.Length >= 2 && args[1] == "--session";
+            bool install = args.Length == 2 && args[1] == "--prepare-only" && name == null;
             string cache = null;
             try
             {
                 if (mode == "--icons" && args.Length == 1) { SetIcons(); return 0; }
                 if (mode == "--preset") RaceControl.CheckName(name);
-                if ((!Modes.Contains(mode) && mode != "--preset" && mode != "--stock") || (args.Length > 1 && !test && !(session && args.Length == 2)) ||
+                if ((!Modes.Contains(mode) && mode != "--preset" && mode != "--stock") || (args.Length > 1 && !install && !test && !(session && args.Length == 2)) ||
                     (test && !new[] { "play", "verify", "prepare" }.Contains(args[3])))
                     throw new ArgumentException("Open re3.exe or use --preset followed by the preset name.");
                 cache = CacheFor(test);
                 Directory.CreateDirectory(cache);
                 Plain(cache);
                 BetaAssets.CheckedPath(cache, "session.lock");
-                // Only the session owns the gameplay lock. Never inherit a handle
-                // to it or hold it in the parent while waiting for the game.
+                // This STA owns the session from validation through game exit.
+                // Keep the lock across both phases, even on a direct launch.
                 string engine = BetaAssets.CheckedPath(Root, "re3.exe");
                 using (SetupGuard.OpenSession(cache))
                 {
+                    // Resolve the pinned verification translator concurrently with
+                    // the data layout. No library loads before both checks finish.
+                    bool dxvk = test && args[3] == "verify" && Environment.GetEnvironmentVariable("RNC_VERIFY_DXVK") == "1";
+                    var renderer = dxvk ? Task.Run(() => Hash(BetaAssets.CheckedPath(Root, "renderers/vulkan/d3d9.dll"))) : null;
                     XElement map;
                     using (var stream = File.OpenRead(BetaAssets.CheckedPath(Root, "modloader/.data/layout.gz")))
                     using (var inflater = new GZipStream(stream, CompressionMode.Decompress))
@@ -360,48 +389,59 @@ namespace GtaCollection
                     if (Hash(BetaAssets.CheckedPath(Root, "modloader/.data/Flac.dll")) != (string)map.Attribute("decoder"))
                         throw new InvalidDataException("The audio decoder does not match this build.");
                     SetupGuard.CheckEngine(engine, (string)map.Attribute("player"), Hash);
-                    if (!session && !test) RefreshIcons(cache);
-                    if (session)
+                    if (!session && !test && !install) RefreshIcons(cache);
+                    string profiles = BetaAssets.CheckedPath(cache, "profiles");
+                    Directory.CreateDirectory(profiles);
+                    if (name != null) mode = RaceControl.Select(Root, name);
+                    string supplied = null;
+                    if (test)
                     {
-                        // Only the child consumes game data. Import and reconstruction
-                        // share a single recipe snapshot and the locked install receipts.
-                        string profiles = BetaAssets.CheckedPath(cache, "profiles");
-                        Directory.CreateDirectory(profiles);
-                        if (name != null) mode = RaceControl.Select(Root, name);
-                        string supplied = test ? Environment.GetEnvironmentVariable("RNC_TEST_ORIGINAL") ??
-                            File.ReadAllText(BetaAssets.CheckedPath(profiles, "GTA III.path")).Trim() : null;
+                        // Explicit --session is retained for existing test callers.
+                        supplied = session ? Environment.GetEnvironmentVariable("RNC_TEST_ORIGINAL") ??
+                            File.ReadAllText(BetaAssets.CheckedPath(profiles, "GTA III.path")).Trim() : Path.GetFullPath(args[2]);
+                        if (String.IsNullOrWhiteSpace(supplied)) throw new InvalidDataException("Missing test game path.");
+                    }
+                    if (install)
+                    {
+                        supplied = RaceControl.Read(Root, "Game", "DataPath");
+                        if (String.IsNullOrWhiteSpace(supplied))
+                            throw new InvalidDataException("Choose your game installation before preparing profiles.");
+                    }
+                    // Only the STA touches the window. File staging is independent
+                    // of the original game path, and must finish under the session lock.
+                    bool open = false;
+                    var staged = Task.Run(() => Stage(cache, map));
+                    try
+                    {
                         var recipes = BetaAssets.LoadRecipes();
                         string original = Original(cache, supplied, Pick, recipes);
                         if (original == null) return 0;
                         // Use the renderer's real HWND on this same STA. A prepare
                         // pass has no UI, and verification never shows the window.
-                        bool open = window != null && !(test && args[3] == "prepare");
-                        try
-                        {
-                            if (open) window(test && args[3] == "verify" ? 1 : 0);
-                            return PlaySession(args, play, mode, test, cache, map, profiles, original, recipes);
-                        }
-                        catch (OperationCanceledException) { return 1; }
-                        finally { if (open) window(3); }
+                        if (renderer != null && renderer.GetAwaiter().GetResult() !=
+                            "c126316f7478eaff1ad8087702eda5930f2400187b9c8b3592219c34f6632780")
+                            throw new InvalidDataException("Unexpected verification renderer.");
+                        Environment.SetEnvironmentVariable("GTA_COLLECTION_VERIFY_DXVK", dxvk ? "1" : "0");
+                        open = window != null && !install && !(test && args[3] == "prepare");
+                        if (open) window(test && args[3] == "verify" ? 1 : 0);
+#if RNC_STANDALONE
+                        while (!staged.IsCompleted && !((IAsyncResult)staged).AsyncWaitHandle.WaitOne(15))
+                            DirectBeta.PumpStartup();
+#endif
+                        staged.GetAwaiter().GetResult();
+                        return PlaySession(args, play, mode, test, cache, map, profiles, original, recipes);
                     }
-                }
-
-                // All profiles start the same game executable, including Classic.
-                // Keep user-supplied paths out of the command line.
-                string command = mode == "--preset" ? "--preset \"" + name + "\"" : mode;
-                var start = new ProcessStartInfo(engine, command + " --session" + (test ? " --test " + args[3] : "")) {
-                    WorkingDirectory = Root, UseShellExecute = false
-                };
-                if (test) start.EnvironmentVariables["RNC_TEST_ORIGINAL"] = Path.GetFullPath(args[2]);
-                using (var game = Process.Start(start))
-                {
-                    game.WaitForExit();
-                    return game.ExitCode;
+                    catch (OperationCanceledException) { return 1; }
+                    finally
+                    {
+                        try { if (open) window(3); }
+                        finally { if (!staged.IsCompleted) staged.GetAwaiter().GetResult(); }
+                    }
                 }
             }
             catch (Exception ex)
             {
-                if (test)
+                if (test || install)
                 {
                     if (cache != null && Directory.Exists(cache))
                     {
@@ -416,39 +456,53 @@ namespace GtaCollection
             }
         }
 
+        static string CheckedRuntime(string symbols)
+        {
+            string redux = BetaAssets.CheckedPath(Root, "cleo_redux64.asi");
+            if (!File.Exists(redux)) return null;
+            if (Hash(redux) != "8a43adb99c0da24c25003c0998798fee6756631fcb4e9a1118eb19eac47c64bb" ||
+                Hash(BetaAssets.CheckedPath(Root, "re3.pdb")) != symbols)
+                throw new InvalidDataException("CLEO Redux needs the matching x64 runtime and re3.pdb.");
+            return redux;
+        }
+
         static int PlaySession(string[] args, Func<string[], int> play, string mode, bool test,
                                string cache, XElement map, string profiles, string original, XElement recipes)
+        {
+            // These install files do not depend on the stage. Hash the runtime
+            // and its symbols concurrently, joining before handing off to native code.
+            string symbols = (string)map.Attribute("symbols");
+            var runtime = Task.Run(() => CheckedRuntime(symbols));
+            string[] profileArgs;
+            try
+            {
+                profileArgs = PrepareProfile(args, mode, test, cache, map, profiles, original, recipes);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("GTA_COLLECTION_CLEO", runtime.GetAwaiter().GetResult());
+            }
+            using (BetaAssets.TrackMounts(cache, original, recipes))
+                return play(profileArgs);
+        }
+
+        static string[] PrepareProfile(string[] args, string mode, bool test, string cache,
+                                       XElement map, string profiles, string original, XElement recipes)
         {
             string ini = BetaAssets.CheckedPath(profiles, "Beta.ini");
             // An interrupted December tester setup left its untouched default preset behind.
             // Preserve settings whenever the user has edited them.
             RaceControl.ImportBeta(Root, ini);
-            Stage(cache, map);
             BetaAssets.Build(cache, original, cache, Root, recipes);
             string profile = mode == "--stock" ? "Clean re3" :
                 mode == "--demo" ? "GTA III Beta" : "GTA III Beta Story";
             var profileArgs = new List<string> { "-modprof", profile };
             if (test && args[3] == "prepare") profileArgs.Add("--prepare-only");
+            else if (args.Length == 2 && args[1] == "--prepare-only") profileArgs.Add("--prepare-only");
             else if (test && args[3] == "verify") profileArgs.Add("--verify-beta");
             Environment.SetEnvironmentVariable("GTA_COLLECTION_ORIGINAL", original);
             Environment.SetEnvironmentVariable("RNC_MOD_PROFILE", profile);
-            // Native D3D9 can fail to open an adapter on an unswitched desktop.
-            // Permit only the reviewed x64 translator for hidden verification.
-            bool dxvk = test && args[3] == "verify" && Environment.GetEnvironmentVariable("RNC_VERIFY_DXVK") == "1";
-            if (dxvk && Hash(BetaAssets.CheckedPath(Root, "renderers/vulkan/d3d9.dll")) !=
-                "c126316f7478eaff1ad8087702eda5930f2400187b9c8b3592219c34f6632780")
-                throw new InvalidDataException("Unexpected verification renderer.");
-            Environment.SetEnvironmentVariable("GTA_COLLECTION_VERIFY_DXVK", dxvk ? "1" : "0");
-            string redux = BetaAssets.CheckedPath(Root, "cleo_redux64.asi");
-            if (File.Exists(redux))
-            {
-                if (Hash(redux) != "8a43adb99c0da24c25003c0998798fee6756631fcb4e9a1118eb19eac47c64bb" ||
-                    Hash(BetaAssets.CheckedPath(Root, "re3.pdb")) != (string)map.Attribute("symbols"))
-                    throw new InvalidDataException("CLEO Redux needs the matching x64 runtime and re3.pdb.");
-            }
-            Environment.SetEnvironmentVariable("GTA_COLLECTION_CLEO", File.Exists(redux) ? redux : null);
-            using (BetaAssets.TrackMounts(cache, original, recipes))
-                return play(profileArgs.ToArray());
+            return profileArgs.ToArray();
         }
     }
 }

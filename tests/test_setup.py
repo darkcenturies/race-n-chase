@@ -118,6 +118,34 @@ class StageTest {
         File.WriteAllText("modloader/Custom/data.txt", "changed mod");
         FirstLaunch.Stage("cache", map);
         if (File.ReadAllText("cache/modloader/Custom/data.txt") != "changed mod") return 15;
+        // Exercise batched folder inventories across concurrent workers,
+        // including a repeated destination and a missing target on reuse.
+        for (int group = 0; group < 12; ++group) {
+            string dir = "modloader/.data/set" + group;
+            Directory.CreateDirectory(dir);
+            for (int i = 0; i < 16; ++i) {
+                string path = dir + "/" + i + ".dat";
+                File.WriteAllText(path, path);
+                map.Add(new XElement("file", new XAttribute("src", path), new XAttribute("path", path)));
+            }
+        }
+        const string overridePath = "modloader/.data/set5/10.dat";
+        const string winner = "modloader/.data/winner.dat";
+        File.WriteAllText(winner, "winner");
+        map.Add(new XElement("file", new XAttribute("src", winner), new XAttribute("path", overridePath)));
+        FirstLaunch.Stage("cache", map);
+        File.Delete("cache/modloader/.data/set7/14.dat");
+        FirstLaunch.Stage("cache", map);
+        foreach (var row in map.Elements("file")) {
+            string path = (string)row.Attribute("path");
+            if (File.ReadAllText("cache/" + path) != (path == overridePath ? "winner" : path)) return 16;
+        }
+        var invalid = new XElement("file", new XAttribute("src", "linked/data/main.scm"),
+                                   new XAttribute("path", "modloader/.data/bad.dat"));
+        map.Add(invalid);
+        try { FirstLaunch.Stage("cache", map); return 17; }
+        catch (InvalidDataException) {}
+        invalid.Remove();
         File.WriteAllText("modloader/Custom/unverified.asi", "inert fixture");
         try { FirstLaunch.Stage("cache", map); return 3; }
         catch (InvalidDataException) {}
@@ -154,12 +182,26 @@ class ProfileProbe {
     [STAThread] static int Main(string[] args) {
         return FirstLaunch.Run(args, profile => {
             if (Collection.Root != FirstLaunch.Cache(args)) return 8;
-            if (Array.IndexOf(args, "--session") < 0) return 11;
+            // Both the launcher and renderer use this process. A second
+            // invocation must still be refused until the callback exits.
+            try { using (SetupGuard.OpenSession(Collection.Root)) return 11; }
+            catch (InvalidOperationException) {}
             if (profile[1] == "Clean re3" && File.Exists("exercise.txt")) {
                 var game = Collection.CleanEditions.Single(e => e.Engine == "re3");
                 var mods = Collection.Discover(game);
                 var sunset = mods.Single(m => m.Name == "My Sunset");
                 var chosen = Collection.ReadProfile(game, mods, false);
+                var scratch = Directory.CreateDirectory("catalog-fixture").FullName;
+                var output = Path.Combine(scratch, "collection-mod-catalog.txt");
+                File.Delete(output);
+                var pending = System.Threading.Tasks.Task.Run(() => CollectionModProfile.PrepareCatalog(game, mods, chosen));
+                pending.Wait();
+                if (File.Exists(output)) return 20;
+                CollectionModProfile.Stage(scratch, game, mods, chosen, pending);
+                var prepared = File.ReadAllText(output);
+                File.Delete(output);
+                CollectionModProfile.Stage(scratch, game, mods, chosen);
+                if (!prepared.Contains(sunset.Id) || File.ReadAllText(output) != prepared) return 21;
                 var saves = Directory.CreateDirectory("warning-fixtures").FullName;
                 var slot = Path.Combine(saves, "GTA3sf8.b");
                 var map = new Mod { Name="Test City", DropInAssets =
@@ -228,7 +270,7 @@ ConvertTo-Json -InputObject $links -Compress"""
                 with subprocess.Popen([target, mode, "--test", retail, "play"], cwd=temp) as parent:
                     self.assertEqual(parent.wait(timeout=15), 0)
                     pid, profile = (root / "profile.txt").read_text().split("|", 1)
-                    self.assertNotEqual(int(pid), parent.pid)
+                    self.assertEqual(int(pid), parent.pid)
                     self.assertEqual(profile, "-modprof|" + profiles[mode])
                     (root / "profile.txt").unlink()
                     self.assertEqual(subprocess.call([target, mode, "--test", retail, "verify"],
@@ -301,6 +343,107 @@ ConvertTo-Json -InputObject $links -Compress"""
             with self.assertRaisesRegex(ValueError, "Release held"):
                 verify_re3_release(path, "7C11B4F279AEBA6B7AA6D2ADE5625A04D90AC3BB6322F37087CF8008892D65CA")
             self.assertFalse(path.exists())
+
+    @unittest.skipUnless(os.name == "nt", "Windows session locks")
+    def test_warm_mount_locks_all_or_none(self):
+        from tools.collection.build import build_profile_library
+        compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            build_profile_library(root, integrated=True, standalone=True)
+            probe = root / "MountProbe.cs"
+            probe.write_text(r"""
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using GtaCollection;
+class MountProbe {
+    static int Main() {
+        var root = Directory.CreateDirectory(Collection.Root).FullName;
+        var folder = Path.Combine(root, "fixture");
+        var handles = new List<FileStream>();
+        var mods = new List<Mod>();
+        bool hud;
+        Func<BetaMount,bool> open = m => m.Open(new Dictionary<string,string>(), mods, mods, root, handles, out hud);
+        var mount = new BetaMount(folder, root);
+        if (open(mount)) return 1;
+        var names = Enumerable.Range(0,128).Select(i => Path.Combine(folder, i+".dat")).ToArray();
+        foreach (var name in names) File.WriteAllText(name, "fixture");
+        mount.Complete(false);
+        using (File.Open(names[64], FileMode.Open, FileAccess.Read, FileShare.None)) {
+            try { open(new BetaMount(folder, root)); return 2; }
+            catch (IOException) {}
+            if (handles.Count != 0) return 3;
+        }
+        foreach (var name in names) using (File.OpenWrite(name)) {}
+        var abandoned = new BetaMount(folder, root);
+        using (abandoned.BeginInventory()) {}
+        foreach (var name in names) using (File.OpenWrite(name)) {}
+        var prepared = new BetaMount(folder, root);
+        using (prepared.BeginInventory())
+            if (!open(prepared) || handles.Count != names.Length) return 4;
+        foreach (var name in names) {
+            try { using (File.OpenWrite(name)) return 5; }
+            catch (IOException) {}
+        }
+        foreach (var handle in handles) handle.Dispose();
+        handles.Clear();
+        File.AppendAllText(names[0], "edited");
+        if (open(new BetaMount(folder, root)) || handles.Count != 0) return 6;
+        var assets = Directory.CreateDirectory(Path.Combine(root, "assets")).FullName;
+        var nested = Directory.CreateDirectory(Path.Combine(assets, "nested")).FullName;
+        var input = Path.Combine(nested, "overlay.dat");
+        File.WriteAllText(input, "asset");
+        mods.Add(new Mod { Id="asset", AssetRoot=assets });
+        mods.Add(new Mod { Id="loose", DropInAssets=new Dictionary<string,string> { {"overlay.dat", input} } });
+        mount = new BetaMount(folder, root);
+        if (open(mount)) return 7;
+        mount.Complete(false);
+        if (!open(new BetaMount(folder, root))) return 8;
+        File.AppendAllText(input, "changed");
+        if (open(new BetaMount(folder, root))) return 9;
+        mount = new BetaMount(folder, root);
+        if (open(mount)) return 10;
+        mount.Complete(false);
+        mods.Reverse();
+        if (open(new BetaMount(folder, root))) return 11;
+        // In-place Classic must leave verified modules untouched, including
+        // the standby provider. A same-size edit with restored mtime is stale.
+        var vendor = Directory.CreateDirectory(Path.Combine(root, "fixture-mod/native")).FullName;
+        string pixel = Path.Combine(vendor, "PixelGFX.val");
+        string plugin = Path.Combine(vendor, "plugin.dll");
+        File.WriteAllText(pixel, "pixel");
+        File.WriteAllText(plugin, "plugin");
+        const string key = @"modloader\.data\plugins\gta3\plugin.dll";
+        var files = new Dictionary<string,string> { {key, plugin} };
+        Action stage = () => {
+            Collection.StageClassicPlugins(root, files);
+            PixelGfx.StageModule(Path.GetDirectoryName(vendor), root, true);
+        };
+        stage();
+        string stagedPixel = Path.Combine(root, @"modloader\valkyrie-pixelgfx\gta2k-pixelgfx.val");
+        string stagedPlugin = Path.Combine(root, key);
+        using (File.OpenRead(stagedPixel))
+        using (File.OpenRead(stagedPlugin)) stage();
+        File.WriteAllText(stagedPixel, "stale");
+        File.WriteAllText(stagedPlugin, "broken");
+        File.SetLastWriteTimeUtc(stagedPixel, File.GetLastWriteTimeUtc(pixel));
+        File.SetLastWriteTimeUtc(stagedPlugin, File.GetLastWriteTimeUtc(plugin));
+        stage();
+        if (File.ReadAllText(stagedPixel) != "pixel" || File.ReadAllText(stagedPlugin) != "plugin") return 12;
+        File.WriteAllText(plugin, "update");
+        File.Delete(stagedPixel);
+        stage();
+        if (File.ReadAllText(stagedPlugin) != "update" || File.ReadAllText(stagedPixel) != "pixel") return 13;
+        return 0;
+    }
+}
+""", encoding="ascii")
+            subprocess.run([compiler, "/nologo", "/warnaserror+", "/platform:x64",
+                            "/addmodule:Collection.netmodule", probe], cwd=root, check=True)
+            subprocess.run([probe.with_suffix(".exe"), "--test", "fixture", "verify"], cwd=root,
+                           check=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
 
     def test_local_review_hold_precedes_engine_access(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"LOCALAPPDATA": temp}):

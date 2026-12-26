@@ -146,7 +146,11 @@ namespace GtaCollection
             string stamp, signature;
             var originals = new HashSet<string>(Names);
             var checkedSources = new HashSet<string>(Names);
+#if RNC_STANDALONE
+            using (var hash = new SHA256Cng())
+#else
             using (var hash = SHA256.Create())
+#endif
             using (var fingerprint = new MemoryStream())
             using (var writer = new BinaryWriter(fingerprint))
             {

@@ -349,7 +349,14 @@ namespace GtaCollection
             return id == "e3-fonts" || id == "e3-hud";
         }
 
-        internal static void Stage(string scratch, Edition edition, List<Mod> mods, LaunchProfile selected)
+        internal static void Stage(string scratch, Edition edition, List<Mod> mods, LaunchProfile selected,
+                                   System.Threading.Tasks.Task<Action<string>> pending = null)
+        {
+            var publish = pending == null ? PrepareCatalog(edition, mods, selected) : pending.GetAwaiter().GetResult();
+            publish(scratch);
+        }
+
+        internal static Action<string> PrepareCatalog(Edition edition, List<Mod> mods, LaunchProfile selected)
         {
             var catalog = new List<string>();
             var used = new Dictionary<string, int>();
@@ -365,8 +372,9 @@ namespace GtaCollection
                 DefaultEnabled = !OptionalUi(row) && ((bool?)row.Attribute("defaultEnabled") ?? false),
                 ReplacesModernCatalina = (bool?)row.Attribute("replacesModernCatalina") ?? false,
             }).ToList() : new List<Mod>();
+            var knownIds = new HashSet<string>(known.Select(m => m.Id));
             foreach (Mod mod in mods)
-                if (!known.Any(m => m.Id == mod.Id)) known.Add(mod);
+                if (knownIds.Add(mod.Id)) known.Add(mod);
             for (int i = 0; i < Collection.Editions.Length; ++i)
             {
                 Edition preset = Collection.Editions[i];
@@ -464,14 +472,15 @@ namespace GtaCollection
                 Mod dependency = mods.FirstOrDefault(m => m.Id == need);
                 catalog.Add("info\t" + group.Key + "\t" + mask + "\t" + (dependency == null ? need : key(dependency)));
             }
-            File.WriteAllLines(Path.Combine(scratch, "collection-mod-catalog.txt"), catalog);
+            return scratch => {
+                File.WriteAllLines(Path.Combine(scratch, "collection-mod-catalog.txt"), catalog);
 #if INTEGRATED_BETA
-            // Expose the launcher's actual group membership to the isolated
-            // restart check. A menu row can own many independently mounted IDs.
-            if (linked && DirectBeta.Verify && Environment.GetEnvironmentVariable("BETA_LIVE_CHECK") == "1")
-                File.WriteAllLines(Path.Combine(scratch, "verify-owners.txt"),
-                    owners.Select(pair => pair.Value + "\t" + pair.Key));
+                // A menu row can own many independently mounted IDs.
+                if (linked && DirectBeta.Verify && Environment.GetEnvironmentVariable("BETA_LIVE_CHECK") == "1")
+                    File.WriteAllLines(Path.Combine(scratch, "verify-owners.txt"),
+                        owners.Select(pair => pair.Value + "\t" + pair.Key));
 #endif
+            };
         }
 
         internal static string Label(string text)

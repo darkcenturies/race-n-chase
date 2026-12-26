@@ -30,7 +30,7 @@ int CollectionStartPreset(const wchar_t* engine)
 #endif
 #endif
     bool unattended = false;
-    for (int i = 2; i < argc; ++i) unattended |= wcscmp(argv[i], L"--test") == 0 || wcscmp(argv[i], L"--base-game") == 0 ||
+    for (int i = 1; i < argc; ++i) unattended |= wcscmp(argv[i], L"--test") == 0 || wcscmp(argv[i], L"--base-game") == 0 ||
         wcscmp(argv[i], L"--prepare-only") == 0 || wcscmp(argv[i], L"--verify-beta") == 0;
     LocalFree(argv);
 #ifndef PORTABLE_BETA

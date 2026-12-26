@@ -147,13 +147,75 @@ namespace GtaCollection
 
         static void Tree(StringBuilder data, string folder)
         {
-            if (String.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return;
+            if (String.IsNullOrEmpty(folder)) return;
             var dir = new DirectoryInfo(folder);
+            if (!dir.Exists) return;
             if ((dir.Attributes & FileAttributes.ReparsePoint) != 0)
                 throw new IOException("Linked asset folder: " + folder);
-            foreach (var file in dir.EnumerateFiles()) Stamp(data, file);
-            foreach (var child in dir.EnumerateDirectories()) Tree(data, child.FullName);
+            var children = new List<string>();
+            foreach (var entry in dir.EnumerateFileSystemInfos())
+            {
+                if (entry is DirectoryInfo) children.Add(entry.FullName);
+                else Stamp(data, (FileInfo)entry);
+            }
+            foreach (var child in children) Tree(data, child);
         }
+
+        static void ModInputs(StringBuilder data, Mod mod)
+        {
+            data.Append(mod.Id).Append('|').Append(mod.Priority).Append('|').AppendLine(mod.Name);
+            if (mod.DropInAssets != null)
+                StampFiles(data, mod.DropInAssets.Values);
+            else Tree(data, mod.AssetRoot);
+        }
+
+#if RNC_STANDALONE
+        // Start the expensive inventory and read locks while the profile
+        // builds the list of expected files. No session can use these locks
+        // until its input key and the full ordered file list both agree.
+        internal sealed class PendingInventory : IDisposable
+        {
+            readonly List<FileStream> locks = new List<FileStream>();
+            readonly System.Threading.Tasks.Task<string[]> scan;
+
+            internal PendingInventory(BetaMount mount)
+            {
+                if (!File.Exists(Path.Combine(mount.root, Receipt))) return;
+                mount.ClearLiveOutputs();
+                scan = System.Threading.Tasks.Task.Run(() => {
+                    var files = new List<FileInfo>();
+                    var lines = mount.Inventory(files).ToArray();
+                    LockInventory(files, locks);
+                    return lines;
+                });
+            }
+
+            internal bool Take(string[] expected, string inputKey, List<FileStream> handles)
+            {
+                if (scan == null) return false;
+                var actual = scan.GetAwaiter().GetResult();
+                if (expected.Length < 2 || expected[0] != inputKey || !expected.Skip(2).SequenceEqual(actual))
+                    return false;
+                handles.AddRange(locks);
+                locks.Clear();
+                return true;
+            }
+
+            public void Dispose()
+            {
+                if (scan != null && !scan.IsCompleted)
+                    try { scan.Wait(); } catch (AggregateException) { }
+                foreach (var stream in locks) stream.Dispose();
+                locks.Clear();
+            }
+        }
+
+        PendingInventory prepared;
+        internal PendingInventory BeginInventory()
+        {
+            return prepared = new PendingInventory(this);
+        }
+#endif
 
         internal bool Open(Dictionary<string,string> files, List<Mod> available, List<Mod> enabled,
                            string profile, List<FileStream> handles, out bool hud, string liveInterface = "")
@@ -162,13 +224,23 @@ namespace GtaCollection
             var data = new StringBuilder();
             data.AppendLine(typeof(BetaMount).Module.ModuleVersionId.ToString());
             data.AppendLine(liveInterface);
-            foreach (var mod in available)
+#if RNC_STANDALONE
+            // Read all sources afresh, then compose the exact discovery order.
+            var stamps = new string[available.Count];
+            try
             {
-                data.Append(mod.Id).Append('|').Append(mod.Priority).Append('|').AppendLine(mod.Name);
-                if (mod.DropInAssets != null)
-                    StampFiles(data, mod.DropInAssets.Values);
-                else Tree(data, mod.AssetRoot);
+                var options = new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 };
+                System.Threading.Tasks.Parallel.For(0, available.Count, options, i => {
+                    var stamp = new StringBuilder();
+                    ModInputs(stamp, available[i]);
+                    stamps[i] = stamp.ToString();
+                });
             }
+            catch (AggregateException error) { throw error.GetBaseException(); }
+            foreach (var stamp in stamps) data.Append(stamp);
+#else
+            foreach (var mod in available) ModInputs(data, mod);
+#endif
             foreach (var mod in enabled) if (!RuntimeOnly(mod)) data.AppendLine(mod.Id);
             var mounted = files.Where(p => !p.Key.Equals(@"modloader\.data\config.ini",
                 StringComparison.OrdinalIgnoreCase)).ToList();
@@ -179,11 +251,27 @@ namespace GtaCollection
 #if PORTABLE_BETA
             Tree(data, Path.Combine(Collection.Root, @"modloader\Characters\Claude Outfits"));
 #endif
+#if RNC_STANDALONE
+            using (var hash = new SHA256Cng())
+#else
             using (var hash = SHA256.Create())
+#endif
                 key = Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(data.ToString())));
             string receipt = Path.Combine(root, Receipt);
             if (File.Exists(receipt))
             {
+#if RNC_STANDALONE
+                using (var pending = prepared ?? BeginInventory())
+                {
+                    prepared = null;
+                    string[] lines = File.ReadAllLines(receipt);
+                    if (pending.Take(lines, key, handles))
+                    {
+                        hud = lines[1] == "1";
+                        return true;
+                    }
+                }
+#else
                 ClearLiveOutputs();
                 string[] lines = File.ReadAllLines(receipt);
                 if (lines.Length >= 2 && lines[0] == key && lines.Skip(2).SequenceEqual(Inventory(handles)))
@@ -191,6 +279,7 @@ namespace GtaCollection
                     hud = lines[1] == "1";
                     return true;
                 }
+#endif
                 foreach (var file in handles) file.Dispose();
                 handles.Clear();
             }
@@ -236,7 +325,11 @@ namespace GtaCollection
 
         // Reopen read locks on linked assets. Do not retain game-written state
         // in the receipt or mistake a player preference change for a mod edit.
+#if RNC_STANDALONE
+        IEnumerable<string> Inventory(List<FileInfo> pending)
+#else
         IEnumerable<string> Inventory(List<FileStream> handles)
+#endif
         {
             foreach (var file in new DirectoryInfo(root).EnumerateFiles("*", SearchOption.AllDirectories))
             {
@@ -247,12 +340,41 @@ namespace GtaCollection
                     path.EndsWith(".log", StringComparison.OrdinalIgnoreCase) ||
                     path.Equals(@"modloader\valkyrie-pixelgfx\gta2k-pixelgfx.val", StringComparison.OrdinalIgnoreCase) ||
                     path.EndsWith(".cache", StringComparison.OrdinalIgnoreCase)) continue;
+#if RNC_STANDALONE
+                if (pending != null) pending.Add(file);
+#else
                 if (handles != null) handles.Add(File.Open(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete));
+#endif
                 // Story can reshuffle the same sized artwork without a rebuild.
                 bool slot = path.StartsWith(@"txd\loadsc", StringComparison.OrdinalIgnoreCase);
                 yield return path + "|" + file.Length + "|" + (slot ? 0 : file.LastWriteTimeUtc.Ticks);
             }
         }
+
+#if RNC_STANDALONE
+        static void LockInventory(List<FileInfo> files, List<FileStream> handles)
+        {
+            // Only a matching receipt needs all of these locks. Keep each
+            // successful handle until the session closes, as on first launch.
+            var opened = new FileStream[files.Count];
+            try
+            {
+                var options = new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 };
+                System.Threading.Tasks.Parallel.For(0, files.Count, options, i => {
+                    var file = files[i];
+                    var input = opened[i] = file.Open(FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                    if (input.Length != file.Length)
+                        throw new IOException("Mounted asset changed during startup: " + file.FullName);
+                });
+            }
+            catch (AggregateException error)
+            {
+                foreach (var file in opened) if (file != null) file.Dispose();
+                throw error.GetBaseException();
+            }
+            handles.AddRange(opened);
+        }
+#endif
 
         internal void Complete(bool hud)
         {

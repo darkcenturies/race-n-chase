@@ -13,6 +13,18 @@ DEFINITIONS = {
     "gta3": "f236ebb69ce26297cab97e38b9d6db84ad5b592900934edc9c163892a23a7a05",
     "unknown_x64": "4ee45e2c7bb39f5124d2c7c4909bcd1bd554b556f9120104a3572897718f926c",
 }
+# Original portable archive plug-ins. Replacements, even under the same name,
+# may need to run before frontend initialisation.
+PLUGINS = {
+    "Audio64.cleo": "f0a685e0752c57b33fbb0748038a1c67a38b49f12496dae460f51418c7a23d18",
+    "Dylib64.cleo": "dd52f7e7c6968e35da7982feeea51773a738f81a61244c55d65c7c2eb614b169",
+    "Events64.cleo": "50776d277701726eb52d84e10f98ae2e842488b6a70d4b5a9e42a16ac5fd9e28",
+    "FxtLoader64.cleo": "fa306140788a87d6d59dc32be8a982e173c43db91fea2d31e0a33a9d00b02a23",
+    "IdeLoader64.cleo": "5d00acb142b46b853321a34c95fddc796e2e9633d1ee960095736a8ce8b0ee15",
+    "IniFiles64.cleo": "1559f0cbbd10a8777e6bab45891ff7e186af3d382284e3910e2c082d711c16b7",
+    "Input64.cleo": "1ed1115d5129332ef2061df2717996498e5470610c3a3161e948c1f04eff3ac0",
+    "TextLoader64.cleo": "2c9744e3b18023b334fc47525e58a98c42e9190ca476077d2d8cb3e78f2d8cc2",
+}
 
 
 def definitions(cache):
@@ -65,6 +77,9 @@ def stage(root, work):
         files = {f.filename: archive.read(f) for f in archive.infolist() if not f.is_dir()}
     if sha256(files["cleo_redux64.asi"]).hexdigest() != ASI:
         raise ValueError("Unexpected CLEO Redux x64 ASI")
+    if any(sha256(files["cleo/cleo_plugins/" + name]).hexdigest() != digest
+           for name, digest in PLUGINS.items()):
+        raise ValueError("Unexpected CLEO Redux plug-in")
     files["cleo/LICENSE.txt"] = license_text
     files.update(definitions(cache))
     (root / "cleo/cleo_text").mkdir(parents=True, exist_ok=True)
@@ -90,24 +105,144 @@ target_link_options(re3 PRIVATE /DEBUG:FULL /OPT:REF /OPT:ICF /PDBALTPATH:%_PDB%
     if code.count(anchor) != 1:
         raise ValueError("Missing game-session entry")
     code = code.replace(anchor, '''    // Only the child gameplay process owns the VM and the script runtime.
-    wchar_t plugin[32768], cwd[32768];
-    const DWORD length = GetEnvironmentVariableW(L"GTA_COLLECTION_CLEO",plugin,32768);
-    if (length) {
-        if (length >= 32768) return 1;
-        const DWORD saved = GetCurrentDirectoryW(32768,cwd);
-        wchar_t* name = wcsrchr(plugin, L'\\\\');
-        if (!saved || saved >= 32768 || !name) return 1;
-        *name = 0;
-        // Redux discovers its script directory at library initialisation.
-        // Restore the profile's mount point before any game readers run.
-        if (!SetCurrentDirectoryW(plugin)) return 1;
-        *name = L'\\\\';
-        HMODULE runtime = LoadLibraryExW(plugin,nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR |
-            LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
-        if (!SetCurrentDirectoryW(cwd) || !runtime) return 1;
-    }
+    if (!reduxStartup.prepare()) return 1;
 ''' + anchor)
-    path.write_bytes(early_window(code).encode("latin1"))
+    path.write_bytes(schedule_scripts(early_window(code)).encode("latin1"))
+
+
+def script_runtime():
+    """Only defer the stock runtime and ordinary gameplay scripts."""
+    plugins = "\n".join(f'        {{L"{name}", "{digest}"}},' for name, digest in PLUGINS.items())
+    return r'''
+#pragma comment(lib, "crypt32.lib")
+namespace {
+namespace fs = std::filesystem;
+
+// A failed inspection always keeps the original early startup path.
+bool ReduxOriginal(const fs::path& path, const char* sha)
+{
+    std::ifstream input(path, std::ios::binary | std::ios::ate);
+    const auto size = input.tellg();
+    if (size <= 0 || size > 512*1024) return false;
+    std::vector<BYTE> bytes(static_cast<size_t>(size));
+    if (!input.seekg(0).read(reinterpret_cast<char*>(bytes.data()), size)) return false;
+    BYTE hash[32];
+    DWORD length = sizeof(hash);
+    if (!CryptHashCertificate(0, CALG_SHA_256, 0, bytes.data(), DWORD(bytes.size()), hash, &length)
+        || length != sizeof(hash)) return false;
+    const char* hex = "0123456789abcdef";
+    for (BYTE b : hash)
+        if (*sha++ != hex[b >> 4] || *sha++ != hex[b & 15]) return false;
+    return true;
+}
+
+bool GameplayScriptsOnly(const fs::path& root)
+{
+    static const struct { const wchar_t* name; const char* sha; } plugins[] = {
+@PLUGINS@
+    };
+    try {
+        if (GetFileAttributesW(root.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT) return false;
+        for (const auto& entry : fs::recursive_directory_iterator(root)) {
+            const auto& file = entry.path();
+            if (GetFileAttributesW(file.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT) return false;
+            const auto name = file.filename(), dir = file.parent_path();
+            if (entry.is_directory()) {
+                if (dir == root && (name == L".config" || name == L"cleo_text" || name == L"cleo_plugins"))
+                    continue;
+                return false;
+            }
+            if (!entry.is_regular_file()) return false;
+            if (dir == root) {
+                // In particular, .boot.mjs and .boot.mts need the original boot point.
+                if (name == L"LICENSE.txt" || name == L"tsconfig.json") continue;
+                if ((name.extension() == L".js" || name.extension() == L".ts") &&
+                    name.stem().extension() != L".boot") continue;
+            } else if (dir == root / L"cleo_plugins") {
+                bool original = false;
+                for (const auto& p : plugins)
+                    if (name == p.name) original = ReduxOriginal(file, p.sha);
+                if (original) continue;
+            } else if (dir == root / L".config") {
+                if (name == L"gta3.json" || name == L"unknown_x64.json" || name.extension() == L".ts") continue;
+                if (name == L"cleo.ini" && ReduxOriginal(file,
+                        "5e7575406b6b294f1b6e6d2013f361444c6c5902ca0837b0b8aab5bc3cb04632")) continue;
+            }
+            return false;
+        }
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+struct ReduxStartup {
+    wchar_t plugin[32768]{};
+    HANDLE asi = INVALID_HANDLE_VALUE, symbols = INVALID_HANDLE_VALUE;
+    bool failed = false;
+
+    void release() {
+        if (asi != INVALID_HANDLE_VALUE) CloseHandle(asi);
+        if (symbols != INVALID_HANDLE_VALUE) CloseHandle(symbols);
+        asi = symbols = INVALID_HANDLE_VALUE;
+    }
+
+    bool load() {
+        if (!plugin[0]) return !failed;
+        wchar_t cwd[32768];
+        DWORD saved = GetCurrentDirectoryW(32768, cwd);
+        wchar_t* name = wcsrchr(plugin, L'\\');
+        failed = true;
+        if (saved && saved < 32768 && name) {
+            *name = 0;
+            // Redux resolves its shared script directory during library load.
+            if (SetCurrentDirectoryW(plugin)) {
+                *name = L'\\';
+                HMODULE runtime = LoadLibraryExW(plugin, nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR |
+                    LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+                failed = !SetCurrentDirectoryW(cwd) || !runtime;
+            }
+        }
+        plugin[0] = 0;
+        release();
+        return !failed;
+    }
+
+    bool prepare() {
+        DWORD length = GetEnvironmentVariableW(L"GTA_COLLECTION_CLEO", plugin, 32768);
+        if (!length) return true;
+        if (length >= 32768) return false;
+        const auto root = fs::path(plugin).parent_path();
+        if (!GameplayScriptsOnly(root / L"cleo")) return load();
+        // Keep the managed launcher's verified ASI and PDB read-only through
+        // the menu interval. If either cannot be held, load immediately.
+        asi = CreateFileW(plugin, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        symbols = CreateFileW((root / L"re3.pdb").c_str(), GENERIC_READ, FILE_SHARE_READ,
+                              nullptr, OPEN_EXISTING, 0, nullptr);
+        if (asi == INVALID_HANDLE_VALUE || symbols == INVALID_HANDLE_VALUE) return load();
+        return true;
+    }
+} reduxStartup;
+}
+'''.replace("@PLUGINS@", plugins)
+
+
+def schedule_scripts(code):
+    entry = 'extern "C" __declspec(dllexport) int WINAPI CollectionPlay(char *args)'
+    run = "    return RunGame(GetModuleHandle(nullptr), args, SW_SHOWNORMAL);"
+    if code.count(entry) != 1 or code.count(run) != 1:
+        raise ValueError("Missing game-session entry")
+    code = "#include <filesystem>\n#include <fstream>\n#include <vector>\n" + code
+    code = code.replace(entry, script_runtime() + entry)
+    code = code.replace(run, """    const int result = RunGame(GetModuleHandle(nullptr), args, SW_SHOWNORMAL);
+    reduxStartup.release(); // Also when the player quits at the menu.
+    return reduxStartup.failed ? 1 : result;""")
+    # The frontend can load a save directly without entering GS_INIT_PLAYING_GAME.
+    # Both paths run synchronously before CGame::Initialise and CTheScripts::Init.
+    hook = "ModLoader_InitialiseGame();"
+    if code.count(hook) != 2:
+        raise ValueError("Expected both the frontend and new-game initialisation paths")
+    return code.replace(hook, "if (!reduxStartup.load()) { RsGlobal.quit = TRUE; break; }\n\t\t\t\t\t\t" + hook)
 
 
 def early_window(code):

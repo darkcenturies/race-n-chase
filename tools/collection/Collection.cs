@@ -185,6 +185,30 @@ namespace GtaCollection
 #endif
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
+#if RNC_STANDALONE
+            // The profile STA validates the package while the host thread
+            // compiles the largest first-launch methods. Preparing a method
+            // does not execute it or access the profile currently being staged.
+            if (Environment.ProcessorCount > 1)
+            {
+                const BindingFlags flags = BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+                foreach (var type in new[] { typeof(Collection), typeof(OriginalPayloads), typeof(BetaMount), typeof(CollectionModProfile),
+                                             typeof(BetaAssets), typeof(FirstLaunch), typeof(DirectBeta), typeof(PixelGfx) })
+                foreach (var method in type.GetMethods(flags | BindingFlags.DeclaredOnly))
+                    switch (method.Name)
+                    {
+                        case "Run": case "Discover": case "ReadProfile": case "Resolve": case "StartGame":
+                        case "AddTree": case "PrepareSelection": case "BuildImage": case "Restore":
+                        case "Open": case "StampFiles": case "PrepareCatalog": case "EnterGame":
+                        case "PrepareProfile": case "Build": case "TrackMounts": case "StageModule":
+                        case "StageClassicSwitches": case "StageClassicPlugins": case "StageInPlaceLoader":
+                        case "StageCleanFeatures": case "ResolveFiles": case "ModInputs": case "Tree":
+                            if (method.ContainsGenericParameters) continue;
+                            System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(method.MethodHandle);
+                            break;
+                    }
+            }
+#endif
             thread.Join();
             return result;
         }
@@ -244,6 +268,13 @@ namespace GtaCollection
                 bool stock = false;
                 for (int i = 2; i < args.Length; i++)
                 {
+#if RNC_STANDALONE
+                    if (args[i] == "--prepare-only" && edition.IsClean && !prepareOnly)
+                    {
+                        prepareOnly = true;
+                        continue;
+                    }
+#endif
                     if (args[i] == "--base-game" && source == null && i + 1 < args.Length)
                         source = args[++i];
                     else if (args[i] == "--vc-fonts" && edition.Engine == "reVC" && fontSource == null && i + 1 < args.Length)
@@ -310,7 +341,8 @@ namespace GtaCollection
 #endif
                     if (!EnsureOriginal(edition, engine, engine == edition.Engine ? source : null, fontSource, unattended)) return 1;
                 }
-                foreach (Mod mod in mods.Where(m => m.Scope == "shared" || m.Scope == edition.Name || enabled.Contains(m) || edition.IsClean))
+                var required = mods.Where(m => m.Scope == "shared" || m.Scope == edition.Name || enabled.Contains(m) || edition.IsClean);
+                Action<Mod> restore = mod =>
                 {
                     bool changed = false;
                     foreach (var file in OriginalPayloads.For(originals, mod))
@@ -323,7 +355,20 @@ namespace GtaCollection
                         mod.DropInAssets.Clear();
                         ReadReplacements(mod.DropInAssets, mod.AssetRoot, edition);
                     }
+                };
+#if RNC_STANDALONE
+                // A folder's archives may depend on its loose files. Keep those
+                // restores in manifest order, with unrelated folders independent.
+                try
+                {
+                    var options = new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 };
+                    System.Threading.Tasks.Parallel.ForEach(required.GroupBy(m => m.AssetRoot, Paths), options,
+                        group => { foreach (Mod mod in group) restore(mod); });
                 }
+                catch (AggregateException error) { throw error.GetBaseException(); }
+#else
+                foreach (Mod mod in required) restore(mod);
+#endif
                 if (selected.ReviewedStart != null && !configure)
                     InitializeReviewed(edition, selected.ReviewedStart);
                 reportToProfile = true;
@@ -398,7 +443,11 @@ namespace GtaCollection
         static string Hash(string path)
         {
             using (var file = File.OpenRead(path))
+#if RNC_STANDALONE
+            using (var hash = new SHA256Cng())
+#else
             using (var hash = SHA256.Create())
+#endif
                 return BitConverter.ToString(hash.ComputeHash(file)).Replace("-", "");
         }
 
@@ -580,15 +629,17 @@ namespace GtaCollection
             if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException("A linked directory is outside the collection asset contract: " + directory);
             var dir = new DirectoryInfo(directory);
-            foreach (var file in dir.EnumerateFiles())
+            var children = new List<string>();
+            foreach (var file in dir.EnumerateFileSystemInfos())
             {
                 string path = file.FullName;
+                if (file is DirectoryInfo) { children.Add(path); continue; }
                 if ((file.Attributes & FileAttributes.ReparsePoint) != 0)
                     throw new InvalidDataException("A linked file is outside the collection asset contract: " + path);
                 string relative = path.Substring(root.TrimEnd('\\').Length + 1);
                 if (include(relative)) files[relative] = path;
             }
-            foreach (string child in Directory.EnumerateDirectories(directory))
+            foreach (string child in children)
                 AddTree(files, root, child, include);
         }
 
@@ -699,6 +750,9 @@ namespace GtaCollection
         internal static List<Mod> Discover(Edition edition, string contentRoot)
         {
             var mods = new List<Mod>();
+#if RNC_STANDALONE
+            var scans = new List<Action>();
+#endif
             var bundled = ReleaseData.Read(Root, "bundled-mods.xml");
             var entries = bundled != null ? bundled.Elements("mod").ToDictionary(
                 row => Path.Combine((string)row.Attribute("scope"), (string)row.Attribute("folder")), Paths)
@@ -809,7 +863,13 @@ namespace GtaCollection
                     if ((string)xml.Attribute("layout") == "replacements")
                     {
                         replacements = new Dictionary<string, string>(Paths);
+#if RNC_STANDALONE
+                        // Keep declaration order and validation serial. Each
+                        // scanner owns a separate mod's asset dictionary.
+                        scans.Add(() => ReadReplacements(replacements, assets, edition));
+#else
                         ReadReplacements(replacements, assets, edition);
+#endif
                     }
                     mods.Add(new Mod { DropInAssets = replacements,
                                        PackId = (string)pack.Attribute("id"), PackName = (string)pack.Attribute("name"),
@@ -867,6 +927,12 @@ namespace GtaCollection
                 }
             }
 #if RNC_STANDALONE
+            try
+            {
+                var options = new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 };
+                System.Threading.Tasks.Parallel.ForEach(scans, options, scan => scan());
+            }
+            catch (AggregateException error) { throw error.GetBaseException(); }
             mods.RemoveAll(m => FirstLaunch.MissingPlugins.Contains(m.Id));
 #endif
             if (mods.Any(m => m.PackId != null && mods.Any(other => other.Id == m.PackId ||
@@ -1468,7 +1534,11 @@ namespace GtaCollection
 #endif
                 ) throw new InvalidOperationException("Verification requires the Beta mount.");
 #endif
+#if RNC_STANDALONE
+            if (prepareOnly && !direct && !edition.IsClean)
+#else
             if (prepareOnly && !direct)
+#endif
                 throw new InvalidOperationException("Preparing a Beta requires the streaming plugin and a normal profile.");
             if (direct) scratch = Path.Combine(Root, ".cache", "Beta", edition.IsBetaStory && !delivery ? "Story" : "Demo");
 #if RNC_STANDALONE
@@ -1514,10 +1584,20 @@ namespace GtaCollection
             var pixelPath = Path.Combine(Path.GetDirectoryName(ProfilePath(edition)), "PixelGFX.ini");
             var pixelSettings = PixelGfx.Settings(availablePixel, pixelPath);
             bool useModMenu = !stock;
+#if RNC_STANDALONE
+            // Catalog labels and membership depend on the resolved profile,
+            // not the mounted files. Defer all output until the mount is ready.
+            BetaMount mount;
+            var pendingCatalog = useModMenu && !prepareOnly ? System.Threading.Tasks.Task.Run(
+                () => CollectionModProfile.PrepareCatalog(edition, available, selected)) : null;
+#endif
 #if PORTABLE_BETA
             using (BetaSession.Lock(legacy))
 #endif
             using (File.Open(Path.Combine(modProfile, "session.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+#if RNC_STANDALONE
+            using (var pending = BeginMount(scratch, editionProfile, direct, out mount))
+#endif
             {
 #if PORTABLE_BETA
                 BetaSession.Recover(legacy, editionProfile);
@@ -1821,7 +1901,9 @@ namespace GtaCollection
                 bool betaWeaponHudStaged = false;
                 var interfaceParts = !stock && !configure && PortableBeta.Active(edition)
                     ? BetaInterfaceParts(edition, available, enabled) : new List<Mod>();
+#if !RNC_STANDALONE
                 BetaMount mount = direct ? new BetaMount(scratch, editionProfile) : null;
+#endif
                 try
                 {
                     bool reuse = direct && mount.Open(files, available, enabled, modProfile, handles, out betaWeaponHudStaged,
@@ -1841,9 +1923,9 @@ namespace GtaCollection
                         if (inplace && !direct)
                         {
                             Directory.CreateDirectory(scratch);
-                            string stagedConfig = Path.Combine(scratch, configPath);
+                            string stagedConfig = BetaAssets.CheckedPath(scratch, configPath.Replace('\\', '/'));
                             string configSource;
-                            if (files.TryGetValue(configPath, out configSource))
+                            if (files.TryGetValue(configPath, out configSource) && !MatchesStagedFile(configSource, stagedConfig))
                             {
                                 Directory.CreateDirectory(Path.GetDirectoryName(stagedConfig));
                                 File.Copy(configSource, stagedConfig, true);
@@ -1851,12 +1933,7 @@ namespace GtaCollection
                             // The prepared cache still holds the full Mod Loader library.
                             // Classic must load only the enabled folders, otherwise Beta
                             // Menu Colours replaces menu.txd and the GTA logo draws blank.
-                            foreach (var item in files.Where(f => f.Key.StartsWith(@"modloader\.data\plugins\", StringComparison.OrdinalIgnoreCase)))
-                            {
-                                var target = BetaAssets.CheckedPath(scratch, item.Key.Replace('\\', '/'));
-                                Directory.CreateDirectory(Path.GetDirectoryName(target));
-                                ReplaceFile(item.Value, target);
-                            }
+                            StageClassicPlugins(scratch, files);
                             StageInPlaceLoader(scratch, enabled, availablePixel != null);
                             StageClassicSwitches(scratch, edition, available, active, files, handles, liveFiles);
                         }
@@ -2240,7 +2317,11 @@ namespace GtaCollection
                         PixelGfx.StageModule(Path.GetDirectoryName(availablePixel.AssetRoot), scratch, edition.Engine == "re3");
                     }
                     StageCleanFeatures(edition, stock, editionProfile, scratch);
+#if RNC_STANDALONE
+                    if (useModMenu) CollectionModProfile.Stage(scratch, edition, available, selected, pendingCatalog);
+#else
                     if (useModMenu) CollectionModProfile.Stage(scratch, edition, available, selected);
+#endif
 #if PORTABLE_BETA
                     BetaSession.Remember(scratch, profile);
 #else
@@ -2856,6 +2937,37 @@ namespace GtaCollection
         }
 
 #if RNC_STANDALONE
+        static IDisposable BeginMount(string scratch, string editionProfile, bool direct, out BetaMount mount)
+        {
+            mount = direct ? new BetaMount(scratch, editionProfile) : null;
+            return direct ? mount.BeginInventory() : null;
+        }
+
+        internal static bool MatchesStagedFile(string source, string destination)
+        {
+            // Staged modules are executable. A matching timestamp and length
+            // alone must never let a modified copy survive a warm start.
+            var target = new FileInfo(destination);
+            return target.Exists && target.Length == new FileInfo(source).Length &&
+                FirstLaunch.Hash(source) == FirstLaunch.Hash(destination);
+        }
+
+        internal static void StageClassicPlugins(string scratch, Dictionary<string,string> files)
+        {
+            var plugins = files.Where(f => f.Key.StartsWith(@"modloader\.data\plugins\", StringComparison.OrdinalIgnoreCase));
+            var options = new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 };
+            try
+            {
+                System.Threading.Tasks.Parallel.ForEach(plugins, options, item => {
+                    var target = BetaAssets.CheckedPath(scratch, item.Key.Replace('\\', '/'));
+                    if (MatchesStagedFile(item.Value, target)) return;
+                    Directory.CreateDirectory(Path.GetDirectoryName(target));
+                    ReplaceFile(item.Value, target);
+                });
+            }
+            catch (AggregateException error) { throw error.Flatten().InnerExceptions[0]; }
+        }
+
         internal static bool ClassicNeedsMount(IEnumerable<Mod> enabled)
         {
             return enabled.Any(m => m.DropInAssets != null || Directory.Exists(m.AssetRoot));
@@ -2876,7 +2988,7 @@ namespace GtaCollection
             {
                 string path = BetaAssets.CheckedPath(scratch, "collection-live/beta-pager-help/on");
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                ReplaceFile(pager[1], path, sessionOnly:true);
+                if (!MatchesStagedFile(pager[1], path)) ReplaceFile(pager[1], path, sessionOnly:true);
             }
             var actor = available.FirstOrDefault(m => m.Id == "e3-player");
             if (actor != null)
@@ -2920,6 +3032,11 @@ namespace GtaCollection
                 "[Profiles.Default.IncludeMods]"
             };
             lines.AddRange(include);
+#if RNC_STANDALONE
+            string path = BetaAssets.CheckedPath(scratch, "modloader/modloader.ini");
+            string config = String.Join(Environment.NewLine, lines) + Environment.NewLine;
+            if (File.Exists(path) && File.ReadAllBytes(path).SequenceEqual(Encoding.UTF8.GetBytes(config))) return;
+#endif
             File.WriteAllLines(Path.Combine(library, "modloader.ini"), lines, new UTF8Encoding(false));
         }
 

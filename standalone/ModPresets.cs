@@ -91,6 +91,8 @@ namespace GtaCollection
 
         internal static bool ConfirmSaves(string folder, IEnumerable<Mod> enabled, Func<string,bool> confirm)
         {
+            // Offline installation cannot start a game or load a save.
+            if (Environment.GetCommandLineArgs().LastOrDefault() == "--prepare-only") return true;
             if (!Enumerable.Range(1, 8).Any(slot => File.Exists(Path.Combine(folder, "GTA3sf" + slot + ".b"))))
                 return true;
             var affected = enabled.Where(m => !String.IsNullOrEmpty(m.GameVariant) ||

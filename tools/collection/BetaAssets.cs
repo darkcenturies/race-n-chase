@@ -72,6 +72,7 @@ namespace GtaCollection
         {
             readonly string root;
             readonly HashSet<string> directories = new HashSet<string>(StringComparer.Ordinal);
+            readonly Dictionary<string, string> parents = new Dictionary<string, string>(StringComparer.Ordinal);
             readonly Dictionary<string, int> lookups = new Dictionary<string, int>(StringComparer.Ordinal);
             readonly Dictionary<string, FileInfo> inventory = new Dictionary<string, FileInfo>(StringComparer.Ordinal);
 
@@ -79,7 +80,7 @@ namespace GtaCollection
 
             internal LayoutFiles(string folder, bool batch = false)
             {
-                root = folder;
+                root = Path.GetFullPath(folder);
                 this.batch = batch;
             }
 
@@ -111,9 +112,22 @@ namespace GtaCollection
 
             internal FileInfo Resolve(string relative)
             {
-                var parts = relative.Split('/');
-                string path = DirectoryPath(parts, parts.Length - 1, false);
-                string name = Combine(path, parts[parts.Length - 1]);
+                // Large layouts repeat the same nested prefixes hundreds of
+                // times. Reuse an exact prefix only after every component
+                // passed DirectoryPath in this pass. Always check the leaf.
+                int slash = relative.LastIndexOf('/');
+                string path = root;
+                if (slash >= 0)
+                {
+                    string parent = relative.Substring(0, slash);
+                    if (!parents.TryGetValue(parent, out path))
+                    {
+                        var parts = parent.Split('/');
+                        path = DirectoryPath(parts, parts.Length, false);
+                        if (directories.Contains(path)) parents.Add(parent, path);
+                    }
+                }
+                string name = Combine(path, relative.Substring(slash + 1));
                 FileInfo file = null;
                 // Large art folders have hundreds of rows. Read their metadata
                 // in one enumeration. Keep small folders and code on direct reads.

@@ -58,3 +58,5 @@ target_sources(Appearance PRIVATE ../plugins/OutfitPreview.cpp)
     patch_extra(src)
     from .inner_hooks import patch as patch_inner
     patch_inner(src)
+    from .menu_startup import patch as patch_startup
+    patch_startup(src)
