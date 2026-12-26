@@ -11,6 +11,30 @@ int main()
     assert(rim.red>rim.green && rim.green>rim.blue && rim.blue>tip.blue);
     assert(Ignition(0)==0 && Ignition(55)>.98f && Ignition(380)==0);
     for(unsigned i=56;i<=380;++i)assert(Ignition(i)<Ignition(i-1));
+    // A bright centre fades into soft edges and tips, including when
+    // many samples of the same profile span a covered engine.
+    assert(CoreMask(.27f,0)==1 && CoreMask(.27f,.5f)==0);
+    assert(CoreMask(.68f,0)==0 && CoreMask(.27f,-.2f)==CoreMask(.27f,.2f));
+    for(int tick=0;tick<200;++tick){
+        const float phase=tick*.137f;
+        const auto base=FlameFold(0,phase),end=FlameFold(1,phase);
+        assert(base.sway==0 && base.energy==0 && end.energy==0);
+        for(int i=1;i<40;++i){
+            const auto fold=FlameFold(i/40.f,phase);
+            assert(fold.width>0 && fold.width<1.6f && std::abs(fold.sway)<.61f);
+            assert(fold.energy>0 && fold.energy<=1);
+        }
+    }
+    assert(TextureHeight(false,0,1,1,0)==0);
+    assert(TextureHeight(true,.35f,0,0,0)==0);
+    assert(TextureHeight(true,.35f,1,1,0)>.35f);
+    assert(std::abs(TextureHeight(true,.35f,1,1,1)-1)<1e-5f);
+    assert(Refraction(0,0,1,0,1).weight==0 && Refraction(0,0,0,-1,1).weight==0);
+    for(int i=0;i<100;++i){
+        auto a=Refraction(float(i),2.f*i,0,0,0),b=Refraction(float(i),2.f*i,0,0,64);
+        assert(a.weight==1 && std::abs(a.x)<6 && std::abs(a.y)<=4);
+        assert(std::abs(a.x-b.x)<.001f && std::abs(a.y-b.y)<.001f);
+    }
     BurnClock clock{};
     clock.update(UINT32_MAX-28,false,true);
     clock.update(26,true,false);

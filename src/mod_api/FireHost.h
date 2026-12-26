@@ -27,9 +27,8 @@ bool Re3PixelDrawClouds();
 bool Re3PixelMapMist();
 void Re3PixelExhaust(CParticle*,const CVector&,CVehicle&);
 void Re3PixelDrawGas();
-bool Re3PixelDeferJet();
-void Re3PixelRenderJet();
-void Re3PixelDrawFlame(const CParticle&, int life, const CVector& screen, float w, float h);
+bool Re3PixelDeferFlame(int type);
+void Re3PixelRenderFlames();
 void Gta2kReferenceFlameJetLights();
 void Gta2kResetReferenceExplosionFlares();
 #ifdef RW_D3D11

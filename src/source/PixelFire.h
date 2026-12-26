@@ -45,9 +45,45 @@ inline float Steering(float opening)
     const float t=std::clamp(opening*5.f,0.f,1.f);
     return t*t*(3.f-2.f*t);
 }
-// Shared by textured particle flames and mesh-routed engine flames.
+// A row across the flame. Height and lateral distance are normalized so
+// the same profile also works on a small jet particle or an engine vent.
+inline float TextureHeight(bool guided,float under,float lift,float travel,float h)
+{
+    // Unguided roots must start transparent, even when the flame is
+    // suspended above the road. Only a routed flame has a preceding run.
+    return guided?under*lift+(1.f-under)*(.105f*travel+.895f*h):h;
+}
+// Pixel offsets at 720p. Two speeds give the rising air a changing
+// outline, with no abrupt reset when the phase clock wraps at 64s.
+struct RefractionSample { float x,y,weight; };
+inline RefractionSample Refraction(float x,float y,float u,float v,float seconds)
+{
+    const float t=seconds*(6.283185307f/64.f);
+    const float a=std::sin(.041f*y+.023f*x+97.f*t);
+    const float b=std::sin(.068f*y-.038f*x+151.f*t+.8f*a);
+    const float mask=std::max(0.f,1.f-u*u-v*v);
+    return {3.6f*a+2.25f*b,2.4f*b-1.6f*a,mask*mask*(3.f-2.f*mask)};
+}
+struct Fold { float width, sway, energy; };
+inline Fold FlameFold(float t,float phase)
+{
+    const float h=std::clamp(t,0.f,1.f);
+    const float billow=std::sin(phase-5.3f*h);
+    const float ripple=std::sin(phase*1.63f-10.f*h);
+    const float taper=1.f-h*h;
+    return {(.78f+.36f*std::sin(h*4.f)+(.08f+.16f*h)*billow+.09f*ripple)*taper+.035f,
+            h*(.42f*billow+.18f*ripple),
+            std::min(1.f,h*9.f)*taper*(.91f+.09f*ripple)};
+}
+// Keep the white area small. Both texture and vertex colour contribute
+// to the result, and multiple additive tongues often share a root.
 // The native flame raster is warm. Reserve full RGB for the inner lobe.
 struct Colour { float red,green,blue; };
+inline float CoreMask(float height,float distance)
+{
+    const float x=std::clamp(1.f-std::abs(distance)*2.f,0.f,1.f);
+    return x*std::clamp(1.f-std::abs(height-.27f)*3.45f,0.f,1.f);
+}
 inline Colour FireColour(float height,float core)
 {
     const float h=std::clamp(height,0.f,1.f);

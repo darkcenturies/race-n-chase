@@ -143,21 +143,15 @@ def patch(engine):
     anchor = 'CSprite::InitSpriteBuffer2D();'
     edit(path, anchor, anchor + '\n\tconst bool smokeClouds = Re3PixelDrawClouds();\n\tif (!smokeClouds) Re3PixelDrawGas();')
     anchor = 'const auto& system=mod_ParticleSystemManager.m_aParticles[type];'
-    edit(path, anchor, anchor + '\n        if (smokeClouds && Re3PixelSmokeType(type)) continue;\n        if (type == PARTICLE_FIREBALL && Re3PixelDeferJet()) continue;')
-    anchor = '\t\t\t\t\t\tif ( particle->m_nRotation != 0 )'
-    edit(path, anchor, '''                        if ((i == PARTICLE_FLAME || i == PARTICLE_CARFLAME) &&
-                            !previousReferenceSolid && !(flags & (DRAW_OPAQUE | DRAW_DARK)) &&
-                            frames && prevFrame && Re3PixelUsesSurface() && !Gta2kReferenceFireProfile(psystem->m_Type))
-                            Re3PixelDrawFlame(*particle, psystem->m_nLifeSpan, coors, w, h);
-                        else if ( particle->m_nRotation != 0 )''')
+    edit(path, anchor, anchor + '\n        if (smokeClouds && Re3PixelSmokeType(type)) continue;\n        if (Re3PixelDeferFlame(type)) continue;')
 
-    # The weather pass reads opaque depth. A jet in front of distant sky
-    # would inherit the sky's fog at the silhouette of a nearby wall.
+    # Draw all active flame rasters after weather. The scene depth buffer
+    # still clips the fire, but sky fog cannot cut the top off its plume.
     main = engine/'src/core/main.cpp'
     source = main.read_text(encoding='latin1')
     if source.count('Re3PixelRender();') != 2:
         raise ValueError('Expected both main camera paths')
-    source = source.replace('Re3PixelRender();', 'Re3PixelRender(); Re3PixelRenderJet();')
+    source = source.replace('Re3PixelRender();', 'Re3PixelRender(); Re3PixelRenderFlames();')
     main.write_bytes(b'#include "FireHost.h"\n' + source.encode('latin1'))
     engine_smoke(engine)
     local_clouds(engine)
