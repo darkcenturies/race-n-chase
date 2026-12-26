@@ -6,11 +6,11 @@ from xml.etree import ElementTree as ET
 from tools.collection.harbor_night import stage
 from verify import digest, require
 
-PIXEL = "d4df8103675c499f58731329a8fed2c260aa7c5368ea21a6cf6b2cc52013e760"
+PIXEL = "6c9b73d336649920ebb7c1ee2768a5a3721f3cae826bfcffc5e28c9ef9a537db"
 SETTINGS = "4ae0c259a2f02f32bf6b6cd885087e08f15b0dca317e9d9a2e24f37e895934dc"
 
 
-def add(root, manifest, collection):
+def add(root, manifest, collection, pixel_module=None):
     """Keep the original four Harbor data overrides out of Classic and Beta."""
     def put(relative, data):
         src = "modloader/.data/forever/" + relative
@@ -21,7 +21,7 @@ def add(root, manifest, collection):
 
     shared = collection / "modloader/shared/PixelGFX"
     for filename, expected in (("native/PixelGFX.val", PIXEL), ("PixelGFX.ini", SETTINGS)):
-        source = shared / filename
+        source = pixel_module if filename == 'native/PixelGFX.val' and pixel_module else shared / filename
         require(digest(source) == expected, "Use the reviewed Collection PixelGFX input " + filename)
         put("shared/PixelGFX/" + filename, source.read_bytes())
     put("shared/PixelGFX/mod.xml",

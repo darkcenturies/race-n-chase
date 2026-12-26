@@ -12,6 +12,26 @@ from standalone.recipes import Recipes, spans
 
 
 class StandaloneTests(unittest.TestCase):
+    def test_forever_module_override_still_requires_pin(self):
+        from standalone import forever
+        from xml.etree import ElementTree as ET
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            shared = folder / "modloader/shared/PixelGFX"
+            shared.mkdir(parents=True)
+            ini = shared / "PixelGFX.ini"
+            ini.write_bytes(b"settings")
+            module = folder / "candidate.val"
+            module.write_bytes(b"reviewed")
+            with patch.object(forever, "PIXEL", digest(module)), patch.object(
+                    forever, "SETTINGS", digest(ini)), patch.object(forever, "stage"):
+                manifest = ET.Element("layout")
+                forever.add(folder, manifest, folder, module)
+                self.assertEqual(digest(folder / manifest[0].get("src")), digest(module))
+                module.write_bytes(b"changed")
+                with self.assertRaises(ValueError):
+                    forever.add(folder, manifest, folder, module)
+
     def test_profile_names_match_icon_setup(self):
         self.assertEqual(LAUNCH, {
             "Race'n'Chase.lnk": "--stock",

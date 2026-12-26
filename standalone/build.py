@@ -213,7 +213,7 @@ def scan_staging(root, player):
     return files
 
 
-def build(pair, base, header, root, output, source_work=None, collection=None):
+def build(pair, base, header, root, output, source_work=None, collection=None, pixel_module=None):
     if source_work is None:
         # Legacy tester-only invocations remain blocked before any file access.
         check_player_hold(HELD_TESTER)
@@ -236,7 +236,7 @@ def build(pair, base, header, root, output, source_work=None, collection=None):
         stage(archive, base, root, work, compiled, player, extra)
         layout_file = work / "layout.gz"
         manifest = ET.fromstring(gzip.decompress(layout_file.read_bytes()))
-        forever.add(root, manifest, collection)
+        forever.add(root, manifest, collection, pixel_module)
         layout_file.write_bytes(gzip.compress(ET.tostring(manifest, encoding="utf-8"), mtime=0))
         compile_support(root, work, header, archive.read("credits.txt"))
     verify_tree(root, player)
@@ -262,4 +262,5 @@ if __name__ == "__main__":
         cli.add_argument(key, type=Path)
     cli.add_argument("--source-work", type=Path)
     cli.add_argument("--collection", type=Path)
+    cli.add_argument("--pixel-module", type=Path)
     build(*(p.resolve() if p else None for p in vars(cli.parse_args()).values()))
