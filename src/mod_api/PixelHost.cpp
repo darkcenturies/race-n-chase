@@ -327,6 +327,16 @@ uint32_t NearbyActors(Re3PixelActor* out,uint32_t capacity){
         }
         out[i]={entry.id,entry.kind,{p.x,p.y,p.z},{v.x,v.y,v.z},
                 {right.x,right.y,right.z},{forward.x,forward.y,forward.z},size.x,size.y,size.z};
+        if(entry.kind==RE3_WAKE_VEHICLE && entity->GetModelIndex()>=0){
+            const auto* model=entity->GetColModel();
+            if(!model || !model->spheres)continue;
+            for(int j=0;j<model->numSpheres && out[i].sphere_count<32;++j){
+                const auto& sphere=model->spheres[j];
+                if(!(sphere.radius>.05f && sphere.radius<8.f))continue;
+                auto& s=out[i].spheres[out[i].sphere_count++];
+                s[0]=sphere.center.x;s[1]=sphere.center.y;s[2]=sphere.center.z;s[3]=sphere.radius;
+            }
+        }
     }
     return count;
 }

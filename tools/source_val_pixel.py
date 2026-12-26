@@ -164,6 +164,38 @@ float Re3FixtureCoronaRange(CEntity* entity,float authored,const CVector& positi
     files[name]=('#include "PixelHost.h"\n'+text).encode('latin1')
     from tools.source_pixel_aircraft import patch as aircraft
     aircraft(files)
+    # Use the same authored lamps for every visible car. The retail point
+    # pair belongs only to the local driver and starts behind the bumper.
+    name='src/vehicles/Automobile.cpp';text=files[name].decode('latin1')
+    driver='if(this == FindPlayerVehicle() && !alarmOff){'
+    text=one(text,driver,'''if(Re3PixelUsesSurface()){
+            const float distance=(GetPosition()-TheCamera.GetPosition()).Magnitude();
+            if(!alarmOff && distance<48.f){
+                const float fade=Min(1.f,(48.f-distance)/12.f);
+                // Combine intact pairs into one cone and one small rear pool.
+                // Keep a surviving single lamp on the correct side.
+                auto lamps=[&](CVector point,bool left,bool right,bool front){
+                    if(!left && !right)return;
+                    point.x*=float(int(right)-int(left));
+                    const float gain=fade*(left && right?1.f:.55f);
+                    if(front){
+                        const auto beam=GetForward()-GetUp()*.055f;
+                        Re3PixelLight(CPointLights::LIGHT_DIRECTIONAL,GetMatrix()*point,beam,
+                            17.f,.72f*gain,.70f*gain,.64f*gain);
+                    }else{
+                        const bool brake=m_fBrakePedal>0.f;
+                        Re3PixelLight(CPointLights::LIGHT_POINT,GetMatrix()*point-GetForward()*.35f,
+                            CVector(0,0,0),brake?4.1f:2.8f,(brake?.64f:.27f)*gain,.012f*gain,.006f*gain);
+                    }
+                };
+                lamps(headLightPos,Damage.GetLightStatus(VEHLIGHT_FRONT_LEFT)==LIGHT_STATUS_OK,
+                                   Damage.GetLightStatus(VEHLIGHT_FRONT_RIGHT)==LIGHT_STATUS_OK,true);
+                lamps(tailLightPos,Damage.GetLightStatus(VEHLIGHT_REAR_LEFT)==LIGHT_STATUS_OK,
+                                   Damage.GetLightStatus(VEHLIGHT_REAR_RIGHT)==LIGHT_STATUS_OK,false);
+            }
+        }else '''+driver)
+    if '#include "PixelHost.h"' not in text:text='#include "PixelHost.h"\n'+text
+    files[name]=text.encode('latin1')
     name='src/renderer/PointLights.cpp';text=files[name].decode('latin1')
     text=one(text,'CPointLights::InitPerFrame(void)\n{','CPointLights::InitPerFrame(void)\n{\n    Re3PixelResetLights();')
     text=one(text,'\tCVector dist;\n\tfloat distance;','    Re3PixelLight(type,coors,dir,radius,red,green,blue);\n\tCVector dist;\n\tfloat distance;')

@@ -18,7 +18,7 @@
   "src/peds/Ped.cpp": "8d1c4486d8f0676c404f758deec8e35864dcaa44527e5bfc473358e62bb0a473",
   "src/renderer/Coronas.cpp": "1ce91a2d3772dbb94419262f71fe9714599f05dd514502ea9799947b6feb2076",
   "src/skel/win/win.cpp": "f26e7ab014cf68dcccd8198e6e3a6c98799e9c8419868ab4b2813bd8417fd8bc",
-  "src/vehicles/Automobile.cpp": "6eabb6184367df4e9a98709e46f92f753aa20ae99544d2419cb156ffdf692d93",
+  "src/vehicles/Automobile.cpp": "2ceb586421be01bad5bcabd10da1c3541c619e5094eaf167406cf862f9eed063",
   "src/vehicles/Boat.cpp": "4163dc288f76113ffcb75f7611fb059020bb24d6f4515e71da6e34ebc3dfe9eb",
   "src/vehicles/Heli.cpp": "657c7e527797a0ccfa836e4996506ffc01781aded6c2b525f5584db5d0f4b2af"
 }

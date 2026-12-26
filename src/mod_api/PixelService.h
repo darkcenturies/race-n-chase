@@ -47,6 +47,9 @@ typedef struct Re3PixelMaterialCapture {
 typedef struct Re3PixelActor {
     uint32_t id,kind;
     float position[3],velocity[3],right[3],forward[3],width,length,height;
+    /* Body collision spheres in model space (x,y,z,r). */
+    uint32_t sphere_count;
+    float spheres[32][4];
 } Re3PixelActor;
 typedef struct Re3PixelHost {
     uint32_t size,version;
