@@ -179,6 +179,41 @@ inline Aerosol Cool(float age,bool jet,float growth)
 // A parcel keeps the properties it had when it left the engine.
 // These are visual controls in seconds, metres and relative optical density.
 enum class Stage { Steam, HeavySteam, Smoke, Soot, Burning, OpenFlame };
+// A well-mixed cabin is a small reservoir, independent of the exterior
+// plume lifetime. The coefficients are visual tuning, in inverse seconds.
+struct Cabin {
+    float mass=0,soot=0;
+    void advance(float dt,float source,float black,float left,float right,float screen,
+                 bool roof,float speed){
+        if(dt<=0)return;
+        const float cross=std::sqrt(left*right);
+        const float openings=left+right+screen+(roof?0.f:3.f);
+        const float loss=.36f+(.73f+.085f*std::min(speed,25.f))*(openings+cross);
+        const float blend=1.f-std::exp(-loss*dt);
+        mass+=(source/loss-mass)*blend;
+        soot+=(source*black/loss-soot)*blend;
+    }
+};
+inline float DoorOpening(float angle,bool missing,bool glass)
+{
+    if(missing)return 1.f;
+    const float gap=std::sin(std::min(std::abs(angle),1.5707963f));
+    return glass?gap:.38f+.62f*gap;
+}
+// Reduce the live mesh paths to eight connected outlets. Choose a real
+// traced path per sector. An average of two gaps could lie inside metal.
+struct Outlets {
+    static constexpr int count=8;
+    struct Port { int path=0; float mass=0,best=-1; };
+    Port ports[count]{};
+    void add(int i,float x,float y,float weight){
+        const float angle=std::atan2(y,x);
+        const int sector=(int((angle+3.14159265f)*count/6.2831853f+.5f)+count/2)%count;
+        auto& p=ports[sector];
+        p.mass+=weight;
+        if(weight>p.best){p.best=weight;p.path=i;}
+    }
+};
 struct Plume {
     float life,spread,density,lift,grey;
 };

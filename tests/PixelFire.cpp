@@ -67,6 +67,28 @@ int main()
         }
     }
     assert(lo<-.05f && hi>.05f);
+    // Four simultaneous gaps remain fed even if one has a much
+    // shorter escape route. Folded panels may concentrate all paths.
+    Outlets vents;
+    vents.add(0,1,0,.7f);vents.add(1,0,1,.1f);
+    vents.add(2,-1,0,.1f);vents.add(3,0,-1,.1f);
+    for(int i=0;i<4;i++)assert(vents.ports[i*2].mass>0 && vents.ports[i*2].path==i);
+    assert(DoorOpening(0,false,true)==0 && DoorOpening(0,true,false)==1);
+    assert(DoorOpening(.2f,false,true)>0 && DoorOpening(.2f,false,true)<DoorOpening(.9f,false,true));
+    assert(DoorOpening(0,false,false)>DoorOpening(0,false,true));
+    Cabin sealed,vented,draft,deep,openTop;
+    for(int i=0;i<120;i++){
+        sealed.advance(1.f/60,.36f,.5f,0,0,0,true,0);
+        vented.advance(1.f/60,.36f,.5f,1,0,0,true,0);
+        draft.advance(1.f/60,.36f,.5f,.5f,.5f,0,true,0);
+        openTop.advance(1.f/60,.36f,.5f,0,0,0,false,0);
+    }
+    deep.advance(2,.36f,.5f,0,0,0,true,0);
+    assert(std::abs(deep.mass-sealed.mass)<.00001f);
+    assert(sealed.mass>vented.mass && vented.mass>draft.mass && draft.mass>openTop.mass);
+    assert(std::abs(sealed.soot-.5f*sealed.mass)<.00001f);
+    deep.advance(2,0,0,0,0,1,true,10);
+    assert(deep.mass<.03f);
     BurnClock clock{};
     clock.update(UINT32_MAX-28,false,true);
     clock.update(26,true,false);

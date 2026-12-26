@@ -29,6 +29,7 @@
 #include "Coronas.h"
 #include "Explosion.h"
 #include "Vehicle.h"
+#include "ModelInfo.h"
 #include "VehicleModelInfo.h"
 #include "VisibilityPlugins.h"
 #include "Automobile.h"
@@ -432,6 +433,7 @@ struct Lid {
     CVector bay,exit,across,up,motion;
     float exposure,freeEdge;
     bool burning;
+    pixel_fire::Cabin cabin;
     pixel_fire::BurnClock ignition;
     uint32 flashFrame;
     pixel_fire::Stage stage;
@@ -458,6 +460,7 @@ void RecordLid(CVehicle& car,Re3EngineOutlet& result,bool burning,float opening,
     result.guided=true;
     const auto ms=CTimer::GetTimeInMilliseconds();
     const bool same=slot->valid && slot->id==id;
+    if(!same)slot->cabin={};
     slot->ignition.update(ms,same,burning);
     const float burst=pixel_fire::Ignition(ms-slot->ignition.start);
     if(burning && burst>0 && slot->flashFrame!=now && PixelLights()){
@@ -1032,8 +1035,119 @@ struct Vapour {
     pixel_fire::Stage stage;
     bool mist;
     CVector colour;
+    float flux=1.f;
 };
-std::array<Vapour,RE3_PIXEL_VAPOUR> vapour{};
+constexpr unsigned trailSlots=RE3_PIXEL_VAPOUR-32;
+std::array<Vapour,trailSlots> vapour{};
+// The visible door atomic changes when damage swaps the mesh. Check for
+// translucent glazing above the waist, ignoring small trim and lights.
+bool DoorGlass(RwFrame* frame){
+    bool glass=false;
+    RwFrameForAllObjects(frame,[](RwObject* obj,void* context)->RwObject*{
+        auto* part=reinterpret_cast<RpAtomic*>(obj);
+        if(!(RpAtomicGetFlags(part)&rpATOMICRENDER))return obj;
+        auto* g=RpAtomicGetGeometry(part);
+        if(!g || !RpGeometryGetTriangles(g))return obj;
+        const auto* v=RpMorphTargetGetVertices(RpGeometryGetMorphTarget(g,0));
+        if(!v || !RpGeometryGetNumVertices(g))return obj;
+        float lo=v[0].z,hi=lo;
+        for(int i=1;i<RpGeometryGetNumVertices(g);++i){
+            lo=std::min(lo,v[i].z);hi=std::max(hi,v[i].z);
+        }
+        for(int i=0;i<RpGeometryGetNumTriangles(g);++i){
+            const auto& tri=RpGeometryGetTriangles(g)[i];
+            const auto alpha=RpMaterialGetColor(RpGeometryGetMaterial(g,tri.matId))->alpha;
+            if(!alpha || alpha==255)continue;
+            const auto* k=tri.v;
+            if(std::max({v[k[0]].z,v[k[1]].z,v[k[2]].z})>lo+.66f*(hi-lo)){
+                *static_cast<bool*>(context)=true;
+                break;
+            }
+        }
+        return obj;
+    },&glass);
+    return glass;
+}
+
+// Fresh near-field samples move with the vehicle. Only the detached
+// parcels accumulate ambient drift. Both go through PixelSmoke.
+struct AttachedSmoke {
+    std::vector<Re3PixelPuff>& clouds;
+    unsigned next;
+    uint32 now;
+    void add(const CVector& p,float radius,float grey,float density,float age=0){
+        if(next>=RE3_PIXEL_PARTICLES+RE3_PIXEL_VAPOUR || density<.001f)return;
+        clouds.push_back({{p.x,p.y,p.z},radius,{grey,grey,grey*1.04f},density,
+                          age,0,next++,now});
+    }
+};
+void CabinSmoke(Lid& lid,AttachedSmoke& layer,float dt,bool active){
+    using namespace pixel_fire;
+    if(!active && lid.cabin.mass<.004f)return;
+    auto* v=CPools::GetVehicle(lid.id);
+    if(!v || !v->IsCar() || !v->GetColModel() || v->GetModelIndex()==MI_RCBANDIT)return;
+    auto& car=*static_cast<CAutomobile*>(v);
+    auto* model=static_cast<CVehicleModelInfo*>(CModelInfo::GetModelInfo(car.GetModelIndex()));
+    const auto front=model->GetFrontSeatPosn(),back=model->m_positions[CAR_POS_BACKSEAT];
+    if(front.MagnitudeSqr()<.001f)return;
+    const auto& box=car.GetColModel()->boundingBox;
+    const float width=std::clamp(.5f*(box.max.x-box.min.x),.55f,1.35f);
+    const float z=std::min(box.max.z-.26f,front.z+.66f);
+    constexpr int nodes[]={CAR_DOOR_LF,CAR_DOOR_RF,CAR_DOOR_LR,CAR_DOOR_RR};
+    float gap[4]{};
+    for(int i=0;i<4;i++){
+        auto* frame=car.m_aCarNodes[nodes[i]];
+        if(!frame)continue; // a coupe has no rear door
+        const int door=DOOR_FRONT_LEFT+i;
+        const auto& d=car.Doors[door];
+        gap[i]=DoorOpening(d.m_fAngle-car.Doors[door].RetAngleWhenClosed(),
+                           car.Damage.GetDoorStatus(door)==DOOR_STATUS_MISSING,DoorGlass(frame));
+    }
+    const float screen=car.m_aCarNodes[CAR_WINDSCREEN] &&
+        car.Damage.GetPanelStatus(VEHPANEL_WINDSCREEN)==PANEL_STATUS_MISSING?1.f:0.f;
+    CVector wind(0,0,0);
+    const auto centre=car.GetMatrix()*CVector(0,front.y,z);
+#ifdef RW_D3D9
+    Re3PixelAirVelocity(&centre,wind);
+#endif
+    const auto relative=wind-car.GetMoveSpeed()*50.f;
+    const auto stage=lid.burning?Stage::Burning:lid.stage;
+    const float black=stage==Stage::Smoke?.58f:stage==Stage::Soot || stage==Stage::Burning?1.f:0.f;
+    const float feed=stage==Stage::Steam?.048f:stage==Stage::HeavySteam?.095f:
+                     stage==Stage::Smoke?.18f:stage==Stage::Soot?.29f:.36f;
+    const bool rear=DotProduct(lid.bay-centre,car.GetForward())<0;
+    const float intake=rear?.48f:1.f+.42f*screen;
+    lid.cabin.advance(dt,active?feed*intake:0.f,black,gap[0]+gap[2],gap[1]+gap[3],
+                      screen,car.CarHasRoof(),relative.Magnitude());
+    const float mass=lid.cabin.mass;
+    if(mass<.004f)return;
+    // A cabin full of fine haze still scatters light, even when the
+    // incoming plume is sooty. Keep it legible against dark upholstery.
+    const float grey=.82f-.47f*lid.cabin.soot/mass;
+    const float opacity=1.f-std::exp(-2.2f*mass);
+    const float phase=float(layer.now%64000)*.00009817477f;
+    const float drift=std::clamp(.05f*DotProduct(relative,car.GetRight()),-.11f,.11f);
+    const bool row=back.MagnitudeSqr()>.001f && back.y<front.y-.22f;
+    const float radius=std::min(.53f,width*.58f);
+    for(int i=0;i<(row?4:2);i++){
+        const float side=i%2?1.f:-1.f;
+        const float y=(i<2?front.y:back.y)+.15f;
+        const auto p=car.GetMatrix()*CVector(side*width*.36f+drift,y,z);
+        const float age=.38f+.25f*std::sin(phase*9.f+side);
+        layer.add(p,radius,grey,opacity*.76f,age);
+        // Air exits on the leeward side. A shut pane cannot emit.
+        if(gap[i]>.01f){
+            const float out=std::clamp(.52f+.14f*side*DotProduct(relative,car.GetRight()),.04f,1.f);
+            // The first clearance on a hinged door is at its free
+            // edge. Widen it towards the centre as the panel swings.
+            const float edgeY=y-.24f*(1.f-gap[i]);
+            const auto edge=car.GetMatrix()*CVector(side*(width+.08f),edgeY,z+.09f);
+            layer.add(edge,.32f+.12f*gap[i],grey,opacity*gap[i]*out*.86f,age);
+        }
+    }
+    if(screen)layer.add(centre+car.GetForward()*.54f+car.GetUp()*.1f,.42f,grey,opacity*.46f);
+}
+
 }
 bool Re3PixelMapMist()
 {
@@ -1066,8 +1180,8 @@ bool Re3PixelDrawClouds()
     static uint32 previous=0;
     if(now-previous>500)for(auto& q:vapour)q.active=false;
     using pixel_fire::Stage;
-    const auto emit=[&](CVector pos,CVector velocity,bool jet,float growth,Stage stage=Stage::Burning){
-        vapour[head]={pos,velocity,now,jet,growth,true,stage,false,CVector(0,0,0)};
+    const auto emit=[&](CVector pos,CVector velocity,bool jet,float growth,Stage stage=Stage::Burning,float flux=1.f){
+        vapour[head]={pos,velocity,now,jet,growth,true,stage,false,CVector(0,0,0),flux};
         head=(head+1)%unsigned(vapour.size());
     };
     unsigned bands=now/64!=previous/64?3u:0u;
@@ -1077,8 +1191,25 @@ bool Re3PixelDrawClouds()
         return lid.valid && CTimer::GetFrameCounter()-lid.frame<=1 &&
                (lid.exit-TheCamera.GetPosition()).MagnitudeSqr()<=85.f*85.f;
     };
-    const unsigned interval=std::max(85u,unsigned(std::count_if(lids.begin(),lids.end(),nearby))*36u);
-    for(const auto& lid:lids){
+    const unsigned interval=std::max(208u,unsigned(std::count_if(lids.begin(),lids.end(),nearby))*182u);
+    AttachedSmoke layer{clouds,RE3_PIXEL_PARTICLES+trailSlots,now};
+    const float cabinDt=std::min(100u,now-previous)*.001f;
+    // Spend the bounded near-field budget on the nearest cars first.
+    // Other vehicles retain their detached trails in the shared pool.
+    std::array<Lid*,std::tuple_size<decltype(lids)>::value> order{};
+    unsigned used=0;
+    for(auto& lid:lids){
+        if(!lid.valid)continue;
+        if(now-previous>500)lid.cabin={};
+        if(nearby(lid) || lid.cabin.mass>=.004f)order[used++]=&lid;
+    }
+    const auto camera=TheCamera.GetPosition();
+    std::sort(order.begin(),order.begin()+used,[&](const Lid* a,const Lid* b){
+        return (a->exit-camera).MagnitudeSqr()<(b->exit-camera).MagnitudeSqr();
+    });
+    for(unsigned index=0;index<used;index++){
+        auto& lid=*order[index];
+        CabinSmoke(lid,layer,cabinDt,nearby(lid));
         if(!nearby(lid))continue;
         if(lid.burning){
             const float burst=pixel_fire::Ignition(now-lid.ignition.start);
@@ -1095,21 +1226,46 @@ bool Re3PixelDrawClouds()
                           flux*(pulse*flame.heat+.54f*burst));
             }
         }
-        const unsigned offset=unsigned(lid.id)*37u%interval;
+        // Keep every occupied sector connected to its own outlet.
+        // This is a reduced view of the same forty traces as DrawFlame.
+        pixel_fire::Outlets exits;
+        const auto forward=CrossProduct(lid.up,lid.across);
+        for(int i=0;i<pixel_fire::Directions;i++){
+            const auto& s=lid.streams[i];
+            auto delta=s.escape-lid.exit;
+            if(delta.MagnitudeSqr()<.005f)delta=s.direction;
+            exits.add(i,DotProduct(delta,lid.across),DotProduct(delta,forward),s.weight);
+        }
+        const auto stage=lid.burning?Stage::Burning:lid.stage;
+        const auto profile=pixel_fire::Profile(stage);
+        const auto offset=unsigned(lid.id)*37u%interval;
         const auto tick=(now+offset)/interval;
-        if(tick==(previous+offset)/interval)continue;
-        // Spend the same parcel budget in short cohorts. A leading wisp,
-        // a dense core and its trailing fold share a weighted escape route.
-        // Re-evaluate the moving panel every tick, never cache a world vent.
-        const unsigned group=interval<=115u?3u:interval<=180u?2u:1u;
-        const unsigned seed=tick/group+unsigned(lid.id)*19u;
-        const float side=group==1?0.f:2.f*float(tick%group)/float(group-1)-1.f;
-        const float roll=std::sin(float(seed%257)*2.399963f);
-        const auto& stream=SmokePath(lid,seed);
-        const auto across=CrossProduct(lid.up,stream.direction);
-        emit(stream.escape,lid.motion+stream.direction*(.48f+.19f*roll)+
-             across*(.64f*side+.38f*roll)+CVector(0,0,.55f+.59f*lid.exposure-.28f*side),false,
-             1.f+.16f*roll-.15f*side*side,lid.burning?Stage::Burning:lid.stage);
+        const bool release=tick!=(previous+offset)/interval;
+        const float time=.001f*(now%64000);
+        for(int k=0;k<pixel_fire::Outlets::count;k++){
+            const auto& port=exits.ports[k];
+            if(port.mass<=0)continue;
+            const auto& s=lid.streams[port.path];
+            const float length=s.path.covered*s.path.step;
+            const float f=std::sqrt(port.mass);
+            const float phase=time*2.7f+k*2.399963f;
+            const float curl=.5f*std::sin(phase)+.5f*std::sin(phase*1.67f);
+            const auto across=CrossProduct(lid.up,s.direction);
+            const auto jet=s.direction*(.21f+.24f*std::min(length,1.f))+
+                           across*(.29f*curl)+CVector(0,0,.34f+.24f*lid.exposure);
+            const auto mouth=s.escape+jet*.18f;
+            const float r=.21f+.13f*f+.08f*profile.spread;
+            layer.add(mouth,r,profile.grey,profile.density*(.28f*f+.93f*port.mass),.14f+.11f*curl);
+            if(used==1)
+                layer.add(mouth+jet*.32f+CVector(0,0,.14f),r*1.22f,profile.grey,
+                          profile.density*(.24f*f+.59f*port.mass),.41f+.16f*curl);
+            // Once away from the seam adjacent flows mix. Shed four
+            // trails together, while the near field keeps flowing.
+            if(!release || (k%2 && exits.ports[k-1].mass>0))continue;
+            const float flux=port.mass+(k%2?0.f:exits.ports[k+1].mass);
+            emit(mouth+jet*.31f+CVector(0,0,.12f),lid.motion+jet*1.24f,false,
+                 .95f+.12f*curl,stage,std::sqrt(flux)*1.28f);
+        }
     }
     // Map-authored permanent mist has its own colour and ground probe.
     // Ordinary weather fog is already drawn by PixelWeather.
@@ -1253,11 +1409,11 @@ bool Re3PixelDrawClouds()
         const float mix=q.jet?1.f:.90f+.10f*maturity;
         const float density=q.jet?1.25f:std::clamp(q.growth,.76f,1.15f)*(1.f-.35f*maturity);
         clouds.push_back({{pos.x,pos.y,pos.z},medium.radius*mix,
-            {colour.x,colour.y,colour.z},medium.density*density,
+            {colour.x,colour.y,colour.z},medium.density*density*q.flux,
             age,medium.heat*.085f,RE3_PIXEL_PARTICLES+i,q.born});
     }
     thermalAir.advance(field,now);
-    for(auto& cloud:clouds)field.heat(cloud,now);
+    for(auto& cloud:clouds)if(cloud.slot<RE3_PIXEL_PARTICLES+trailSlots)field.heat(cloud,now);
     mistFrame=CTimer::GetFrameCounter();
     mistDrawn=Re3PixelSmoke(clouds.data(),unsigned(clouds.size()));
     return mistDrawn;
