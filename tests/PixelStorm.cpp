@@ -20,14 +20,4 @@ int main(){
     assert(s.thunder() && !s.thunder());
     s.advance(1,false,0,0,0,0,1);
     assert(!s.seed && !s.pending);
-    static int16_t pcm[count],other[count];
-    synthesise(pcm,key,.7f);synthesise(other,key,.7f);
-    assert(std::equal(pcm,pcm+count,other));
-    synthesise(other,key+1,.7f);
-    assert(!std::equal(pcm,pcm+count,other));
-    double head=0,tail=0;
-    for(int i=0;i<rate;i++){
-        head+=std::abs(pcm[i]);tail+=std::abs(pcm[count-1-i]);
-    }
-    assert(head>rate*500 && tail<head*.28 && !pcm[count-1]);
 }

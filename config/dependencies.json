@@ -1,4 +1,18 @@
 {
+  "thunder534023": {
+    "author": "Fission9",
+    "license": "CC0-1.0",
+    "source": "https://freesound.org/people/Fission9/sounds/534023/",
+    "url": "https://cdn.freesound.org/previews/534/534023_9395330-hq.mp3",
+    "sha256": "09c8a88b55593476c5ffeb84df0810b5cfc2f6eafe14166c388801aef208cf3f"
+  },
+  "thunder581125": {
+    "author": "Fission9",
+    "license": "CC0-1.0",
+    "source": "https://freesound.org/people/Fission9/sounds/581125/",
+    "url": "https://cdn.freesound.org/previews/581/581125_9395330-hq.mp3",
+    "sha256": "b9df1ba92664cc955df66e52ac88cfa59035be0405ca4dc82b44c51cf1727096"
+  },
   "engine": {
     "repository": "x87/gta-extended-2025",
     "revision": "f8142f1a7cefcfd6bcd778ed8802e21c93b97c91",

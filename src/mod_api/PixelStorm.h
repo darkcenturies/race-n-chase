@@ -65,30 +65,4 @@ struct Storm {
     }
 };
 inline Storm storm;
-constexpr int rate=24000,count=rate*4;
-// Short broadband attack and irregular, progressively darker low-frequency rolls.
-inline void synthesise(int16_t* samples,uint32_t seed,float nearby){
-    float low=0,mid=0,body=0,air=0;
-    float env=0,roll=0,decay=1;
-    auto noise=[&](){seed=1664525u*seed+1013904223u;return float(seed>>8)/8388608.f-1.f;};
-    int left=0;
-    for(int i=0;i<count;i++){
-        if(--left<=0){
-            left=850+int((noise()+1)*2500);
-            roll=i==0?1.f:.46f+.34f*noise();
-        }
-        env+=(roll-env)*(i<360?.018f:.00062f);
-        float n=noise();
-        low+=.009f*(n-low);
-        mid+=.034f*(n-mid);
-        body+=.062f*(mid-body);
-        air+=.35f*(n-air);
-        float rumble=(body-low)*7.f+(mid-body)*1.8f;
-        float crack=(air-body)*nearby*nearby*1.9f;
-        float v=env*decay*(rumble+crack*decay*decay*decay);
-        float fade=i>count-4800?float(count-i)/4800:1.f;
-        samples[i]=int16_t(32200*fade*v/(.65f+std::fabs(v)));
-        decay*=.999970f;
-    }
-}
 }

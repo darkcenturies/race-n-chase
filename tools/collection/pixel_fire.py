@@ -73,7 +73,20 @@ def patch_storm(engine):
         (engine / name).write_bytes(data)
 
 
-def patch(engine):
+def thunder(engine, cache):
+    # Fission9, Thunderclap and Distant Thunder 4 (CC0). See config/dependencies.json.
+    from tools.fetch import fetch
+    with (engine / "src/extras/ThunderClips.inc").open("w", encoding="ascii", newline="\n") as out:
+        for clip in ("thunder534023", "thunder581125"):
+            data = fetch(clip, cache / (clip + ".mp3")).read_bytes()
+            print("static const unsigned char " + clip + "[] = {", file=out)
+            for i in range(0, len(data), 32):
+                print(",".join(map(str, data[i:i+32])) + ",", file=out)
+            print("};", file=out)
+
+
+def patch(engine, cache):
+    thunder(engine, cache)
     patch_storm(engine)
     haze(engine)
     def edit(path, before, after):
