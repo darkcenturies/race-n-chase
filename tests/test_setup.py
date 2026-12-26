@@ -13,6 +13,18 @@ from verify import digest
 
 
 class SetupTests(unittest.TestCase):
+    def test_package_reserve(self):
+        from standalone.build import check_space
+        with patch("standalone.build.shutil.disk_usage") as usage:
+            usage.return_value.free = 50_000_000_000
+            with self.assertRaisesRegex(ValueError, "Keep 100 GB"):
+                check_space(Path.cwd())
+            check_space(Path.cwd(), 40)
+            with self.assertRaisesRegex(ValueError, "4 GB for staging"):
+                check_space(Path.cwd(), 47)
+            with self.assertRaisesRegex(ValueError, "at least 20"):
+                check_space(Path.cwd(), -1)
+
     def test_defender_scans_full_stage_and_rejects_changes(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

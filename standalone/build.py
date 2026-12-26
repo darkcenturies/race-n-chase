@@ -280,7 +280,14 @@ def scan_staging(root, player):
     return files
 
 
-def build(pair, base, header, root, output, source_work=None, collection=None, pixel_module=None):
+def check_space(parent, reserve_gb=100):
+    require(type(reserve_gb) is int and reserve_gb >= 20, "Reserve at least 20 GB")
+    require(shutil.disk_usage(parent).free > (reserve_gb + 4) * 1_000_000_000,
+            f"Keep {reserve_gb} GB free plus 4 GB for staging")
+
+
+def build(pair, base, header, root, output, source_work=None, collection=None, pixel_module=None,
+          *, reserve_gb=100):
     if source_work is None:
         # Legacy tester-only invocations remain blocked before any file access.
         check_player_hold(HELD_TESTER)
@@ -298,7 +305,7 @@ def build(pair, base, header, root, output, source_work=None, collection=None, p
     require(not root.exists() and not output.exists() and output.suffix == ".zip", "Use new output paths")
     require(not output.is_relative_to(root) and not root.is_relative_to(base) and not output.is_relative_to(base),
             "Keep builds outside game data")
-    require(shutil.disk_usage(root.parent).free > 104_000_000_000, "Keep 100 GB free")
+    check_space(root.parent, reserve_gb)
     root.mkdir()
     with TemporaryDirectory(dir=root.parent) as temp, ZipFile(pair) as archive:
         work = Path(temp)
@@ -334,4 +341,8 @@ if __name__ == "__main__":
     cli.add_argument("--source-work", type=Path)
     cli.add_argument("--collection", type=Path)
     cli.add_argument("--pixel-module", type=Path)
-    build(*(p.resolve() if p else None for p in vars(cli.parse_args()).values()))
+    cli.add_argument("--reserve-gb", type=int, default=100,
+                     help="Free space to retain beyond 4 GB staging space (default 100, minimum 20)")
+    args = vars(cli.parse_args())
+    reserve = args.pop("reserve_gb")
+    build(**{k: p.resolve() if p else None for k, p in args.items()}, reserve_gb=reserve)
