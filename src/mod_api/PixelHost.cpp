@@ -302,7 +302,9 @@ uint32_t NearbyActors(Re3PixelActor* out,uint32_t capacity){
         for(int i=0;i<pool->GetSize();++i){
             auto* car=pool->GetSlot(i);
             if(car)
-                consider(car,pool->GetIndex(car),car->GetModelIndex()==MI_AIRTRAIN?RE3_WAKE_AIRCRAFT:RE3_WAKE_VEHICLE);
+                consider(car,pool->GetIndex(car),(car->GetModelIndex()==MI_AIRTRAIN ||
+                    car->GetModelIndex()==MI_DEADDODO || car->GetModelIndex()==MI_DODO)?
+                    RE3_WAKE_AIRCRAFT:RE3_WAKE_VEHICLE);
         }
     }
     if(auto* pool=CPools::GetPedPool()){
@@ -310,6 +312,13 @@ uint32_t NearbyActors(Re3PixelActor* out,uint32_t capacity){
             auto* ped=pool->GetSlot(i);
             if(ped && !ped->InVehicle())
                 consider(ped,pool->GetIndex(ped),RE3_WAKE_FOOT);
+        }
+    }
+    if(auto* pool=CPools::GetObjectPool()){
+        for(int i=0;i<pool->GetSize();++i){
+            auto* obj=pool->GetSlot(i);
+            if(obj && obj->GetMoveSpeed().MagnitudeSqr()>.00001f)
+                consider(obj,uint32_t(pool->GetIndex(obj))|0x20000000u,RE3_WAKE_VEHICLE);
         }
     }
     for(uint32_t i=0;i<count;++i){
@@ -329,18 +338,23 @@ uint32_t NearbyActors(Re3PixelActor* out,uint32_t capacity){
         out[i]={entry.id,entry.kind,{p.x,p.y,p.z},{v.x,v.y,v.z},
                 {right.x,right.y,right.z},{forward.x,forward.y,forward.z},size.x,size.y,size.z};
         if(entry.kind==RE3_WAKE_AIRCRAFT){
-            // Only the jumbo has actual wings. The two Dodos in this set
-            // retain light dummies on deleted geometry.
-            auto* model=static_cast<CVehicleModelInfo*>(CModelInfo::GetModelInfo(MI_AIRTRAIN));
-            const CVector tip=model->m_positions[PLANE_POS_LIGHT_RIGHT];
-            const CVector centre=entity->GetMatrix()*CVector(0,tip.y,tip.z);
             auto& a=out[i];
-            a.position[0]=centre.x;a.position[1]=centre.y;a.position[2]=centre.z;
-            a.width=2.f*std::abs(tip.x);
-            // Plane.cpp stores path speed divided by 60 instead of 50.
-            for(auto& speed:a.velocity)speed*=60.f/GAME_SPEED_TO_METERS_PER_SECOND;
+            const int id=entity->GetModelIndex();
+            if(id==MI_AIRTRAIN){
+                auto* model=static_cast<CVehicleModelInfo*>(CModelInfo::GetModelInfo(id));
+                const CVector tip=model->m_positions[PLANE_POS_LIGHT_RIGHT];
+                const CVector centre=entity->GetMatrix()*CVector(0,tip.y,tip.z);
+                a.position[0]=centre.x;a.position[1]=centre.y;a.position[2]=centre.z;
+                if(std::abs(tip.x)>1.f)a.width=2.f*std::abs(tip.x);
+            }else{
+                // Fuselage skin, excluding legacy lamp dummies outside the mesh.
+                a.width=1.58f;
+            }
+            // Plane.cpp divides path velocity by 60. The flyable car uses game units.
+            if(id!=MI_DODO)
+                for(auto& speed:a.velocity)speed*=60.f/GAME_SPEED_TO_METERS_PER_SECOND;
         }
-        if(entry.kind==RE3_WAKE_VEHICLE && entity->GetModelIndex()>=0){
+        if(entry.kind!=RE3_WAKE_FOOT && entity->GetModelIndex()>=0){
             const auto* model=entity->GetColModel();
             if(!model || !model->spheres)continue;
             for(int j=0;j<model->numSpheres && out[i].sphere_count<32;++j){
