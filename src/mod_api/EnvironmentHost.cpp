@@ -1,5 +1,6 @@
 #include "common.h"
 #include "EnvironmentService.h"
+#include "SpatialHost.h"
 #include "CampaignService.h"
 #include "Re3ModApi.h"
 #include "Horizon.h"
@@ -74,6 +75,9 @@ float Gta2kDetailScanClip(float value,float nearLod){
 }
 float Gta2kHorizonLodDistance(float value,float limit){
     if(const auto* api=Service())return api->lod_distance(api->user,value,limit);
+    // The full-city projection and water horizon are independent of the
+    // distance at which a low-detail building stops drawing.
+    if(!Re3View.fullMapLod)return value;
     // GetAtomicFromDistance uses a strict less-than comparison.
     return limit>0 && value>=limit && value<cityRange ? std::nextafter(limit,0.f) : value;
 }

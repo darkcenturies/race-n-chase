@@ -4,6 +4,8 @@
 def patch(src):
     from .scenery_hooks import install
     install(src)
+    from .view_settings import install_view_settings
+    install_view_settings(src)
     native = src.parent / "plugins"
 
     def edit(file, before, after):

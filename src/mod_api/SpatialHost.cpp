@@ -1,11 +1,19 @@
 #include "SpatialHost.h"
+#include <cmath>
 #include "SpatialService.h"
 #include "CampaignService.h"
 #include "Re3ModApi.h"
 #include "DistanceControls.h"
 extern "C" const Re3ModApi* Re3GetModApi(uint32_t) noexcept;
-// Native menus may borrow addresses only in this native snapshot. The module
-// owns persisted preferences; callbacks copy edited values back immediately.
+Re3ViewSettings Re3View;
+void Re3ViewSettings::normalize(){
+    auto range=[](float v){return !std::isfinite(v) || v<1.f ? 1.f : v>3.f ? 3.f : v;};
+    vehicleRange=range(vehicleRange);
+    pedRange=range(pedRange);
+    fullMapLod=fullMapLod>0;
+}
+// Keep the runtime snapshot separate so a campaign provider cannot overwrite
+// the standalone settings when it takes control or unloads.
 float Gta2kVehicleSpawnScale=1,Gta2kPedSpawnScale=1,Gta2kShadowScale=1;
 float Gta2kBuildingLodScale=1,Gta2kVehicleLodScale=1,Gta2kPedLodScale=1;
 const Re3SpatialService* Re3CampaignSpatial(){
@@ -28,7 +36,8 @@ void Re3SpatialSync(){
         // Preserve the player's geometry and shadow settings. Distant actors
         // use their cheaper models after the normal detail handoff.
         Gta2kBuildingLodScale=Gta2kVehicleLodScale=Gta2kPedLodScale=Gta2kShadowScale=1;
-        Gta2kVehicleSpawnScale=Gta2kPedSpawnScale=3;
+        Gta2kVehicleSpawnScale=Re3View.vehicleRange;
+        Gta2kPedSpawnScale=Re3View.pedRange;
         for(auto& sign:factors){
             for(auto& factor:sign)factor=1;
             sign[RE3_DISTANCE_VEHICLE_VISIBLE]=sign[RE3_DISTANCE_VEHICLE_SPAWN]=Gta2kVehicleSpawnScale;
