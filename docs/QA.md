@@ -1,5 +1,20 @@
 # Race'n'Chase with Open Beta 1.0
 
+## Startup gate
+
+Use the reviewed x64 Release player on Windows with Python 3.11+, pywin32 and psutil. Run from the matching source tree on a disposable extraction with a separate original PC game directory. Keep the same cache and mod selections across rounds.
+
+```powershell
+python -B -m standalone.verify_startup --root $folder --game $game --runs 3 --report $report
+if ($LASTEXITCODE -ne 0) { throw "Startup gate failed" }
+```
+
+Use `--dxvk` with the pinned verification translator when native D3D9 cannot open the unswitched desktop. Record the renderer and resolution. The timer starts before creating the parent process and ends at the first observation of the child’s real GTA III window, which is hidden for verification and reused by the renderer. The automatic test supplies the game path and skips Explorer icon refresh. A fresh gameplay report must match the window owner, settings and campaign, with movement and a complete capture.
+
+Test direct launch and every packaged shortcut. Run one initial pass per profile for setup, followed by at least three measured rounds in rotation. **Every measured sample must be below 1,000 ms.** Keep all results, including the initial passes. Record first install and menu capture separately. A section of a run selected with `--profile` is diagnostic only. A passing median cannot excuse a slow launch.
+
+On install or first import the launcher verifies the original files and generated data. During repeat launches it checks file identity, size, timestamps and recipe identity. Replacing a file or changing its contents must force validation, even when its size and written time are restored. An unchanged hard link made by the game must not force another content read. Test these cases with `python -B -m unittest discover -s tests -p test_asset_receipts.py`. Executable providers still undergo independent integrity checks.
+
 ## Live providers and CLEO Redux, 26 December 2026
 
 The Windows x64 Release player built from `312b178` plus the live changes had SHA-256 `02839b5ad6252e1239bd3a78d0619e4be8d2c24afaf81c543a94b0fc54397a70`. Tests used an unswitched desktop, hidden D3D9 through DXVK and silent OpenAL. The private test copy used the December 26 profile assets with updated registrations, plugins and player.

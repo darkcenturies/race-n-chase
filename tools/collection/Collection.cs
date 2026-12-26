@@ -178,7 +178,8 @@ namespace GtaCollection
             if (args.Length == 0) args = new[] { "-modprof", "GTA III Beta Story" };
 #endif
 #if RNC_STANDALONE
-            var thread = new Thread(() => result = FirstLaunch.Run(args, profile => Run(profile, engine)));
+            var thread = new Thread(() => result = FirstLaunch.Run(args, profile => Run(profile, engine),
+                                                                   DirectBeta.StartupWindow));
 #else
             var thread = new Thread(() => result = Run(args, engine));
 #endif
@@ -1870,6 +1871,9 @@ namespace GtaCollection
 #endif
                         foreach (var file in files)
                         {
+#if RNC_STANDALONE
+                            DirectBeta.PumpStartup();
+#endif
                             if (reusedDirectories.Contains(file.Key)) continue;
                             string target = Path.Combine(scratch, file.Key);
                             Directory.CreateDirectory(Path.GetDirectoryName(target));

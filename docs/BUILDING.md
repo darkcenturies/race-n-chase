@@ -120,7 +120,7 @@ Run [verify_switches](../standalone/verify_switches.py) on a disposable copy wit
 
 The private build uses the [CLEO Redux 1.6.0 portable x64 release](https://github.com/cleolibrary/CLEO-Redux/releases/tag/1.6.0). Keep the matching private **re3.pdb** with the player. The gameplay process initializes Redux from the player directory so **cleo** is shared across profiles. Use trusted JavaScript or TypeScript scripts there. Compiled CLEO **.cs** scripts are unsupported on this target. See the [upstream instructions](https://re.cleo.li/docs/en/installation.html).
 
-For startup timings measure an empty test cache with **--story --test <game> prepare** and measure a separate fresh extraction with **--story --test <game> verify** followed by consecutive opens. Time from creation of the parent process to the first game window on the isolated desktop. Record the first menu capture separately. Exclude folder browsing and state whether the test refreshes shortcut icons.
+Measure setup with **--story --test <game> prepare** on an empty test cache. Use a separate extraction for the [mandatory startup gate](QA.md#startup-gate). The verifier discovers every shortcut from the package definition and also checks direct launch. Keep the report with the player hash. A single measured launch at or above one second fails the gate.
 
 ## Legacy three-shortcut package
 

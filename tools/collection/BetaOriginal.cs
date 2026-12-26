@@ -6,6 +6,22 @@ using System.Windows.Forms;
 
 namespace GtaCollection
 {
+#if RNC_STANDALONE
+    public static partial class Collection
+    {
+        internal static bool VerifiedImport(string path)
+        {
+            if (Under(path, Root) || Under(Root, path)) return false;
+            // Recipe digests come from the install. Also require the engine's
+            // own pinned digest for every core file before reusing validation.
+            for (int i = 0; i < CoreFiles.Length; ++i)
+                if (!BetaAssets.ValidatedSource(path, CoreFiles[i].Replace('\\', '/'), KnownBase[0, i + 1].ToLowerInvariant()))
+                    return false;
+            return true;
+        }
+    }
+#endif
+
     // One read-only source for both desktop Betas. Leave the other editions'
     // import and the standalone distribution independent.
     internal static class BetaOriginal
@@ -19,6 +35,14 @@ namespace GtaCollection
 
         internal static string Original { get; private set; }
 
+        static void Validate(string path)
+        {
+#if RNC_STANDALONE
+            if (Collection.VerifiedImport(path)) return;
+#endif
+            Collection.ValidateOriginal("re3", path);
+        }
+
         internal static Task<string> CheckSaved()
         {
             if (!File.Exists(FileName)) return null;
@@ -26,7 +50,7 @@ namespace GtaCollection
             if (!Path.IsPathRooted(saved) || !Directory.Exists(saved)) return null;
             string path = new DirectoryInfo(saved).FullName;
             return Task.Run(() => {
-                Collection.ValidateOriginal("re3", path);
+                Validate(path);
                 return path;
             });
         }
@@ -57,7 +81,7 @@ namespace GtaCollection
                 }
             }
             string path = new DirectoryInfo(source).FullName;
-            Collection.ValidateOriginal("re3", path);
+            Validate(path);
             if (!File.Exists(file) || !String.Equals(path, File.ReadAllText(file).Trim(), StringComparison.OrdinalIgnoreCase))
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(file));

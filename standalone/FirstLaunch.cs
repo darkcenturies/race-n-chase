@@ -26,8 +26,8 @@ namespace GtaCollection
 
         internal static string Hash(string path)
         {
-            using (var file = File.OpenRead(path))
-            using (var sha = SHA256.Create())
+            using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536))
+            using (var sha = new SHA256Cng())
                 return BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "").ToLowerInvariant();
         }
 
@@ -53,15 +53,58 @@ namespace GtaCollection
             catch (UnauthorizedAccessException) { }
         }
 
+        static HashSet<string> LinkStamps()
+        {
+            var result = new HashSet<string>();
+            foreach (string link in Links)
+            {
+                string path = BetaAssets.CheckedPath(Root, link);
+                if (!File.Exists(path)) continue;
+                using (var file = File.OpenRead(path))
+                {
+                    string stamp = BetaAssets.Stamp(file, path);
+                    if (stamp == null) return null;
+                    result.Add(stamp);
+                }
+            }
+            return result;
+        }
+
+        static void RefreshIcons(string cache)
+        {
+            // Avoid starting the shell automation server on every launch.
+            try
+            {
+                string path = BetaAssets.CheckedPath(cache, "shortcut-icons.txt");
+                var previous = File.Exists(path) ? new HashSet<string>(File.ReadAllLines(path)) : new HashSet<string>();
+                var links = LinkStamps();
+                if (links != null && previous.SetEquals(links)) return;
+                SetIcons();
+                links = LinkStamps();
+                if (links != null) BetaAssets.SaveReceipt(path, previous, links);
+            }
+            catch (IOException) { } // Cosmetic refresh is optional on read-only installs.
+            catch (UnauthorizedAccessException) { }
+        }
+
         static void Plain(string path)
         {
             if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
                 throw new IOException("Unexpected linked path " + path);
         }
 
+        internal static bool ProgramFile(string name)
+        {
+            switch (Path.GetExtension(name).ToLowerInvariant())
+            {
+                case ".dll": case ".exe": case ".asi": case ".val": return true;
+                default: return false;
+            }
+        }
+
         static void Mount(FileInfo source, FileInfo target, string expected)
         {
-            bool binary = new[] { ".dll", ".exe", ".asi", ".val" }.Contains(source.Extension.ToLowerInvariant());
+            bool binary = ProgramFile(source.Name);
             if (binary && (expected == null || Hash(source.FullName) != expected))
                 throw new InvalidDataException("Unverified program file " + source.FullName);
             if (target.Exists)
@@ -106,10 +149,13 @@ namespace GtaCollection
                 else if (!String.Equals(Hash(path), (string)plugin.Attribute("sha"), StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("Unverified program file " + path);
             }
+            var packageFiles = new BetaAssets.LayoutFiles(Root, true);
+            var cacheFiles = new BetaAssets.LayoutFiles(cache, true);
             foreach (XElement dir in map.Elements("directory"))
-                Directory.CreateDirectory(BetaAssets.CheckedPath(cache, (string)dir.Attribute("path")));
-            var packageFiles = new BetaAssets.LayoutFiles(Root);
-            var cacheFiles = new BetaAssets.LayoutFiles(cache);
+                cacheFiles.EnsureDirectory((string)dir.Attribute("path"));
+            string registrations = BetaAssets.CheckedPath(cache, "verified-registrations.txt");
+            var previous = File.Exists(registrations) ? new HashSet<string>(File.ReadAllLines(registrations)) : new HashSet<string>();
+            var current = new HashSet<string>();
             foreach (XElement item in map.Elements("metadata"))
             {
                 string path = (string)item.Attribute("path");
@@ -117,7 +163,18 @@ namespace GtaCollection
                     .Contains(Path.GetFileName(path))) throw new InvalidDataException("Invalid registration " + path);
                 var target = cacheFiles.Resolve(path);
                 string expected = (string)item.Attribute("sha");
-                if (target.Exists && Hash(target.FullName) == expected) continue;
+                // Only data registrations can reuse a stamp. Check executable
+                // providers separately even on an otherwise unchanged install.
+                if (target.Exists)
+                    using (var input = File.OpenRead(target.FullName))
+                    {
+                        string stamp = BetaAssets.Stamp(input, expected);
+                        if ((stamp != null && previous.Contains(stamp)) || Hash(target.FullName) == expected)
+                        {
+                            if (stamp != null) current.Add(stamp);
+                            continue;
+                        }
+                    }
                 Directory.CreateDirectory(target.DirectoryName);
                 string temp = target.FullName + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 try
@@ -129,9 +186,18 @@ namespace GtaCollection
                     else File.Move(temp, target.FullName);
                 }
                 finally { if (File.Exists(temp)) File.Delete(temp); }
+                using (var input = File.OpenRead(target.FullName))
+                {
+                    string stamp = BetaAssets.Stamp(input, expected);
+                    if (stamp != null) current.Add(stamp);
+                }
             }
+            BetaAssets.SaveReceipt(registrations, previous, current);
             foreach (XElement file in map.Elements("file"))
             {
+#if RNC_STANDALONE
+                DirectBeta.PumpStartup();
+#endif
                 string relative = (string)file.Attribute("src");
                 if (MissingPlugins.Contains("pixelgfx") &&
                     relative.StartsWith("modloader/PixelGFX/", StringComparison.OrdinalIgnoreCase)) continue;
@@ -169,8 +235,9 @@ namespace GtaCollection
                 }
             }
             string list = BetaAssets.CheckedPath(cache, "add-ons.txt");
-            if (File.Exists(list))
-                foreach (string rel in File.ReadAllLines(list))
+            var old = File.Exists(list) ? File.ReadAllLines(list) : null;
+            if (old != null)
+                foreach (string rel in old)
                 {
                     if (owned.Contains(rel) || Path.IsPathRooted(rel) || rel.Contains("..") || rel.Contains(":") ||
                         rel.Contains("/") || !rel.Contains("\\") || rel.StartsWith(".")) continue;
@@ -180,7 +247,8 @@ namespace GtaCollection
                     string path = BetaAssets.CheckedPath(library, rel.Replace('\\', '/'));
                     if (File.Exists(path)) File.Delete(path);
                 }
-            File.WriteAllLines(list, owned);
+            if (old == null || !owned.SetEquals(old))
+                File.WriteAllLines(list, owned);
         }
 
         static string Pick(string reason)
@@ -217,7 +285,7 @@ namespace GtaCollection
                     if (data.StartsWith(package, StringComparison.OrdinalIgnoreCase) ||
                         package.StartsWith(data, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Choose a separate classic installation.");
-                    BetaAssets.ValidateImport(original, recipes);
+                    BetaAssets.ValidateImport(original, recipes, cache);
                     break;
                 }
                 catch (Exception ex)
@@ -254,7 +322,7 @@ namespace GtaCollection
                                        "Race-n-Chase/Open Beta");
         }
 
-        public static int Run(string[] args, Func<string[], int> play)
+        public static int Run(string[] args, Func<string[], int> play, Action<int> window = null)
         {
             Directory.SetCurrentDirectory(Root);
             bool test = TestMode(args);
@@ -292,11 +360,11 @@ namespace GtaCollection
                     if (Hash(BetaAssets.CheckedPath(Root, "modloader/.data/Flac.dll")) != (string)map.Attribute("decoder"))
                         throw new InvalidDataException("The audio decoder does not match this build.");
                     SetupGuard.CheckEngine(engine, (string)map.Attribute("player"), Hash);
-                    if (!session && !test) SetIcons();
+                    if (!session && !test) RefreshIcons(cache);
                     if (session)
                     {
-                        // Only the child consumes game data. Validate it once per launch
-                        // against the same recipe snapshot used for reconstruction.
+                        // Only the child consumes game data. Import and reconstruction
+                        // share a single recipe snapshot and the locked install receipts.
                         string profiles = BetaAssets.CheckedPath(cache, "profiles");
                         Directory.CreateDirectory(profiles);
                         if (name != null) mode = RaceControl.Select(Root, name);
@@ -305,7 +373,16 @@ namespace GtaCollection
                         var recipes = BetaAssets.LoadRecipes();
                         string original = Original(cache, supplied, Pick, recipes);
                         if (original == null) return 0;
-                        return PlaySession(args, play, mode, test, cache, map, profiles, original, recipes);
+                        // Use the renderer's real HWND on this same STA. A prepare
+                        // pass has no UI, and verification never shows the window.
+                        bool open = window != null && !(test && args[3] == "prepare");
+                        try
+                        {
+                            if (open) window(test && args[3] == "verify" ? 1 : 0);
+                            return PlaySession(args, play, mode, test, cache, map, profiles, original, recipes);
+                        }
+                        catch (OperationCanceledException) { return 1; }
+                        finally { if (open) window(3); }
                     }
                 }
 
@@ -369,7 +446,8 @@ namespace GtaCollection
                     throw new InvalidDataException("CLEO Redux needs the matching x64 runtime and re3.pdb.");
             }
             Environment.SetEnvironmentVariable("GTA_COLLECTION_CLEO", File.Exists(redux) ? redux : null);
-            return play(profileArgs.ToArray());
+            using (BetaAssets.TrackMounts(cache, original, recipes))
+                return play(profileArgs.ToArray());
         }
     }
 }

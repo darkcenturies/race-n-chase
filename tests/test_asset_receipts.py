@@ -1,0 +1,159 @@
+"""Exercise the real standalone data cache without opening a game."""
+import hashlib
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+
+from tools.collection.build import build_profile_library
+
+
+PROBE = r"""
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Xml.Linq;
+using GtaCollection;
+
+class Probe {
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+    static extern bool CreateHardLink(string link, string source, IntPtr reserved);
+    [DllImport("kernel32.dll")]
+    static extern bool GetProcessIoCounters(IntPtr process, [Out] ulong[] counters);
+    static long BytesRead() {
+        var counts = new ulong[6];
+        using (var process = Process.GetCurrentProcess())
+            if (!GetProcessIoCounters(process.Handle, counts)) throw new IOException("I/O counters");
+        return (long)counts[3];
+    }
+
+    static void Check(bool value, string message) {
+        if (!value) throw new Exception(message);
+    }
+    static string cache = Path.GetFullPath("cache"), original = Path.GetFullPath("original");
+    static XElement recipes;
+    static void Import() { BetaAssets.ValidateImport(original, recipes, cache); }
+    static void Build() { BetaAssets.Build(cache, original, cache, cache, recipes); }
+    static long Stage() {
+        long start = BytesRead();
+        Import();
+        Build();
+        return BytesRead() - start;
+    }
+
+    static void RejectEdit(string path, string receipt, Action action) {
+        string before = File.ReadAllText(receipt);
+        var timestamp = File.GetLastWriteTimeUtc(path);
+        using (var stream = File.OpenWrite(path)) stream.WriteByte(1);
+        File.SetLastWriteTimeUtc(path, timestamp);
+        try { action(); throw new Exception("accepted changed " + path); }
+        catch (InvalidDataException) {}
+        Check(File.ReadAllText(receipt) == before, "failed check advanced receipt");
+        using (var stream = File.OpenWrite(path)) stream.WriteByte(0);
+        action();
+    }
+
+    static int Main(string[] args) {
+        try {
+            recipes = XElement.Load("recipe");
+            const int size = 4194304;
+            string source = Path.Combine(original, "data/main.scm");
+            string output = Path.Combine(cache, "generated/data.bin");
+            string imports = Path.Combine(cache, "verified-original.txt");
+            string assets = Path.Combine(cache, "verified-assets.txt");
+            Check(Stage() >= size, "cold validation");
+            Check(File.ReadAllLines(imports).Length == 3 && File.ReadAllLines(assets).Length == 3,
+                  "receipt must include new files and small files");
+            var first = File.ReadAllText(assets);
+            Check(Stage() < size / 2 && File.ReadAllText(assets) == first, "warm reread");
+            string sha = (string)recipes.Element("source").Attribute("sha");
+            Check(BetaAssets.ValidatedSource(original, "data/main.scm", sha), "missing validation");
+            Check(!Collection.VerifiedImport(original), "engine pin ignored");
+            using (BetaAssets.TrackMounts(cache, original, recipes)) {
+                foreach (string file in new[] {source, output}) {
+                    Check(CreateHardLink(file+".link", file, IntPtr.Zero), "link creation");
+                    using (var read = File.OpenRead(file+".link")) Check(read.Length == size, "mount read");
+                    try { using (File.OpenWrite(file+".link")) throw new Exception("write lock missing"); }
+                    catch (IOException) {}
+                }
+            }
+            Check(Stage() < size/2, "link creation invalidated receipts");
+            using (BetaAssets.TrackMounts(cache, original, recipes)) {
+                File.Delete(source+".link");
+                File.Delete(output+".link");
+            }
+            Check(Stage() < size/2, "link removal invalidated receipts");
+            string before = File.ReadAllText(imports);
+            using (BetaAssets.TrackMounts(cache, original, recipes)) {
+                File.Move(source, source+".old");
+                File.Copy(source+".old", source);
+            }
+            Check(File.ReadAllText(imports) == before && Stage() >= size, "trusted swapped file");
+            before = File.ReadAllText(assets);
+            var oldWrite = File.GetLastWriteTimeUtc(output);
+            using (var stream = File.OpenWrite(output)) stream.WriteByte(1);
+            File.SetLastWriteTimeUtc(output, oldWrite);
+            using (BetaAssets.TrackMounts(cache, original, recipes)) {
+                Check(CreateHardLink(output+".link", output, IntPtr.Zero), "changed link creation");
+                File.Delete(output+".link");
+            }
+            Check(File.ReadAllText(assets) == before, "trusted preexisting change");
+            try { Build(); throw new Exception("accepted preexisting change"); }
+            catch (InvalidDataException) {}
+            using (var stream = File.OpenWrite(output)) stream.WriteByte(0);
+            Build();
+            RejectEdit(source, imports, Import);
+            RejectEdit(output, assets, Build);
+            RejectEdit("cache/generated/small.bin", assets, Build);
+            Check(Stage() < size / 2, "repeat hash after repair");
+            // Replace the file with identical content, length and timestamps.
+            File.Copy(source, source+".new");
+            File.SetCreationTimeUtc(source+".new", File.GetCreationTimeUtc(source));
+            File.SetLastWriteTimeUtc(source+".new", File.GetLastWriteTimeUtc(source));
+            File.Replace(source+".new", source, null);
+            Check(!BetaAssets.ValidatedSource(original, "data/main.scm", sha), "replacement trusted");
+            long delta = Stage();
+            Check(delta >= size && delta < size + size/2, "expected only one rehash");
+            recipes.SetAttributeValue("revision", "2");
+            Check(Stage() >= 2*size, "recipe change did not invalidate both receipts");
+            Check(Stage() < size/2, "warm cache after recipe change");
+            File.Delete(output);
+            Stage();
+            Check(File.Exists(output) && Stage() < size/2, "missing output recovery");
+            recipes.Element("source").SetAttributeValue("path", "../escape");
+            try { Import(); throw new Exception("accepted traversal"); }
+            catch (InvalidDataException) {}
+            Check(!BetaAssets.ValidatedSource(original, "data/main.scm", sha), "stale successful import");
+            return 0;
+        } catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+    }
+}
+"""
+
+
+class AssetReceipts(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows file identity and change time")
+    def test_change_only_validation(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "original/data").mkdir(parents=True)
+            (root / "cache").mkdir()
+            recipe = "<assets>"
+            for name, output, size in (("main.scm", "data.bin", 4194304), ("small.dat", "small.bin", 24)):
+                data = bytes(size)
+                sha = hashlib.sha256(data).hexdigest()
+                (root / "original/data" / name).write_bytes(data)
+                recipe += (f'<source path="data/{name}" sha="{sha}"/>'
+                           f'<file path="generated/{output}" size="{size}" sha="{sha}">'
+                           f'<copy source="data/{name}" size="{size}"/></file>')
+            (root / "recipe").write_text(recipe + "</assets>", encoding="ascii")
+            build_profile_library(root, integrated=True, standalone=True)
+            compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+            (root / "Probe.cs").write_text(PROBE, encoding="ascii")
+            subprocess.run([compiler, "/nologo", "/warnaserror+", "/platform:x64",
+                            "/addmodule:Collection.netmodule", "Probe.cs"], cwd=root, check=True)
+            result = subprocess.run([root / "Probe.exe", "--test", "fixture", "verify"], cwd=root,
+                                    capture_output=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
+            self.assertEqual(result.returncode, 0, result.stderr)

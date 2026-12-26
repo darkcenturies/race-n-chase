@@ -214,6 +214,27 @@ namespace GtaCollection
     {
         internal static bool Verify;
 
+#if RNC_STANDALONE
+        delegate int WindowCommand(int action);
+        static WindowCommand window;
+        static int lastPump;
+
+        internal static void StartupWindow(int action)
+        {
+            if (window == null) window = (WindowCommand)HostExport("CollectionStartupWindow", typeof(WindowCommand));
+            if (window(action) != 0) throw new OperationCanceledException("Game startup was cancelled.");
+            if (action == 3) window = null;
+        }
+
+        internal static void PumpStartup()
+        {
+            int now = Environment.TickCount;
+            if (window == null || unchecked((uint)(now - lastPump)) < 100) return;
+            lastPump = now;
+            StartupWindow(2);
+        }
+#endif
+
         // Only called for the hash-checked 2048 x 2048 PAL8 heading.
         // Remove interior wear and retain the original silhouette of each icon.
         internal static void StageSymbols(string scratch, string sheet)

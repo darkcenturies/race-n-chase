@@ -107,4 +107,126 @@ target_link_options(re3 PRIVATE /DEBUG:FULL /OPT:REF /OPT:ICF /PDBALTPATH:%_PDB%
         if (!SetCurrentDirectoryW(cwd) || !runtime) return 1;
     }
 ''' + anchor)
-    path.write_bytes(code.encode("latin1"))
+    path.write_bytes(early_window(code).encode("latin1"))
+
+
+def early_window(code):
+    """Create the renderer's own window before synchronous plugin startup."""
+    def replace(before, after):
+        nonlocal code
+        if code.count(before) != 1:
+            raise ValueError(f"Unexpected game window startup: {before}")
+        code = code.replace(before, after)
+
+    # Avoid dispatching input, device or shutdown events into uninitialised
+    # engine services. Only the game thread owns this HWND, including on error.
+    proc = "LRESULT CALLBACK\nMainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)\n{"
+    replace(proc, r'''static bool startingWindow, startupCancelled;
+
+static bool ServiceStartupWindow()
+{
+    MSG msg;
+    for (int i = 0; i < 32 && PeekMessage(&msg, PSGLOBAL(window), 0, 0, PM_REMOVE); ++i) {
+        if (msg.message == WM_QUIT) return false;
+        TranslateMessage(&msg);
+        DispatchMessage(&msg);
+    }
+    return !startupCancelled;
+}
+
+''' + proc + r'''
+    if (startingWindow) {
+        if (message == WM_CLOSE || message == WM_DESTROY) {
+            startupCancelled = true;
+            return 0;
+        }
+        if (message == WM_PAINT && !CollectionVerifying()) {
+            PAINTSTRUCT paint;
+            HDC dc = BeginPaint(window, &paint);
+            RECT area;
+            GetClientRect(window, &area);
+            FillRect(dc, &area, (HBRUSH)GetStockObject(BLACK_BRUSH));
+            const int size = area.bottom >= 720 ? 256 : 128;
+            HICON logo = (HICON)LoadImage(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_MAIN_ICON),
+                                         IMAGE_ICON, size, size, LR_DEFAULTCOLOR);
+            if (logo) {
+                DrawIconEx(dc, (area.right-size)/2, (area.bottom-size)/2, logo, size, size, 0, nullptr, DI_NORMAL);
+                DestroyIcon(logo);
+            }
+            EndPaint(window, &paint);
+            return 0;
+        }
+        return DefWindowProc(window, message, wParam, lParam);
+    }''')
+
+    # RsInitialize still owns the final campaign title and video mode. Until
+    # then use the current profile's saved dimensions, without modifying them.
+    anchor = 'extern "C" __declspec(dllexport) int WINAPI CollectionPlay(char *args)'
+    replace(anchor, r'''// Called on the profile STA after import, before mounting any providers.
+extern "C" __declspec(dllexport) int WINAPI CollectionStartupWindow(int action)
+{
+    if (action == 3) {
+        if (startingWindow && IsWindow(PSGLOBAL(window))) DestroyWindow(PSGLOBAL(window));
+        startingWindow = false;
+        return 0;
+    }
+    if (action == 2) return startingWindow && !ServiceStartupWindow();
+    if (startingWindow || runningProfile) return 1;
+    verifyBeta = action == 1;
+    HINSTANCE instance = GetModuleHandle(nullptr);
+    RsGlobal.ps = &PsGlobal;
+    RsGlobal.appName = "Race'n'Chase";
+    RsGlobal.maximumWidth = DEFAULT_SCREEN_WIDTH;
+    RsGlobal.maximumHeight = DEFAULT_SCREEN_HEIGHT;
+    if (!InitApplication(instance)) return 1;
+    startupCancelled = false;
+    startingWindow = true;
+    PSGLOBAL(window) = InitInstance(instance);
+    if (!PSGLOBAL(window)) return 1;
+    PSGLOBAL(instance) = instance;
+    if (!CollectionVerifying()) {
+        wchar_t ini[32768];
+        const DWORD length = GetFullPathNameW(L"re3.ini", 32768, ini, nullptr);
+        if (length && length < 32768) {
+            const int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
+            const int mode = GetPrivateProfileIntW(L"VideoMode", L"Windowed", 1, ini);
+            const int w = GetPrivateProfileIntW(L"VideoMode", L"Width", DEFAULT_SCREEN_WIDTH, ini);
+            const int h = GetPrivateProfileIntW(L"VideoMode", L"Height", DEFAULT_SCREEN_HEIGHT, ini);
+            if (mode == 0 || (w > 0 && h > 0 && w <= sw && h <= sh)) {
+                RECT r = {0, 0, mode == 0 ? sw : w, mode == 0 ? sh : h};
+                if (mode == 0 || mode == 2)
+                    SetWindowLong(PSGLOBAL(window), GWL_STYLE, WS_POPUP);
+                else
+                    AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
+                const int width = r.right-r.left, height = r.bottom-r.top;
+                SetWindowPos(PSGLOBAL(window), nullptr, (sw-width)/2, (sh-height)/2, width, height,
+                             SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            }
+        }
+        ShowWindow(PSGLOBAL(window), SW_SHOWNORMAL);
+        UpdateWindow(PSGLOBAL(window));
+    }
+    return 0;
+}
+
+''' + anchor)
+    replace("    // Only the child gameplay process owns the VM and the script runtime.",
+            """    if (!startingWindow || !ServiceStartupWindow()) return 1;
+    // Only the child gameplay process owns the VM and the script runtime.""")
+    replace("    runningProfile = true;", """    if (!ServiceStartupWindow()) return 1;
+    runningProfile = true;""")
+    replace("} modloader_ctx;", """} modloader_ctx;
+    if (startingWindow && !ServiceStartupWindow()) return 1;""")
+    # Preserve the non-profile WinMain fallback with its original ordering.
+    replace("if( !InitApplication(instance) )", "if( !startingWindow && !InitApplication(instance) )")
+    begin = code.index("\tPSGLOBAL(window) = InitInstance(instance);")
+    end = code.index("\tPSGLOBAL(instance) = instance;", begin) + len("\tPSGLOBAL(instance) = instance;")
+    fallback = "\n".join("\t" + line for line in code[begin:end].splitlines())
+    code = code[:begin] + """    if (startingWindow) {
+        SetWindowText(PSGLOBAL(window), RsGlobal.appName);
+        if (!ServiceStartupWindow()) { free(argv); return 1; }
+        startingWindow = false;
+    } else {
+""" + fallback + """
+    }""" + code[end:]
+    return code

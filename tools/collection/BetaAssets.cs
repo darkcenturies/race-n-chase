@@ -72,24 +72,62 @@ namespace GtaCollection
         {
             readonly string root;
             readonly HashSet<string> directories = new HashSet<string>(StringComparer.Ordinal);
+            readonly Dictionary<string, int> lookups = new Dictionary<string, int>(StringComparer.Ordinal);
+            readonly Dictionary<string, FileInfo> inventory = new Dictionary<string, FileInfo>(StringComparer.Ordinal);
 
-            internal LayoutFiles(string folder) { root = folder; }
+            readonly bool batch;
 
-            internal FileInfo Resolve(string relative)
+            internal LayoutFiles(string folder, bool batch = false)
+            {
+                root = folder;
+                this.batch = batch;
+            }
+
+            string DirectoryPath(string[] parts, int count, bool create)
             {
                 string path = root;
-                var parts = relative.Split('/');
-                for (int i = 0; i < parts.Length - 1; ++i)
+                for (int i = 0; i < count; ++i)
                 {
                     path = Combine(path, parts[i]);
                     if (directories.Contains(path)) continue;
                     var flags = new DirectoryInfo(path).Attributes;
-                    if (flags == (FileAttributes)(-1)) continue;
+                    if (flags == (FileAttributes)(-1))
+                    {
+                        if (!create) continue;
+                        flags = Directory.CreateDirectory(path).Attributes;
+                    }
                     if ((flags & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
                         throw new InvalidDataException("Expected an ordinary directory " + path);
                     directories.Add(path);
                 }
-                var file = new FileInfo(Combine(path, parts[parts.Length - 1]));
+                return path;
+            }
+
+            internal void EnsureDirectory(string relative)
+            {
+                var parts = relative.Split('/');
+                DirectoryPath(parts, parts.Length, true);
+            }
+
+            internal FileInfo Resolve(string relative)
+            {
+                var parts = relative.Split('/');
+                string path = DirectoryPath(parts, parts.Length - 1, false);
+                string name = Combine(path, parts[parts.Length - 1]);
+                FileInfo file = null;
+                // Large art folders have hundreds of rows. Read their metadata
+                // in one enumeration. Keep small folders and code on direct reads.
+                if (batch && !FirstLaunch.ProgramFile(name) && directories.Contains(path))
+                {
+                    int count;
+                    lookups.TryGetValue(path, out count);
+                    lookups[path] = ++count;
+                    if (count == 8)
+                        foreach (var item in new DirectoryInfo(path).EnumerateFiles())
+                            inventory[item.FullName] = item;
+                    if (count >= 8 && inventory.TryGetValue(name, out file)) inventory.Remove(name);
+                }
+                if (file == null) file = new FileInfo(name);
                 var attributes = file.Attributes;
                 if (attributes != (FileAttributes)(-1) &&
                     (attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
@@ -101,7 +139,11 @@ namespace GtaCollection
 
         static void Verify(Stream stream, XElement entry)
         {
+#if STANDALONE
+            using (var sha = new SHA256Cng())
+#else
             using (var sha = SHA256.Create())
+#endif
             {
                 string hash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
                 if (hash != (string)entry.Attribute("sha"))
@@ -129,30 +171,200 @@ namespace GtaCollection
         [DllImport("kernel32.dll", EntryPoint = "GetFileInformationByHandleEx")]
         static extern bool Identity(Microsoft.Win32.SafeHandles.SafeFileHandle handle, int kind, out FileId id, int size);
 
-        // Only generated data files qualify. Imports and recipe inputs always pass
-        // through Verify. Use the same read handle for the change stamp and hash.
-        static void CheckGenerated(FileStream stream, XElement entry, HashSet<string> previous, HashSet<string> current)
+        // A filename and a preserved modification time alone do not prove
+        // identity. Unknown filesystems always take the full hash path.
+        internal static string Stamp(FileStream stream, string digest)
         {
             const int FileBasicInfo = 0, FileIdInfo = 18;
             BasicInfo info;
             FileId id;
-            if (stream.Length != (long)entry.Attribute("size") || stream.Length < 1024 * 1024 ||
-                !Basic(stream.SafeFileHandle, FileBasicInfo, out info, Marshal.SizeOf(typeof(BasicInfo))) ||
+            if (!Basic(stream.SafeFileHandle, FileBasicInfo, out info, Marshal.SizeOf(typeof(BasicInfo))) ||
                 !Identity(stream.SafeFileHandle, FileIdInfo, out id, Marshal.SizeOf(typeof(FileId))) ||
-                info.Changed <= 0 || (id.Low == 0 && id.High == 0))
+                info.Changed <= 0 || (id.Low == 0 && id.High == 0)) return null;
+            return String.Join("|", digest, stream.Length, id.Volume,
+                id.Low, id.High, info.Created, info.Written, info.Changed);
+        }
+
+        static void CheckData(FileStream stream, XElement entry, HashSet<string> previous, HashSet<string> current)
+        {
+#if STANDALONE
+            var size = (long?)entry.Attribute("size");
+            if (size.HasValue && size.Value != stream.Length)
+                throw new InvalidDataException("Unexpected file size " + (string)entry.Attribute("path"));
+#else
+            if (stream.Length != (long)entry.Attribute("size") || stream.Length < 1024 * 1024)
             {
                 Verify(stream, entry);
                 return;
             }
-            string stamp = String.Join("|", (string)entry.Attribute("sha"), stream.Length, id.Volume,
-                id.Low, id.High, info.Created, info.Written, info.Changed);
-            if (!previous.Contains(stamp)) Verify(stream, entry);
-            current.Add(stamp);
+#endif
+            string stamp = Stamp(stream, (string)entry.Attribute("sha"));
+            if (stamp == null || !previous.Contains(stamp)) Verify(stream, entry);
+            if (stamp != null) current.Add(stamp);
         }
+
+        internal static void SaveReceipt(string receipt, HashSet<string> previous, HashSet<string> current)
+        {
+            if (previous.SetEquals(current)) return;
+            string pending = receipt + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllLines(pending, current);
+                if (File.Exists(receipt)) File.Replace(pending, receipt, null);
+                else File.Move(pending, receipt);
+            }
+            finally { if (File.Exists(pending)) File.Delete(pending); }
+        }
+
+#if STANDALONE
+        // Both passes share the same parsed recipe document. Invalidate the
+        // entire receipt on any recipe change, even if filenames were reused.
+        sealed class RecipeKey { internal string Value; }
+
+        static string Fingerprint(XElement xml, byte[] bytes = null)
+        {
+            var cached = xml.Annotation<RecipeKey>();
+            if (cached == null)
+            {
+                cached = new RecipeKey();
+                xml.AddAnnotation(cached);
+                xml.Changed += (sender, args) => cached.Value = null;
+            }
+            if (cached.Value == null)
+            {
+                if (bytes == null)
+                    bytes = System.Text.Encoding.UTF8.GetBytes(xml.ToString(SaveOptions.DisableFormatting));
+                using (var sha = SHA256.Create())
+                    cached.Value = "recipes-v1|" + Convert.ToBase64String(sha.ComputeHash(bytes));
+            }
+            return cached.Value;
+        }
+
+        static void BindReceipt(XElement xml, string root, HashSet<string> previous, HashSet<string> current)
+        {
+            string key = Fingerprint(xml) + "|" + Path.GetFullPath(root);
+            if (!previous.Contains(key)) previous.Clear();
+            current.Add(key);
+        }
+
+        static string validatedRoot;
+        static HashSet<string> validatedSources;
+        static HashSet<string> validatedAssets;
+
+        // Creating or removing an NTFS hard link changes ChangeTime on every
+        // name for the file. Keep a read lock across mounting and unmounting,
+        // allowing links to be removed but denying writes through any name.
+        sealed class MountLocks : IDisposable
+        {
+            sealed class Held
+            {
+                internal FileStream Stream;
+                internal string Before, Digest, Relative;
+            }
+
+            readonly string cache;
+            readonly List<Held> held = new List<Held>();
+            readonly List<Action> refresh = new List<Action>();
+
+            internal MountLocks(string cache) { this.cache = cache; }
+
+            internal void Track(string root, XElement recipes, string element, string receipt, HashSet<string> verified)
+            {
+                if (verified == null || !verified.Contains(Fingerprint(recipes) + "|" + Path.GetFullPath(root))) return;
+                var files = new LayoutFiles(root);
+                var group = new List<Held>();
+                foreach (var entry in recipes.Elements(element))
+                {
+                    string relative = (string)entry.Attribute("path"), digest = (string)entry.Attribute("sha");
+                    var stream = File.Open(files.Resolve(relative).FullName, FileMode.Open, FileAccess.Read,
+                                           FileShare.Read | FileShare.Delete);
+                    var item = new Held { Stream = stream, Digest = digest, Relative = relative };
+                    held.Add(item);
+                    item.Before = Stamp(stream, digest);
+                    if (verified.Contains(item.Before)) group.Add(item);
+                    else stream.Dispose();
+                }
+                refresh.Add(() => {
+                    var current = new HashSet<string>(verified);
+                    var paths = new LayoutFiles(root);
+                    foreach (var item in group)
+                    {
+                        string after = Stamp(item.Stream, item.Digest);
+                        if (after == null || after == item.Before ||
+                            !after.StartsWith(item.Before.Substring(0, item.Before.LastIndexOf('|') + 1),
+                                              StringComparison.Ordinal)) continue;
+                        // Delete sharing permits replacement. A renamed or
+                        // replaced path must pass normal validation next time.
+                        var path = paths.Resolve(item.Relative);
+                        if (!path.Exists) continue;
+                        using (var named = path.Open(FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+                            if (Stamp(named, item.Digest) != after) continue;
+                        current.Remove(item.Before);
+                        current.Add(after);
+                    }
+                    if (current.SetEquals(verified)) return;
+                    string file = CheckedPath(cache, receipt);
+                    if (File.Exists(file) && verified.SetEquals(File.ReadAllLines(file)))
+                        SaveReceipt(file, verified, current);
+                });
+            }
+
+            internal void Release()
+            {
+                foreach (var item in held) item.Stream.Dispose();
+                held.Clear();
+                refresh.Clear();
+            }
+
+            public void Dispose()
+            {
+                try { foreach (var update in refresh) update(); }
+                finally { Release(); }
+            }
+        }
+
+        internal static IDisposable TrackMounts(string cache, string original, XElement recipes)
+        {
+            var locks = new MountLocks(cache);
+            try
+            {
+                locks.Track(original, recipes, "source", "verified-original.txt", validatedSources);
+                locks.Track(cache, recipes, "file", "verified-assets.txt", validatedAssets);
+                return locks;
+            }
+            catch { locks.Release(); throw; }
+        }
+
+        // Recheck identity after staging and before the profile accepts the
+        // game. Only this process's successful import can skip the second hash.
+        internal static bool ValidatedSource(string original, string relative, string digest)
+        {
+            if (!String.Equals(validatedRoot, original, StringComparison.OrdinalIgnoreCase)) return false;
+            using (var stream = File.OpenRead(CheckedPath(original, relative)))
+                return validatedSources.Contains(Stamp(stream, digest));
+        }
+#endif
 
         static byte[] Read(string root, XElement entry)
         {
-            byte[] contents = File.ReadAllBytes(CheckedPath(root, (string)entry.Attribute("path")));
+            string path = CheckedPath(root, (string)entry.Attribute("path"));
+#if STANDALONE
+            // Reconstruction needs the original bytes, but a second SHA pass
+            // over the same archive is unnecessary. Use one read handle for
+            // both identity and contents. Package inputs still require Verify.
+            if (entry.Name == "source" && String.Equals(root, validatedRoot, StringComparison.OrdinalIgnoreCase))
+                using (var input = File.OpenRead(path))
+                using (var reader = new BinaryReader(input))
+                {
+                    if (!validatedSources.Contains(Stamp(input, (string)entry.Attribute("sha")))) Verify(input, entry);
+                    input.Position = 0;
+                    int count = checked((int)input.Length);
+                    var data = reader.ReadBytes(count);
+                    if (data.Length != count) throw new EndOfStreamException(path);
+                    return data;
+                }
+#endif
+            byte[] contents = File.ReadAllBytes(path);
             using (var stream = new MemoryStream(contents)) Verify(stream, entry);
             return contents;
         }
@@ -176,13 +388,40 @@ namespace GtaCollection
 
         internal static XElement LoadRecipes()
         {
-            using (var stream = new MemoryStream(Resource("recipes"))) return XElement.Load(stream);
+            byte[] bytes = Resource("recipes");
+            using (var stream = new MemoryStream(bytes))
+            {
+                var xml = XElement.Load(stream);
+#if STANDALONE
+                // Hash the decompressed bytes while they are still available.
+                Fingerprint(xml, bytes);
+#endif
+                return xml;
+            }
         }
 
         // Reject a mismatched PC import before it can become the persistent base.
-        internal static void ValidateImport(string original, XElement recipes = null)
+        internal static void ValidateImport(string original, XElement recipes = null, string cache = null)
         {
             var xml = recipes ?? LoadRecipes();
+#if STANDALONE
+            validatedRoot = null;
+            validatedSources = null;
+            if (cache != null)
+            {
+                string receipt = CheckedPath(cache, "verified-original.txt");
+                var previous = File.Exists(receipt) ? new HashSet<string>(File.ReadAllLines(receipt)) : new HashSet<string>();
+                var current = new HashSet<string>();
+                BindReceipt(xml, original, previous, current);
+                foreach (var source in xml.Elements("source"))
+                    using (var stream = File.OpenRead(CheckedPath(original, (string)source.Attribute("path"))))
+                        CheckData(stream, source, previous, current);
+                SaveReceipt(receipt, previous, current);
+                validatedSources = current;
+                validatedRoot = Path.GetFullPath(original);
+                return;
+            }
+#endif
             foreach (var source in xml.Elements("source"))
                 using (var stream = File.OpenRead(CheckedPath(original, source.Attribute("path").Value)))
                     Verify(stream, source);
@@ -204,13 +443,27 @@ namespace GtaCollection
                 string receipt = CheckedPath(user, "verified-assets.txt");
                 var previous = File.Exists(receipt) ? new HashSet<string>(File.ReadAllLines(receipt)) : new HashSet<string>();
                 var current = new HashSet<string>();
+#if STANDALONE
+                validatedAssets = null;
+                BindReceipt(xml, root, previous, current);
+                var outputs = new LayoutFiles(root);
+#endif
                 byte[] changes = null;
                 foreach (var file in xml.Elements("file"))
                 {
+#if RNC_STANDALONE
+                    DirectBeta.PumpStartup();
+#endif
+#if STANDALONE
+                    var target = outputs.Resolve((string)file.Attribute("path"));
+                    string path = target.FullName;
+                    if (target.Exists)
+#else
                     string path = CheckedPath(root, (string)file.Attribute("path"));
                     if (File.Exists(path))
+#endif
                     {
-                        using (var existing = File.OpenRead(path)) CheckGenerated(existing, file, previous, current);
+                        using (var existing = File.OpenRead(path)) CheckData(existing, file, previous, current);
                         continue;
                     }
 #if STANDALONE
@@ -247,26 +500,32 @@ namespace GtaCollection
                                 output.Write(data, (int?)part.Attribute("start") ?? 0, size);
                             }
                             if (output.Length != (long)file.Attribute("size")) throw new InvalidDataException(path);
+#if !STANDALONE
                             output.Position = 0;
                             Verify(output, file);
+#endif
                         }
+#if STANDALONE
+                        // Capture the final change stamp after the rename, while
+                        // retaining the same read-only handle used to verify it.
+                        using (var generated = File.Open(temp, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+                        {
+                            Verify(generated, file);
+                            File.Move(temp, path);
+                            string stamp = Stamp(generated, (string)file.Attribute("sha"));
+                            if (stamp != null) current.Add(stamp);
+                        }
+#else
                         File.Move(temp, path);
+#endif
                     }
                     finally { if (File.Exists(temp)) File.Delete(temp); }
                 }
-                // Failed checks must never advance the receipt. Newly decoded files
-                // get their final file identity checked on the following launch.
-                if (!previous.SetEquals(current))
-                {
-                    string pending = receipt + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                    try
-                    {
-                        File.WriteAllLines(pending, current);
-                        if (File.Exists(receipt)) File.Replace(pending, receipt, null);
-                        else File.Move(pending, receipt);
-                    }
-                    finally { if (File.Exists(pending)) File.Delete(pending); }
-                }
+                // Failed checks must never advance the receipt.
+                SaveReceipt(receipt, previous, current);
+#if STANDALONE
+                validatedAssets = current;
+#endif
             }
         }
     }
