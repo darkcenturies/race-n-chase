@@ -249,7 +249,8 @@ bool BetaLivePlacement(const char* root)
     if (!root || !*root || pending || entities.empty()) return false;
     if (current.models.empty()) {
         Map initial;
-        if (!load(std::filesystem::current_path(), initial)) {
+        const auto classic = std::filesystem::current_path() / "collection-live/classic-base";
+        if (!load(std::filesystem::is_directory(classic) ? classic : std::filesystem::current_path(), initial)) {
             const char* base = std::getenv("GTA_COLLECTION_MOD_MENU");
             initial = Map{};
             if (!base || !load(std::filesystem::u8path(base), initial)) return false;

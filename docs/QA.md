@@ -1,5 +1,14 @@
 # Race'n'Chase with Open Beta 1.0
 
+## Live providers and CLEO Redux, 26 December 2026
+
+The Windows x64 Release player built from `312b178` plus the live changes had SHA-256 `02839b5ad6252e1239bd3a78d0619e4be8d2c24afaf81c543a94b0fc54397a70`. Tests used an unswitched desktop, hidden D3D9 through DXVK and silent OpenAL. The private test copy used the December 26 profile assets with updated registrations, plugins and player.
+
+- Classic toggled eight rows including Gold Bullion, Scene Skip, Police Door Cover and Street Musicians. Priority went from 50 to 51 and back. A separate empty named preset and return to Classic also reached gameplay.
+- Story and Demo each toggled and restored all 54 rows in one process per profile. Both restored 132 selected components. The Story city check reported 1,011 stream changes, 1,029 placements and 373 collision changes. Large resource updates can take seconds. An incompatible mission program still requires New Game.
+- The same disposable JavaScript file logged a marker from the player directory. Redux 1.6.0 identified the game as re3 version 2.0.0.0. Its 39 unknown version messages disappeared after dropping the unsupported 1.1 tag from 13 dual-tagged definitions. All 1,417 commands were retained. This check covers JavaScript startup, without testing TypeScript or each command. Redux reported no compiled CLEO script support on this host.
+- The x64 Vehicle Dynamics plugin read Handling values 1, 0 and 1 across file replacements in one process. This separate settings probe did not measure vehicle motion.
+
 ## Scene transitions and skip input, 26 December 2026
 
 The Windows x64 desktop integration used framework `4f3d563` plus this change and the Harbor overlay from Collection `21fbb0a5`. The tested player SHA-256 was `b23ac43df6f1fbf75b297e4bc799bc113df5ffbd177024e386742da6a7d620ff`. Runs used temporary files, unswitched desktops, silent OpenAL and 1280 × 720 Direct3D 9 through DXVK. Native Direct3D 9 could not open an adapter on that desktop. The test translator stayed outside the installation.

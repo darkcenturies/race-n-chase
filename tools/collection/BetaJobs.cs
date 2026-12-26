@@ -36,19 +36,35 @@ namespace GtaCollection
         static void Apply(string path, string folder, string id)
         {
             var script = File.ReadAllBytes(path);
-            var changes = XElement.Load(Path.Combine(folder, "story.xml"));
             using (var hash = SHA256.Create())
             {
-                foreach (var block in changes.Elements("block"))
-                {
-                    int start = (int)block.Attribute("offset");
-                    var data = Convert.FromBase64String(block.Value);
+                Action<int,byte[],string> apply = (start, data, expected) => {
                     if (start < 0 || data.Length == 0 || start > script.Length - data.Length ||
                         !String.Equals(BitConverter.ToString(hash.ComputeHash(script, start, data.Length)).Replace("-", ""),
-                                       (string)block.Attribute("sha256"), StringComparison.OrdinalIgnoreCase))
+                                       expected, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException(id + " is incompatible with the selected main.scm. Disable it or use the III Beta Story script.");
                     Buffer.BlockCopy(data, 0, script, start, data.Length);
+                };
+                string binary = Path.Combine(folder, "story.scmpatch");
+                if (File.Exists(binary))
+                {
+                    using (var input = new BinaryReader(File.OpenRead(binary)))
+                    {
+                        if (input.ReadUInt32() != 0x314D4353 || input.BaseStream.Length <= 4)
+                            throw new InvalidDataException("Invalid SCM patch: " + id);
+                        while (input.BaseStream.Position < input.BaseStream.Length)
+                        {
+                            int start = input.ReadInt32(), size = input.ReadInt32();
+                            if (size <= 0 || size > script.Length || size > input.BaseStream.Length - input.BaseStream.Position - 32)
+                                throw new InvalidDataException("Invalid SCM patch block: " + id);
+                            string expected = BitConverter.ToString(input.ReadBytes(32)).Replace("-", "");
+                            apply(start, input.ReadBytes(size), expected);
+                        }
+                    }
                 }
+                else // Editable source and older Collection layouts.
+                    foreach (var block in XElement.Load(Path.Combine(folder, "story.xml")).Elements("block"))
+                        apply((int)block.Attribute("offset"), Convert.FromBase64String(block.Value), (string)block.Attribute("sha256"));
             }
             Compose(path, tmp => File.WriteAllBytes(tmp, script));
         }

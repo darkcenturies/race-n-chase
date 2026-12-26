@@ -451,6 +451,14 @@ namespace GtaCollection
                     catalog.Add("info\t" + group.Key + "\t" + mask + "\t" + String.Join(",", external));
                     continue;
                 }
+                if (edition.IsClean && edition.Engine == "re3")
+                {
+                    var external = group.SelectMany(m => (m.Dependencies ?? new string[0]).Concat(new[] { m.Needs }))
+                        .Where(id => !String.IsNullOrEmpty(id)).Select(id => mods.FirstOrDefault(m => m.Id == id))
+                        .Where(m => m != null).Select(key).Where(id => id != group.Key).Distinct();
+                    catalog.Add("info\t" + group.Key + "\t" + mask + "\t" + String.Join(",", external));
+                    continue;
+                }
                 var needs = group.Select(m => m.Needs).Where(n => !group.Any(m => m.Id == n)).Distinct().ToList();
                 string need = needs.Count == 1 ? needs[0] : "";
                 Mod dependency = mods.FirstOrDefault(m => m.Id == need);
@@ -476,6 +484,13 @@ namespace GtaCollection
 
         internal static string[] LiveMembers(Edition edition, List<Mod> mods, LaunchProfile snapshot, string id)
         {
+            if (!PortableBeta.Active(edition))
+            {
+                var menuPack = MenuPack(edition, mods);
+                var members = mods.Where(m => (menuPack(m) ?? m.Id) == id).Select(m => m.Id).ToArray();
+                if (members.Length == 0) throw new InvalidDataException("Unknown live mod " + id);
+                return members;
+            }
             var pack = LinkedPacks(edition, mods, snapshot.Mods, MenuPack(edition, mods)).Single(p => p.Id == id);
             return pack.Members.Select(m => m.Id).ToArray();
         }
@@ -490,7 +505,7 @@ namespace GtaCollection
         // The menu writes a complete selection every time. Always expand it against
         // the launch snapshot so an off/on cycle restores the same partial packs.
         internal static LaunchProfile MenuSelection(string scratch, Edition edition, List<Mod> available,
-                                                    LaunchProfile snapshot)
+                                                    LaunchProfile snapshot, bool previewPriorities = false)
         {
             string path = Path.Combine(scratch, "collection-mod-changes.txt");
             if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
@@ -526,6 +541,10 @@ namespace GtaCollection
                     }
                 }
             }
+            // Only detached copies used by the live resolver receive preview
+            // priorities. The launch snapshot and the saved INI stay unchanged.
+            if (preview && previewPriorities)
+                foreach (var edit in updated) edit.Key.Priority = edit.Value;
             if (PortableBeta.Active(edition))
             {
                 ChangeLinked(edition, available, candidate.Mods, previous.Mods, menuPack, preview, updated);

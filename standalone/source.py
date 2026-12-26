@@ -7,6 +7,7 @@ import subprocess
 
 from tools.collection.build import check_player_hold, verify_re3_release
 from verify import HERE, HOST, PRESET, digest, require
+from .plugins import PAYLOADS
 
 ROOT = HERE.parent
 PLUGINS = ("re3.modules", "std.data", "std.fx", "std.movies", "std.scm", "std.sprites",
@@ -18,6 +19,7 @@ def binaries(work):
     loader = work / "modloader/bin/Release"
     return {
         HOST: engine / "re3.exe",
+        **{name: engine / Path(name).name for name in PAYLOADS},
         "runtime/re3/modloader.asi": loader / "modloader.asi",
         **{"runtime/re3/modloader/.data/plugins/gta3/" + name + ".dll": loader / (name + ".dll")
            for name in PLUGINS},
@@ -42,7 +44,8 @@ def record(work, commit):
     hashes = {name: digest(path) for name, path in files.items()}
     verify_re3_release(files[HOST], hashes[HOST])
     with (work / "compiled.json").open("x", encoding="utf-8") as f:
-        json.dump({"source": commit, "files": hashes}, f, indent=2, sort_keys=True)
+        json.dump({"source": commit, "files": hashes,
+                   "symbols": digest(files[HOST].with_suffix(".pdb"))}, f, indent=2, sort_keys=True)
 
 
 def inputs(work, pair):
@@ -63,6 +66,7 @@ def inputs(work, pair):
                 "Engine inputs changed. Rebuild from the current revision")
     files = binaries(work)
     require(expected == {name: digest(path) for name, path in files.items()}, "Compiled outputs changed")
+    require(recorded.get("symbols") == digest(files[HOST].with_suffix(".pdb")), "Player symbols changed")
     require(expected[HOST] != lock["host"], "The legacy player is not a source build")
     verify_re3_release(files[HOST], expected[HOST])
     files[PRESET] = ROOT / PRESET

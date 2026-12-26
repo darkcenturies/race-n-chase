@@ -106,13 +106,19 @@ Check fresh `verify-result.txt` reports under `.test` for Classic and `.test/.ca
 
 ### Mod priorities
 
-The integrated menu uses the [Mod Loader](https://github.com/thelink2012/modloader) range of 0 through 100. Left and right change priority. Select resets it to 50. Zero disables the mod. Higher priorities load last and win file conflicts. Equal priorities load in case-insensitive folder order. Priority changes are saved on normal exit and take effect on restart.
+The integrated menu uses the [Mod Loader](https://github.com/thelink2012/modloader) range of 0 through 100. Left and right change priority. Select resets it to 50. Zero disables the mod. Higher priorities load last and win file conflicts. Equal priorities load in case-insensitive folder order. Priority changes apply during play and are saved on normal exit.
 
 The 53-switch preset shows 50 on 49 rows. Beta Timecycle, Cartel Summer D, Canopy Shadows and Petrol Advertising use 100 to override competing files. A group with mixed priorities displays 50 and keeps its internal file order until the player changes that row. Changing a group sets every member to the chosen value and can change which assets win within the group.
 
-Live changes reuse the running session. File readers resolve their own data from the enabled mods and original files. The [restart list](../tools/collection/BetaLive.inc) contains 16 switches, including Beta Vehicles and Radar. The menu shows **Restart to apply** for these changes and **Restart to apply priority** for a priority edit. A deferred mission switch shows **Applies on New Game**. See the [tested build](QA.md#standalone-presets-26-december-2026) for the in-session checks.
+Changes to streamed files, placements and collision data can take time to rebuild. A failed switch should leave the old choice active. Changing the running mission program requires a new game.
 
-On a disposable copy call [verify_restarts](../standalone/verify_switches.py) with the extracted root and an isolated launcher callback. Keep the same test cache. The callback takes the mode and a live-test flag, sets **BETA_LIVE_CHECK=1** only for the two live runs, waits for successful exit and returns the observed game PID. The helper validates the native checks, disables the 16 settings together, restarts each mode, restores the preset and repeats both launches. Compare the exact active components on every run. A pending setting alone cannot confirm the effect on restart. Check individual visuals separately.
+Run [verify_switches](../standalone/verify_switches.py) on a disposable copy with an isolated launcher callback. Keep the same test cache. The callback takes the mode and a live-test flag, sets **BETA_LIVE_CHECK=1** for live runs, waits for successful exit and returns the observed game PID. Check the exact restored component set, each catalog row and its ownership in both modes. Check visuals separately.
+
+### Standalone plugins
+
+[Native modules](../standalone/native) build as x64 ASIs in the associated mod folders. The player checks their hashes and loads registered providers. The manifest also carries internal registration data for the loader. Do not copy private cache files into a mod folder. The package checks reject loose XML files and groups that contain only documentation or settings.
+
+The private build uses the [CLEO Redux 1.6.0 portable x64 release](https://github.com/cleolibrary/CLEO-Redux/releases/tag/1.6.0). Keep the matching private **re3.pdb** with the player. The gameplay process initializes Redux from the player directory so **cleo** is shared across profiles. Use trusted JavaScript or TypeScript scripts there. Compiled CLEO **.cs** scripts are unsupported on this target. See the [upstream instructions](https://re.cleo.li/docs/en/installation.html).
 
 For startup timings measure an empty test cache with **--story --test <game> prepare** and measure a separate fresh extraction with **--story --test <game> verify** followed by consecutive opens. Time from creation of the parent process to the first game window on the isolated desktop. Record the first menu capture separately. Exclude folder browsing and state whether the test refreshes shortcut icons.
 

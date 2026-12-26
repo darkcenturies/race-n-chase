@@ -4,6 +4,9 @@
 
 ## Engine foundations
 
+The [CLEO team](https://github.com/cleolibrary/CLEO-Redux/releases/tag/1.6.0) supplies CLEO Redux 1.6.0 for re3 x64. See the [installation guide](https://re.cleo.li/docs/en/installation.html) and the bundled license.
+The [Sanny Builder Library](https://github.com/sannybuilder/library/tree/871aaf55ce3fe2cdaa8ed25029270bdefe5186e4) supplies the GTA III and x64 command definitions. The local re3 copy removes an unsupported retail version tag from 13 commands.
+
 | Project | Contribution |
 | --- | --- |
 | [Hezkore’s hez-gta-re3](https://github.com/Hezkore/hez-gta-re3/tree/4b9007403805304b0c8eeb1f87a40b46ac99b9eb) | Direct3D 9 engine base. Thanks to Hezkore and the re3 team, including aap, erorcun, Fire_Head, Nick007J and Serge. |

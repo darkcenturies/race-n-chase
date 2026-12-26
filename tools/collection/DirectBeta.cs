@@ -10,6 +10,206 @@ using System.Threading;
 
 namespace GtaCollection
 {
+    public static partial class Collection
+    {
+        // Classic exposes individual folders as well as packs. Inspect the
+        // changed providers even when turning them off, so the same consumers
+        // reload the previous winner in either direction.
+        static HashSet<string> LiveReaders(IEnumerable<Mod> changed)
+        {
+            var readers = new HashSet<string>();
+            foreach (var mod in changed)
+            {
+                switch (mod.Id)
+                {
+                    case "beta-gang-sprint": readers.Add("animations"); break;
+                    case "beta-marty": readers.Add("script"); readers.Add("interface"); break;
+                    case "beta-pager": case "e3-mission-portraits": case "e3-weapon-icons":
+                        readers.Add("interface"); break;
+                    case "e3-gray-radar-rim": readers.Add("radar"); break;
+                    case "e3-loading-hold": case "e3-logo": case "e3-startup": readers.Add("loading"); break;
+                    case "beta-joey": case "beta-keep-outfit": readers.Add("cast"); break;
+                }
+                IEnumerable<string> names;
+                if (mod.DropInAssets != null) names = mod.DropInAssets.Keys;
+                else
+                {
+                    var assets = new Dictionary<string, string>(Paths);
+                    AddTree(assets, mod.AssetRoot, mod.AssetRoot, AssetFile);
+                    names = assets.Keys;
+                }
+                foreach (string key in names)
+                {
+                    string name = Path.GetFileName(key).ToLowerInvariant();
+                    switch (name)
+                    {
+                        case "default.ide": case "vehicles.col": case "wheels.dff": readers.Add("vehicles"); break;
+                        case "weapons.dff": readers.Add("weapons"); break;
+                        case "handling.cfg": readers.Add("handling"); break;
+                        case "particle.txd": readers.Add("particles"); break;
+                        case "menu.txd": readers.Add("menu"); break;
+                        case "hud.txd": case "fonts.txd": readers.Add("interface"); break;
+                        case "timecyc.dat": readers.Add("weather"); break;
+                        case "water.dat": case "waterpro.dat": case "particle.cfg": readers.Add("world"); break;
+                        case "ped.ifp": readers.Add("animations"); break;
+                        case "sfx.sdt": case "sfx.raw": readers.Add("sounds"); break;
+                        case "head.wav": case "lips.wav": case "police.wav":
+                        case "a3_ss.wav": case "c1_tex.mp3": readers.Add("audio"); break;
+                        case "main.scm": readers.Add("script"); break;
+                        default:
+                            if (name.StartsWith("radar") && name.EndsWith(".txd")) readers.Add("radar");
+                            if (name.StartsWith("loadsc") && name.EndsWith(".txd")) readers.Add("loading");
+                            if (name.EndsWith(".ipl") || name.EndsWith(".ide") ||
+                                (name.EndsWith(".col") && key.IndexOf(@"maps\", StringComparison.OrdinalIgnoreCase) >= 0))
+                                readers.Add("city");
+                            else if (name.EndsWith(".col")) readers.Add("vehicles");
+                            break;
+                    }
+                }
+            }
+            return readers;
+        }
+
+        static bool LayerFile(string path)
+        {
+            if (!AssetFile(path)) return false;
+            string key = path.ToLowerInvariant();
+            if (key.StartsWith(@"data\") || key.StartsWith(@"text\") || key.StartsWith(@"models\") ||
+                key.StartsWith(@"txd\loadsc")) return true;
+            switch (key)
+            {
+                case @"anim\ped.ifp": case @"audio\sfx.sdt": case @"audio\sfx.raw":
+                case @"audio\head.wav": case @"audio\lips.wav": case @"audio\police.wav":
+                case @"audio\a3_ss.wav": case @"audio\c1_tex.mp3": return true;
+                default: return false;
+            }
+        }
+
+        static void RemoveLiveLayer(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            BetaSession.CheckTree(root);
+            string marker = Path.Combine(root, ".live-layer");
+            if (!File.Exists(marker) || File.ReadAllText(marker) != "1")
+                throw new IOException("Unrecognized live resource folder: " + root);
+            Directory.Delete(root, true);
+        }
+
+        internal static void ClearLiveLayers(string session)
+        {
+            string live = Path.Combine(session, "collection-live");
+            if (!Directory.Exists(live)) return;
+            if ((File.GetAttributes(live) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Linked live data directory.");
+            foreach (string name in new[] { "classic-base", "layers" })
+                foreach (string suffix in new[] { "", ".new", ".previous" })
+                    RemoveLiveLayer(Path.Combine(live, name + suffix));
+        }
+
+        // Build only the data the in-process readers consume. Never call
+        // StartGame, stage executables, touch saves or rewrite the launch IMG.
+        // Keep the published path stable for delayed streaming on New Game.
+        internal static string StageLiveLayers(string session, Edition edition, Dictionary<string, string> originals,
+                                               List<Mod> available, List<Mod> enabled, string[] members, string delivery)
+        {
+            string live = Path.Combine(session, "collection-live");
+            foreach (string dir in new[] { session, live })
+                if (Directory.Exists(dir) && (File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("Linked live data directory.");
+            string target = Path.Combine(live, members == null ? "classic-base" : "layers");
+            string root = target + ".new", previous = target + ".previous";
+            RemoveLiveLayer(root);
+            RemoveLiveLayer(previous);
+            var mount = new BetaMount(root);
+            File.WriteAllText(Path.Combine(root, ".live-layer"), "1");
+            var handles = new List<FileStream>();
+            try
+            {
+                var active = new HashSet<string>(enabled.Select(m => m.Id));
+                var readers = LiveReaders(available.Where(m => members != null && members.Contains(m.Id)));
+                var files = new Dictionary<string, string>(originals, Paths);
+                var owners = new Dictionary<string, Mod>(Paths);
+                foreach (Mod mod in ModPriorities.Ordered(enabled.Where(m => m.DropInAssets == null && m.Id != "e3-fonts")))
+                {
+                    var overlay = new Dictionary<string, string>(Paths);
+                    AddTree(overlay, mod.AssetRoot, mod.AssetRoot, LayerFile);
+                    ValidateImagePairs(mod, overlay);
+                    foreach (var file in overlay)
+                    {
+                        files[file.Key] = file.Value;
+                        owners[file.Key] = mod;
+                    }
+                }
+                foreach (var file in files.Where(p => LayerFile(p.Key)))
+                {
+                    string output = Path.Combine(root, file.Key);
+                    Directory.CreateDirectory(Path.GetDirectoryName(output));
+                    string original;
+                    if (file.Key.StartsWith(@"text\", StringComparison.OrdinalIgnoreCase) &&
+                        owners.ContainsKey(file.Key) && originals.TryGetValue(file.Key, out original) &&
+                        FrontendText.RestoreMissingLabels(file.Value, original, output)) continue;
+                    LinkOrCopy(file.Value, output, handles);
+                }
+                var loose = enabled.Where(m => m.DropInAssets != null).ToList();
+                if (active.Contains("e3-red-dyablo"))
+                    loose.RemoveAll(m => m.Id == "loose-vehicle-8cb4826603cf7797e970");
+                if (active.Contains("beta-joey"))
+                    BetaJobs.StageJoey(root, enabled.Single(m => m.Id == "beta-joey"), loose);
+                var detached = new HashSet<string>(Paths);
+                foreach (var group in ModPriorities.Ordered(loose).GroupBy(m => m.Priority))
+                    DropInMods.Apply(root, edition, false, false, files.Keys, group.ToList(), owners, detached, mount, handles);
+                mount.PublishSources();
+                if (active.Contains("e3-red-dyablo")) UseEmbeddedInfernusWheels(root);
+
+                if (members != null)
+                {
+                    if (edition.IsBetaStory || (edition.IsClean && !active.Contains("iii-beta-demo")))
+                    {
+                        BetaJobs.StageScript(root, enabled);
+                        if (delivery != null) BetaJobs.StageDelivery(root, delivery);
+                    }
+                    var parts = edition.IsClean ? enabled.Where(m => m.Id == "beta-pager" || m.Id == "e3-weapon-icons" ||
+                        m.Id == "e3-mission-portraits").ToList() : BetaInterfaceParts(edition, available, enabled);
+                    StageBetaInterface(root, parts, enabled, handles);
+                    string mode = parts.Any(enabled.Contains) ? "on" : "off";
+                    foreach (string name in new[] { "hud.txd", "fonts.txd" })
+                    {
+                        string winner = Path.Combine(root, @"collection-live\pack-beta-interface", mode, "models", name);
+                        if (File.Exists(winner)) ReplaceFile(winner, Path.Combine(root, "models", name), sessionOnly: true);
+                    }
+                    string appearance = Path.Combine(session, "collection-appearance.txt");
+                    var rows = File.Exists(appearance) ? File.ReadAllLines(appearance) : new string[0];
+                    File.WriteAllLines(Path.Combine(root, "collection-appearance.txt"), rows.Select(row => {
+                        string[] fields = row.Split('\t');
+                        if (fields.Length >= 3) fields[1] = active.Contains(fields[0]) ? "1" : "0";
+                        return String.Join("\t", fields);
+                    }));
+                    File.WriteAllLines(Path.Combine(root, "collection-readers.txt"), readers);
+                }
+                // A composed TXD can itself be the source of a hard link.
+                // Windows refuses to rename a directory containing open files.
+                foreach (var file in handles) file.Dispose();
+                handles.Clear();
+                if (Directory.Exists(target))
+                {
+                    BetaSession.CheckTree(target);
+                    if (!File.Exists(Path.Combine(target, ".live-layer")))
+                        throw new IOException("Unrecognized live resource folder: " + target);
+                    Directory.Move(target, previous);
+                }
+                try { Directory.Move(root, target); }
+                catch { if (Directory.Exists(previous)) Directory.Move(previous, target); throw; }
+                RemoveLiveLayer(previous);
+                return target;
+            }
+            finally
+            {
+                foreach (var file in handles) file.Dispose();
+                RemoveLiveLayer(root);
+            }
+        }
+    }
+
     internal static class DirectBeta
     {
         internal static bool Verify;
@@ -80,6 +280,36 @@ namespace GtaCollection
             catch (Exception) { } // No managed exception may escape the reverse P/Invoke.
         }
 
+        // Ungrouped Classic entries and linked switches use the same winner
+        // resolver. Tell native dispatch when no model stream can have changed.
+        static string DirectReader(string id)
+        {
+            switch (id)
+            {
+                case "e3-handling": return "handling";
+                case Collection.BetaMenuColours: return "menu";
+                case "beta-sideways-hand": case "beta-gang-sprint": return "animations";
+                case "beta-teaser-sounds": case "e3-effects": return "sounds";
+                case "beta-radios-lite": case "beta-police-radio": return "audio";
+                case "alpha-weather": return "weather";
+                case "e3-water": case "e3-particles": return "world";
+                default: return null;
+            }
+        }
+
+        internal static bool SimpleReader(string id)
+        {
+            if (DirectReader(id) != null) return true;
+            switch (id)
+            {
+                case "e3-weather": case "pack-beta-world": case "beta-alpha-sidearms":
+                case "pack-beta-animations": case "pack-beta-sounds": case "pack-beta-audio":
+                case "beta-darkel": case "pack-beta-loading": case "iii-beta-demo": case "beta-paramedic":
+                    return true;
+                default: return false;
+            }
+        }
+
         // A live reader asks only for the data it consumes. Never launch another
         // session, build a second profile or stage executable files here.
         internal static string ResolveFiles(string session, string id, Dictionary<string, string> originals,
@@ -87,17 +317,25 @@ namespace GtaCollection
         {
             var files = new List<string>();
             bool script = false;
-            switch (id)
+            string reader = DirectReader(id);
+            switch (reader ?? id)
             {
+                case "handling": files.Add(@"data\handling.cfg"); break;
+                case "menu": files.Add(@"models\menu.txd"); break;
+                case "weather":
                 case "e3-weather": files.Add(@"data\timecyc.dat"); break;
+                case "world":
                 case "pack-beta-world":
                     files.AddRange(new[] { @"data\timecyc.dat", @"data\particle.cfg", @"data\water.dat", @"data\waterpro.dat" });
                     break;
                 case "beta-alpha-sidearms":
                     files.AddRange(new[] { @"models\generic\weapons.dff", @"models\misc.txd" });
                     break;
+                case "animations":
                 case "pack-beta-animations": files.Add(@"anim\ped.ifp"); break;
+                case "sounds":
                 case "pack-beta-sounds": files.AddRange(new[] { @"audio\sfx.SDT", @"audio\sfx.RAW" }); break;
+                case "audio":
                 case "pack-beta-audio":
                     files.AddRange(new[] { @"audio\head.wav", @"audio\lips.wav", @"audio\police.wav" });
                     if (story) files.AddRange(new[] { @"audio\a3_ss.wav", @"audio\c1_tex.mp3" });
@@ -166,19 +404,26 @@ namespace GtaCollection
                 BetaJobs.StageScript(root, enabled);
                 if (delivery != null) BetaJobs.StageDelivery(root, delivery);
             }
+            if (reader != null)
+            {
+                var hints = Path.Combine(root, "collection-readers.txt");
+                File.Delete(hints);
+                File.WriteAllLines(hints, new[] { "direct", reader });
+            }
             return root;
         }
 
-        internal static void UpdateActive(string[] members, IEnumerable<Mod> enabled)
+        internal static void UpdateSelection(Edition edition, List<Mod> enabled)
         {
-            const string key = "GTA_COLLECTION_ACTIVE";
-            var active = new HashSet<string>((Environment.GetEnvironmentVariable(key) ?? "").Split(
-                new[] { '|' }, StringSplitOptions.RemoveEmptyEntries));
-            active.ExceptWith(members);
-            active.UnionWith(enabled.Select(m => m.Id).Where(members.Contains));
-            Environment.SetEnvironmentVariable(key, "|" + String.Join("|", active) + "|");
-            if (members.Contains("iii-beta-demo"))
-                Environment.SetEnvironmentVariable("GTA_COLLECTION_III_BETA", active.Contains("iii-beta-demo") ? "1" : "0");
+            // A disabled prerequisite can suspend downstream providers even
+            // though the corresponding menu rows still contain the user's choices.
+            var active = new HashSet<string>(enabled.Select(m => m.Id));
+            if (active.Contains(Collection.BetaMenuColours) && PortableBeta.Active(edition))
+                active.Add(CollectionModProfile.MenuColours);
+            Environment.SetEnvironmentVariable("GTA_COLLECTION_ACTIVE", "|" + String.Join("|", active) + "|");
+            Environment.SetEnvironmentVariable("GTA_COLLECTION_III_BETA", active.Contains("iii-beta-demo") ? "1" : "0");
+            Environment.SetEnvironmentVariable("GTA_COLLECTION_BETA_VEGETATION", active.Contains("beta-no-vegetation") ? "1" : "0");
+            Environment.SetEnvironmentVariable("GTA_COLLECTION_VEHICLE_ANTENNAS", active.Contains("rc-vehicle-antennas") ? "1" : "0");
         }
 
         internal static int EnterGame(ProcessStartInfo settings, Func<string, string> resolve)

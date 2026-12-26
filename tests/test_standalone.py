@@ -12,6 +12,29 @@ from standalone.recipes import Recipes, spans
 
 
 class StandaloneTests(unittest.TestCase):
+    def test_redux_command_definitions_preserve_host_and_signatures(self):
+        from standalone import redux
+        with tempfile.TemporaryDirectory() as work:
+            cache = Path(work)
+            commands = [
+                {"id": "0AAC", "versions": ["1.0", "1.1"], "num_params": 3},
+                {"id": "0000"}, {"id": "0050", "versions": ["1.0"]},
+            ]
+            original = {"meta": {"version": "0.396"}, "extensions": [{"commands": commands}]}
+            game = cache / "gta3.json"
+            game.write_text(json.dumps(original))
+            unknown = cache / "unknown_x64.json"
+            unknown.write_bytes(b"{}")
+            with patch.object(redux, "DEFINITIONS", {"gta3": digest(game), "unknown_x64": digest(unknown)}):
+                result = redux.definitions(cache)
+                self.assertEqual(json.loads(game.read_bytes()), original)
+                commands[0]["versions"] = ["1.0"]
+                self.assertEqual(json.loads(result["cleo/.config/gta3.json"]), original)
+                self.assertEqual(result["cleo/.config/unknown_x64.json"], b"{}")
+                game.write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "Unverified command definitions"):
+                    redux.definitions(cache)
+
     def test_pixel_module_override_still_requires_pin(self):
         from standalone import pixel
         from xml.etree import ElementTree as ET
@@ -44,7 +67,9 @@ class StandaloneTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)
             binaries = source.binaries(path)
-            self.assertEqual(len(binaries), 10)
+            self.assertEqual(len(binaries), 10 + len(source.PAYLOADS))
+            for name in source.PAYLOADS:
+                self.assertEqual(binaries[name], path / "engine/src/Release" / Path(name).name)
             self.assertEqual(binaries[HOST], path / "engine/src/Release/re3.exe")
             archive = path / "assets"
             archive.write_bytes(b"fixture")
@@ -52,6 +77,8 @@ class StandaloneTests(unittest.TestCase):
             for name, file in binaries.items():
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_bytes(name.encode())
+            symbols = binaries[HOST].with_suffix(".pdb")
+            symbols.write_bytes(b"symbols")
             commit = "1" * 40
             with patch.object(source, "HERE", path), patch.object(source, "revision", return_value=commit), \
                     patch.object(source, "verify_re3_release") as scan:
@@ -59,6 +86,10 @@ class StandaloneTests(unittest.TestCase):
                 files, player = source.inputs(path, archive)
                 self.assertEqual(files[HOST], binaries[HOST])
                 scan.assert_called_with(binaries[HOST], player)
+                symbols.write_bytes(b"wrong")
+                with self.assertRaisesRegex(ValueError, "symbols changed"):
+                    source.inputs(path, archive)
+                symbols.write_bytes(b"symbols")
                 binaries[HOST].write_bytes(b"changed")
                 with self.assertRaisesRegex(ValueError, "outputs changed"):
                     source.inputs(path, archive)
@@ -115,8 +146,14 @@ class StandaloneTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Vehicle Dynamics"):
             check_mod_files(names)
         names.add("modloader/Vehicle Dynamics/VehicleDynamics.ini")
+        with self.assertRaisesRegex(ValueError, "Missing native mod"):
+            check_mod_files(names)
+        names.update(source.PAYLOADS)
+        with self.assertRaisesRegex(ValueError, "Missing mod implementation"):
+            check_mod_files(names)
+        names.update("modloader/" + group.split(" / ")[-1] + "/asset.dff" for group in GROUPS)
         check_mod_files(names)
-        names.remove("modloader/Beta HUD/Read Me.txt")
+        names.remove("modloader/Beta HUD/BetaHud.asi")
         with self.assertRaises(ValueError):
             check_mod_files(names)
 

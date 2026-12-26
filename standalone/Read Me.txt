@@ -17,6 +17,16 @@ A preset lets you switch between lists of mods. Double-click re3.exe for
 your usual list ([Mods]). GTA III Beta and Demo share a separate mod list.
 In Demo, press Shift+Esc for the full menu.
 
+Mod switches and priorities apply during play. Large asset sets can take
+several seconds to reload. Start a new game to change the mission program.
+
+CLEO Redux 1.6.0 for re3 x64
+Keep cleo_redux64.asi, bass64.dll, re3.pdb and cleo beside re3.exe.
+Put trusted .js or .ts scripts in cleo. This build cannot run .cs scripts.
+https://github.com/cleolibrary/CLEO-Redux/releases/tag/1.6.0
+Command definitions from Sanny Builder Library, adapted for re3
+https://github.com/sannybuilder/library/tree/871aaf55ce3fe2cdaa8ed25029270bdefe5186e4
+
 Mod Loader is included. See the original guide for mod folder examples.
 https://github.com/thelink2012/modloader/blob/master/doc/readme/Readme.md#installing-modifications
 

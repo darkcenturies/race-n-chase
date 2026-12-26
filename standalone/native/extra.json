@@ -1,0 +1,11 @@
+{
+  "BlinkingBlips": ["Blinking Blips", "beta-blips"],
+  "NoCameraShake": ["No Camera Shake", "beta-no-camera-shake"],
+  "NoLightStreaks": ["No Light Streaks", "beta-no-light-streaks"],
+  "HeadlightFlares": ["Headlight Lens Flares", "beta-headlight-flares"],
+  "LightGlows": ["E3 Light Glows", "e3-light-glows"],
+  "FusionFix": ["FusionFix", "fusionfix-re3"],
+  "SceneSkip": ["Scene Skip", "beta-scene-skip"],
+  "StreetMusicians": ["Street Musicians", "valkyrie-buskers"],
+  "VehicleDynamics": ["Vehicle Dynamics", "vehicle-dynamics"]
+}

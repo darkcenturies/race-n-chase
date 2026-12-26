@@ -1,6 +1,7 @@
 // Resource readers hold the original image handles for the life of the game.
 // Override the conversion step, including the return to a stock IMG entry.
 #include "NodeName.h"
+#include "VisibilityPlugins.h"
 extern void InitClump(RpClump*);
 namespace BetaStream {
 namespace fs = std::filesystem;
@@ -48,6 +49,7 @@ static void image(Index& resources, fs::path img, const std::set<std::string>* w
     while(table.read((char*)&record,sizeof(record))){
         if(!memchr(record.name,0,sizeof(record.name))) continue;
         auto name=key(record.name);
+        if(name.size()<=4 || (name.substr(name.size()-4)!=".dff" && name.substr(name.size()-4)!=".txd"))continue;
         if(want && !want->count(name))continue;
         if(!record.size || record.size>65536 || name.find_first_of("\\/:")!=std::string::npos) continue;
         auto& dst=resources[name];
@@ -64,6 +66,24 @@ static Index layers(const fs::path& root) {
         std::istringstream row(line);
         if((row>>tag>>file) && key(tag)=="cdimage" && key(file).find("gta3.img")==std::string::npos)
             image(result,root/file);
+    }
+    // A composition can reference existing unpacked winners directly. Keep
+    // using the bytes captured here so later edits cannot change this generation.
+    const auto sources=root/"collection-stream-sources.txt";
+    if(fs::exists(sources)){
+        std::ifstream index(sources);
+        if(!index)throw std::runtime_error("missing live resource list");
+        while(std::getline(index,line)){
+            const auto tab=line.find('\t');
+            const auto name=key(line.substr(0,tab));
+            if(tab==std::string::npos || name.size()<=4 || name.find_first_of("\\/:")!=std::string::npos ||
+               (name.substr(name.size()-4)!=".txd" && name.substr(name.size()-4)!=".dff"))
+                throw std::runtime_error("invalid live resource name");
+            const auto source=fs::u8path(line.substr(tab+1));
+            if(!source.is_absolute())throw std::runtime_error("invalid live resource location");
+            result[name]=read(source);
+        }
+        if(!index.eof())throw std::runtime_error("incomplete live resource list");
     }
     const auto streams=root/"modloader/collection-streams/gta3.img";
     if (fs::exists(streams)) for(const auto& item : fs::directory_iterator(streams)){
@@ -244,6 +264,36 @@ static bool refreshParts(const fs::path& root, const char* file, std::vector<Par
     return ready;
 }
 static bool refreshWheels(const fs::path& root) {
+    // The active vehicle IDE also selects each wheel template. Replaying the
+    // whole IDE would duplicate model slots and traffic spawn registrations.
+    struct Assignment { CVehicleModelInfo* model; int wheel; float scale; };
+    std::vector<Assignment> changed;
+    std::ifstream ide(root/"data/default.ide");
+    std::string line;
+    while(std::getline(ide,line)) {
+        std::replace(line.begin(),line.end(),',',' ');
+        std::istringstream row(line);
+        std::string name,txd,type,handling,label,group,frequency,level,components;
+        int id,wheel;
+        float scale;
+        if(!(row>>id>>name>>txd>>type) || key(type)!="car")continue;
+        if(!(row>>handling>>label>>group>>frequency>>level>>components>>wheel>>scale) ||
+           id<0 || id>=MODELINFOSIZE || !(scale>0.f && scale<10.f))return false;
+        auto* info=CModelInfo::GetModelInfo(id);
+        if(!info || info->GetModelType()!=MITYPE_VEHICLE || key(info->GetModelName())!=key(name))continue;
+        auto* car=static_cast<CVehicleModelInfo*>(info);
+        if(car->m_wheelId==wheel && car->m_wheelScale==scale)continue;
+        if(wheel!=-1
+#ifdef EX_VEHICLE_LOADER
+           && wheel!=89
+#endif
+        ) {
+            auto* part=wheel>=0 && wheel<MODELINFOSIZE?CModelInfo::GetModelInfo(wheel):nullptr;
+            if(!part || !part->IsSimple() || !part->GetRwObject())return false;
+        }
+        changed.push_back({car,wheel,scale});
+    }
+    if(!ide.eof())return false;
     std::vector<Part> wheels;
     const bool sport=CollectionFeatures::Component("sport-rims",false);
     for(auto* name:{"wheel_sport","wheel_saloon","wheel_lightvan","wheel_classic",
@@ -258,7 +308,12 @@ static bool refreshWheels(const fs::path& root) {
                 std::string(sport?"wheel_sport":name)+"64",model->m_atomics[lod]});
         }
     }
-    return refreshParts(root,"wheels.dff",wheels,true);
+    if(!refreshParts(root,"wheels.dff",wheels,true))return false;
+    for(const auto& item:changed){
+        item.model->m_wheelId=item.wheel;
+        item.model->m_wheelScale=item.scale;
+    }
+    return true;
 }
 static fs::path pendingWeapons;
 static bool refreshWeapons(const fs::path& root) {
@@ -286,12 +341,243 @@ static bool refreshWeapons(const fs::path& root) {
     edits=int(parts.size());
     return true;
 }
-static bool select(const fs::path& root,bool placement,bool vehicles,bool radar) {
-    placements=0;
-    if(!generation){
-        original=layers(".");
-        current=original;
+// Model creation callbacks also affect clones already in the scene. Swap the
+// geometry shared by matching atomics without replacing an entity, clump,
+// animation association, damage flag, attached weapon or vehicle frame.
+using GeometryMap = std::map<RpGeometry*,RpGeometry*>;
+static void rebind(RpAtomic* atomic,const GeometryMap& replacements){
+    const auto it=replacements.find(RpAtomicGetGeometry(atomic));
+    if(it!=replacements.end() && it->second!=it->first)RpAtomicSetGeometry(atomic,it->second,0);
+}
+static void rebindInstances(int id,GeometryMap& replacements) {
+    auto visit=[&](auto* pool) {
+        for(int i=0;i<pool->GetSize();++i){
+            auto* item=pool->GetSlot(i);
+            if(!item || item->GetModelIndex()!=id || !item->m_rwObject)continue;
+            if(RwObjectGetType(item->m_rwObject)==rpATOMIC)rebind(item->GetAtomic(),replacements);
+            else if(RwObjectGetType(item->m_rwObject)==rpCLUMP)
+                RpClumpForAllAtomics(item->GetClump(),[](RpAtomic* atomic,void* context){
+                    rebind(atomic,*static_cast<GeometryMap*>(context));
+                    return atomic;
+                },&replacements);
+        }
+    };
+    const auto type=CModelInfo::GetModelInfo(id)->GetModelType();
+    if(type==MITYPE_VEHICLE)visit(CPools::GetVehiclePool());
+    else if(type==MITYPE_PED)visit(CPools::GetPedPool());
+    else {
+        visit(CPools::GetObjectPool());
+        visit(CPools::GetBuildingPool());
+        visit(CPools::GetDummyPool());
+        visit(CPools::GetTreadablePool());
     }
+}
+using PartsByFrame=std::map<std::string,std::vector<RpGeometry*>>;
+static PartsByFrame partsByFrame(RpClump* model) {
+    PartsByFrame parts;
+    RpClumpForAllAtomics(model,[](RpAtomic* atomic,void* context){
+        const auto* name=GetFrameNodeName(RpAtomicGetFrame(atomic));
+        auto& table=*static_cast<PartsByFrame*>(context);
+        const auto damage=CVisibilityPlugins::GetAtomicId(atomic)&(ATOMIC_FLAG_DAM|ATOMIC_FLAG_OK);
+        table[key(name?name:"")+std::to_string(damage)].push_back(RpAtomicGetGeometry(atomic));
+        return atomic;
+    },&parts);
+    return parts;
+}
+static void mapClump(RpClump* old,RpClump* fresh,GeometryMap& replacements) {
+    const auto next=partsByFrame(fresh);
+    for(const auto& item:partsByFrame(old)) {
+        auto found=next.find(item.first);
+        if(found==next.end())continue;
+        for(size_t n=0;n<item.second.size() && n<found->second.size();++n)
+            replacements[item.second[n]]=found->second[n];
+    }
+}
+struct Resident {
+    RpClump *mesh=nullptr,*lod=nullptr;
+    RwTexDictionary* textures=nullptr;
+    ~Resident(){
+        if(mesh)RpClumpDestroy(mesh);
+        if(lod)RpClumpDestroy(lod);
+        if(textures)RwTexDictionaryDestroy(textures);
+    }
+    bool decode(Bytes& bytes,bool dictionary,bool pedestrian) {
+        RwMemory mem{bytes.data(),static_cast<uint32>(bytes.size())};
+        auto* stream=RwStreamOpen(rwSTREAMMEMORY,rwSTREAMREAD,&mem);
+        if(!stream)return false;
+        if(dictionary){
+            if(RwStreamFindChunk(stream,rwID_TEXDICTIONARY,nil,nil))
+                textures=RwTexDictionaryGtaStreamRead(stream);
+        }else if(RwStreamFindChunk(stream,rwID_CLUMP,nil,nil)){
+            mesh=RpClumpStreamRead(stream);
+            if(mesh && pedestrian && RwStreamFindChunk(stream,rwID_CLUMP,nil,nil))lod=RpClumpStreamRead(stream);
+        }
+        RwStreamClose(stream,&mem);
+        return dictionary ? textures!=nullptr : mesh!=nullptr;
+    }
+    bool compatible(CPedModelInfo* ped) {
+#ifdef PED_SKIN
+        if(!!IsClumpSkinned(mesh)!=!!IsClumpSkinned(ped->m_clump))return false;
+        if(IsClumpSkinned(mesh)){
+            const auto* a=GetAnimHierarchyFromClump(ped->m_clump);
+            const auto* b=GetAnimHierarchyFromClump(mesh);
+            if(!a || !b || a->numNodes!=b->numNodes)return false;
+            for(int i=0;i<a->numNodes;++i)
+                if(a->nodeInfo[i].id!=b->nodeInfo[i].id || a->nodeInfo[i].flags!=b->nodeInfo[i].flags)return false;
+        }
+#endif
+        return true;
+    }
+    void install(int id) {
+        if(textures){
+            auto& target=CTxdStore::GetSlot(id-STREAM_OFFSET_TXD)->texDict;
+            if(RwTexDictionaryGetCurrent()==target)RwTexDictionarySetCurrent(textures);
+            std::swap(textures,target);
+            return;
+        }
+        auto* info=CModelInfo::GetModelInfo(id);
+        GeometryMap replacements;
+        if(info->IsSimple()) {
+            InitClump(mesh);
+            auto* model=static_cast<CSimpleModelInfo*>(info);
+            struct Context { CSimpleModelInfo* model; GeometryMap* changes; } ctx{model,&replacements};
+            RpClumpForAllAtomics(mesh,[](RpAtomic* atomic,void* data){
+                auto& ctx=*static_cast<Context*>(data);
+                auto* name=GetFrameNodeName(RpAtomicGetFrame(atomic));
+                const auto frame=key(name?name:"");
+                auto pos=frame.rfind("_l");
+                int n=pos==std::string::npos?0:std::atoi(frame.c_str()+pos+2);
+                if(n<0 || n>=ctx.model->m_numAtomics || !ctx.model->m_atomics[n])return atomic;
+                auto* target=ctx.model->m_atomics[n];
+                // Let the same registered callbacks process a fresh source mesh.
+                ctx.model->SetAtomic(n,atomic);
+                ctx.model->m_atomics[n]=target;
+                ctx.model->RemoveTexDictionaryRef();
+                (*ctx.changes)[RpAtomicGetGeometry(target)]=RpAtomicGetGeometry(atomic);
+                RpAtomicSetGeometry(target,RpAtomicGetGeometry(atomic),0);
+                return atomic;
+            },&ctx);
+            rebindInstances(id,replacements);
+        }else if(info->GetModelType()==MITYPE_VEHICLE) {
+            auto* model=static_cast<CVehicleModelInfo*>(info);
+            CVehicleModelInfo previous=*model;
+            InitClump(mesh);
+            model->SetClump(mesh);
+            mesh=nullptr;
+            mapClump(previous.m_clump,model->m_clump,replacements);
+            for(int i=0;i<model->m_numComps && i<previous.m_numComps;++i)
+                replacements[RpAtomicGetGeometry(previous.m_comps[i])]=RpAtomicGetGeometry(model->m_comps[i]);
+            rebindInstances(id,replacements);
+            previous.DeleteRwObject();
+        }else if(info->GetModelType()==MITYPE_PED) {
+            auto* model=static_cast<CPedModelInfo*>(info);
+            CPedModelInfo previous=*model;
+            model->m_hitColModel=nullptr;
+#ifdef PED_SKIN
+            model->m_head=model->m_lhand=model->m_rhand=nullptr;
+#endif
+            model->SetClump(mesh);
+            mesh=nullptr;
+            if(lod) {
+                InitClump(lod);
+                int count=0;
+                RpClumpForAllAtomics(lod,[](RpAtomic* a,void* n){++*static_cast<int*>(n);return a;},&count);
+                if(count<=16)model->SetLowDetailClump(lod);
+            }
+            mapClump(previous.m_clump,model->m_clump,replacements);
+            rebindInstances(id,replacements);
+            previous.DeleteRwObject();
+        }
+    }
+};
+// Decode every referenced replacement before releasing resident data. Models
+// with an incompatible skeleton retain their old rig until the last user exits.
+static bool refreshResident(std::set<int>& models,Index& next,const fs::path& base,bool all=false) {
+    std::map<int,std::string> names;
+    std::set<std::string> stock;
+    for(int id:models) {
+        if(!CStreaming::HasModelLoaded(id) || !CStreaming::ms_aInfoForModel[id].GetCdSize())continue;
+        if(id>=STREAM_OFFSET_TXD){
+            if(!CTxdStore::GetNumRefs(id-STREAM_OFFSET_TXD))continue;
+            names[id]=key(CTxdStore::GetTxdName(id-STREAM_OFFSET_TXD))+".txd";
+        }else{
+            auto* mi=CModelInfo::GetModelInfo(id);
+            if(!mi || (!all && !mi->GetNumRefs()) || !mi->GetRwObject() ||
+               !(mi->IsSimple() || mi->GetModelType()==MITYPE_VEHICLE || mi->GetModelType()==MITYPE_PED))continue;
+            names[id]=key(mi->GetModelName())+".dff";
+        }
+        if(!next.count(names[id]))stock.insert(names[id]);
+    }
+    Index fallback;
+    if(!stock.empty())image(fallback,base/"models/gta3.img",&stock);
+    std::map<int,Resident> ready;
+    for(auto it=names.rbegin();it!=names.rend();++it) {
+        const auto id=it->first;
+        auto& source=next.count(it->second)?next:fallback;
+        auto bytes=source.find(it->second);
+        if(bytes==source.end()){
+            if(all)return false;
+            continue;
+        }
+        auto& entry=ready[id];
+        if(id>=STREAM_OFFSET_TXD){
+            if(!entry.decode(bytes->second,true,false))return false;
+            continue;
+        }
+        auto* model=CModelInfo::GetModelInfo(id);
+        const auto dict=ready.find(model->GetTxdSlot()+STREAM_OFFSET_TXD);
+        auto* old=RwTexDictionaryGetCurrent();
+        if(dict!=ready.end())RwTexDictionarySetCurrent(dict->second.textures);
+        else CTxdStore::SetCurrentTxd(model->GetTxdSlot());
+        const bool ped=model->GetModelType()==MITYPE_PED;
+        bool ok=entry.decode(bytes->second,false,ped && id!=MI_PLAYER);
+        RwTexDictionarySetCurrent(old);
+        if(!ok)return false;
+        if(ped && !entry.compatible(static_cast<CPedModelInfo*>(model)))ready.erase(id);
+    }
+    for(auto it=ready.rbegin();it!=ready.rend();++it){
+        it->second.install(it->first);
+        models.erase(it->first);
+        delayed.erase(it->first);
+    }
+    return true;
+}
+static fs::path launchLayers() {
+    const fs::path classic="collection-live/classic-base";
+    const auto base=fs::is_directory(classic)?classic:fs::path(".");
+    if(!generation){
+        original=layers(base);
+        current=original;
+        ++generation;
+    }
+    return base;
+}
+// A pure creation callback has no files to recompose. Read the active
+// source meshes, never a previously edited instance, on both switch edges.
+static bool refreshHook(const char* target) {
+    if(FrontEndMenuManager.m_bGameNotLoaded)return true;
+    CFileMgr::SetDir("");
+    CStreaming::FlushChannels();
+    std::set<int> models;
+    if(*target=='*') {
+        for(int i=0;i<MODELINFOSIZE;++i) {
+            auto* mi=CModelInfo::GetModelInfo(i);
+            if(mi && mi->GetModelType()==MITYPE_VEHICLE && CStreaming::HasModelLoaded(i))models.insert(i);
+        }
+    }else{
+        const int id=slot(std::string(target)+".dff",false);
+        if(id>=0 && CStreaming::HasModelLoaded(id))models.insert(id);
+    }
+    if(models.empty())return true;
+    const auto base=launchLayers();
+    const int count=int(models.size());
+    if(!refreshResident(models,current,base,true) || !models.empty())return false;
+    edits=count;
+    return true;
+}
+static bool select(const fs::path& root,bool placement,bool vehicles,bool radar,const char* target=nullptr) {
+    const auto base=launchLayers();
+    placements=0;
     Index next=layers(root);
     std::set<std::string> changed, stock;
     for(auto& p:current)if(!next.count(p.first))changed.insert(p.first);
@@ -301,7 +587,7 @@ static bool select(const fs::path& root,bool placement,bool vehicles,bool radar)
     }
     Index fallback;
     for(auto& name:changed)if(!next.count(name) && original.count(name))stock.insert(name);
-    if(!stock.empty())image(fallback,"models/gta3.img",&stock);
+    if(!stock.empty())image(fallback,base/"models/gta3.img",&stock);
     const auto folder=fs::path("collection-live")/"beta-stream";
     fs::create_directories(folder);
     auto prepared=files;
@@ -312,15 +598,20 @@ static bool select(const fs::path& root,bool placement,bool vehicles,bool radar)
             prepared.erase(name);
             continue;
         }
+        // Do not overwrite any file still bound by the running generation.
         auto path=folder/name;
+        if(prepared.count(name) && prepared.at(name)==path.string()){
+            fs::create_directories(folder/"next");
+            path=folder/"next"/name;
+        }
         write(path,it!=next.end()?it->second:fallback.at(name));
         prepared[name]=path.string();
     }
     const bool playing=!FrontEndMenuManager.m_bGameNotLoaded;
-    Index col;
-    if(placement||vehicles) {
-        if(previousCol[vehicles].empty())previousCol[vehicles]=colData(".",vehicles);
-        col=colData(root,vehicles,placement && playing);
+    Index col[2];
+    for(bool cars:{false,true})if(cars?vehicles:placement) {
+        if(previousCol[cars].empty())previousCol[cars]=colData(base,cars);
+        col[cars]=colData(root,cars,!cars && playing);
     }
     std::map<int,int> pinned;
     lastRoot=root;
@@ -345,15 +636,21 @@ static bool select(const fs::path& root,bool placement,bool vehicles,bool radar)
             int id=slot(name,false);
             if(id>=0) models.insert(id);
         }
-        // Simple models include permanent wheel templates. Evicting those
-        // while reloading a district leaves the next vehicle with no wheel.
-        if(placement) BetaStaticSlots(models);
+        if(target && *target!='*'){
+            int affected=slot(std::string(target)+".dff",false);
+            if(affected>=0)models.insert(affected);
+        }
         for(int i=0;i<MODELINFOSIZE;++i) {
             auto* mi=CModelInfo::GetModelInfo(i);
             if(!mi || !CStreaming::HasModelLoaded(i))continue;
-            if(models.count(mi->GetTxdSlot()+STREAM_OFFSET_TXD))
+            if(models.count(mi->GetTxdSlot()+STREAM_OFFSET_TXD) ||
+               ((vehicles || (target && *target=='*')) && mi->GetModelType()==MITYPE_VEHICLE))
                 models.insert(i);
         }
+        if(!refreshResident(models,next,base))return false;
+        // Only map slots may be evicted here. Permanent wheel templates
+        // must still exist when a vehicle is recreated.
+        if(placement)BetaStaticSlots(models);
         for(int i:models){
             if(!CStreaming::HasModelLoaded(i))continue;
             const auto flags=CStreaming::ms_aInfoForModel[i].m_flags;
@@ -361,7 +658,8 @@ static bool select(const fs::path& root,bool placement,bool vehicles,bool radar)
             else if(flags & STREAMFLAGS_CANT_REMOVE)pinned[i]=flags;
         }
         if(placement && !BetaLivePlacement(root.string().c_str()))return false;
-        if(placement||vehicles)updateCol(col,vehicles);
+        if(vehicles)updateCol(col[1],true);
+        if(placement)updateCol(col[0],false);
         if(placement) {
             BetaLivePlacementFinish();
             // CGame::aDatFile is only read by LoadCollisionFromDatFile.

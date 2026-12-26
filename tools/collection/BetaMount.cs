@@ -16,6 +16,7 @@ namespace GtaCollection
         const string Receipt = ".beta-inputs";
         const string Marker = "Collection Beta mount 1";
         readonly string root;
+        readonly bool liveLayer;
         string key;
         internal bool Started;
         internal readonly Dictionary<string,string> Streams = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
@@ -44,8 +45,16 @@ namespace GtaCollection
             }
         }
 
-        // A live composition is a disposable sibling of the locked session.
-        // It must never enter save recovery or delete any other mount.
+        // A live reader uses the identical streaming rules but never opens,
+        // invalidates or recovers a launch mount.
+        internal BetaMount(string emptyLayer)
+        {
+            if (Directory.Exists(emptyLayer)) throw new IOException("Live layer already exists.");
+            liveLayer = true;
+            root = emptyLayer;
+            Directory.CreateDirectory(root);
+        }
+
         internal BetaMount(string folder, string edition)
         {
             root = folder;
@@ -79,6 +88,9 @@ namespace GtaCollection
         {
             string live = Path.Combine(root, "collection-live");
             if (!Directory.Exists(live)) return;
+#if INTEGRATED_BETA
+            Collection.ClearLiveLayers(root);
+#endif
             foreach (string name in new[] { "beta-options", "priority", "beta-stream", "pack-beta-audio", "pack-beta-sounds" })
             {
                 // Audio decoders can keep these banks open until process exit.
@@ -304,14 +316,38 @@ namespace GtaCollection
 
         internal void ResetStreams()
         {
-            foreach (var file in Streams.Values) File.Delete(file);
+            // Only directory entries owned by this mount can be removed.
+            if (Directory.Exists(StreamFolder))
+                foreach (var name in Streams.Keys) File.Delete(Path.Combine(StreamFolder, name));
             Streams.Clear();
+        }
+
+        internal void PublishSources()
+        {
+            if (!liveLayer) throw new InvalidOperationException("Expected a live layer.");
+            var rows = Streams.Where(pair => !pair.Value.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase))
+                .Select(pair => pair.Key + "\t" + pair.Value);
+            File.WriteAllLines(Path.Combine(root, "collection-stream-sources.txt"), rows, new UTF8Encoding(false));
         }
 
         internal void Stream(string name, string source, List<FileStream> handles)
         {
-            if (Streams.Count == 0) Directory.CreateDirectory(StreamFolder);
             string target = Path.Combine(StreamFolder, name);
+            // Native readers take a complete, fresh index of the actual winners
+            // every time. Only generated textures and extracted meshes depend on
+            // temporary files and need links inside the published layer.
+            if (liveLayer && !source.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!Path.IsPathRooted(source) || source.IndexOfAny(new[] {'\t','\r','\n'}) >= 0 ||
+                    (File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException("Invalid live model source " + source);
+                string previousSource;
+                if (Streams.TryGetValue(name, out previousSource) &&
+                    String.Equals(previousSource, target, StringComparison.OrdinalIgnoreCase)) File.Delete(target);
+                Streams[name] = source;
+                return;
+            }
+            if (liveLayer || Streams.Count == 0) Directory.CreateDirectory(StreamFolder);
             if (!previous.Remove(name) || !KeepLink(source, target, handles))
             {
                 File.Delete(target);

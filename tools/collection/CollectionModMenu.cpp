@@ -140,6 +140,18 @@ wchar* CollectionModMenu::NativeCaption(const char* key, wchar* text, bool right
 #endif
 
 #ifdef INTEGRATED_BETA
+#include "RncPlugin.h"
+static bool BetaSimpleSwitch(const std::string& id)
+{
+    static const std::string direct[] = {
+        "valkyrie-trainer-settings", "vehicle-dynamics", "rc-vehicle-antennas",
+        "fusionfix-re3", "extended-manual-reload", "pixelgfx", "e3-player",
+        "e3-fonts", "beta-blips", "e3-hud", "beta-menu-colours",
+        "beta-no-camera-shake", "beta-pager-help", "beta-credits", "beta-scene-skip",
+        "pack-beta-interface", "valkyrie-buskers"
+    };
+    return std::find(std::begin(direct),std::end(direct),id)!=std::end(direct);
+}
 #include "BetaLive.inc"
 #endif
 #ifdef CUSTOM_FRONTEND_OPTIONS
@@ -682,8 +694,7 @@ void RefreshCharacterSelection(bool defaultModelChanged)
 void ApplySwitch(re3mod::CollectionMod& mod)
 {
 #ifdef INTEGRATED_BETA
-    // A provider with launch priority zero was excluded from the live set.
-    if(!mod.initialPriority || BetaLive::requiresRestart(mod.id)) return;
+    if(mod.enabled && !RncPlugin::available(mod.id.c_str())) return;
     if(BetaLive::supported(mod.id)) {
         if(BetaLive::apply(mod.id,mod.enabled)) {
             if(mod.id=="pack-beta-cast") SkinSwitches()=AppearanceSwitches();
@@ -888,9 +899,9 @@ void ApplySwitch(re3mod::CollectionMod& mod)
             !std::filesystem::is_regular_file(root / "data/pagerhelp.dat")) return;
         CollectionFeatures::BetaPagerHelpEnabled() = mod.enabled;
     }
-    else if (mod.id == "beta-credits" && CollectionFeatures::BetaStory())
+    else if (mod.id == "beta-credits")
         CollectionFeatures::BetaCredits() = mod.enabled;
-    else if (mod.id == "beta-scene-skip" && CollectionFeatures::BetaStory())
+    else if (mod.id == "beta-scene-skip")
         CollectionFeatures::BetaSceneSkip() = mod.enabled;
     else if (mod.id == "pack-beta-loading") {
         if (!StoryLoadingSwitch::Select(profile.root, mod.enabled)) return;
@@ -1074,6 +1085,7 @@ void ToggleMod(int8 action)
         }
     }
 #ifdef INTEGRATED_BETA
+    if(!mod.enabled && !RncPlugin::available(mod.id.c_str()))return;
     if(!mod.enabled && (mod.id=="e3-ambient-occlusion" || mod.id=="pixelgfx") &&
        FrontEndMenuManager.m_nPrefsMSAALevel) return;
     if(!mod.enabled && mod.id=="e3-ambient-occlusion" && !CollectionBetaAoSupported())return;
@@ -1088,6 +1100,7 @@ void ToggleMod(int8 action)
         }
     }
     const int oldPriority = mod.priority;
+    const bool previousState = mod.enabled;
     if (!mod.enabled && !mod.priority) mod.priority = 50;
     mod.enabled = !mod.enabled;
     if (!profile.Write()) {
@@ -1101,10 +1114,10 @@ void ToggleMod(int8 action)
 #ifdef INTEGRATED_BETA
     // Do not save an unsuccessful hot change as enabled. The only intentional
     // difference between requested and applied state is the pending script.
-    if(mod.initialPriority && BetaLive::supported(mod.id) && mod.applied != mod.enabled &&
+    if((mod.applied != mod.enabled || (replaced && replaced->applied != replaced->enabled)) &&
        !(mod.id=="iii-beta-demo" && BetaLiveScriptPending())) {
         std::ofstream("live-errors.txt",std::ios::app) << mod.id << " apply failed\n";
-        mod.enabled = mod.applied;
+        mod.enabled = previousState;
         mod.priority = oldPriority;
         if(replaced)replaced->enabled = true;
         if(profile.Write()){
@@ -1133,6 +1146,12 @@ void ChangePriority(int8 action)
         }
     } else if (!profile.Write()) {
         mod.priority = old;
+    } else if (mod.enabled && BetaLive::supported(mod.id) && !BetaLive::apply(mod.id,true)) {
+        // Resolve once more using the previous priorities. The composer reads
+        // the complete transaction, including all earlier menu edits.
+        mod.priority = old;
+        if(!profile.Write() || !BetaLive::apply(mod.id,true))
+            std::ofstream("live-errors.txt",std::ios::app) << mod.id << " priority rollback failed\n";
     }
 }
 #endif
@@ -1307,7 +1326,6 @@ bool CollectionVerifyLiveSwitches(bool frontend)
     if (!menuApi || mods.empty()) { log << "FAIL missing native catalog\n"; return false; }
     bool ok = true;
     static std::vector<std::string> exercised;
-    static unsigned restartChecks;
     auto toggle = [&](re3mod::CollectionMod& mod) {
         const int previous = selectedMod;
         const bool requested = !mod.enabled;
@@ -1343,6 +1361,45 @@ bool CollectionVerifyLiveSwitches(bool frontend)
         cycle(id, [&](bool expected) { return expected == value; });
     };
     using namespace CollectionFeatures;
+#ifdef INTEGRATED_BETA
+    if (Enabled("GTA_COLLECTION_CLASSIC")) {
+        if (frontend) return true;
+        log << "pid=" << GetCurrentProcessId() << std::endl;
+        flag("e3-hud", BetaHud());
+        flag("extended-manual-reload", ManualReload());
+        flag("beta-scene-skip", BetaSceneSkip());
+        flag("vehicle-dynamics", VehicleDynamicsEnabled());
+        cycle("valkyrie-buskers", [](bool expected) {
+            const auto& owners = SkinSwitches().enabled;
+            auto current = owners.find("valkyrie-buskers");
+            return current != owners.end() && current->second == expected;
+        });
+        cycle("beta-door-cover", [](bool expected) {
+            return BetaVisualMatches("beta-door-cover", expected);
+        });
+        cycle("beta-gold-bullion", [](bool expected) {
+            return BetaLive::modelChangeMatches("beta-gold-bullion", expected);
+        });
+        cycle("e3-handling", [](bool expected) {
+            return mod_HandlingManager.GetHandlingData(HANDLING_PATRIOT)->Flags ==
+                   (expected ? 0x4003u : 0x4103u);
+        });
+        auto row = std::find_if(mods.begin(),mods.end(),[](const auto& m){return m.id=="beta-door-cover";});
+        if (row != mods.end() && !row->enabled && row->priority == 50) {
+            int before = selectedMod;
+            selectedMod = int(row - mods.begin());
+            ok &= toggle(*row);
+            ChangePriority(FEOPTION_ACTION_RIGHT);
+            ok &= row->priority == 51 && row->enabled && BetaVisualMatches(row->id.c_str(),true);
+            ChangePriority(FEOPTION_ACTION_SELECT);
+            ok &= row->priority == 50 && toggle(*row) && !row->enabled && BetaVisualMatches(row->id.c_str(),false);
+            selectedMod = before;
+            log << "priority 50-51-50 " << (ok ? "PASS" : "FAIL") << std::endl;
+        }
+        log << (ok ? "PASS" : "FAIL") << std::endl;
+        return ok && bool(log);
+    }
+#endif
     if (!liveVerificationPending) {
     if (!checkedMenu) {
         log << "pid=" << GetCurrentProcessId() << std::endl;
@@ -1378,10 +1435,11 @@ bool CollectionVerifyLiveSwitches(bool frontend)
 #endif
     flag("beta-no-camera-shake", BetaNoCameraShake());
     flag("beta-pager-help", BetaPagerHelpEnabled());
-    if (BetaStory()) {
+    if (std::any_of(mods.begin(), mods.end(), [](const auto& m) { return m.id=="beta-scene-skip"; }))
         flag("beta-scene-skip", BetaSceneSkip());
-        if (std::any_of(mods.begin(), mods.end(), [](const auto& m) { return m.id == "beta-credits"; }))
-            flag("beta-credits", BetaCredits());
+    if (std::any_of(mods.begin(), mods.end(), [](const auto& m) { return m.id=="beta-credits"; }))
+        flag("beta-credits", BetaCredits());
+    if (BetaStory()) {
         cycle("pack-beta-loading", [&](bool expected) {
             // Repeat one slot deliberately to exercise cache invalidation.
             auto* picture = LoadSplash("loadsc10");
@@ -1445,8 +1503,7 @@ bool CollectionVerifyLiveSwitches(bool frontend)
     });
     if (!ok) {log << "FAIL initial switches" << std::endl;return false;}
     }
-    // Visit every remaining item. An accepted preference with the old
-    // consumer still in use must keep its restart marker in both directions.
+    // A saved preference alone is insufficient. Verify the live reader in both directions.
     for (auto& entry : mods) {
         if (std::find(exercised.begin(), exercised.end(), entry.id) != exercised.end()) continue;
         const bool original = entry.enabled;
@@ -1478,6 +1535,7 @@ bool CollectionVerifyLiveSwitches(bool frontend)
                 return valid;
             }
             auto observed=[&]() {
+                if(BetaLive::modelChange(entry.id))return BetaLive::modelChangeMatches(entry.id,entry.enabled);
                 if(entry.id=="pack-beta-city")return BetaLive::cityMatches(entry.enabled);
                 if(entry.id=="beta-paramedic" || entry.id=="pack-beta-story-cars" || entry.id=="iii-beta-demo")
                     return BetaLiveScriptPending() || BetaLiveScriptReady();
@@ -1527,29 +1585,12 @@ bool CollectionVerifyLiveSwitches(bool frontend)
             return back;
         }
 #endif
-        // Only declared restart rows may defer a change. A broken live
-        // handler must fail even when the menu successfully writes its INI.
-#ifdef INTEGRATED_BETA
-        if (!betaComposer || !BetaLive::requiresRestart(entry.id)) {
-            log << entry.id << " FAIL unobserved switch" << std::endl;
-            return false;
-        }
-#endif
-        const bool saved = entry.applied == original && toggle(entry);
-        const bool pending = saved && entry.applied == original && entry.enabled != entry.applied;
-        const bool restored = saved && toggle(entry) && entry.enabled == original && entry.applied == original;
-        log << entry.id << " saved=" << saved << " pending=" << pending << " restored=" << restored
-            << (pending && restored ? " RESTART" : " FAIL") << std::endl;
-        if (!pending || !restored) return false;
-        // Later live rows yield to the renderer across multiple frames.
-        // Do not repeatedly toggle earlier rows on every resumed frame.
-        exercised.emplace_back(entry.id);
-        ++restartChecks;
+        log << entry.id << " FAIL unobserved switch" << std::endl;
+        return false;
     }
     liveVerificationPending=false;
     if (!Enabled("BETA_EFFECTS_ONLY") && exercised.size() != mods.size()) ok = false;
     log << (ok ? "PASS" : "FAIL");
-    if (restartChecks) log << " pending_restart=" << restartChecks;
     log << std::endl;
     return ok && bool(log);
 }
@@ -1736,9 +1777,13 @@ const char* CollectionModMenu::DependencyHint(const char* name)
         if(m.id=="e3-ambient-occlusion" && !CollectionBetaAoSupported())return "Depth textures unavailable";
         if(m.id=="iii-beta-demo" && BetaLiveScriptPending())return "Applies on New Game";
 #endif
+#ifndef INTEGRATED_BETA
         if (m.priority != m.initialPriority) return "Restart to apply priority";
         if (m.enabled != m.applied)
             return m.id == "world-city" ? "Relaunch to load the selected city layout" : "Restart to apply";
+#else
+        if (m.enabled != m.applied) return "Change failed";
+#endif
         return "No pending change";
     }
     return "";
@@ -1746,6 +1791,10 @@ const char* CollectionModMenu::DependencyHint(const char* name)
 
 void CollectionModMenu::DrawMarks(const char* key, const wchar* label, float x, float y)
 {
+#ifdef INTEGRATED_BETA
+    // An incompatible mission has its own new-game confirmation.
+    return;
+#else
     if (!key || std::strncmp(key, "ML_FMY", 6) || !label) return;
     auto match = std::find_if(mods.begin(), mods.end(), [&](const auto& m) {
         size_t i = 0;
@@ -1764,6 +1813,7 @@ void CollectionModMenu::DrawMarks(const char* key, const wchar* label, float x, 
         for (int col = 0; col < 7; ++col)
             if (glyph[row] & (1u << (6 - col)))
                 CSprite2d::DrawRect(CRect(x + col*unit, y + row*unit, x + (col+1)*unit, y + (row+1)*unit), color);
+#endif
 }
 
 bool CollectionModMenu::IsOffRow(int screen, const char* key)

@@ -1,0 +1,60 @@
+"""Run a synthetic x64 loader with no player, renderer or game files."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+
+from standalone.plugins import MODULES, PAYLOADS, SOURCE
+from tools.collection.build import scan_defender
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class NativePlugins(unittest.TestCase):
+    def test_module_inventory(self):
+        self.assertEqual(len(PAYLOADS), len(set(PAYLOADS.values())))
+        for stem, (folder, component) in MODULES.items():
+            self.assertRegex(stem, r"^[A-Za-z][A-Za-z0-9]+$")
+            self.assertEqual(PAYLOADS[f"modloader/{folder}/{stem}.asi"], component)
+            self.assertTrue((SOURCE / (stem + ".cpp")).is_file())
+
+    @unittest.skipUnless(os.name == "nt", "MSVC x64")
+    def test_modules_are_the_providers(self):
+        vswhere = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
+        if not vswhere.is_file():
+            self.skipTest("Visual Studio discovery unavailable")
+        flags = subprocess.CREATE_NO_WINDOW
+        setup = subprocess.check_output([vswhere, "-latest", "-products", "*", "-requires",
+            "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-find", r"VC\Auxiliary\Build\vcvars64.bat"],
+            text=True, creationflags=flags).strip()
+        if not setup:
+            self.skipTest("C++ tools unavailable")
+        with TemporaryDirectory() as work:
+            folder = Path(work)
+            paths = {}
+            rows = []
+            build = [f'call "{setup}" >nul']
+            compile_flags = f'cl /nologo /std:c++17 /EHsc /MT /I"{SOURCE}" /I"{ROOT}/tools/collection"'
+            for module in ("ManualReload", "BetaHud"):
+                label, component = MODULES[module]
+                path = Path("modloader") / label / (module + ".asi")
+                rows.append(f'{{"{module}","{component}",L"{path.as_posix()}"}},')
+                dest = paths[module] = folder / path
+                dest.parent.mkdir(parents=True)
+                build.append(compile_flags + f' /LD /DRNC_PLUGIN_NAME=\\"{module}\\" '
+                             f'"{SOURCE}/{module}.cpp" /Fe:"{dest}"')
+            (folder / "RncPlugins.inc").write_text("\n".join(rows))
+            shutil.copyfile(SOURCE / "RncPlugin.cpp", folder / "RncPlugin.cpp")
+            build.append(compile_flags + f' RncPlugin.cpp "{ROOT}/tests/NativePlugins.cpp" /Fe:probe.exe')
+            subprocess.run(" && ".join(build), cwd=work, shell=True, check=True, creationflags=flags)
+            scan_defender(folder)
+            def run(*args):
+                subprocess.run([folder / "probe.exe", *args], cwd=ROOT, timeout=15,
+                               check=True, creationflags=flags)
+            run()
+            paths["ManualReload"].unlink()
+            run("missing")
+            shutil.copyfile(paths["BetaHud"], paths["ManualReload"])
+            run("wrong-identity")

@@ -638,7 +638,7 @@ class LiveEngineTest(unittest.TestCase):
         self.assertRegex(source("prepare_gta2000.py"),
                          r"(?s)if integrated_beta:\s+from tools.collection.direct_beta .*?"
                          r"add_verification\(engine_root\).*?patch_live\(engine_root\)")
-        self.assertIn('#ifdef INTEGRATED_BETA\n#include "BetaLive.inc"', self.menu)
+        self.assertRegex(self.menu, r'(?s)#ifdef INTEGRATED_BETA\n#include "RncPlugin.h".*?BetaSimpleSwitch.*?#include "BetaLive.inc"')
         launcher = source("Collection.cs")
         self.assertLess(launcher.index("if (DirectBeta.Verify) return 0;"),
                         launcher.index("CollectionModProfile.Commit("))
@@ -741,13 +741,12 @@ class LiveEngineTest(unittest.TestCase):
         self.assertIn("BetaLive::transactions==prior+1", compact)
         self.assertIn("BetaLive::transactions==prior+2", compact)
         self.assertIn("!BetaLiveScriptPending()&&observed()", compact)
-        self.assertIn("if(!betaComposer||!BetaLive::requiresRestart(entry.id))", compact)
-        self.assertIn("if(!pending||!restored)returnfalse;", compact)
-        self.assertIn("exercised.emplace_back(entry.id);++restartChecks;", compact)
+        self.assertIn("FAIL unobserved switch", smoke)
+        self.assertNotIn("requiresRestart", self.files["BetaLive.inc"] + smoke)
+        self.assertNotIn("pending_restart=", smoke)
         self.assertIn("exercised.size()!=mods.size()", compact)
-        self.assertIn(" pending_restart=", smoke)
-        restart = self.files["BetaLive.inc"].split("static bool requiresRestart(", 1)[1].split("};", 1)[0]
-        self.assertEqual(len(set(re.findall(r'"([^"]+)"', restart))), 16)
+        self.assertIn("BetaLive::modelChangeMatches(entry.id,entry.enabled)", compact)
+        self.assertIn("!BetaLive::apply(mod.id,true)", self.menu)
         self.assertIn("BetaLive::cityMatches(entry.enabled)", smoke)
         self.assertIn("BetaLiveAudioMatches(", smoke)
         self.assertIn("BetaLiveAnimationMatches(", smoke)

@@ -19,6 +19,7 @@ namespace GtaCollection
         static readonly string Mods = Path.Combine(Root, "modloader");
         static readonly string[] Links = { "Demo.lnk", "GTA III Beta.lnk" };
         static readonly string[] Modes = { "--demo", "--story" };
+        internal static readonly HashSet<string> MissingPlugins = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
         static extern bool CreateHardLink(string link, string existing, IntPtr reserved);
@@ -90,13 +91,50 @@ namespace GtaCollection
 
         internal static void Stage(string cache, XElement map)
         {
+            // Optional code stays with the mod in the installed library. Never
+            // let stale cache contents reactivate a removed provider.
+            MissingPlugins.Clear();
+            var nativeFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            const string pixel = "modloader/PixelGFX/PixelGFX.asi";
+            if (map.Elements("file").Any(row => (string)row.Attribute("src") == pixel) &&
+                !File.Exists(BetaAssets.CheckedPath(Root, pixel))) MissingPlugins.Add("pixelgfx");
+            foreach (var plugin in map.Elements("native"))
+            {
+                string path = BetaAssets.CheckedPath(Root, (string)plugin.Attribute("path"));
+                nativeFiles.Add(path);
+                if (!File.Exists(path)) MissingPlugins.Add((string)plugin.Attribute("id"));
+                else if (!String.Equals(Hash(path), (string)plugin.Attribute("sha"), StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Unverified program file " + path);
+            }
             foreach (XElement dir in map.Elements("directory"))
                 Directory.CreateDirectory(BetaAssets.CheckedPath(cache, (string)dir.Attribute("path")));
             var packageFiles = new BetaAssets.LayoutFiles(Root);
             var cacheFiles = new BetaAssets.LayoutFiles(cache);
+            foreach (XElement item in map.Elements("metadata"))
+            {
+                string path = (string)item.Attribute("path");
+                if (!new[] { "mod.xml", "collection-pack.xml", "bundled-mods.xml", "original-files.xml" }
+                    .Contains(Path.GetFileName(path))) throw new InvalidDataException("Invalid registration " + path);
+                var target = cacheFiles.Resolve(path);
+                string expected = (string)item.Attribute("sha");
+                if (target.Exists && Hash(target.FullName) == expected) continue;
+                Directory.CreateDirectory(target.DirectoryName);
+                string temp = target.FullName + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    File.WriteAllBytes(temp, Convert.FromBase64String(item.Value));
+                    if (Hash(temp) != expected) throw new InvalidDataException("Changed registration " + path);
+                    // A previous cache entry may be a hard link to an older installation.
+                    if (target.Exists) File.Replace(temp, target.FullName, null);
+                    else File.Move(temp, target.FullName);
+                }
+                finally { if (File.Exists(temp)) File.Delete(temp); }
+            }
             foreach (XElement file in map.Elements("file"))
             {
                 string relative = (string)file.Attribute("src");
+                if (MissingPlugins.Contains("pixelgfx") &&
+                    relative.StartsWith("modloader/PixelGFX/", StringComparison.OrdinalIgnoreCase)) continue;
                 var source = packageFiles.Resolve(relative);
                 string expected = (string)file.Attribute("sha");
                 if (!relative.Contains("/"))
@@ -110,6 +148,7 @@ namespace GtaCollection
 
             var reserved = new HashSet<string>(map.Elements("mod").Select(m => (string)m.Attribute("name")),
                                                StringComparer.OrdinalIgnoreCase);
+            if (map.Elements("file").Any(row => (string)row.Attribute("src") == pixel)) reserved.Add("PixelGFX");
             string library = BetaAssets.CheckedPath(cache, "modloader");
             var owned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             Plain(Mods);
@@ -122,6 +161,7 @@ namespace GtaCollection
                 if (InternalFolder(name)) throw new IOException("Choose a different add-on name for " + name);
                 foreach (string file in LooseFiles(dir))
                 {
+                    if (nativeFiles.Contains(file)) continue; // already verified in its own folder
                     string rel = file.Substring(Mods.Length + 1);
                     string path = rel.Replace('\\', '/');
                     Mount(looseFiles.Resolve(path), addOns.Resolve(path), null);
@@ -321,6 +361,14 @@ namespace GtaCollection
                 "c126316f7478eaff1ad8087702eda5930f2400187b9c8b3592219c34f6632780")
                 throw new InvalidDataException("Unexpected verification renderer.");
             Environment.SetEnvironmentVariable("GTA_COLLECTION_VERIFY_DXVK", dxvk ? "1" : "0");
+            string redux = BetaAssets.CheckedPath(Root, "cleo_redux64.asi");
+            if (File.Exists(redux))
+            {
+                if (Hash(redux) != "8a43adb99c0da24c25003c0998798fee6756631fcb4e9a1118eb19eac47c64bb" ||
+                    Hash(BetaAssets.CheckedPath(Root, "re3.pdb")) != (string)map.Attribute("symbols"))
+                    throw new InvalidDataException("CLEO Redux needs the matching x64 runtime and re3.pdb.");
+            }
+            Environment.SetEnvironmentVariable("GTA_COLLECTION_CLEO", File.Exists(redux) ? redux : null);
             return play(profileArgs.ToArray());
         }
     }
