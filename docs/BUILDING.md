@@ -55,7 +55,28 @@ Use the private Collection installation for **$collection** and the [pinned titl
 
 [Source preparation](../standalone/source.py) compiles the game, Mod Loader and eight plugins and records their hashes and source revision in **compiled.json**. Keep this local record with the ZIP, SHA-256 sidecar and per-file manifest. The [packager](../standalone/build.py) requires all ten outputs. It uses the repository preset and reads mod assets, the trainer and required runtime libraries from the locked archive. It checks Defender Antivirus and real-time protection before and after each scan, scans the complete staging folder and compares its contents before ZIP creation. A passing build is only a private candidate. Follow the [release checklist](../PUBLISHING.md) and stop on any detection.
 
+### Windows updater
+
+Build the separate Windows x64 app from the repository root with the .NET Framework compiler.
+
+~~~powershell
+.\standalone\updater\build.ps1 -OutputDirectory "$env:TEMP\Race-n-Chase-Updater"
+python -B -m unittest discover -s tests -p "test*update*.py"
+~~~
+
+Distribute `Race-n-Chase-Updater.exe` separately from the player ZIP. It checks [GitHub Releases](https://github.com/darkcenturies/race-n-chase/releases) online, skips drafts and selects stable releases unless the player opts into pre-releases. Public access needs no credentials. For private releases it uses the signed-in GitHub CLI account, which needs read access to the repository.
+
+For each approved player release, attach exactly one matching Windows bundle to the same GitHub release.
+
+- `Race-n-Chase-Open-Beta-Win64.zip`
+- `Race-n-Chase-Open-Beta-Win64.zip.sha256`
+- `Race-n-Chase-Open-Beta-Win64.manifest.json`
+
+An optional version suffix such as `-v1.1` follows `Win64` in all three names. Use the same names at build time so the checksum names the correct archive. Upload all three before publishing the draft. The updater compares the manifest against the installed files to catch mod repacks even if the engine is unchanged. The player chooses **Download and review** before the full ZIP is transferred. A future change to the required files or manifest format needs a compatible updater.
+
 ### Standalone startup
+
+The black logo bar tracks completed setup phases. Within the library, asset and mod phases it counts processed entries when available. It makes no prediction about time remaining. In an isolated verification run, set `RNC_VERIFY_LOADING=1` to capture each phase and the renderer handoff with the same drawing routine. Each `verify-startup-*.bmp` is created once in the current working directory, which changes to the profile cache during startup. Use an empty test location for fresh evidence.
 
 The root **re3.exe** is the source-built game. **modloader.asi**, **OpenAL32.dll** and **libmpg123-0.dll** sit beside it, matching the Collection layout. First-launch setup and the reconstruction recipes live in the executable and **modloader/.data**. The engine is linked with the static Visual C++ runtime, so the package does not ship the VC runtime DLLs.
 

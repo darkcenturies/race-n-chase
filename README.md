@@ -12,6 +12,28 @@ I encourage **re3 modders** to adopt Race'n'Chase as a shared base for new mods 
 
 Open Beta recreates earlier versions of Liberty City from footage, screenshots and community work. Our map builds on [Alex Moreau’s GTA 3 E3 2001 Edition 2.0][alex] and incorporates Portland scenery and pedestrians from [GTA3D’s *Back to the Streets*][gta3d]. Our own additions include maps, characters, scripts and interpretations of unfinished ideas.
 
+## Updating Race'n'Chase
+
+Close the game. Engine updates and repacked mods ship together in a complete player ZIP so `re3.exe`, `re3.pdb`, libraries and bundled mods stay in sync. Keep the original folder for rollback.
+
+### Windows updater
+
+The separately supplied **Race-n-Chase-Updater.exe** checks [GitHub Releases](https://github.com/darkcenturies/race-n-chase/releases) online. Public releases need no sign-in. While the repository is private, sign in to GitHub CLI with an account that has read access. Until a player release is published, there is nothing to install.
+
+1. Select the installed folder containing `re3.exe` and check for updates. Stable releases are the default. Include pre-releases only if you want test builds.
+2. Read the release notes, then select **Download and review**. The app verifies the ZIP, checksum and manifest. Check the required space and warnings.
+3. Choose an unused folder name alongside your installation and install. The updater scans the new copy with Microsoft Defender. It carries over supported saves, preferences, presets and data-only custom mods. If the release includes CLEO, it also copies supported script files. Review conflicts, native plugins and edits to bundled mods in the original folder.
+
+### Manual update
+
+Download the matching `.zip`, `.zip.sha256` and `.manifest.json` from the same [release](https://github.com/darkcenturies/race-n-chase/releases). In PowerShell, run `Get-FileHash .\Race-n-Chase-Open-Beta-Win64.zip -Algorithm SHA256` using the actual ZIP name. Compare the result with the published SHA-256. Stop if it differs.
+
+1. Extract the verified ZIP into a new writable folder outside classic GTA III. Leave the old installation intact.
+2. Copy your profile folders from `userfiles` into the new `userfiles`. Keep each save with its matching `.darkel` file if present. Bring over `re3.ini` if present and merge your settings and preset sections into the new `race-n-chase.ini`, keeping new defaults.
+3. Copy your own mod folders individually into `modloader`. Keep the release's bundled files and hidden `.data` folder. Check script and plugin compatibility before reinstalling them.
+
+Launch `re3.exe` from the new folder and check your profiles. If maps or missions changed, test in an empty slot. To roll back, close the game and launch the original copy. Saves made after the update stay in the new folder.
+
 ## Mod presets
 
 A preset lets you switch between lists of mods without changing your usual setup. Double-click **re3.exe** for your usual list (`[Mods]`). **GTA III Beta** and **Demo** share a separate mod list.

@@ -1,0 +1,610 @@
+// Side-by-side installation. Sidecars establish consistency, not publisher identity.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
+using System.Xml;
+using System.Xml.Linq;
+
+namespace RaceNChase.Updater
+{
+    public sealed class Plan
+    {
+        public string Summary { get; internal set; }
+        public string[] Warnings { get; internal set; }
+        public string PackageHash { get; internal set; }
+        public string PlayerHash { get; internal set; }
+        public string CurrentPlayerHash { get; internal set; }
+        public int FileCount { get; internal set; }
+        public long RequiredBytes { get; internal set; }
+        internal string Source, Zip, LayoutHash;
+        internal Dictionary<string,string> Personal;
+        internal HashSet<string> UserFiles;
+        internal Plan() {}
+    }
+
+    public static class UpdateEngine
+    {
+        const string Control = "race-n-chase.ini";
+        const string Layout = "modloader/.data/layout.gz";
+        const string Recipes = "modloader/.data/recipes.gz";
+        const string Held = "7c11b4f279aeba6b7aa6d2ade5625a04d90ac3bb6322f37087cf8008892d65ca";
+        static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
+        static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
+        static readonly Regex Device = new Regex(@"^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³]) *(?:\.|$)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        static readonly char[] Invalid = Path.GetInvalidFileNameChars();
+
+        static void Check(bool ok, string error)
+        {
+            if (!ok) throw new InvalidDataException(error);
+        }
+
+        static string Relative(string name)
+        {
+            Check(!String.IsNullOrEmpty(name) && name.Length < 240 &&
+                name.Split('/').All(p => p.Length != 0 && p.Trim() == p && !p.EndsWith(".") &&
+                    p.IndexOfAny(Invalid) < 0 && !Device.IsMatch(p) && p.IndexOf('~') < 0),
+                "Unsupported or unsafe relative path: " + name);
+            return name;
+        }
+
+        static void Plain(string path)
+        {
+            Check((File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0,
+                "Update from a local folder without links or junctions: " + path);
+        }
+
+        static string Local(string path)
+        {
+            Check(!String.IsNullOrWhiteSpace(path) && Regex.IsMatch(path, @"^[A-Za-z]:[\\/]") &&
+                path.IndexOf(':', 2) < 0, "Choose an absolute path on a local drive.");
+            path = Path.GetFullPath(path).TrimEnd('\\');
+            Check(path.Length > 3 && new DriveInfo(path.Substring(0, 3)).DriveType != DriveType.Network,
+                "Choose a local folder below the drive root.");
+            for (string p = path; p != null; p = Path.GetDirectoryName(p)) Plain(p);
+            return path;
+        }
+
+        static string Hash(Stream stream)
+        {
+            using (var h = SHA256.Create())
+                return BitConverter.ToString(h.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+        }
+
+        static string Digest(string path)
+        {
+            using (var f = File.OpenRead(Local(path))) return Hash(f);
+        }
+
+        internal static bool MatchesRelease(string installed, string manifest)
+        {
+            string root = Local(installed);
+            Idle(root);
+            var files = Manifest(manifest);
+            foreach (string key in Required) Check(files.ContainsKey(key), "Incomplete release. Missing " + key);
+            Check(!Holds().Overlaps(files.Values), "A component is on security hold. Do not install this release.");
+            // A repack may change assets without replacing the player. Compare
+            // shipped files while allowing local controls and generated shortcuts.
+            foreach (var file in files)
+            {
+                if (Names.Equals(file.Key, Control) || file.Key.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) continue;
+                string path = Path.Combine(root, file.Key);
+                if (!File.Exists(path) || !Names.Equals(Digest(path), file.Value)) return false;
+            }
+            return true;
+        }
+
+        static HashSet<string> Holds()
+        {
+            var held = new HashSet<string>(Names) { Held };
+            var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                @"Race-n-Chase\held-players.txt");
+            try { held.UnionWith(File.ReadAllLines(file).Select(v => v.Trim())); }
+            catch (FileNotFoundException) {}
+            catch (DirectoryNotFoundException) {}
+            return held;
+        }
+
+        static void Idle(string source)
+        {
+            foreach (var task in Process.GetProcessesByName("re3"))
+            using (task)
+            {
+                try
+                {
+                    if (task.HasExited) continue;
+                    var module = task.MainModule;
+                    if (module == null || Names.Equals(Path.GetDirectoryName(module.FileName), source))
+                        throw new IOException("Close the game before updating.");
+                }
+                catch (InvalidOperationException) { if (!task.HasExited) throw; }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                    if (!task.HasExited) throw new IOException("Close re3.exe so the updater can verify the game is idle.");
+                }
+            }
+        }
+
+        static string ReadText(string path, int limit)
+        {
+            using (var file = File.OpenRead(Local(path)))
+            using (var reader = new StreamReader(file, Utf8))
+            {
+                Check(file.Length <= limit, "Unexpectedly large settings or manifest file.");
+                return reader.ReadToEnd();
+            }
+        }
+
+        // The build emits a flat JSON object, one path and digest per member. Match
+        // members individually to detect duplicate names before a parser folds them.
+        static Dictionary<string,string> Manifest(string path)
+        {
+            string body = ReadText(path, 16 * 1024 * 1024).Trim();
+            var items = new Dictionary<string,string>(Names);
+            var pair = new Regex("\\G\\s*(\"(?:[^\"\\\\\\x00-\\x1f]|\\\\.)*\")\\s*:\\s*\"([a-fA-F0-9]{64})\"\\s*([,}])");
+            var decoder = new JavaScriptSerializer();
+            int pos = 1;
+            Check(body.StartsWith("{") && body.EndsWith("}"), "Invalid release manifest.");
+            while (pos < body.Length)
+            {
+                Match m = pair.Match(body, pos);
+                Check(m.Success && m.Groups[1].Length <= 1450, "Invalid release manifest entry.");
+                pos += m.Length;
+                Check((m.Groups[3].Value == "}") == (pos == body.Length), "Invalid release manifest end.");
+                string name = Relative(decoder.Deserialize<string>(m.Groups[1].Value));
+                Check(!items.ContainsKey(name), "Duplicate manifest entry: " + name);
+                items.Add(name, m.Groups[2].Value.ToLowerInvariant());
+            }
+            return items;
+        }
+
+        static XElement Document(Stream input, string root)
+        {
+            var options = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null, MaxCharactersInDocument = 32 * 1024 * 1024 };
+            using (var raw = new GZipStream(input, CompressionMode.Decompress))
+            using (var reader = XmlReader.Create(raw, options))
+            {
+                XElement xml = XDocument.Load(reader).Root;
+                Check(xml.Name == root, "Unexpected release layout.");
+                return xml;
+            }
+        }
+
+        static void VerifyLink(ZipArchiveEntry entry, string mode)
+        {
+            Check(entry.Length >= 84 && entry.Length < 8192, "Unexpected shortcut size.");
+            using (var reader = new BinaryReader(entry.Open()))
+            {
+                byte[] b = reader.ReadBytes((int)entry.Length);
+                int pos = 78 + BitConverter.ToUInt16(b, 76);
+                Check(BitConverter.ToInt32(b, 0) == 76 && BitConverter.ToInt32(b, 20) == 0xA9,
+                    "Expected a portable game shortcut.");
+                foreach (string field in new [] { @".\re3.exe", mode })
+                {
+                    Check(pos + 2 + field.Length * 2 <= b.Length && BitConverter.ToUInt16(b, pos) == field.Length
+                        && Encoding.Unicode.GetString(b, pos + 2, field.Length * 2) == field,
+                        "The game shortcut points to an unexpected program or profile.");
+                    pos += 2 + field.Length * 2;
+                }
+                Check(pos + 4 == b.Length && BitConverter.ToUInt32(b, pos) == 0, "Unexpected shortcut extension.");
+            }
+        }
+
+        static void VerifyLayout(XElement map, XElement recipes, Dictionary<string,string> files)
+        {
+            Action<string,string> match = (key, digest) => {
+                string value;
+                Check(files.TryGetValue(Relative(key), out value) && Names.Equals(value, digest),
+                    "Files from different releases were mixed: " + key);
+            };
+            match("re3.exe", (string)map.Attribute("player"));
+            match("modloader/.data/Flac.dll", (string)map.Attribute("decoder"));
+            if (map.Attribute("symbols") != null || files.ContainsKey("re3.pdb") || files.ContainsKey("cleo_redux64.asi"))
+            {
+                match("re3.pdb", (string)map.Attribute("symbols"));
+                Check(files.ContainsKey("cleo_redux64.asi") && files.ContainsKey("bass64.dll"),
+                    "The matching CLEO runtime is incomplete.");
+            }
+            foreach (var row in map.Elements())
+            {
+                string kind = row.Name.LocalName;
+                if (kind == "mod") { Relative((string)row.Attribute("name")); continue; }
+                string path = Relative((string)row.Attribute("path"));
+                string digest = (string)row.Attribute("sha");
+                if (kind == "file") match((string)row.Attribute("src"), digest);
+                else if (kind == "native") match(path, digest);
+                else if (kind == "metadata")
+                {
+                    using (var bytes = new MemoryStream(Convert.FromBase64String(row.Value)))
+                        Check(Names.Equals(Hash(bytes), digest), "Invalid embedded mod registration.");
+                }
+                else Check(kind == "directory", "This release needs a newer updater.");
+            }
+            foreach (var row in recipes.Descendants())
+            {
+                var path = (string)row.Attribute("path");
+                if (path != null) Relative(path);
+                if (row.Attribute("source") != null) Relative((string)row.Attribute("source"));
+                if (row.Name == "flac" || row.Name == "patch") match(path, (string)row.Attribute("sha"));
+            }
+        }
+
+        static HashSet<string> Bundled(XElement xml)
+        {
+            var folders = new HashSet<string>(xml.Elements("mod").Select(x => (string)x.Attribute("name")), Names);
+            foreach (var node in xml.Elements("file").Concat(xml.Elements("native")))
+            {
+                string path = Relative((string)(node.Attribute("src") ?? node.Attribute("path")));
+                if (path.StartsWith("modloader/", StringComparison.OrdinalIgnoreCase))
+                    folders.Add(path.Split('/')[1]);
+            }
+            return folders;
+        }
+
+        static void Transfer(ZipArchiveEntry member, string expected, string stage)
+        {
+            string target = stage == null ? null : Path.Combine(stage, member.FullName);
+            if (target != null) Directory.CreateDirectory(Path.GetDirectoryName(target));
+            using (var input = member.Open())
+            using (var output = target == null ? Stream.Null : new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var hash = SHA256.Create())
+            {
+                long left = member.Length;
+                byte[] buffer = new byte[65536];
+                int read;
+                while ((read = input.Read(buffer, 0, buffer.Length)) != 0)
+                {
+                    left -= read;
+                    Check(left >= 0, "Invalid release file length.");
+                    hash.TransformBlock(buffer, 0, read, buffer, 0);
+                    output.Write(buffer, 0, read);
+                }
+                hash.TransformFinalBlock(buffer, 0, 0);
+                Check(left == 0 && Names.Equals(BitConverter.ToString(hash.Hash).Replace("-", ""), expected),
+                    "Release file did not match the manifest: " + member.FullName);
+            }
+        }
+
+        static readonly string[] Required = { "re3.exe", Control, "modloader.asi", "OpenAL32.dll",
+            "libmpg123-0.dll", Layout, Recipes, "modloader/.data/Flac.dll", "modloader/.data/Beta-defaults.ini",
+            "GTA III Beta.lnk" };
+
+        static XElement Package(Plan plan, string stage, Action<string,int> progress,
+            out Dictionary<string,string> files)
+        {
+            Check(Names.Equals(Path.GetExtension(plan.Zip), ".zip"), "Select a Race'n'Chase release ZIP.");
+            string checksum = ReadText(plan.Zip + ".sha256", 2048).Trim();
+            files = Manifest(Path.ChangeExtension(plan.Zip, ".manifest.json"));
+            var held = Holds();
+            Check(!held.Overlaps(files.Values), "A component is on security hold. Do not install this release.");
+            foreach (string key in Required) Check(files.ContainsKey(key), "Incomplete release. Missing " + key);
+            Check(files.ContainsKey("Demo.lnk") ^ files.ContainsKey("GTA III Beta Demo.lnk"),
+                "Expected one Demo shortcut.");
+            using (var source = File.OpenRead(Local(plan.Zip)))
+            {
+                progress("Checking the release checksum", 3);
+                string zipHash = Hash(source);
+                Check(!held.Contains(zipHash) && (Names.Equals(checksum, zipHash) ||
+                    Names.Equals(checksum, zipHash + "  " + Path.GetFileName(plan.Zip))),
+                    "The ZIP does not match the release checksum.");
+                Check(plan.PackageHash == null || plan.PackageHash == zipHash, "The ZIP changed. Review it again.");
+                plan.PackageHash = zipHash;
+                source.Position = 0;
+                using (var archive = new ZipArchive(source, ZipArchiveMode.Read))
+                {
+                    Check(archive.Entries.Count == files.Count && files.Count <= 50000, "ZIP and manifest file counts differ.");
+                    var found = new Dictionary<string,ZipArchiveEntry>(Names);
+                    long bytes = 0;
+                    foreach (var e in archive.Entries)
+                    {
+                        string key = Relative(e.FullName);
+                        Check(!found.ContainsKey(key) && files.ContainsKey(key), "Unexpected or duplicate entry: " + key);
+                        Check((e.ExternalAttributes & (int)FileAttributes.ReparsePoint) == 0 &&
+                            ((e.ExternalAttributes >> 16) & 0xF000) != 0xA000, "Linked ZIP entries are unsupported.");
+                        Check(e.Length >= 0 && e.Length <= 2L << 30 && (bytes += e.Length) <= 16L << 30, "Package is too large.");
+                        if (key.Contains("/"))
+                            Check(key.StartsWith("modloader/") || key.StartsWith("cleo/"), "Unrecognized package folder: " + key);
+                        else Check(Required.Contains(key, Names) || new [] { "re3.pdb", "cleo_redux64.asi",
+                            "bass64.dll", "credits.txt", "Read Me.txt", "Demo.lnk", "GTA III Beta Demo.lnk",
+                            "GTA III Forever.lnk", "Race'n'Chase.lnk" }.Contains(key, Names),
+                            "Unrecognized release file: " + key);
+                        if (key.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                            Check(Names.Equals(key, "re3.exe"), "Unexpected additional player.");
+                        found.Add(key, e);
+                    }
+                    int done = 0, last = -1;
+                    foreach (var pair in found)
+                    {
+                        Transfer(pair.Value, files[pair.Key], stage);
+                        done++;
+                        int percent = 9 + 60 * done / files.Count;
+                        if (percent == last) continue;
+                        last = percent;
+                        progress(stage == null ? "Verifying the engine and mod pack" : "Preparing the engine and mod pack", percent);
+                    }
+                    progress("Checking profiles and dependencies", 70);
+                    foreach (var pair in found.Where(p => p.Key.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        string mode = Names.Equals(pair.Key, "GTA III Beta.lnk") ? "--story" :
+                            Names.Equals(pair.Key, "GTA III Forever.lnk") ? "--forever" :
+                            Names.Equals(pair.Key, "Race'n'Chase.lnk") ? "--stock" : "--demo";
+                        VerifyLink(pair.Value, mode);
+                    }
+                    XElement map;
+                    using (var stream = found[Layout].Open()) map = Document(stream, "layout");
+                    using (var stream = found[Recipes].Open()) VerifyLayout(map, Document(stream, "assets"), files);
+                    plan.PlayerHash = files["re3.exe"];
+                    plan.FileCount = files.Count;
+                    if (stage == null) plan.RequiredBytes = bytes;
+                    return map;
+                }
+            }
+        }
+
+        static IEnumerable<string> Paths(string root, string folder, bool skipCaches = false)
+        {
+            var path = Path.Combine(root, folder);
+            if (!Directory.Exists(path)) yield break;
+            Plain(path);
+            foreach (string item in Directory.EnumerateFileSystemEntries(path))
+            {
+                Plain(item);
+                string name = Relative((folder.Length == 0 ? "" : folder + "/") + Path.GetFileName(item));
+                if (!Directory.Exists(item)) yield return name;
+                else if (!skipCaches || !Names.Equals(Path.GetFileName(item), "dxvk-cache"))
+                    foreach (string file in Paths(root, name, skipCaches)) yield return file;
+            }
+        }
+
+        static readonly HashSet<string> DataExtensions = new HashSet<string>(
+            ".dff .txd .col .ide .ipl .dat .dir .img .ifp .gxt .cut .zon .zom .cfg .ini .txt .json .xml .csv .fxp .fxt .scm .wav .mp3 .ogg .flac .bmp .png .jpg .dds .rwmodel .rwtexture .patch .scmpatch".Split(' '), Names);
+
+        static Dictionary<string,string> Personal(Plan plan, XElement before, XElement after,
+            Dictionary<string,string> files, List<string> warnings)
+        {
+            string root = plan.Source;
+            var result = new Dictionary<string,string>(Names);
+            Action<string> keep = key => {
+                if (files.ContainsKey(key) && !Names.Equals(key, Control))
+                {
+                    warnings.Add("The release supplies " + key + ". Review your previous copy separately.");
+                    return;
+                }
+                var file = Path.Combine(root, key);
+                result.Add(key, Digest(file));
+                plan.RequiredBytes += new FileInfo(file).Length;
+            };
+            foreach (var key in new [] { Control, "re3.ini" })
+                if (File.Exists(Path.Combine(root, key))) keep(key);
+            plan.UserFiles = new HashSet<string>(Paths(root, "userfiles", true), Names);
+            foreach (var key in plan.UserFiles)
+            {
+                string ext = Path.GetExtension(key);
+                if (new [] { ".b", ".darkel", ".sav", ".set", ".ini", ".cfg", ".txt", ".json", ".dat", ".rep",
+                    ".jpg", ".jpeg", ".png", ".bmp" }.Contains(ext, Names)) keep(key);
+                else if (!Names.Equals(ext, ".log")) warnings.Add("Review this user file separately: " + key);
+            }
+            var oldFolders = Bundled(before);
+            var reserved = Bundled(after);
+            foreach (string path in files.Keys.Where(k => k.StartsWith("modloader/"))) reserved.Add(path.Split('/')[1]);
+            reserved.UnionWith(new [] { "GTA 2000", "GTA III Beta", "GTA III Beta Story", "shared", "Oicho-Kabu Casino" });
+            string mods = Path.Combine(root, "modloader");
+            const string dynamics = "modloader/Vehicle Dynamics/VehicleDynamics.ini";
+            if (File.Exists(Path.Combine(root, dynamics)) && files.ContainsKey(dynamics) &&
+                Digest(Path.Combine(root, dynamics)) != files[dynamics])
+                warnings.Add("Vehicle Dynamics settings differ. Review your previous VehicleDynamics.ini for custom values.");
+            foreach (string dir in Directory.EnumerateDirectories(mods))
+            {
+                Plain(dir);
+                string name = Path.GetFileName(dir);
+                if (name.StartsWith(".")) continue;
+                if (oldFolders.Contains(name))
+                {
+                    if (!reserved.Contains(name)) warnings.Add("The new release retired or moved " + name + ".");
+                    continue;
+                }
+                if (reserved.Contains(name))
+                {
+                    warnings.Add(name + " conflicts with a bundled mod. It stays in the old folder.");
+                    continue;
+                }
+                var entries = Paths(root, "modloader/" + name).ToArray();
+                if (entries.Any(k => !DataExtensions.Contains(Path.GetExtension(k))))
+                    warnings.Add("Review " + name + " separately. It contains code or unsupported files.");
+                else foreach (string path in entries) keep(path);
+            }
+            bool redux = files.ContainsKey("cleo_redux64.asi");
+            foreach (string key in Paths(root, "cleo"))
+            {
+                string sub = key.Split('/')[1];
+                if (sub.StartsWith(".") || Names.Equals(sub, "cleo_plugins") ||
+                    Names.Equals(sub, "tsconfig.json") || Names.Equals(sub, "LICENSE.txt")) continue;
+                if (redux && new [] { ".js", ".ts", ".fxt", ".txt", ".json" }.Contains(Path.GetExtension(key), Names))
+                    keep(key);
+                else warnings.Add("Review this CLEO file separately: " + key);
+            }
+            return result;
+        }
+
+        public static Plan Inspect(string installed, string zip, Action<string,int> progress)
+        {
+            progress = progress ?? delegate {};
+            progress("Checking your existing installation", 0);
+            var plan = new Plan { Source = Local(installed), Zip = Local(zip) };
+            Idle(plan.Source);
+            string oldMap = Local(Path.Combine(plan.Source, Layout));
+            plan.LayoutHash = Digest(oldMap);
+            plan.CurrentPlayerHash = Digest(Path.Combine(plan.Source, "re3.exe"));
+            XElement before;
+            using (var input = File.OpenRead(oldMap)) before = Document(input, "layout");
+            Check(Names.Equals(plan.CurrentPlayerHash, (string)before.Attribute("player")),
+                "The installed game and its mod layout do not match. Use a clean installation.");
+            Dictionary<string,string> files;
+            var after = Package(plan, null, progress, out files);
+            progress("Reviewing save slots, mod choices and personal files", 74);
+            var warnings = new List<string>();
+            if (plan.CurrentPlayerHash == plan.PlayerHash) warnings.Add("Both versions use the same player.");
+            if (!files.ContainsKey("cleo_redux64.asi") && File.Exists(Path.Combine(plan.Source, "cleo_redux64.asi")))
+                warnings.Add("This package lacks the installed CLEO runtime. It may be an older build.");
+            plan.Personal = Personal(plan, before, after, files, warnings);
+            Check(!Holds().Overlaps(plan.Personal.Values), "A personal file is on security hold.");
+            plan.Warnings = warnings.ToArray();
+            plan.Summary = String.Format("{0:N0} release files and {1:N0} personal files. Allow {2:N0} MB in the new folder.",
+                plan.FileCount, plan.Personal.Count, Math.Ceiling(plan.RequiredBytes / 1048576.0));
+            progress("Ready for review", 100);
+            return plan;
+        }
+
+        static string Settings(string current, string template)
+        {
+            // Profile lists can contain bare mod IDs. Preserve the old sections verbatim,
+            // including deliberately empty lists. Import only missing global defaults.
+            string[] old = File.ReadAllLines(current, Utf8);
+            string[] fresh = File.ReadAllLines(template, Utf8);
+            int header = Array.FindIndex(fresh, l => l.TrimStart().StartsWith("["));
+            int existing = Array.FindIndex(old, l => l.TrimStart().StartsWith("["));
+            Check(header >= 0 && existing >= 0, "Invalid Race'n'Chase control file.");
+            var lines = fresh.Take(header).Concat(old.Skip(existing)).ToList();
+            int begin = -1;
+            foreach (string line in fresh.Skip(header))
+            {
+                string text = line.Trim();
+                if (text.StartsWith("["))
+                {
+                    begin = -1;
+                    if (!new [] { "[Game]", "[Features]", "[Cutscenes]" }.Contains(text, Names)) continue;
+                    begin = lines.FindIndex(l => Names.Equals(l.Trim(), text));
+                    if (begin < 0) { lines.Add(""); begin = lines.Count; lines.Add(text); }
+                }
+                else if (begin >= 0 && !text.StartsWith(";") && text.IndexOf('=') > 0)
+                {
+                    string key = text.Split('=')[0].Trim();
+                    int end = begin + 1;
+                    while (end < lines.Count && !lines[end].TrimStart().StartsWith("[")) end++;
+                    if (!lines.GetRange(begin + 1, end - begin - 1).Any(l => Names.Equals(l.Split('=')[0].Trim(), key)))
+                        lines.Insert(begin + 1, line);
+                }
+            }
+            return String.Join("\r\n", lines) + "\r\n";
+        }
+
+        // Match the standalone builder's Defender gate. Supply the staging path as data,
+        // never as part of the command. Do not retry or continue on detection.
+        static void Scan(string stage)
+        {
+            const string script = @"
+$ErrorActionPreference = 'Stop'
+function CheckProtection {
+    $health = Get-MpComputerStatus
+    if (!$health.AntivirusEnabled -or !$health.RealTimeProtectionEnabled) { throw 'Protection is disabled.' }
+}
+CheckProtection
+$start = (Get-Date).AddSeconds(-1)
+$path = $env:RNC_SCAN_DIRECTORY
+& (Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe') -Scan -ScanType 3 -File $path
+if ($LASTEXITCODE -ne 0) { throw 'Scan failed.' }
+CheckProtection
+foreach ($hit in Get-MpThreatDetection) {
+    if ($hit.InitialDetectionTime -ge $start -and ($hit.Resources -join ' ').IndexOf($path, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+        throw 'Threat detected.'
+    }
+}
+exit 0";
+            var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,
+                @"WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile -NonInteractive -Command " + script) {
+                CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden,
+                WorkingDirectory = Environment.SystemDirectory
+            };
+            start.EnvironmentVariables["RNC_SCAN_DIRECTORY"] = stage;
+            using (var scan = Process.Start(start))
+            {
+                scan.WaitForExit();
+                Check(scan.ExitCode == 0, "Microsoft Defender did not clear the new folder. Stop and review Protection History.");
+            }
+        }
+
+        static void Unchanged(Plan plan)
+        {
+            Idle(plan.Source);
+            Check(Digest(Path.Combine(plan.Source, "re3.exe")) == plan.CurrentPlayerHash &&
+                Digest(Path.Combine(plan.Source, Layout)) == plan.LayoutHash,
+                "The installation changed. Review it again.");
+            Check(plan.UserFiles.SetEquals(Paths(plan.Source, "userfiles", true)),
+                "The list of saved games or user files changed. Review it again.");
+            foreach (var file in plan.Personal)
+                Check(Digest(Path.Combine(plan.Source, file.Key)) == file.Value, "Your settings or saves changed. Review again.");
+        }
+
+        public static void Install(Plan plan, string destination, Action<string,int> progress)
+        {
+            if (plan == null) throw new ArgumentNullException("plan");
+            progress = progress ?? delegate {};
+            string parent = Path.GetDirectoryName(plan.Source);
+            Check(!String.IsNullOrWhiteSpace(destination) && Path.IsPathRooted(destination),
+                "Choose a new folder next to the installed game.");
+            string target = Path.GetFullPath(destination).TrimEnd('\\');
+            Check(Names.Equals(parent, Path.GetDirectoryName(target)) && Names.Equals(target, destination.TrimEnd('\\')),
+                "Choose a new folder next to the installed game.");
+            Relative(Path.GetFileName(target));
+            Check(!Directory.Exists(target) && !File.Exists(target), "The destination already exists. Choose a new folder.");
+            Check(new DriveInfo(parent.Substring(0, 3)).AvailableFreeSpace > plan.RequiredBytes + 67108864,
+                "There is not enough free space for the new copy.");
+            progress("Checking the original installation", 0);
+            Unchanged(plan);
+            string stage = Path.Combine(parent, ".rnc-" + Guid.NewGuid().ToString("N"));
+            Check(!Directory.Exists(stage) && !File.Exists(stage), "Unable to reserve the staging folder.");
+            Directory.CreateDirectory(stage);
+            bool installed = false;
+            try
+            {
+                Dictionary<string,string> expected;
+                Package(plan, stage, progress, out expected);
+                progress("Bringing over saves and preferences", 73);
+                foreach (var file in plan.Personal)
+                {
+                    string src = Local(Path.Combine(plan.Source, file.Key));
+                    string dest = Path.Combine(stage, file.Key);
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                    if (Names.Equals(file.Key, Control))
+                    {
+                        string text = Settings(src, dest);
+                        File.WriteAllText(dest, text, Utf8);
+                        using (var data = new MemoryStream(Utf8.GetBytes(text))) expected[file.Key] = Hash(data);
+                    }
+                    else
+                    {
+                        using (var input = File.OpenRead(src))
+                        using (var output = new FileStream(dest, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                            input.CopyTo(output);
+                        expected.Add(file.Key, file.Value);
+                    }
+                }
+                progress("Scanning the new copy with Microsoft Defender", 80);
+                Scan(stage);
+                progress("Checking installed files", 93);
+                Check(!Holds().Overlaps(expected.Values), "A component was placed on security hold.");
+                Check(new HashSet<string>(Paths(stage, ""), Names).SetEquals(expected.Keys),
+                    "The staged files changed after verification.");
+                foreach (var file in expected)
+                    Check(Digest(Path.Combine(stage, file.Key)) == file.Value, "A staged file changed after verification.");
+                Unchanged(plan);
+                progress("Finishing installation", 99);
+                Directory.Move(stage, target);
+                installed = true;
+            }
+            finally
+            {
+                if (!installed && Directory.Exists(stage)) Directory.Delete(stage, true);
+            }
+            progress("Update complete", 100);
+        }
+    }
+}

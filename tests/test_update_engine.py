@@ -1,0 +1,237 @@
+"""Black-box Windows updater tests with synthetic payloads. No game process is started."""
+from pathlib import Path
+import gzip
+import hashlib
+import json
+import os
+import struct
+import subprocess
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+import zipfile
+
+from tools.collection.build import scan_defender
+
+ROOT = Path(__file__).resolve().parents[1]
+CSC = Path(os.environ.get("SystemRoot", "C:/Windows")) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+CLI = r'''
+using System;
+using System.IO;
+using RaceNChase.Updater;
+class Probe {
+    static int Main(string[] args) {
+        try {
+            int last = -1;
+            Action<string,int> progress = (text,value) => {
+                if (value < last || value > 100 || value < 0 || text.Length == 0) throw new Exception("Invalid progress");
+                last = value;
+                if (args[0] == "abort" && text.StartsWith("Preparing")) throw new IOException("Injected interruption");
+            };
+            var plan = UpdateEngine.Inspect(args[1],args[2],progress);
+            if (last != 100 || plan.FileCount < 1 || plan.PackageHash.Length != 64) return 7;
+            Console.WriteLine(plan.Summary);
+            foreach (var warning in plan.Warnings) Console.WriteLine(warning);
+            if (args[0] != "inspect") {
+                if (args[0] == "changed") File.AppendAllText(Path.Combine(args[1],"re3.ini"),"modified");
+                if (args[0] == "swap") File.AppendAllText(args[2],"modified");
+                if (args[0] == "newsave") File.WriteAllText(Path.Combine(args[1],"userfiles/story/GTA3sf2.b"),"save");
+                last = -1;
+                UpdateEngine.Install(plan,args[3],progress);
+            }
+            return last == 100 ? 0 : 6;
+        } catch(Exception e) { Console.WriteLine(e.Message); return 2; }
+    }
+}
+'''
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def xml(tree):
+    return gzip.compress(ET.tostring(tree), mtime=0)
+
+
+def shortcut(arg):
+    data = bytearray(78)
+    struct.pack_into("<I", data, 0, 76)
+    struct.pack_into("<I", data, 20, 0xA9)
+    for field in (r".\re3.exe", arg):
+        data += struct.pack("<H", len(field)) + field.encode("utf-16le")
+    return bytes(data) + bytes(4)
+
+
+def fixture():
+    files = {
+        "re3.exe": b"synthetic new engine", "re3.pdb": b"symbols",
+        "race-n-chase.ini": b"; New header\n[Game]\nDataPath=\nSkipStartupVideos=1\n[Features]\nNewOption=1\n",
+        "OpenAL32.dll": b"audio", "libmpg123-0.dll": b"decoder", "modloader.asi": b"loader",
+        "modloader/.data/Flac.dll": b"test flac", "modloader/.data/recipes.gz": xml(ET.Element("assets")),
+        "modloader/.data/Beta-defaults.ini": b"; new defaults", "cleo_redux64.asi": b"runtime",
+        "bass64.dll": b"library", "cleo/tsconfig.json": b"{}", "GTA III Beta.lnk": shortcut("--story"),
+        "Demo.lnk": shortcut("--demo"), "modloader/City/Building.dff": b"repacked",
+        "modloader/Lighting/New.asi": b"new optional plugin"
+    }
+    layout = ET.Element("layout", player=digest(files["re3.exe"]), symbols=digest(files["re3.pdb"]),
+                        decoder=digest(files["modloader/.data/Flac.dll"]))
+    ET.SubElement(layout, "mod", name="City")
+    ET.SubElement(layout, "file", path="modloader/Beta/Building.dff", src="modloader/City/Building.dff",
+                  sha=digest(files["modloader/City/Building.dff"]))
+    ET.SubElement(layout, "native", path="modloader/Lighting/New.asi", id="lighting",
+                  sha=digest(files["modloader/Lighting/New.asi"]))
+    files["modloader/.data/layout.gz"] = xml(layout)
+    return files
+
+
+@unittest.skipUnless(os.name == "nt" and CSC.is_file(), "Requires Windows .NET Framework")
+class UpdateEngineTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.temp.cleanup)
+        cls.folder = Path(cls.temp.name)
+        cls.app = cls.folder / "probe.exe"
+        (cls.folder / "Probe.cs").write_text(CLI, encoding="utf-8")
+        subprocess.run([CSC, "/nologo", "/target:exe", "/platform:x64",
+                        "/r:System.IO.Compression.dll", "/r:System.IO.Compression.FileSystem.dll",
+                        "/r:System.Web.Extensions.dll", "/r:System.Xml.Linq.dll",
+                        "/out:probe.exe", ROOT / "standalone/updater/UpdateEngine.cs", "Probe.cs"],
+                       check=True, cwd=cls.folder, creationflags=subprocess.CREATE_NO_WINDOW)
+        scan_defender(cls.folder)
+
+    def setUp(self):
+        tree = tempfile.TemporaryDirectory(dir=self.folder)
+        self.addCleanup(tree.cleanup)
+        self.root = Path(tree.name)
+        self.old = self.root / "Existing"
+        self.new = self.root / "New"
+        self.package = self.root / "release.zip"
+        self.files = fixture()
+        layout = ET.Element("layout", player=digest(b"original"))
+        ET.SubElement(layout, "mod", name="Retired")
+        ET.SubElement(layout, "mod", name="City")
+        self.save = b"; Original\n[Game]\nDataPath=C:\\GTA\n[Preset.Rain]\nNight=83\n[OpenBeta.Beta.IncludeMods]\n"
+        self.before = {
+            "re3.exe": b"original", "race-n-chase.ini": self.save, "re3.ini": b"settings",
+            "modloader/.data/layout.gz": xml(layout), "modloader/Retired/Old.dff": b"old",
+            "modloader/City/Building.dff": b"building", "modloader/Loose/Car.txd": b"custom",
+            "modloader/Native/Private.asi": b"old binary", "cleo/Run.js": b"// local",
+            "cleo/cleo_plugins/old.dll": b"old code", "cleo/tsconfig.json": b"old config",
+            "userfiles/classic/GTA3sf1.b": b"classic", "userfiles/story/GTA3sf3.b.darkel": b"sidecar",
+            "userfiles/demo/GTA3sf5.b": b"demo", "userfiles/story/dxvk-cache/old.bin": b"cache"
+        }
+        for path, data in self.before.items():
+            dest = self.old / path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+
+    def pack(self):
+        with zipfile.ZipFile(self.package, "w", zipfile.ZIP_DEFLATED) as z:
+            for name, data in self.files.items():
+                z.writestr(name, data)
+        self.package.with_suffix(".zip.sha256").write_text(digest(self.package.read_bytes()) + "  release.zip\n")
+        self.package.with_suffix(".manifest.json").write_text(json.dumps({k: digest(v) for k,v in self.files.items()}))
+
+    def probe(self, mode="inspect", failure=None):
+        result = subprocess.run([self.app, mode, self.old, self.package, self.new],
+            capture_output=True, text=True, timeout=180, creationflags=subprocess.CREATE_NO_WINDOW)
+        self.assertEqual(result.returncode, 2 if failure else 0, result.stdout + result.stderr)
+        if failure:
+            self.assertIn(failure, result.stdout)
+        self.assertFalse(list(self.root.glob(".rnc-*")))
+        return result.stdout
+
+    def test_install_new_folder_and_keep_original(self):
+        self.pack()
+        output = self.probe("install")
+        self.assertIn("Retired", output)
+        self.assertIn("Native", output)
+        for path, data in self.before.items():
+            self.assertEqual((self.old / path).read_bytes(), data, path)
+        for path in ("userfiles/classic/GTA3sf1.b", "userfiles/story/GTA3sf3.b.darkel", "userfiles/demo/GTA3sf5.b",
+                     "modloader/Loose/Car.txd", "re3.ini", "cleo/Run.js"):
+            self.assertEqual((self.new / path).read_bytes(), self.before[path])
+        for path in ("modloader/Retired", "modloader/Native", "cleo/cleo_plugins/old.dll", "userfiles/story/dxvk-cache"):
+            self.assertFalse((self.new / path).exists(), path)
+        for path, data in self.files.items():
+            if path != "race-n-chase.ini":
+                self.assertEqual((self.new / path).read_bytes(), data)
+        control = (self.new / "race-n-chase.ini").read_text()
+        self.assertTrue(control.startswith("; New header\n"))
+        self.assertIn("[Preset.Rain]\nNight=83\n", control)
+        self.assertIn("[OpenBeta.Beta.IncludeMods]\n", control)
+        self.assertIn("SkipStartupVideos=1", control)
+        self.assertIn("DataPath=C:\\GTA", control)
+        self.assertIn("NewOption=1", control)
+
+    def test_damaged_and_mismatched_release(self):
+        self.pack()
+        with self.package.open("ab") as f:
+            f.write(b"damage")
+        self.probe(failure="checksum")
+        self.pack()
+        manifest = self.package.with_suffix(".manifest.json")
+        manifest.write_text(manifest.read_text().replace(digest(b"symbols"), "0"*64))
+        self.probe(failure="did not match")
+        self.files["GTA III Beta.lnk"] = shortcut("--demo")
+        self.pack()
+        self.probe(failure="unexpected program or profile")
+        for changed in ("re3.exe", "re3.pdb", "modloader/Lighting/New.asi", "modloader/City/Building.dff"):
+            with self.subTest(changed=changed):
+                self.files = fixture()
+                self.files[changed] = b"wrong version"
+                self.pack()
+                self.probe(failure="different releases")
+
+    def test_pre_redux_package(self):
+        layout = ET.fromstring(gzip.decompress(self.files["modloader/.data/layout.gz"]))
+        del layout.attrib["symbols"]
+        self.files["modloader/.data/layout.gz"] = xml(layout)
+        for key in ("cleo_redux64.asi", "re3.pdb", "bass64.dll", "cleo/tsconfig.json"):
+            del self.files[key]
+        self.files["GTA III Beta Demo.lnk"] = self.files.pop("Demo.lnk")
+        self.pack()
+        self.assertIn("Review this CLEO file", self.probe())
+
+    def test_unsafe_payload_and_held_release(self):
+        for name in ("../escape", "/absolute", "modloader/folder/CON.txt", "modloader/file:stream", "modloader/link.",
+                     r"modloader\..\escape"):
+            with self.subTest(name=name):
+                self.files = fixture()
+                self.files[name] = b"bad"
+                self.pack()
+                self.probe(failure="unsafe relative path")
+        self.files = fixture()
+        self.files["RE3.exe"] = b"duplicate"
+        self.pack()
+        self.probe(failure="Duplicate manifest")
+        manifest = self.package.with_suffix(".manifest.json")
+        entries = json.loads(manifest.read_text())
+        entries["credits.txt"] = entries.pop("RE3.exe")
+        manifest.write_text(json.dumps(entries))
+        self.probe(failure="duplicate entry")
+        self.files = fixture()
+        self.pack()
+        manifest = self.package.with_suffix(".manifest.json")
+        manifest.write_text(manifest.read_text().replace(digest(b"synthetic new engine"),
+            "7c11b4f279aeba6b7aa6d2ade5625a04d90ac3bb6322f37087cf8008892d65ca"))
+        self.probe(failure="security hold")
+        self.assertFalse((self.root / "escape").exists())
+
+    def test_refuse_overwrite_and_interruption(self):
+        self.pack()
+        self.probe("abort", "Injected interruption")
+        self.assertFalse(self.new.exists())
+        self.probe("swap", "checksum")
+        self.pack()
+        self.probe("newsave", "list of saved games")
+        self.probe("changed", "settings or saves changed")
+        self.new.mkdir()
+        (self.new / "keep.txt").write_text("mine")
+        self.probe("install", "already exists")
+        self.assertEqual((self.new / "keep.txt").read_text(), "mine")
+        self.new = self.old / "nested"
+        self.probe("install", "next to")
+        self.assertFalse(self.new.exists())
