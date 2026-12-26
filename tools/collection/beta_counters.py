@@ -41,6 +41,23 @@ def counter_shadows(text: str) -> str:
     return "".join(lines)
 
 
+def cash_digits(text: str) -> str:
+    # Keep the engine's active palette, signed formatting and leading-zero
+    # setting. Fall back to the two original passes if the provider is absent.
+    start = text.index("CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(MONEY_X)")
+    end = text.index("SCREEN_SCALE_Y(43.0f), sPrint);", start) + len("SCREEN_SCALE_Y(43.0f), sPrint);")
+    shadow, tint, face = (line.strip() for line in text[start:end].splitlines())
+    if not tint.startswith("CFont::SetColor(") or not tint.endswith(");") or "MONEY_X" not in face:
+        raise ValueError("Unexpected cash counter layout")
+    ink = tint[len("CFont::SetColor("):-2]
+    return text[:start] + f"""const CRGBA cashInk = {ink};
+        const bool customCash = CollectionFeatures::BetaFonts() &&
+            BetaHud::drawCash(sPrint, cashInk, counterY);
+        if (!customCash) {shadow}
+        CFont::SetColor(cashInk);
+        if (!customCash) {face}""" + text[end:]
+
+
 def menu_shadow(frontend: Path):
     code = frontend.read_text(encoding="latin1")
     # The stock loops set the foreground colour at the end of layer zero.
@@ -91,14 +108,14 @@ def install(source: Path):
         raise ValueError("Prepare Beta lettering from the clean pinned HUD")
     text = text.replace(anchor, anchor + '\n#include "CollectionBetaHud.inc"')
 
-    # Use the native fixed-width heading for cash and the italic bank for ammo.
+    # The cash provider never replaces the shared atlas used by menus.
     # Keep the minimum readable ammo width on small displays.
     ammo_print = "if (!CDarkel::FrenzyOnGoing() && !FindPlayerPed()->GetWeapon()->IsTypeMelee()) {"
     text = replace_once(text, ammo_print, ammo_print + """
             if (CollectionFeatures::BetaFonts() && CFont::Details.scaleX < 12.f/32.f)
                 CFont::SetScale(12.f/32.f, CFont::Details.scaleY);""")
     scope = "const bool betaHudColours = CollectionFeatures::BetaHud();"
-    text = counter_shadows(text)
+    text = cash_digits(counter_shadows(text))
     text = replace_once(text, scope, scope + """
         BetaHud::CounterInk counterInk;
         const float drop = BetaHud::counterShadow(SCREEN_HEIGHT);

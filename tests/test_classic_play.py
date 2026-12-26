@@ -20,10 +20,12 @@ class ClassicPlayTests(unittest.TestCase):
         self.assertNotIn('(IiiBeta() || BetaStory()) && Component("e3-hud"', features)
         self.assertNotIn('(IiiBeta() || BetaStory()) && Component("e3-fonts"', features)
 
-    def test_interface_mods_are_opt_in(self):
-        preset = (ROOT / "profiles/Beta.ini").read_text().splitlines()
-        for key in ("e3-hud", "e3-fonts"):
-            self.assertNotIn(key, preset)
+    def test_only_the_shared_beta_preset_enables_the_hud(self):
+        preset = (ROOT / "profiles/Beta.ini").read_text()
+        shared = preset.split("[Profiles.Beta.IncludeMods]")[1].split("[")[0].splitlines()
+        self.assertIn("e3-hud", shared)
+        self.assertEqual(preset.splitlines().count("e3-hud"), 1)
+        self.assertNotIn("e3-fonts", preset.splitlines())
 
     def test_radio_fallback_and_camera_probe(self):
         verify = (ROOT / "tools/collection/BetaVerification.inc").read_text()

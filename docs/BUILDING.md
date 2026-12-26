@@ -111,7 +111,7 @@ On the next launch of a mode, an interrupted older session returns its saves to 
 
 ### Interface checks
 
-Basic Fonts and Beta HUD start off across all three modes.
+**Beta HUD** starts on in Demo and Story and off in Classic. **Basic Fonts** starts off in every mode. Existing selections take precedence. To change the shared HUD setting, open **Options → Mod Loader → Modifications** in Demo or Story and toggle **Beta HUD**. Quit normally and check the other shortcut.
 
 Set \`RNC_VERIFY_PHOTO_RADIO=1\` during the campaign smoke test to move the photo camera with simulated W input and check the nine station textures after leaving the menu. Check \`verify-photo-radio.txt\` alongside each result. A loaded texture does not establish that the station was selected or displayed. Check station changes in a vehicle as well.
 

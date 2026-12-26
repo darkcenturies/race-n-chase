@@ -7,6 +7,7 @@
   "Appearance": ["Beta Claude", "e3-player"],
   "ProjectedShadows": ["PixelGFX", "pixelgfx"],
   "BetaHud": ["Beta HUD", "e3-hud"],
+  "BasicFonts": ["Basic Fonts", "e3-fonts"],
   "ManualReload": ["Manual Reload", "extended-manual-reload"],
   "PoliceDoorCover": ["Police Door Cover", "beta-door-cover"],
   "PlayerWalk": ["Player Walk", "beta-player-walk"],

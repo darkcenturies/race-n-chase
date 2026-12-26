@@ -313,9 +313,10 @@ class Probe {
                       "timecycle or script conflict");
                 Check(menu.Contains("mod\tbeta-menu-colours\t0\tBeta Menu Colours") &&
                       !enabled.Contains(Collection.BetaMenuColours), "coloured menu should start off");
-                foreach (var id in new[] {"e3-hud", "e3-fonts"})
-                    Check(!enabled.Contains(id) && menu.Any(row => row.StartsWith("mod\t" + id + "\t0\t")),
-                          id + " must remain available and disabled by default");
+                Check(enabled.Contains("e3-hud") && menu.Any(row => row.StartsWith("mod\te3-hud\t1\t")),
+                      "Beta HUD should start on for both shortcuts");
+                Check(!enabled.Contains("e3-fonts") && menu.Any(row => row.StartsWith("mod\te3-fonts\t0\t")),
+                      "Basic Fonts should stay opt-in");
                 var current = menu.Concat(enabled).ToArray();
                 Check(previous == null || previous.SequenceEqual(current), "different enabled mods or menus");
                 previous = current;

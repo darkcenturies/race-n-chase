@@ -4,6 +4,18 @@
 namespace BetaHud {
 struct Ramp { unsigned top,middle,bottom; };
 
+template<class Sink>
+bool cash(const unsigned short* text, unsigned colour, float depth, Sink& sink) {
+    using Span = void (*)(void*,float,float,float,float,unsigned);
+    using Draw = void (*)(const unsigned short*,unsigned,float,void*,Span);
+    static auto fn = RncPlugin::resolve<Draw>("BasicFonts","Cash");
+    if (!fn) return false;
+    fn(text,colour,depth,&sink,[](void* data,float l,float t,float r,float b,unsigned ink) {
+        static_cast<Sink*>(data)->span(l,t,r,b,ink);
+    });
+    return true;
+}
+
 inline float headingShadow(float scale) {
     static auto fn=RncPlugin::resolve<float(*)(float)>("BetaHud","HeadingShadow");
     return fn ? fn(scale) : 0.f;

@@ -162,6 +162,7 @@ class StageTest {
 
     @unittest.skipUnless(os.name == "nt", "Windows shell and .NET profile host")
     def test_moved_links_and_game_process(self):
+        from standalone.additions import preset
         from tools.collection.build import build_profile_library
         compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
         with tempfile.TemporaryDirectory() as temp:
@@ -186,6 +187,12 @@ class ProfileProbe {
             // invocation must still be refused until the callback exits.
             try { using (SetupGuard.OpenSession(Collection.Root)) return 11; }
             catch (InvalidOperationException) {}
+            if (profile[1] == "GTA III Beta" || profile[1] == "GTA III Beta Story") {
+                var launch = Collection.Editions.Single(e => e.Name == profile[1]);
+                var ui = new[] { "e3-hud", "e3-fonts" }.Select(id => new Mod { Id=id }).ToList();
+                var selected = PortableBeta.Selection(Collection.ContentEdition(launch), ui, true);
+                File.WriteAllText("interface.txt", String.Join(",", selected.Mods));
+            }
             if (profile[1] == "Clean re3" && File.Exists("exercise.txt")) {
                 var game = Collection.CleanEditions.Single(e => e.Engine == "re3");
                 var mods = Collection.Discover(game);
@@ -247,7 +254,7 @@ class ProfileProbe {
             (retail / "fixture.dat").write_bytes(b"fixture")
             mods = root / "modloader"
             (mods / ".data").mkdir(parents=True)
-            (mods / ".data/Beta-defaults.ini").write_bytes(b"[Profiles.Beta.IncludeMods]\r\n")
+            (mods / ".data/Beta-defaults.ini").write_bytes(preset((SOURCE.parent / "profiles/Beta.ini").read_bytes()))
             decoder = mods / ".data/Flac.dll"
             decoder.write_bytes(b"inert")
             asi = root / "modloader.asi"
@@ -277,6 +284,9 @@ ConvertTo-Json -InputObject $links -Compress"""
                     pid, profile = (root / "profile.txt").read_text().split("|", 1)
                     self.assertEqual(int(pid), parent.pid)
                     self.assertEqual(profile, "-modprof|" + profiles[mode])
+                    if mode in ("--demo", "--story"):
+                        self.assertEqual((root / "interface.txt").read_text(), "e3-hud")
+                        (root / "interface.txt").unlink()
                     (root / "profile.txt").unlink()
                     self.assertEqual(subprocess.call([target, mode, "--test", retail, "verify"],
                                                      cwd=temp, timeout=15), 0)
@@ -291,6 +301,12 @@ ConvertTo-Json -InputObject $links -Compress"""
             control = root / "race-n-chase.ini"
             self.assertIn("[OpenBeta.Beta.IncludeMods]", control.read_text())
             self.assertFalse((root / ".test/profiles/Beta.ini").exists())
+            # Existing shared choices win on both shortcuts, including HUD off.
+            control.write_text(control.read_text().replace("\ne3-hud\n", "\ne3-fonts\n"))
+            for mode in ("--demo", "--story"):
+                subprocess.run([root / "re3.exe", mode, "--test", retail, "play"], cwd=temp, timeout=15, check=True)
+                self.assertEqual((root / "interface.txt").read_text(), "e3-fonts")
+                (root / "interface.txt").unlink()
             folder = mods / "My Sunset/data"
             folder.mkdir(parents=True)
             (folder / "timecyc.dat").write_text("fixture")

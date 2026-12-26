@@ -242,4 +242,13 @@ struct Panel {
         text(s,353,47,{24,31,3.5f,timed ? 0.f : 3.5f,timed ? shadow : gold});
     }
 };
+// Only replace the cash glyphs. The current HUD owns their tint and shadow.
+template<class Char, class Sink>
+bool cash(const Char* text, unsigned colour, float depth, Sink& sink) {
+    auto face = cashFace;
+    face.colour = {colour, colour, colour};
+    face.depth = depth;
+    Panel<Sink>{sink}.text(text,353,91,face);
+    return true;
+}
 } // namespace BetaHud

@@ -43,6 +43,34 @@ struct Batch {
     }
 };
 
+// Map the cash study's coordinates to the current HUD layout. Round shared
+// scanline boundaries once so adjoining spans cannot leave a hairline gap.
+struct CashBatch : Batch {
+    const float x0 = SCREEN_SCALE_FROM_RIGHT(WEAPON_X);
+    const float y0 = SCREEN_SCALE_Y(27.0f);
+    const float sx = SCREEN_SCALE_X(64.0f)/128.46f;
+    const float sy = SCREEN_SCALE_Y(62.0f)/124.45f;
+
+    void span(float l, float t, float r, float b, unsigned rgb) {
+        const float left = floorf(x0+(l-370)*sx+.5f), right = floorf(x0+(r-370)*sx+.5f);
+        const float top = floorf(y0+(t-46)*sy+.5f), bottom = floorf(y0+(b-46)*sy+.5f);
+        if (left >= right || top >= bottom) return;
+        if (count == 1536) flush();
+        const CRGBA ink(rgb >> 16, (rgb >> 8) & 255, rgb & 255, 255);
+        CSprite2d::SetVertices(vertices()+count, CRect(left,top,right,bottom), ink,ink,ink,ink,
+                               0,0,0,0,0,0,0,0);
+        count += 6;
+    }
+};
+
+static bool drawCash(const wchar* text, const CRGBA& colour, float shadowPixels) {
+    CashBatch batch;
+    const unsigned rgb = (colour.r << 16) | (colour.g << 8) | colour.b;
+    if (!cash(text,rgb,shadowPixels/batch.sy,batch)) return false;
+    batch.flush();
+    return true;
+}
+
 // Retain the source while cached so a HUD dictionary reload cannot
 // accidentally reuse the same address for a different weapon.
 static RwTexture* weaponSource;
