@@ -6,18 +6,31 @@
 int main()
 {
     using namespace pixel_fire;
-    // A crumpled front edge can translate with little hinge rotation.
-    assert(Gap(-.05f,-.2f)==0.f);
-    const auto bent=Gap(.18f,.12f);
-    const auto shut=VentFlow(0,0), torn=VentFlow(0,bent);
-    assert(shut.height<torn.height && torn.exposure<1.f);
-    assert(VentFlow(1,bent).height==VentFlow(1,0).height);
-    for(float opening=0;opening<1;opening+=.01f){
-        const auto v=VentFlow(opening,bent);
-        assert(v.exposure>=0 && v.exposure<=1 && v.height<=VentFlow(opening+.01f,bent).height);
+    assert(Exposure(0,0)==0 && Exposure(1,0)==1);
+    assert(Exposure(0,.23f)>Exposure(0,.04f));
+    for(float a=0;a<1;a+=.01f)assert(Exposure(a,.2f)<=Exposure(a+.01f,.2f));
+    const auto open=Trace(2.f,[](float,float&){return false;});
+    assert(open.covered==0);
+    for(int i=0;i<Directions;++i){
+        // A rectangular intact bonnet, then a hole before the outer edge.
+        const float a=6.2831853f*(i+.5f)/Directions;
+        const float dx=std::abs(std::cos(a)),dy=std::abs(std::sin(a));
+        const auto closed=Trace(2.f,[&](float d,float& z){
+            z=.1f-.2f*d;
+            return d*dx<.66f && d*dy<.74f;
+        });
+        const float edge=std::min(.66f/dx,.74f/dy);
+        assert(closed.covered*closed.step>=edge);
+        assert((closed.covered-1)*closed.step<edge);
+        const auto tornPath=Trace(2.f,[](float d,float& z){
+            z=.15f+d;
+            return d<.3f || d>.5f;
+        });
+        assert(tornPath.covered==4 && tornPath.ceiling[3]>tornPath.ceiling[0]);
     }
     const auto fuel=Cool(.15f,true,1),soot=Cool(1.65f,true,1);
-    assert(fuel.green>fuel.blue*3 && fuel.red>fuel.green);
+    assert(fuel.tint>Cool(.15f,false,1).tint && soot.tint==0);
+    assert(Cool(1.f,true,1).tint>0 && Cool(1.f,true,1).tint<fuel.tint);
     assert(soot.radius>fuel.radius && soot.heat==0 && soot.density<fuel.density);
     assert(Cool(2.f,true,1).density==0 && Cool(2.f,false,1).density>0);
     assert(Cool(2.56f,false,1).density==0);

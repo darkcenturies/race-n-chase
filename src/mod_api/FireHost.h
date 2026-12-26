@@ -17,7 +17,7 @@ bool Gta2kReferenceFireLight(const CVector&,float,float);
 bool Re3PixelFireLight(const CVector&, float strength, const void* emitter);
 bool Re3PixelBlast(const CVector&, int type, int remaining);
 bool Re3PixelFireParticle(CParticle*, bool vehicle, bool pool, bool bay=false);
-struct Re3EngineOutlet { CVector exit,light; float aperture; bool panel; bool guided=false; };
+struct Re3EngineOutlet { CVector exit,light; float aperture; bool panel; bool guided=false; CVector smoke=exit; };
 Re3EngineOutlet Re3PixelEngineOutlet(CVehicle*,const CVector&,bool burning=true);
 uint32_t Re3PixelTrace(const float from[3],const float to[3],float result[6]);
 void Re3PixelSlideFlame(CParticle&,CVector&);

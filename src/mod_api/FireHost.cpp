@@ -26,6 +26,8 @@
 #include "Coronas.h"
 #include "Explosion.h"
 #include "Vehicle.h"
+#include "VehicleModelInfo.h"
+#include "VisibilityPlugins.h"
 #include "Automobile.h"
 #include "Heli.h"
 #include "ColModel.h"
@@ -396,9 +398,15 @@ namespace {
 struct PanelFace {
     CVector a,ab,ac;
 };
+struct Stream {
+    pixel_fire::Route path;
+    CVector direction,escape;
+    float weight;
+};
 struct Lid {
-    CVector bay,exit,across,outward,motion;
-    pixel_fire::Vent flow;
+    std::array<Stream,pixel_fire::Directions> streams;
+    CVector bay,exit,across,up,motion;
+    float exposure;
     bool burning;
     std::vector<PanelFace> faces;
     uint32 frame;
@@ -406,8 +414,10 @@ struct Lid {
     bool valid;
 };
 std::array<Lid,64> lids{};
-void RecordLid(CVehicle& car,Re3EngineOutlet& result,bool burning,const CVector& outward,
-               pixel_fire::Vent flow,RpGeometry* g=nullptr,RwFrame* frame=nullptr)
+const Stream& SmokePath(const Lid&,unsigned);
+void RouteFire(Lid&,Re3EngineOutlet&,float span);
+void RecordLid(CVehicle& car,Re3EngineOutlet& result,bool burning,float opening,
+               RpGeometry* g=nullptr,RwFrame* frame=nullptr,float span=0)
 {
     const int id=CPools::GetVehicleRef(&car);
     const auto now=CTimer::GetFrameCounter();
@@ -418,28 +428,36 @@ void RecordLid(CVehicle& car,Re3EngineOutlet& result,bool burning,const CVector&
     }
     if(!slot)return;
     result.guided=true;
-    if(!burning && slot->valid && slot->id==id && slot->frame==now && slot->burning)return;
+    // CFire and the vehicle damage tick can visit the same engine.
+    if(slot->valid && slot->id==id && slot->frame==now &&
+       (slot->exit-result.exit).MagnitudeSqr()<.000001f){
+        slot->burning|=burning;
+        result.aperture=.22f+.78f*slot->exposure;
+        result.smoke=SmokePath(*slot,now).escape;
+        return;
+    }
     slot->id=id;
     slot->frame=now;
     slot->valid=true;
     slot->burning=burning;
-    slot->flow=flow;
+    slot->exposure=opening;
+    slot->up=car.GetUp();
     slot->exit=result.exit;
     slot->bay=result.light;
-    slot->outward=outward;
     slot->across=car.GetRight();
     slot->motion=car.GetMoveSpeed()*50.f;
     slot->faces.clear();
-    if(!g || !frame)return;
-    const auto* tris=RpGeometryGetTriangles(g);
-    if(!tris)return;
-    const auto* v=RpMorphTargetGetVertices(RpGeometryGetMorphTarget(g,0));
-    const auto pose=car.GetMatrix()*CMatrix(RwFrameGetMatrix(frame));
-    for(int i=0;i<RpGeometryGetNumTriangles(g);++i){
-        const auto* k=tris[i].v;
-        const auto a=pose*CVector(v[k[0]]);
-        slot->faces.push_back({a,pose*CVector(v[k[1]])-a,pose*CVector(v[k[2]])-a});
+    if(g && frame && RpGeometryGetTriangles(g)){
+        const auto* tris=RpGeometryGetTriangles(g);
+        const auto* v=RpMorphTargetGetVertices(RpGeometryGetMorphTarget(g,0));
+        const auto pose=car.GetMatrix()*CMatrix(RwFrameGetMatrix(frame));
+        for(int i=0;i<RpGeometryGetNumTriangles(g);++i){
+            const auto* k=tris[i].v;
+            const auto a=pose*CVector(v[k[0]]);
+            slot->faces.push_back({a,pose*CVector(v[k[1]])-a,pose*CVector(v[k[2]])-a});
+        }
     }
+    RouteFire(*slot,result,span);
 }
 
 // Read the engine-top material in chassis space. A local anchor survives
@@ -486,6 +504,80 @@ bool EngineDeck(CVehicle& car,CVector& centre)
     centre=deck.position;
     return true;
 }
+void PanelHit(const Lid& lid,const CVector& start,const CVector& delta,
+              float& nearest,CVector& hit,CVector& normal)
+{
+    for(const auto& face:lid.faces){
+        const auto p=CrossProduct(delta,face.ac);
+        const float det=DotProduct(face.ab,p);
+        if(std::abs(det)<1.e-7f)continue;
+        const auto offset=start-face.a;
+        const float u=DotProduct(offset,p)/det;
+        if(u<0 || u>1)continue;
+        const auto q=CrossProduct(offset,face.ab);
+        const float v=DotProduct(delta,q)/det;
+        if(v<0 || u+v>1)continue;
+        const float t=DotProduct(face.ac,q)/det;
+        if(t<0 || t>1 || t>=nearest)continue;
+        nearest=t;
+        hit=start+delta*t;
+        normal=CrossProduct(face.ab,face.ac);
+        normal.Normalise();
+        if(det<0)normal=-normal;
+    }
+}
+
+// All streams originate at the engine. A mesh query decides how far
+// each one must travel before it can rise. No seam spawners or camera
+// coordinates enter the solution. Smoke samples the same weighted paths.
+const Stream& SmokePath(const Lid& lid,unsigned tick)
+{
+    float choice=float((tick*37u)%101u)/101.f;
+    for(const auto& stream:lid.streams){
+        choice-=stream.weight;
+        if(choice<=0)return stream;
+    }
+    return lid.streams.back();
+}
+void RouteFire(Lid& lid,Re3EngineOutlet& result,float span)
+{
+    const auto forward=CrossProduct(lid.up,lid.across);
+    float sum=0;
+    for(int i=0;i<pixel_fire::Directions;++i){
+        const float angle=6.2831853f*(i+.5f)/pixel_fire::Directions;
+        auto& stream=lid.streams[i];
+        stream.direction=lid.across*std::cos(angle)+forward*std::sin(angle);
+        stream.path=pixel_fire::Trace(span,[&](float d,float& height){
+            if(lid.faces.empty())return false;
+            const auto start=lid.exit+stream.direction*d-lid.up*.85f;
+            float t=1.001f;
+            CVector hit,normal;
+            PanelHit(lid,start,lid.up*3.25f,t,hit,normal);
+            if(t>1)return false;
+            height=t*3.25f-.85f-.027f;
+            return true;
+        });
+        const auto& path=stream.path;
+        stream.escape=lid.exit;
+        stream.weight=1.f;
+        if(path.covered){
+            const auto z=path.ceiling[path.covered-1];
+            const float distance=path.step*(path.covered-.5f);
+            stream.escape+=stream.direction*(distance+.038f)+lid.up*(z+.049f);
+            // Rising gas favours the high side of a tilted panel. Shorter
+            // paths retain more heat and a folded lip can release it early.
+            const float slope=1.4f+2.4f*lid.exposure;
+            stream.weight=std::exp(std::clamp(slope*z-1.35f*distance,-5.f,3.f));
+        }
+        sum+=stream.weight;
+    }
+    for(auto& stream:lid.streams)stream.weight/=sum;
+    const auto& centre=lid.streams.front().path;
+    lid.exposure=centre.covered?pixel_fire::Exposure(lid.exposure,centre.ceiling[0]):1.f;
+    result.aperture=.22f+.78f*lid.exposure;
+    result.smoke=SmokePath(lid,CTimer::GetFrameCounter()).escape;
+}
+
 bool Surface(const CVector& start,const CVector& end,CVector& hit,CVector& normal)
 {
     const auto delta=end-start;
@@ -499,24 +591,7 @@ bool Surface(const CVector& start,const CVector& end,CVector& hit,CVector& norma
         // after detachment. Keep walls, neighbouring cars and the actual lid.
         if(!saved && d2<1.21f)CWorld::pIgnoreEntity=CPools::GetVehicle(lid.id);
         if(d2>32.f+2.f*delta.MagnitudeSqr())continue;
-        for(const auto& face:lid.faces){
-            const auto p=CrossProduct(delta,face.ac);
-            const float det=DotProduct(face.ab,p);
-            if(std::abs(det)<1.e-7f)continue;
-            const auto offset=start-face.a;
-            const float u=DotProduct(offset,p)/det;
-            if(u<0 || u>1)continue;
-            const auto q=CrossProduct(offset,face.ab);
-            const float v=DotProduct(delta,q)/det;
-            if(v<0 || u+v>1)continue;
-            const float t=DotProduct(face.ac,q)/det;
-            if(t<0 || t>1 || t>=nearest)continue;
-            nearest=t;
-            hit=start+delta*t;
-            normal=CrossProduct(face.ab,face.ac);
-            normal.Normalise();
-            if(det<0)normal=-normal;
-        }
+        PanelHit(lid,start,delta,nearest,hit,normal);
     }
     CColPoint contact;
     CEntity* entity=nullptr;
@@ -565,8 +640,9 @@ Re3EngineOutlet Re3PixelEngineOutlet(CVehicle* vehicle,const CVector& fallback,b
     const auto exposed=[&](CVector point) {
         result.light=vehicle->GetMatrix()*point;
         result.exit=result.light+vehicle->GetUp()*.12f;
+        result.smoke=result.exit;
         result.panel=true;
-        RecordLid(*vehicle,result,burning,CVector(0,0,0),pixel_fire::VentFlow(1,0));
+        RecordLid(*vehicle,result,burning,1.f);
         return result;
     };
     if(vehicle->IsBoat()){
@@ -604,99 +680,41 @@ Re3EngineOutlet Re3PixelEngineOutlet(CVehicle* vehicle,const CVector& fallback,b
     }
     // The local vertices remain in the closed pose even after the door matrix
     // turns. The hinge translation stays fixed when the panel flies off.
-    struct Panels { RpAtomic* visible=nullptr; RpAtomic* other=nullptr; } panels;
+    struct Panels { RpAtomic* visible=nullptr; RpAtomic* intact=nullptr; RpAtomic* other=nullptr; } panels;
     RwFrameForAllObjects(frame, [](RwObject* obj,void* context) -> RwObject* {
         auto& found=*static_cast<Panels*>(context);
         auto* part=reinterpret_cast<RpAtomic*>(obj);
         if(RpAtomicGetFlags(part)&rpATOMICRENDER)found.visible=part;
         else found.other=part;
+        if(CVisibilityPlugins::GetAtomicId(part)&ATOMIC_FLAG_OK)found.intact=part;
         return obj;
     }, &panels);
     auto* panel=panels.visible?panels.visible:panels.other;
     if (!panel) return marked?exposed(deck):result;
     auto* g = RpAtomicGetGeometry(panel);
     if (!g || RpGeometryGetNumVertices(g)<3) return result;
-    const auto* v = RpMorphTargetGetVertices(RpGeometryGetMorphTarget(g,0));
-    if (!v) return result;
-    const auto pivot = RwFrameGetMatrix(frame)->pos;
-    CMatrix pose(RwFrameGetMatrix(frame));
+    auto* rest=panels.intact?RpAtomicGetGeometry(panels.intact):g;
+    if(!rest || RpGeometryGetNumVertices(rest)<3)rest=g;
+    const auto* v=RpMorphTargetGetVertices(RpGeometryGetMorphTarget(rest,0));
+    if(!v || !RpMorphTargetGetVertices(RpGeometryGetMorphTarget(g,0)))return result;
+    const CVector pivot(RwFrameGetMatrix(frame)->pos);
     float low=v[0].z;
     float left=v[0].x,right=left,rear=v[0].y,front=rear;
-    for (int i=1;i<RpGeometryGetNumVertices(g);++i) {
+    for(int i=1;i<RpGeometryGetNumVertices(rest);++i){
         low=(std::min)(low,v[i].z);
         left=(std::min)(left,v[i].x); right=(std::max)(right,v[i].x);
         front=(std::max)(front,v[i].y); rear=(std::min)(rear,v[i].y);
     }
-    const float width=right-left, length=front-rear;
-    if (!(width>.32f && length>.24f && width<4.f && length<4.f)) return result;
-    const bool missing=car.Damage.GetDoorStatus(door)==DOOR_STATUS_MISSING ||
-                       !(RpAtomicGetFlags(panel)&rpATOMICRENDER);
-    const float opening=missing ? 1.f : std::clamp(car.Doors[door].GetAngleOpenRatio(),0.f,1.f);
-    // Compare the free rim in the intact and active meshes. A creased
-    // corner can move both up and back even with a zero hinge angle.
-    const bool reverse=std::abs(rear)>std::abs(front);
-    const float sign=reverse?-1.f:1.f;
-    if(!marked)deck=CVector(pivot.x+(left+right)*.5f,pivot.y+(front+rear)*.5f,pivot.z+low);
-    const auto rim=[&](RpGeometry* mesh,float x,bool posed){
-        const auto* points=RpMorphTargetGetVertices(RpGeometryGetMorphTarget(mesh,0));
-        CVector edge(0,0,0);
-        float best=-1.e6f;
-        const auto consider=[&](const CVector& point){
-            const auto q=posed?pose*point:CVector(pivot)+point;
-            const float score=sign*q.y-2.f*std::abs(point.x-x);
-            if(score>best){edge=q;best=score;}
-        };
-        for(int i=0;i<RpGeometryGetNumVertices(mesh);++i)consider(CVector(points[i]));
-        // Intersect the actual triangle edges with a longitudinal slice.
-        const auto* triangles=RpGeometryGetTriangles(mesh);
-        if(triangles)for(int i=0;i<RpGeometryGetNumTriangles(mesh);++i){
-            const auto* k=triangles[i].v;
-            for(int j=0;j<3;++j){
-                const CVector a(points[k[j]]),b(points[k[(j+1)%3]]);
-                if((a.x<x)==(b.x<x))continue;
-                consider(a+(b-a)*((x-a.x)/(b.x-a.x)));
-            }
-        }
-        return edge;
-    };
-    float gap=0.f;
-    float x=std::clamp(deck.x-pivot.x,left+.22f*width,right-.22f*width);
-    const bool damaged=car.Damage.GetDoorStatus(door)!=DOOR_STATUS_OK && !missing;
-    if(damaged && panels.other){
-        auto* intact=RpAtomicGetGeometry(panels.other);
-        if(intact && RpGeometryGetNumVertices(intact)>2 &&
-           RpMorphTargetGetVertices(RpGeometryGetMorphTarget(intact,0))){
-            // Bias nearly equal openings toward the engine rather than
-            // flipping between unrelated edges as the hinge moves.
-            float best=0;
-            for(int i=1;i<=7;++i){
-                const float sample=left+width*(i/8.f);
-                const auto closed=rim(intact,sample,false);
-                const auto bent=rim(g,sample,false);
-                const float size=pixel_fire::Gap(sign*(closed.y-bent.y),bent.z-closed.z);
-                const float score=size-.15f*std::abs(pivot.x+sample-deck.x);
-                if(score>best){best=score;gap=size;x=sample;}
-            }
-        }
-    }
-    const auto flow=pixel_fire::VentFlow(opening,gap);
-    const auto lip=rim(g,x,true);
-    // Keep the flame foot on the engine side of the grille as the lid
-    // rises. Once the opening clears the engine the same foot is used
-    // whether the panel is fully raised or detached.
-    const float clear=std::clamp(opening*1.35f,0.f,1.f);
-    const float freeY=lip.y+sign*.026f;
-    const float deckZ=deck.z+.07f;
-    const float seamZ=(std::min)(lip.z+.016f,deckZ);
-    const auto vent=missing?deck+CVector(0,0,.07f):
-        CVector(pivot.x+x+(deck.x-pivot.x-x)*clear,
-                deck.y+sign*(std::max)(0.f,sign*(freeY-deck.y)),
-                seamZ+clear*(deckZ-seamZ));
-    result.exit=car.GetMatrix()*vent;
-    result.light=car.GetMatrix()*(deck+(vent-deck)*.42f+CVector(0,0,.08f));
-    result.aperture=.22f+.78f*flow.exposure;
+    const float width=right-left,length=front-rear;
+    if(!(width>.32f && length>.24f && width<4.f && length<4.f))return result;
+    const bool missing=car.Damage.GetDoorStatus(door)==DOOR_STATUS_MISSING || !panels.visible;
+    const float opening=missing?1.f:std::clamp(car.Doors[door].GetAngleOpenRatio(),0.f,1.f);
+    if(!marked)deck=pivot+CVector((left+right)*.5f,(front+rear)*.5f,low);
+    result.light=car.GetMatrix()*(deck+CVector(0,0,.08f));
+    result.exit=car.GetMatrix()*(deck+CVector(0,0,.012f));
+    result.smoke=result.exit;
     result.panel=true;
-    RecordLid(car,result,burning,car.GetForward()*(sign*(1.f-clear)),flow,missing?nullptr:g,frame);
+    RecordLid(car,result,burning,opening,missing?nullptr:g,frame,std::sqrt(width*width+length*length));
     return result;
 }
 
@@ -725,8 +743,29 @@ bool Re3PixelSmoke(const Re3PixelPuff*,unsigned);
 namespace {
 // Fine steam detail for the late jet pass. Its cloud volume is submitted
 // with all other smoke. The texture must also survive the lighting composite.
+// Follow the centre-to-edge colours of the original Luigi's fog sprite.
+// Apply colour to scattering mass inside the cloud shader. Separate additive
+// quads would bleach overlapping volumes and show the sprite silhouette.
+CVector HazeColour(float t)
+{
+#if __has_include("PixelHaze.inc")
+    static constexpr uint8 rgba[]={
+#include "PixelHaze.inc"
+    };
+    static_assert(sizeof(rgba)==32*32*4);
+    const float x=15.f+std::clamp(t,0.f,1.f)*11.f;
+    const auto sample=[](int col){
+        const auto* p=rgba+4*(15*32+col);
+        return CVector(float(p[0]),float(p[1]),float(p[2]))*(1.f/255.f);
+    };
+    const int i=int(x);
+    return sample(i)+(sample(i+1)-sample(i))*(x-i);
+#else
+    return CVector(.46f,.34f,.65f);
+#endif
+}
 struct Vapour {
-    CVector origin,momentum,detail;
+    CVector origin,momentum;
     uint32 born;
     bool jet;
     float growth;
@@ -745,13 +784,11 @@ bool Re3PixelDrawClouds()
     const auto now = CTimer::GetTimeInMilliseconds();
     // Shed ignited vapour from the moving stream. It must keep drifting
     // and cooling after the additive flame particle has been recycled.
-    const auto nowSeconds=[](uint32 dt){return float(dt)*.001f;};
     static unsigned head=0;
     static uint32 previous=0;
     if(now-previous>500)for(auto& q:vapour)q.active=false;
-    const float dt=nowSeconds(now-previous);
     const auto emit=[&](CVector pos,CVector velocity,bool jet,float growth){
-        vapour[head]={pos,velocity,pos,now,jet,growth,true};
+        vapour[head]={pos,velocity,now,jet,growth,true};
         head=(head+1)%unsigned(vapour.size());
     };
     unsigned bands=now/64!=previous/64?3u:0u;
@@ -760,10 +797,10 @@ bool Re3PixelDrawClouds()
             if(!lid.valid || !lid.burning || CTimer::GetFrameCounter()-lid.frame>1 ||
                (lid.exit-TheCamera.GetPosition()).MagnitudeSqr()>85.f*85.f)continue;
             const float roll=std::sin(float(now%65536)*.01438107f+float(lid.id%113));
-            const auto outlet=lid.exit+lid.across*(lid.flow.width*.39f*roll);
-            const auto velocity=lid.motion+lid.outward*.79f+lid.across*(roll*.59f)+
-                                CVector(0,0,1.05f+1.5f*lid.flow.exposure);
-            emit(outlet,velocity,false,1.44f+.25f*roll);
+            const auto& stream=SmokePath(lid,now/61);
+            emit(stream.escape,lid.motion+stream.direction*(.52f+.22f*roll)+
+                 CVector(0,0,.68f+1.6f*lid.exposure),false,
+                 1.f+.42f*lid.exposure+.15f*roll);
         }
     }
     previous=now;
@@ -831,17 +868,13 @@ bool Re3PixelDrawClouds()
         const auto medium=pixel_fire::Cool(age,q.jet,q.growth);
         const auto pos=q.origin+q.momentum*((1.f-std::exp(-age*3.f))/3.f)+
                        CVector(.11f*swirl*age,0,(1.27f+.22f*swirl)*age);
-        if(age>0 && dt>0){
-            CVector air(0,0,0),hit,n;
-            Re3PixelAirVelocity(&q.detail,air);
-            auto goal=q.detail+(q.momentum*std::exp(-age*3.f)+
-                CVector(.11f*swirl,0,1.27f+.22f*swirl)+air*(std::min)(.84f,age*2.7f))*dt;
-            if(Surface(q.detail,goal,hit,n))goal+=n*(.055f-DotProduct(goal-hit,n));
-            q.detail=goal;
-        }
+        const float phase=float(q.born%3072)*.006136f+i*1.72f;
+        const auto haze=HazeColour(.42f+.38f*std::sin(phase+age*1.36f)+age*.11f);
+        const float tint=medium.tint;
+        const auto colour=CVector(.15f,.145f,.15f)*(1.f-tint)+haze*tint;
         clouds.push_back({{pos.x,pos.y,pos.z},medium.radius,
-            {medium.red/255.f,medium.green/255.f,medium.blue/255.f},
-            medium.density*.78f,age,medium.heat*.49f,RE3_PIXEL_PARTICLES+i,q.born});
+            {colour.x,colour.y,colour.z},medium.density*(q.jet?1.25f:.67f),
+            age,medium.heat*.085f,RE3_PIXEL_PARTICLES+i,q.born});
     }
     return Re3PixelSmoke(clouds.data(),unsigned(clouds.size()));
 #else
@@ -851,7 +884,7 @@ bool Re3PixelDrawClouds()
 
 void Re3PixelDrawGas()
 {
-    // The tinted STEAM2 bank used by the GTA 2000 gas cloud. Draw directly
+    // Fallback when volume rendering is unavailable. Draw directly
     // from live flame positions to avoid allocating a second particle stream.
     const auto& steam = mod_ParticleSystemManager.m_aParticles[PARTICLE_STEAM2];
     if (!steam.m_ppRaster || !*steam.m_ppRaster || !Re3PixelUsesSurface()) return;
@@ -863,9 +896,9 @@ void Re3PixelDrawGas()
             if (source != Source::Engine && source != Source::Jet) continue;
             const bool jet = source == Source::Jet;
             const float heat = p->m_nColorIntensity * p->m_nAlpha / 65025.f;
-            // Render the cooler boundary above the stream. The hue fades
-            // from warm vapour into soot as the centre loses intensity.
+            // Sample the same gradient when the cloud pass is unavailable.
             const float age = 1.f - heat;
+            const auto haze=HazeColour(age);
             const int alpha = int((jet ? 92.f : 68.f) * heat * (.5f + age));
             if (!alpha || p->m_fSize <= 0) continue;
             CVector screen;
@@ -874,14 +907,13 @@ void Re3PixelDrawGas()
             const CVector centre = p->m_vecPosition + CVector(0,0,lift);
             if (!CSprite::CalcScreenCoors(centre,&screen,&w,&h,true)) continue;
             if (!bound) {
-                RwRenderStateSet(rwRENDERSTATETEXTURERASTER, *steam.m_ppRaster);
+                RwRenderStateSet(rwRENDERSTATETEXTURERASTER,*steam.m_ppRaster);
                 bound = true;
             }
             const float radius = p->m_fSize * (jet ? 1.74f : 1.23f) + .09f;
             CSprite::RenderBufferedOneXLUSprite(screen.x,screen.y,screen.z,
                 radius*w,radius*h,
-                uint8(30 + (jet ? 202 : 132)*heat*heat),
-                uint8(26 + (jet ? 125 : 66)*heat*heat),uint8(26 + 40*heat),
+                uint8(255*haze.x),uint8(255*haze.y),uint8(255*haze.z),
                 255,1.f/screen.z,uint8(alpha));
         }
     }
@@ -960,100 +992,108 @@ void DrawBayFire(const Lid& lid,float seconds)
     const auto relative=wind-lid.motion;
     const auto bend=relative*(.22f/(1.f+.17f*relative.Magnitude()));
     const float time=seconds*10.f+float(lid.id%127);
-    // Build the three tongues in one batch using the original flame raster.
-    constexpr int rows=13;
-    RwIm3DVertex vertices[3*rows*2];
-    RwImVertexIndex indices[3*(rows-1)*6];
-    int count=0;
-    for(int k=-1;k<=1;++k){
-        const float phase=time+2.17f*k;
-        const float pulse=.86f+.14f*std::sin(phase)+.12f*std::sin(phase*1.73f);
-        const float height=lid.flow.height*pulse*(k?.72f:1.f);
-        const float width=lid.flow.width*(k?.57f:.84f);
-        CVector pos=lid.exit+lid.across*(k*width*.84f);
-        CVector hit,normal;
-        float contact=1.f;
-        for(int j=0;j<rows;++j){
-            const float s=float(j)/(rows-1);
-            const float wave=std::sin(phase-5.f*s)+.43f*std::sin(1.81f*phase-8.f*s);
-            if(j){
-                const auto rise=CVector(0,0,1)+lid.outward*(.85f*(1.f-s))+
-                    bend*(1.55f*s)+side*(.53f*wave);
-                auto next=pos+rise*(height/(rows-1));
-                if(Surface(pos,next,hit,normal)){
-                    next+=normal*(.016f-DotProduct(next-hit,normal));
-                    contact*=.54f;
-                }
-                pos=next;
+    auto view=toEye;
+    view.Normalise();
+    const auto vertical=CrossProduct(view,side);
+    // Small overlapping, feathered slices of the native flame texture.
+    // Each centre follows the same world path from the engine through
+    // contact and release. A camera rotation never chooses a different path.
+    constexpr int batch=192;
+    RwIm3DVertex vertices[batch*9];
+    RwImVertexIndex indices[batch*24];
+    int used=0,count=0;
+    const auto flush=[&]{
+        if(used && RwIm3DTransform(vertices,used,nullptr,rwIM3D_VERTEXUV)){
+            RwIm3DRenderIndexedPrimitive(rwPRIMTYPETRILIST,indices,count);
+            RwIm3DEnd();
+        }
+        used=count=0;
+    };
+    const auto slice=[&](CVector centre,float r,float heat,float power,bool confined){
+        if(power<.005f)return;
+        if(used==batch*9)flush();
+        const int base=used;
+        for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x){
+            auto delta=side*(r*x)+vertical*(r*y*1.17f);
+            if(confined && (x || y)){
+                float t=1.001f;
+                CVector hit,normal;
+                PanelHit(lid,centre,delta,t,hit,normal);
+                if(t<=1)delta*=t*.92f;
             }
-            const float ripple=std::sin(phase*1.52f-s*16.f);
-            const float r=width*(1.14f-1.04f*s)*(.94f+.21f*wave+.15f*ripple);
-            const float f=contact*(1.f-s*s)*(.9f+.10f*ripple);
-            const auto curl=side*(width*s*(wave*.43f+.16f*ripple));
-            const int base=2*((k+1)*rows+j);
-            for(int edge=0;edge<2;++edge){
-                const auto p=pos+curl+side*(edge?r:-r);
-                auto* v=&vertices[base+edge];
-                RwIm3DVertexSetPos(v,p.x,p.y,p.z);
-                RwIm3DVertexSetU(v,float(edge));
-                RwIm3DVertexSetV(v,1.f-s);
-                RwIm3DVertexSetRGBA(v,uint8(244*f),uint8((191.f-139.f*s)*f),
-                                     uint8((85.f-80.f*s)*f),255);
+            const auto p=centre+delta;
+            const float f=(!x && !y)?std::min(1.f,power):0.f;
+            auto* v=&vertices[used++];
+            RwIm3DVertexSetPos(v,p.x,p.y,p.z);
+            RwIm3DVertexSetU(v,.5f+.47f*x);
+            RwIm3DVertexSetV(v,.53f-.46f*y);
+            RwIm3DVertexSetRGBA(v,uint8(250*f),uint8((65.f+130.f*heat)*f),uint8((9.f+68.f*heat)*f),255);
+        }
+        for(int start:{0,1,3,4})for(int d:{0,1,3,3,1,4})
+            indices[count++]=RwImVertexIndex(base+start+d);
+    };
+    int index=0;
+    for(const auto& stream:lid.streams){
+        const auto& route=stream.path;
+        // Coherent eddies redistribute heat around the same flame front.
+        // A broad crest crosses several adjacent paths as it breaks up.
+        const float angle=6.2831853f*index++/pixel_fire::Directions;
+        const float phase=time+3.f*angle+1.36f*std::sin(5.f*angle-time*.34f);
+        const float crest=.49f+.31f*std::sin(angle*3.f-time*.49f)+
+                          .23f*std::sin(5.f*angle+time*.36f)+.16f*std::sin(9.f*angle-time);
+        const float feed=std::clamp(crest,.035f,1.f);
+        const float energy=16.f/pixel_fire::Directions;
+        const float pulse=.93f+.13f*std::sin(phase)+.1f*std::sin(phase*1.73f);
+        const float share=stream.weight*pixel_fire::Directions;
+        const float drive=std::sqrt(share);
+        const float opening=lid.exposure;
+        CVector pos=lid.exit;
+        if(route.covered){
+            // Rise from the deck to the underside before spreading out.
+            const float z=route.ceiling[0];
+            const int climb=std::clamp(int(z/.09f),1,16);
+            for(int j=0;j<climb;++j){
+                const float f=float(j)/climb;
+                slice(pos+lid.up*(f*z)+stream.direction*(.14f*f),.38f,.88f,.078f*share*energy,true);
             }
-            if(j){
-                for(int offset:{-2,-1,0,0,-1,1})indices[count++]=RwImVertexIndex(base+offset);
+            for(int j=0;j<route.covered;++j){
+                const float d=route.step*j;
+                pos=lid.exit+stream.direction*d+lid.up*route.ceiling[j];
+                const float heat=1.f/(1.f+d*.9f);
+                slice(pos,.23f+.12f*opening,heat,energy*drive*(.06f+.17f*d)*(.33f+feed),true);
             }
+            pos=stream.escape;
+        }
+        // The longer the confined run, the less heat is left to rise.
+        const float spent=route.step*route.covered;
+        const float retained=1.f/(1.f+spent*(3.52f-2.02f*opening));
+        const float climbed=std::max(0.f,DotProduct(pos-lid.exit,lid.up));
+        const float budget=1.61f*pulse*retained*std::min(1.18f,drive)*(.33f+feed);
+        const float height=std::max(.062f,budget-climbed*.71f);
+        const float width=.25f+.21f*retained;
+        const auto tangent=CrossProduct(lid.up,stream.direction);
+        const int steps=std::clamp(int(height/.095f),5,18);
+        for(int j=0;j<steps;++j){
+            const float s=float(j)/steps;
+            const float wave=std::sin(phase-s*5.f)+.35f*std::sin(1.71f*phase-s*8.f);
+            const auto rise=CVector(0,0,1)+stream.direction*(.34f*(1.f-s))+
+                            tangent*(.48f*wave)+bend*(1.55f*s);
+            auto next=pos+rise*(height/steps);
+            CVector hit,n;
+            if(Surface(pos,next,hit,n))next+=n*(.017f-DotProduct(next-hit,n));
+            const float flux=route.covered?.48f*drive*(1.f-.73f*opening):.11f*share;
+            const float power=energy*feed*flux*(1.f-s*s)*(.91f+.19f*wave);
+            slice(pos,width*(1.13f-.58f*s),.93f*(1.f-s),power,route.covered && j<4);
+            pos=next;
         }
     }
-    if(RwIm3DTransform(vertices,3*rows*2,nullptr,rwIM3D_VERTEXUV)){
-        RwIm3DRenderIndexedPrimitive(rwPRIMTYPETRILIST,indices,count);
-        RwIm3DEnd();
-    }
+    flush();
 }
 }
-static void RenderVapour(uint32 now,bool jetLayer)
-{
-    const auto& steam=mod_ParticleSystemManager.m_aParticles[PARTICLE_STEAM2];
-    if(steam.m_ppRaster && *steam.m_ppRaster &&
-       std::any_of(vapour.begin(),vapour.end(),[jetLayer](const Vapour& q){return q.active && q.jet==jetLayer;})){
-        WithFlareState(*steam.m_ppRaster,[&]{
-            RwRenderStateSet(rwRENDERSTATESRCBLEND,(void*)rwBLENDSRCALPHA);
-            RwRenderStateSet(rwRENDERSTATEDESTBLEND,(void*)rwBLENDINVSRCALPHA);
-            CSprite::InitSpriteBuffer2D();
-            for(const auto& q:vapour){
-                if(!q.active || q.jet!=jetLayer)continue;
-                const float age=(now-q.born)*.001f;
-                const auto medium=pixel_fire::Cool(age,q.jet,q.growth);
-                if(medium.density<=0)continue;
-                CVector screen;
-                float w,h;
-                if(!CSprite::CalcScreenCoors(q.detail,&screen,&w,&h,true))continue;
-                const float r=medium.radius;
-                const float phase=(q.born%4096)*.01534f;
-                const float roll=phase+age*(1.9f+.7f*std::cos(phase));
-                const float a=(q.jet?165.f:121.f)*medium.density;
-                // Animate the original steam texture about the moving cloud
-                // centre. Grow the eddy at its rim as it entrains cool air.
-                const float edge=std::min(.51f,age*.95f);
-                for(int lobe=0;lobe<2;++lobe){
-                    const float offset=lobe?edge:-.32f*edge;
-                    const float radius=r*(lobe?.77f:1.19f);
-                    CSprite::RenderBufferedOneXLUSprite_Rotate_Dimension(
-                        screen.x+offset*r*w*std::cos(roll),screen.y+offset*r*h*std::sin(roll),screen.z,
-                        radius*w,radius*h*.86f,uint8(medium.red),uint8(medium.green),uint8(medium.blue),
-                        255,1.f/screen.z,roll*57.29578f+float(lobe)*90.f,uint8(a*(lobe?.49f:.82f)));
-                }
-            }
-            CSprite::FlushSpriteBuffer();
-        });
-    }
-}
-
 void Re3PixelRenderJet()
 {
     if (!Re3PixelUsesSurface())return;
     const auto now=CTimer::GetTimeInMilliseconds();
-    RenderVapour(now,false);
     const auto& engine=mod_ParticleSystemManager.m_aParticles[PARTICLE_CARFLAME];
     const auto active=[](const Lid& lid){
         return lid.valid && lid.burning && CTimer::GetFrameCounter()-lid.frame<=1;
@@ -1079,7 +1119,4 @@ void Re3PixelRenderJet()
             CSprite::FlushSpriteBuffer();
         });
     }
-    // Composite the cool fuel sheath over the additive edge, otherwise
-    // overlapping sprites drive all three channels into saturation.
-    RenderVapour(now,true);
 }

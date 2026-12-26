@@ -6,35 +6,46 @@
 namespace pixel_fire {
 enum class Source : unsigned char { Open, Engine, Pool, Jet, Bay };
 
-// Gas entering a narrow seam loses heat to the panel. Keep the combustion
-// zone close to that seam and transition continuously to a free plume.
-inline float Gap(float setback,float rise)
-{
-    return (std::max)(0.f,setback)+.8f*(std::max)(0.f,rise);
-}
-struct Vent {
-    float exposure,height,width;
-};
-inline Vent VentFlow(float opening,float gap)
+inline float Exposure(float opening,float clearance)
 {
     const float t=std::clamp(opening,0.f,1.f);
-    const float leak=std::clamp((gap-.015f)/.46f,0.f,.8f);
-    const float exposure=leak+(1.f-leak)*t*t*(3.f-2.f*t);
-    return {exposure,.26f+1.51f*exposure,.24f+.26f*exposure};
+    const float gap=std::clamp((clearance-.08f)/.65f,0.f,.65f);
+    return gap+(1.f-gap)*t*t*(3.f-2.f*t);
+}
+
+// Follow the connected underside away from the ignition point. Stop at
+// the first clear column, even if a second folded section lies beyond it.
+constexpr int Directions=40;
+struct Route {
+    static constexpr int Steps=24;
+    float ceiling[Steps+1]{};
+    int covered=0;
+    float step=0;
+};
+template<class Sample>
+inline Route Trace(float span,Sample sample)
+{
+    Route path;
+    path.step=span/Route::Steps;
+    for(int i=0;i<=Route::Steps;++i){
+        if(!sample(i*path.step,path.ceiling[i]))break;
+        ++path.covered;
+    }
+    return path;
 }
 
 struct Aerosol {
-    float radius,density,heat,red,green,blue;
+    float radius,density,heat,tint;
 };
 inline Aerosol Cool(float age,bool jet,float growth)
 {
     const float t=std::clamp(age/(jet?1.82f:2.55f),0.f,1.f);
     const float warm=std::clamp(1.f-(jet?(age-.46f)/1.12f:age/.47f),0.f,1.f);
     const float mix=warm*warm*(3.f-2.f*warm);
-    // GTA 2000's STEAM2 gas colour. The engine haze starts amber and
-    // both mixtures approach the same cool soot as they entrain air.
+    // Keep the underlying vapour cool. The multicolour detail comes
+    // from the Alpha Edition pointlight, independently of flame heat.
     return {.16f+growth*std::sqrt(t), (1.f-t)*(1.f-.42f*t)*std::min(1.f,age*9.f),
-            mix*mix, 45.f+165.f*mix, 43.f+(jet?140.f:65.f)*mix, 43.f+mix};
+            mix*mix, std::clamp(1.24f-age*(jet?.86f:1.04f),0.f,1.f)*(jet?.68f:.18f)};
 }
 
 struct Light {

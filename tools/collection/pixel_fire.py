@@ -1,8 +1,33 @@
 """Connect sustained flame sources after merging the two re3 branches."""
+from hashlib import sha256
+from pathlib import Path
+import struct
 from .prepare_re3 import replace_once
 
 
+def haze(engine):
+    # Only the owned Alpha Edition pack supplies the Luigi's alley sprite.
+    # Convert its D3D8 ARGB4444 pointlight locally, without overriding map fog.
+    root = Path(__file__).resolve().parents[2]
+    link = root / 'standalone/.harbor-effects'
+    source = root / 'game/modloader/gta-2k-alpha-edition/effects.txd'
+    if link.is_file():
+        source = Path(link.read_text(encoding='utf-8'))
+    elif not source.is_file():
+        return
+    txd = source.read_bytes()
+    if sha256(txd).hexdigest() != '6c6725dd8931a948b563f71ab38843a4c7b10af327cb0f296759bfe5e34e96a2':
+        raise ValueError(f'Expected the approved Alpha Edition effects dictionary at {source}')
+    if txd[60:71] != b'pointlight\0' or struct.unpack_from('<IIHH', txd, 124) != (0x300, 1, 32, 32):
+        raise ValueError('Invalid pointlight texture')
+    pixels = struct.unpack_from('<1024H', txd, 144)
+    rgba = [(v >> shift & 15)*17 for v in pixels for shift in (8, 4, 0, 12)]
+    (engine/'src/extras/PixelHaze.inc').write_text(
+        ''.join(','.join(map(str, rgba[i:i+64])) + ',\n' for i in range(0, len(rgba), 64)), encoding='ascii')
+
+
 def patch(engine):
+    haze(engine)
     def edit(path, before, after):
         target = engine/path
         source = target.read_text(encoding='latin1')
@@ -22,6 +47,8 @@ def patch(engine):
     edit(path, anchor, anchor + """
     const auto outlet = Re3PixelEngineOutlet(veh && veh->IsVehicle() ? veh : nullptr,firePos);
     firePos = outlet.exit;""")
+    edit(path, 'CParticle::AddParticle(PARTICLE_CARFLAME_SMOKE, firePos,',
+         'CParticle::AddParticle(PARTICLE_CARFLAME_SMOKE, outlet.smoke,')
     # The unparented non-script overload is the native Molotov ground fire.
     anchor = 'CParticle::AddParticle(PARTICLE_CARFLAME, firePos,'
     edit(path, anchor, 'auto* flame = ' + anchor)
@@ -43,7 +70,7 @@ def patch(engine):
     # Keep the original damage status and steam/smoke cadence.
     anchor = 'if(engineStatus < ENGINE_STATUS_STEAM2){'
     edit(path, anchor, """const auto outlet = Re3PixelEngineOutlet(this,damagePos,false);
-    damagePos = outlet.exit;
+    damagePos = outlet.smoke;
     if(outlet.panel)direction.z += .068f;
     """ + anchor)
     # If CFire is already attached it owns the light, including on vehicles.
@@ -71,7 +98,7 @@ def patch(engine):
     # Preserve the three native random draws. Feed the puff from the hot
     # outlet instead of a point randomly selected up to 2.25 m above it.
     edit('src/vehicles/Automobile.cpp', 'CParticle::AddParticle(PARTICLE_CARFLAME_SMOKE, coors,',
-         'CParticle::AddParticle(PARTICLE_CARFLAME_SMOKE, outlet.guided ? damagePos : coors,')
+         'CParticle::AddParticle(PARTICLE_CARFLAME_SMOKE, outlet.guided ? outlet.smoke : coors,')
     edit('src/vehicles/Automobile.cpp', 'flame->m_fSize *= .76f;',
          'flame->m_fSize *= .76f * outlet.aperture;')
     # Lift the burning engine's smoke out of the hot core. Ordinary damage
@@ -79,7 +106,7 @@ def patch(engine):
     edit('src/vehicles/Automobile.cpp',
          'Gta2kPrepareAlphaEngineSmoke(CParticle::AddParticle(PARTICLE_ENGINE_SMOKE2, damagePos, CVector(0.0f, 0.0f, 0.0f), nil, 0.5f));',
          '''auto* smoke = CParticle::AddParticle(PARTICLE_ENGINE_SMOKE2,
-            damagePos + CVector(0,0,pixelFlame ? .1f : 0.f),
+            outlet.smoke + CVector(0,0,pixelFlame ? .1f : 0.f),
             CVector(0,0,pixelFlame ? .14f : 0.f), nil, pixelFlame ? .33f*outlet.aperture : .5f);
         Gta2kPrepareAlphaEngineSmoke(smoke);
         if (pixelFlame && smoke) smoke->m_nAlpha /= 2;''')
