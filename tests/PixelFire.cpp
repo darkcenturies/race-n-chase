@@ -8,6 +8,15 @@
 int main()
 {
     using namespace pixel_fire;
+    // A health-only hit sequence must show damage before native ignition.
+    assert(!HealthVapour(1000) && !HealthVapour(801) && HealthVapour(800));
+    assert(DamageMedium(Stage::Steam,753)==Stage::Steam);
+    assert(DamageMedium(Stage::Steam,530)==Stage::HeavySteam);
+    assert(DamageMedium(Stage::Steam,308)==Stage::Smoke);
+    assert(DamageMedium(Stage::Steam,260)==Stage::Soot);
+    assert(HealthVapour(250) && !HealthVapour(249) && !HealthVapour(0));
+    assert(DamageMedium(Stage::Soot,750)==Stage::Soot);
+    assert(DamageMedium(Stage::Smoke,1000)==Stage::Smoke);
     // A native puff belongs to a vehicle instance and its specific outlet.
     struct Outlet { int id; bool emitted; };
     const std::array<Outlet,2> outlets{{{43,true},{43,false}}};

@@ -492,9 +492,10 @@ void RecordLid(CVehicle& car,Re3EngineOutlet& result,bool burning,float opening,
     if(!burning && car.IsCar()){
         const auto status=static_cast<CAutomobile&>(car).Damage.GetEngineStatus();
         using pixel_fire::Stage;
-        slot->stage=status<ENGINE_STATUS_STEAM2 ? Stage::Steam :
-                    status<ENGINE_STATUS_SMOKE ? Stage::HeavySteam :
-                    status<ENGINE_STATUS_ON_FIRE ? Stage::Smoke : Stage::Soot;
+        const auto mechanical=status<ENGINE_STATUS_STEAM2 ? Stage::Steam :
+                              status<ENGINE_STATUS_SMOKE ? Stage::HeavySteam :
+                              status<ENGINE_STATUS_ON_FIRE ? Stage::Smoke : Stage::Soot;
+        slot->stage=pixel_fire::DamageMedium(mechanical,car.m_fHealth);
     }
     slot->exposure=opening;
     slot->up=car.GetUp();
@@ -884,6 +885,16 @@ Re3EngineOutlet Re3PixelEngineOutlet(CVehicle* vehicle,const CVector& fallback,b
     RecordLid(car,result,burning,opening,missing?nullptr:g,frame,
               std::sqrt(width*width+length*length),&bed,std::abs(front)>std::abs(rear)?1.f:-1.f);
     return result;
+}
+
+// Register the pre-ignition plume even when the game would emit no
+// steam particles. Do not consume native particle slots or change RNG.
+void Re3PixelDamageVapour(CVehicle& car)
+{
+    if(!pixel_fire::HealthVapour(car.m_fHealth) || car.GetStatus()==STATUS_WRECKED ||
+       (car.GetPosition()-TheCamera.GetPosition()).MagnitudeSqr()>90.f*90.f ||
+       !Re3PixelUsesSurface())return;
+    Re3PixelEngineOutlet(&car,car.GetPosition(),false);
 }
 
 bool Re3PixelSmokeType(int type)

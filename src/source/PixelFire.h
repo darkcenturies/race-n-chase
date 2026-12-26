@@ -169,6 +169,19 @@ inline Aerosol Cool(float age,bool jet,float growth)
 // A parcel keeps the properties it had when it left the engine.
 // These are visual controls in seconds, metres and relative optical density.
 enum class Stage { Steam, HeavySteam, Smoke, Soot, Burning, OpenFlame };
+
+// Gunfire reduces vehicle health without progressing the mechanical
+// engine damage byte. Only infer the visible medium, never ignition.
+constexpr float FirstSteamHealth=800.f;
+inline bool HealthVapour(float health){
+    return health>=250.f && health<=FirstSteamHealth;
+}
+inline Stage DamageMedium(Stage mechanical,float health){
+    if(!HealthVapour(health))return mechanical;
+    const auto loss=health<=300.f?Stage::Soot:health<=400.f?Stage::Smoke:
+                    health<=600.f?Stage::HeavySteam:Stage::Steam;
+    return std::max(mechanical,loss);
+}
 // A well-mixed cabin is a small reservoir, independent of the exterior
 // plume lifetime. The coefficients are visual tuning, in inverse seconds.
 struct Cabin {

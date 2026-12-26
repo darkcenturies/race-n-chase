@@ -128,7 +128,12 @@ def patch(engine, cache):
         const auto outlet = Re3PixelEngineOutlet(this,damagePos);
         damagePos = outlet.exit;
         if(ExtendedTick(FrEffects)){""")
-    # Keep the original damage status and steam/smoke cadence.
+    # Bullets can skip every native steam stage. Keep the original
+    # damage byte and native particle cadence intact.
+    edit(path, 'if(engineStatus < ENGINE_STATUS_STEAM1)\n\t\treturn;', """if(engineStatus < ENGINE_STATUS_STEAM1){
+        Re3PixelDamageVapour(*this);
+        return;
+    }""")
     anchor = 'if(engineStatus < ENGINE_STATUS_STEAM2){'
     edit(path, anchor, """const auto outlet = Re3PixelEngineOutlet(this,damagePos,false);
     damagePos = outlet.smoke;

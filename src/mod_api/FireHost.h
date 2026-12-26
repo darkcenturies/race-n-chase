@@ -23,6 +23,7 @@ Re3EngineOutlet Re3PixelEngineOutlet(CVehicle*,const CVector&,bool burning=true)
 uint32_t Re3PixelGround(float,float,float,float*);
 uint32_t Re3PixelTrace(const float from[3],const float to[3],float result[6]);
 void Re3PixelSlideFlame(CParticle&,CVector&);
+void Re3PixelDamageVapour(CVehicle&);
 bool Re3PixelSmokeType(int type);
 bool Re3PixelDrawClouds();
 bool Re3PixelMapMist();
