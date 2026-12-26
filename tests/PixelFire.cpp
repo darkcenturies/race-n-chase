@@ -78,17 +78,36 @@ int main()
     assert(DoorOpening(0,false,false)>DoorOpening(0,false,true));
     Cabin sealed,vented,draft,deep,openTop;
     for(int i=0;i<120;i++){
-        sealed.advance(1.f/60,.36f,.5f,0,0,0,true,0);
-        vented.advance(1.f/60,.36f,.5f,1,0,0,true,0);
-        draft.advance(1.f/60,.36f,.5f,.5f,.5f,0,true,0);
-        openTop.advance(1.f/60,.36f,.5f,0,0,0,false,0);
+        sealed.advance(1.f/60,.36f,Stage::Smoke,0,0,0,true,0);
+        vented.advance(1.f/60,.36f,Stage::Smoke,1,0,0,true,0);
+        draft.advance(1.f/60,.36f,Stage::Smoke,.5f,.5f,0,true,0);
+        openTop.advance(1.f/60,.36f,Stage::Smoke,0,0,0,false,0);
     }
-    deep.advance(2,.36f,.5f,0,0,0,true,0);
+    deep.advance(2,.36f,Stage::Smoke,0,0,0,true,0);
     assert(std::abs(deep.mass-sealed.mass)<.00001f);
     assert(sealed.mass>vented.mass && vented.mass>draft.mass && draft.mass>openTop.mass);
-    assert(std::abs(sealed.soot-.5f*sealed.mass)<.00001f);
-    deep.advance(2,0,0,0,0,1,true,10);
+    for(auto stage:{Stage::Steam,Stage::HeavySteam,Stage::Smoke,Stage::Soot,Stage::Burning}){
+        sealed.advance(.1f,.2f,stage,0,0,0,true,0);
+        assert(Profile(sealed.medium).grey==Profile(stage).grey);
+        sealed.advance(.1f,0,Stage::Steam,1,1,0,true,5);
+        assert(sealed.medium==stage);
+    }
+    deep.advance(2,0,Stage::Steam,0,0,1,true,10);
     assert(deep.mass<.03f);
+    const auto inside=Contain(.37f,.53f,.63f,-.2f,.4f);
+    assert(inside.radius>0 && inside.height+inside.radius<.63f);
+    assert(inside.radius<.4f && Contain(.2f,.5f,.2f,.3f,.6f).radius==0);
+    for(const int fps:{30,60,120}){
+        float plume[12]{};
+        for(int frame=0;frame<fps*5;frame++){
+            StreamStep step(1.f/fps,.071f);
+            for(int j=11;j>0;j--)plume[j]=step.carry(plume[j],plume[j-1]);
+            plume[0]=frame<fps*3?1.f:0.f;
+            if(frame>=fps*2 && frame<fps*3)assert(plume[11]>.99f);
+            if(frame==fps*3)assert(plume[11]>.99f);
+        }
+        assert(plume[11]<.001f);
+    }
     BurnClock clock{};
     clock.update(UINT32_MAX-28,false,true);
     clock.update(26,true,false);

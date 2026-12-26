@@ -182,8 +182,9 @@ enum class Stage { Steam, HeavySteam, Smoke, Soot, Burning, OpenFlame };
 // A well-mixed cabin is a small reservoir, independent of the exterior
 // plume lifetime. The coefficients are visual tuning, in inverse seconds.
 struct Cabin {
-    float mass=0,soot=0;
-    void advance(float dt,float source,float black,float left,float right,float screen,
+    float mass=0;
+    Stage medium=Stage::Steam;
+    void advance(float dt,float source,Stage stage,float left,float right,float screen,
                  bool roof,float speed){
         if(dt<=0)return;
         const float cross=std::sqrt(left*right);
@@ -191,7 +192,9 @@ struct Cabin {
         const float loss=.36f+(.73f+.085f*std::min(speed,25.f))*(openings+cross);
         const float blend=1.f-std::exp(-loss*dt);
         mass+=(source/loss-mass)*blend;
-        soot+=(source*black/loss-soot)*blend;
+        // Ventilation changes concentration, not the source material.
+        // On shutoff the remaining haze keeps its last smoke colour.
+        if(source>0)medium=stage;
     }
 };
 inline float DoorOpening(float angle,bool missing,bool glass)
@@ -214,6 +217,24 @@ struct Outlets {
         if(weight>p.best){p.best=weight;p.path=i;}
     }
 };
+// Sample a continuous stream at fixed travel times. The stations stay
+// occupied while density, colour and momentum travel down the line.
+// Neighbouring samples overlap, including when a source shuts off.
+struct StreamStep {
+    float fraction,dt;
+    StreamStep(float seconds,float spacing)
+        :fraction(std::clamp(seconds/spacing,0.f,1.f)),dt(std::min(seconds,spacing)){}
+    float carry(float value,float upstream)const{return value+(upstream-value)*fraction;}
+};
+struct Inside {
+    float height,radius;
+};
+inline Inside Contain(float height,float radius,float ceiling,float floor,float wall)
+{
+    // Use the entire support of the cloud kernel, not just its centre.
+    const float r=std::max(0.f,std::min({radius,wall-.025f,(ceiling-floor)*.49f}));
+    return {std::min(height,ceiling-r-.018f),r};
+}
 struct Plume {
     float life,spread,density,lift,grey;
 };
