@@ -100,6 +100,10 @@ namespace RaceNChase.Updater
                 if (!File.Exists(path)) return false;
                 if (!Names.Equals(file.Key, Dynamics) && !Names.Equals(Digest(path), file.Value)) return false;
             }
+            // Matching an obsolete archive must not report a healthy installation.
+            using (var layout = File.OpenRead(Local(Path.Combine(root, Layout))))
+            using (var recipes = File.OpenRead(Local(Path.Combine(root, Recipes))))
+                VerifyLayout(Document(layout, "layout"), Document(recipes, "assets"), files);
             return true;
         }
 
@@ -162,6 +166,8 @@ namespace RaceNChase.Updater
                 Check((m.Groups[3].Value == "}") == (pos == body.Length), "Invalid release manifest end.");
                 string name = Relative(decoder.Deserialize<string>(m.Groups[1].Value));
                 Check(!items.ContainsKey(name), "Duplicate manifest entry: " + name);
+                Check(!name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase),
+                    "This release contains obsolete loose XML files. Choose a newer Open Beta release.");
                 items.Add(name, m.Groups[2].Value.ToLowerInvariant());
             }
             return items;
@@ -200,6 +206,44 @@ namespace RaceNChase.Updater
             }
         }
 
+        static readonly string EmptyHash = Hash(Stream.Null);
+        static readonly HashSet<string> SettingsAndNotes = new HashSet<string>(
+            ".ini .txt .md .json .log .toml .yaml .yml .nfo .url .html .pdf".Split(' '), Names);
+
+        static void VerifyModFolders(XElement map, Dictionary<string,string> files, HashSet<string> providers)
+        {
+            // Only inspect the release. A player's own add-ons and an older source
+            // installation may legitimately contain editable XML and settings.
+            var expected = new HashSet<string>(Names);
+            foreach (var mod in map.Elements("mod"))
+            {
+                var name = Relative((string)mod.Attribute("name"));
+                Check(!name.Contains("/") && !name.StartsWith(".") && expected.Add(name),
+                    "Invalid or duplicate release mod folder: " + name);
+            }
+            var implemented = new HashSet<string>(Names);
+            foreach (var file in files)
+            {
+                string path = file.Key;
+                if (!path.StartsWith("modloader/", StringComparison.OrdinalIgnoreCase)) continue;
+                string[] parts = path.Split('/');
+                string extension = Path.GetExtension(path);
+                if (Names.Equals(extension, ".asi"))
+                    Check(providers.Contains(path) && !Names.Equals(file.Value, EmptyHash),
+                        "Unregistered or empty mod provider: " + path);
+                if (parts.Length < 3 || Names.Equals(parts[1], ".data")) continue;
+                expected.Add(parts[1]);
+                if (Names.Equals(file.Value, EmptyHash) || SettingsAndNotes.Contains(extension)) continue;
+                // Game handling and particle tables are .cfg assets, unlike mod settings.
+                if (Names.Equals(extension, ".cfg") &&
+                    !path.EndsWith("/data/handling.cfg", StringComparison.OrdinalIgnoreCase) &&
+                    !path.EndsWith("/data/particle.cfg", StringComparison.OrdinalIgnoreCase)) continue;
+                implemented.Add(parts[1]);
+            }
+            foreach (var name in expected)
+                Check(implemented.Contains(name), "Missing mod implementation: " + name);
+        }
+
         static void VerifyLayout(XElement map, XElement recipes, Dictionary<string,string> files)
         {
             Action<string,string> match = (key, digest) => {
@@ -215,21 +259,43 @@ namespace RaceNChase.Updater
                 Check(files.ContainsKey("cleo_redux64.asi") && files.ContainsKey("bass64.dll"),
                     "The matching CLEO runtime is incomplete.");
             }
+            var providers = new HashSet<string>(Names);
+            var nativeIds = new HashSet<string>(Names);
+            var registrations = new HashSet<string>(Names);
             foreach (var row in map.Elements())
             {
                 string kind = row.Name.LocalName;
-                if (kind == "mod") { Relative((string)row.Attribute("name")); continue; }
+                if (kind == "mod") continue;
                 string path = Relative((string)row.Attribute("path"));
                 string digest = (string)row.Attribute("sha");
-                if (kind == "file") match((string)row.Attribute("src"), digest);
-                else if (kind == "native") match(path, digest);
+                if (kind == "file")
+                {
+                    string source = (string)row.Attribute("src");
+                    match(source, digest);
+                    // PixelGFX and Harbor providers mount through a .val target.
+                    if (Names.Equals(Path.GetExtension(source), ".asi")) providers.Add(source);
+                }
+                else if (kind == "native")
+                {
+                    string id = (string)row.Attribute("id") ?? "";
+                    Check(path.StartsWith("modloader/", StringComparison.OrdinalIgnoreCase) &&
+                        path.Split('/').Length >= 3 && Names.Equals(Path.GetExtension(path), ".asi") &&
+                        Regex.IsMatch(id, @"^[a-z0-9][a-z0-9-]{0,62}\z") && nativeIds.Add(id) && providers.Add(path),
+                        "Invalid or duplicate native mod provider: " + path);
+                    match(path, digest);
+                }
                 else if (kind == "metadata")
                 {
+                    Check(registrations.Add(path) && new[] { "mod.xml", "collection-pack.xml",
+                        "bundled-mods.xml", "original-files.xml" }.Contains(Path.GetFileName(path), Names),
+                        "Invalid embedded mod registration: " + path);
                     using (var bytes = new MemoryStream(Convert.FromBase64String(row.Value)))
-                        Check(Names.Equals(Hash(bytes), digest), "Invalid embedded mod registration.");
+                        Check(bytes.Length > 0 && Names.Equals(Hash(bytes), digest), "Invalid embedded mod registration.");
                 }
                 else Check(kind == "directory", "This release needs a newer updater.");
             }
+            Check(nativeIds.Count > 0, "This release is missing bundled native mod providers.");
+            VerifyModFolders(map, files, providers);
             foreach (var row in recipes.Descendants())
             {
                 var path = (string)row.Attribute("path");

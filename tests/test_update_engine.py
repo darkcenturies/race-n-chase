@@ -1,5 +1,6 @@
 """Black-box Windows updater tests with synthetic payloads. No game process is started."""
 from pathlib import Path
+import base64
 import gzip
 import hashlib
 import json
@@ -22,6 +23,10 @@ using RaceNChase.Updater;
 class Probe {
     static int Main(string[] args) {
         try {
+            if (args[0] == "compare") {
+                Console.WriteLine(UpdateEngine.MatchesRelease(args[1], Path.ChangeExtension(args[2], ".manifest.json")));
+                return 0;
+            }
             int last = -1;
             Action<string,int> progress = (text,value) => {
                 if (value < last || value > 100 || value < 0 || text.Length == 0) throw new Exception("Invalid progress");
@@ -72,7 +77,8 @@ def fixture():
         "modloader/.data/Beta-defaults.ini": b"; new defaults", "cleo_redux64.asi": b"runtime",
         "bass64.dll": b"library", "cleo/tsconfig.json": b"{}", "GTA III Beta.lnk": shortcut("--story"),
         "Demo.lnk": shortcut("--demo"), "modloader/City/Building.dff": b"repacked",
-        "modloader/Lighting/New.asi": b"new optional plugin"
+        "modloader/Lighting/New.asi": b"new optional plugin",
+        "modloader/Vehicle Dynamics/VehicleDynamics.asi": b"vehicle provider",
     }
     layout = ET.Element("layout", player=digest(files["re3.exe"]), symbols=digest(files["re3.pdb"]),
                         decoder=digest(files["modloader/.data/Flac.dll"]))
@@ -81,6 +87,11 @@ def fixture():
                   sha=digest(files["modloader/City/Building.dff"]))
     ET.SubElement(layout, "native", path="modloader/Lighting/New.asi", id="lighting",
                   sha=digest(files["modloader/Lighting/New.asi"]))
+    ET.SubElement(layout, "native", path="modloader/Vehicle Dynamics/VehicleDynamics.asi", id="vehicle-dynamics",
+                  sha=digest(files["modloader/Vehicle Dynamics/VehicleDynamics.asi"]))
+    registration = b'<mod id="lighting" />'
+    ET.SubElement(layout, "metadata", path="modloader/Beta/Lighting/mod.xml",
+                  sha=digest(registration)).text = base64.b64encode(registration).decode()
     files["modloader/.data/layout.gz"] = xml(layout)
     return files
 
@@ -111,12 +122,16 @@ class UpdateEngineTests(unittest.TestCase):
         self.files = fixture()
         layout = ET.Element("layout", player=digest(b"original"))
         ET.SubElement(layout, "mod", name="Retired")
+        ET.SubElement(layout, "file", path="modloader/Beta/Legacy/mod.xml", src="modloader/Legacy/mod.xml",
+                      sha=digest(b"<mod />"))
         ET.SubElement(layout, "mod", name="City")
         self.save = b"; Original\n[Game]\nDataPath=C:\\GTA\n[Preset.Rain]\nNight=83\n[OpenBeta.Beta.IncludeMods]\n"
         self.before = {
             "re3.exe": b"original", "race-n-chase.ini": self.save, "re3.ini": b"settings",
             "modloader/.data/layout.gz": xml(layout), "modloader/Retired/Old.dff": b"old",
             "modloader/City/Building.dff": b"building", "modloader/Loose/Car.txd": b"custom",
+            "modloader/Legacy/mod.xml": b"<mod />", "modloader/Loose/mod.xml": b"<custom />",
+            "modloader/Loose/settings.ini": b"preset=2",
             "modloader/Native/Private.asi": b"old binary", "cleo/Run.js": b"// local",
             "cleo/cleo_plugins/old.dll": b"old code", "cleo/tsconfig.json": b"old config",
             "userfiles/classic/GTA3sf1.b": b"classic", "userfiles/story/GTA3sf3.b.darkel": b"sidecar",
@@ -151,9 +166,11 @@ class UpdateEngineTests(unittest.TestCase):
         for path, data in self.before.items():
             self.assertEqual((self.old / path).read_bytes(), data, path)
         for path in ("userfiles/classic/GTA3sf1.b", "userfiles/story/GTA3sf3.b.darkel", "userfiles/demo/GTA3sf5.b",
-                     "modloader/Loose/Car.txd", "re3.ini", "cleo/Run.js"):
+                     "modloader/Loose/Car.txd", "modloader/Loose/mod.xml", "modloader/Loose/settings.ini",
+                     "re3.ini", "cleo/Run.js"):
             self.assertEqual((self.new / path).read_bytes(), self.before[path])
-        for path in ("modloader/Retired", "modloader/Native", "cleo/cleo_plugins/old.dll", "userfiles/story/dxvk-cache"):
+        for path in ("modloader/Retired", "modloader/Legacy", "modloader/Native", "cleo/cleo_plugins/old.dll",
+                     "userfiles/story/dxvk-cache"):
             self.assertFalse((self.new / path).exists(), path)
         for path, data in self.files.items():
             if path != "race-n-chase.ini":
@@ -194,6 +211,90 @@ class UpdateEngineTests(unittest.TestCase):
         self.files["GTA III Beta Demo.lnk"] = self.files.pop("Demo.lnk")
         self.pack()
         self.assertIn("Review this CLEO file", self.probe())
+
+    def test_incoming_release_requires_mod_payloads(self):
+        for name, data, message in (
+            ("modloader/Lighting/mod.XML", b"<mod />", "obsolete loose XML"),
+            ("modloader/Empty/mod.xml", b"<mod />", "obsolete loose XML"),
+            ("modloader/.data/packs/Legacy.xml", b"<pack />", "obsolete loose XML"),
+            ("modloader/Empty/Read Me.txt", b"notes", "Missing mod implementation"),
+            ("modloader/Empty/settings.ini", b"enabled=1", "Missing mod implementation"),
+            ("modloader/Empty/sub/config.cfg", b"enabled=1", "Missing mod implementation"),
+            ("modloader/Empty/blank.dff", b"", "Missing mod implementation"),
+            ("modloader/Lighting/Extra.asi", b"unlisted", "Unregistered or empty"),
+        ):
+            with self.subTest(name=name):
+                self.files = fixture()
+                self.files[name] = data
+                self.pack()
+                self.probe(failure=message)
+                self.assertFalse(self.new.exists())
+
+    def test_layout_requires_registered_providers_and_declared_groups(self):
+        key = "modloader/.data/layout.gz"
+        for case, message in (
+            ("absent", "different releases"), ("empty", "Unregistered or empty"),
+            ("unregistered", "Unregistered or empty"), ("no native", "missing bundled native"),
+            ("duplicate", "duplicate native"), ("wrong extension", "Invalid or duplicate native"),
+            ("missing group", "Missing mod implementation"), ("bad registration", "Invalid embedded"),
+        ):
+            with self.subTest(case=case):
+                self.files = fixture()
+                layout = ET.fromstring(gzip.decompress(self.files[key]))
+                native = layout.find("native")
+                path = native.get("path")
+                if case == "absent":
+                    del self.files[path]
+                elif case == "empty":
+                    self.files[path] = b""
+                    native.set("sha", digest(b""))
+                elif case == "unregistered":
+                    layout.remove(native)
+                elif case == "no native":
+                    for row in layout.findall("native"):
+                        layout.remove(row)
+                        del self.files[row.get("path")]
+                elif case == "duplicate":
+                    layout.findall("native")[1].set("id", native.get("id"))
+                elif case == "wrong extension":
+                    native.set("path", "modloader/Lighting/Settings.ini")
+                    self.files[native.get("path")] = self.files.pop(path)
+                elif case == "missing group":
+                    ET.SubElement(layout, "mod", name="Missing")
+                else:
+                    layout.find("metadata").set("sha", "0" * 64)
+                self.files[key] = xml(layout)
+                self.pack()
+                self.probe(failure=message)
+
+    def test_mounted_providers_and_native_game_tables(self):
+        key = "modloader/.data/layout.gz"
+        layout = ET.fromstring(gzip.decompress(self.files[key]))
+        for folder, leaf, target in (
+            ("PixelGFX", "PixelGFX.asi", "native/PixelGFX.val"),
+            ("Harbor Night HUD", "harbor-hud.asi", "native/harbor-hud.val"),
+            ("Vehicle Handling", "data/handling.cfg", "files/data/handling.cfg"),
+            ("Night Spray", "data/particle.cfg", "files/data/particle.cfg"),
+        ):
+            source = f"modloader/{folder}/{leaf}"
+            self.files[source] = leaf.encode()
+            ET.SubElement(layout, "mod", name=folder)
+            ET.SubElement(layout, "file", src=source, path=f"modloader/shared/{folder}/{target}",
+                          sha=digest(self.files[source]))
+        self.files[key] = xml(layout)
+        self.pack()
+        self.probe()
+        for name, content in self.files.items():
+            path = self.old / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+        self.assertIn("True", self.probe("compare"))
+        self.files["modloader/Empty/options.ini"] = b"enabled=1"
+        path = self.old / "modloader/Empty/options.ini"
+        path.parent.mkdir()
+        path.write_bytes(self.files["modloader/Empty/options.ini"])
+        self.pack()
+        self.probe("compare", "Missing mod implementation")
 
     def test_unsafe_payload_and_held_release(self):
         for name in ("../escape", "/absolute", "modloader/folder/CON.txt", "modloader/file:stream", "modloader/link.",
