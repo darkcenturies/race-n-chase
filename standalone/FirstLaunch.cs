@@ -58,22 +58,20 @@ namespace GtaCollection
                 throw new IOException("Unexpected linked path " + path);
         }
 
-        static void Mount(string source, string target, string expected)
+        static void Mount(FileInfo source, FileInfo target, string expected)
         {
-            Plain(source);
-            bool binary = new[] { ".dll", ".exe", ".asi", ".val" }.Contains(Path.GetExtension(source).ToLowerInvariant());
-            if (binary && (expected == null || Hash(source) != expected))
-                throw new InvalidDataException("Unverified program file " + source);
-            Directory.CreateDirectory(Path.GetDirectoryName(target));
-            if (File.Exists(target))
+            bool binary = new[] { ".dll", ".exe", ".asi", ".val" }.Contains(source.Extension.ToLowerInvariant());
+            if (binary && (expected == null || Hash(source.FullName) != expected))
+                throw new InvalidDataException("Unverified program file " + source.FullName);
+            if (target.Exists)
             {
-                Plain(target);
-                if (new FileInfo(target).Length == new FileInfo(source).Length &&
-                    File.GetLastWriteTimeUtc(target) == File.GetLastWriteTimeUtc(source) &&
-                    (!binary || Hash(target) == expected)) return;
-                File.Delete(target);
+                if (target.Length == source.Length && target.LastWriteTimeUtc == source.LastWriteTimeUtc &&
+                    (!binary || Hash(target.FullName) == expected)) return;
+                target.Delete();
             }
-            if (!CreateHardLink(target, source, IntPtr.Zero)) File.Copy(source, target);
+            else Directory.CreateDirectory(target.DirectoryName);
+            if (!CreateHardLink(target.FullName, source.FullName, IntPtr.Zero))
+                File.Copy(source.FullName, target.FullName);
         }
 
         static IEnumerable<string> LooseFiles(string folder)
@@ -94,18 +92,20 @@ namespace GtaCollection
         {
             foreach (XElement dir in map.Elements("directory"))
                 Directory.CreateDirectory(BetaAssets.CheckedPath(cache, (string)dir.Attribute("path")));
+            var packageFiles = new BetaAssets.LayoutFiles(Root);
+            var cacheFiles = new BetaAssets.LayoutFiles(cache);
             foreach (XElement file in map.Elements("file"))
             {
                 string relative = (string)file.Attribute("src");
-                string source = BetaAssets.CheckedPath(Root, relative);
+                var source = packageFiles.Resolve(relative);
                 string expected = (string)file.Attribute("sha");
                 if (!relative.Contains("/"))
                 {
                     // Program dependencies live beside re3.exe, never in the data cache.
-                    if (Hash(source) != expected) throw new InvalidDataException("Unverified program file " + source);
+                    if (Hash(source.FullName) != expected) throw new InvalidDataException("Unverified program file " + source);
                     continue;
                 }
-                Mount(source, BetaAssets.CheckedPath(cache, (string)file.Attribute("path")), expected);
+                Mount(source, cacheFiles.Resolve((string)file.Attribute("path")), expected);
             }
 
             var reserved = new HashSet<string>(map.Elements("mod").Select(m => (string)m.Attribute("name")),
@@ -113,6 +113,8 @@ namespace GtaCollection
             string library = BetaAssets.CheckedPath(cache, "modloader");
             var owned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             Plain(Mods);
+            var looseFiles = new BetaAssets.LayoutFiles(Mods);
+            var addOns = new BetaAssets.LayoutFiles(library);
             foreach (string dir in Directory.GetDirectories(Mods))
             {
                 string name = Path.GetFileName(dir);
@@ -121,7 +123,8 @@ namespace GtaCollection
                 foreach (string file in LooseFiles(dir))
                 {
                     string rel = file.Substring(Mods.Length + 1);
-                    Mount(file, BetaAssets.CheckedPath(library, rel.Replace('\\', '/')), null);
+                    string path = rel.Replace('\\', '/');
+                    Mount(looseFiles.Resolve(path), addOns.Resolve(path), null);
                     owned.Add(rel);
                 }
             }
@@ -150,7 +153,7 @@ namespace GtaCollection
             }
         }
 
-        internal static string Original(string cache, string supplied, Func<string, string> pick)
+        internal static string Original(string cache, string supplied, Func<string, string> pick, XElement recipes = null)
         {
             string saved = BetaAssets.CheckedPath(cache, "profiles/GTA III.path");
             RaceControl.Ensure(Root);
@@ -174,7 +177,7 @@ namespace GtaCollection
                     if (data.StartsWith(package, StringComparison.OrdinalIgnoreCase) ||
                         package.StartsWith(data, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Choose a separate classic installation.");
-                    BetaAssets.ValidateImport(original);
+                    BetaAssets.ValidateImport(original, recipes);
                     break;
                 }
                 catch (Exception ex)
@@ -235,21 +238,27 @@ namespace GtaCollection
                         throw new InvalidDataException("The audio decoder does not match this build.");
                     SetupGuard.CheckEngine(engine, (string)map.Attribute("player"), Hash);
                     if (!session && !test) SetIcons();
-                    string profiles = BetaAssets.CheckedPath(cache, "profiles");
-                    Directory.CreateDirectory(profiles);
-                    string supplied = test ? (session ? File.ReadAllText(
-                        BetaAssets.CheckedPath(profiles, "GTA III.path")).Trim() : args[2]) : null;
-                    string original = Original(cache, supplied, Pick);
-                    if (original == null) return 0;
                     if (session)
-                        return PlaySession(args, play, mode, test, cache, map, profiles, original);
+                    {
+                        // Only the child consumes game data. Validate it once per launch
+                        // against the same recipe snapshot used for reconstruction.
+                        string profiles = BetaAssets.CheckedPath(cache, "profiles");
+                        Directory.CreateDirectory(profiles);
+                        string supplied = test ? Environment.GetEnvironmentVariable("RNC_TEST_ORIGINAL") ??
+                            File.ReadAllText(BetaAssets.CheckedPath(profiles, "GTA III.path")).Trim() : null;
+                        var recipes = BetaAssets.LoadRecipes();
+                        string original = Original(cache, supplied, Pick, recipes);
+                        if (original == null) return 0;
+                        return PlaySession(args, play, mode, test, cache, map, profiles, original, recipes);
+                    }
                 }
 
                 // All profiles start the same game executable, including Classic.
-                // Only fixed mode and test tokens cross the process boundary.
+                // Keep user-supplied paths out of the command line.
                 var start = new ProcessStartInfo(engine, mode + " --session" + (test ? " --test " + args[3] : "")) {
                     WorkingDirectory = Root, UseShellExecute = false
                 };
+                if (test) start.EnvironmentVariables["RNC_TEST_ORIGINAL"] = Path.GetFullPath(args[2]);
                 using (var game = Process.Start(start))
                 {
                     game.WaitForExit();
@@ -274,7 +283,7 @@ namespace GtaCollection
         }
 
         static int PlaySession(string[] args, Func<string[], int> play, string mode, bool test,
-                               string cache, XElement map, string profiles, string original)
+                               string cache, XElement map, string profiles, string original, XElement recipes)
         {
             string ini = BetaAssets.CheckedPath(profiles, "Beta.ini");
             // An interrupted December tester setup left its untouched default preset behind.
@@ -284,7 +293,7 @@ namespace GtaCollection
                 Hash(ini) == "1f7b14159bbc361920225f9f023744b9d61c884ac959ce8b93f9ba7c4962d226")
                 File.Copy(BetaAssets.CheckedPath(Root, "modloader/modloader.ini"), ini, true);
             Stage(cache, map);
-            BetaAssets.Build(cache, original, cache, Root);
+            BetaAssets.Build(cache, original, cache, Root, recipes);
             string profile = mode == "--stock" ? "Clean re3" :
                 mode == "--demo" ? "GTA III Beta" : "GTA III Beta Story";
             var profileArgs = new List<string> { "-modprof", profile };

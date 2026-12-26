@@ -137,8 +137,26 @@ bool C_PcSave::SaveSlot(int32 slot)
             if (thread->m_nIp >= SIZE_MAIN_SCRIPT) return false;
     }
     _psGetUserFilesFolder();
-    // Match the native PC flow. The menu refresh scans the slot after close.
-    int file = CFileMgr::OpenFile(ValidSaveName, "wb");
+    // Keep direct creation for empty slots. An existing slot must survive
+    // even if the serializer fails after writing part of the new game.
+    const DWORD attributes = GetFileAttributesA(ValidSaveName);
+    const bool overwrite = attributes != INVALID_FILE_ATTRIBUTES;
+    char pending[MAX_PATH];
+    const char *output = ValidSaveName;
+    if (overwrite) {
+        if (attributes & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))
+            return false;
+        // Stay in the same directory and keep the path within MAX_PATH.
+        const int prefix = int(strlen(ValidSaveName) - strlen("GTA3sf1.b"));
+        const DWORD token = GetTickCount() ^ (GetCurrentProcessId() * 2654435761u);
+        const int n = snprintf(pending, sizeof(pending), "%.*s%08lx.tmp", prefix, ValidSaveName, token);
+        if (n < 0 || size_t(n) >= sizeof(pending)) return false;
+        output = pending;
+    } else if (GetLastError() != ERROR_FILE_NOT_FOUND) {
+        return false;
+    }
+    // Exclusive create also protects a slot that appeared after the check.
+    int file = CFileMgr::OpenFile(output, "wbx");
     if (!file) return false;
     nErrorCode = SAVESTATUS_SUCCESSFUL;
 #ifdef MISSION_REPLAY
@@ -148,8 +166,10 @@ bool C_PcSave::SaveSlot(int32 slot)
     outputRecord = 0;
     const bool written = GenericSave(file);
     const bool closed = CFileMgr::CloseFile(file) == 0;
-    if (!closed || !written || nErrorCode != SAVESTATUS_SUCCESSFUL) {
+    if (!closed || !written || nErrorCode != SAVESTATUS_SUCCESSFUL ||
+        (overwrite && !MoveFileExA(pending, ValidSaveName, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))) {
         nErrorCode = closed ? SAVESTATUS_ERR_SAVE_WRITE : SAVESTATUS_ERR_SAVE_CLOSE;
+        DeleteFileA(output);
         return false;
     }
     Re3DarkelSaveProgress(ValidSaveName);

@@ -296,8 +296,16 @@ class Probe {
                       !enabled.Contains("iii-beta-demo"), "wrong common selection");
                 string stage = Path.Combine(Collection.Root, "catalogue", launch.Name);
                 Directory.CreateDirectory(stage);
+                DirectBeta.Verify = true;
+                Environment.SetEnvironmentVariable("BETA_LIVE_CHECK", "1");
                 CollectionModProfile.Stage(stage, content, mods, selection);
+                DirectBeta.Verify = false;
+                Environment.SetEnvironmentVariable("BETA_LIVE_CHECK", null);
                 var menu = File.ReadAllLines(Path.Combine(stage, "collection-mod-catalog.txt"));
+                var owners = File.ReadAllLines(Path.Combine(stage, "verify-owners.txt"))
+                    .Select(line => line.Split('\t')).ToDictionary(fields => fields[1], fields => fields[0]);
+                Check(new HashSet<string>(owners.Values).SetEquals(menu.Where(line =>
+                    line.StartsWith("mod\t")).Select(line => line.Split('\t')[1])), "missing switch ownership");
                 Check(menu.Count(line => line.StartsWith("mod\t")) == int.Parse(args[3]), "wrong menu size");
                 Check(menu.Count(line => line.StartsWith("priority\t")) == int.Parse(args[3]), "missing priority rows");
                 Check(menu.Contains("priority\te3-weather\t100") &&
@@ -732,7 +740,13 @@ class LiveEngineTest(unittest.TestCase):
         self.assertIn("BetaLive::transactions==prior+1", compact)
         self.assertIn("BetaLive::transactions==prior+2", compact)
         self.assertIn("!BetaLiveScriptPending()&&observed()", compact)
-        self.assertIn("if(betaComposer)ok=false;", compact)
+        self.assertIn("if(!betaComposer||!BetaLive::requiresRestart(entry.id))", compact)
+        self.assertIn("if(!pending||!restored)returnfalse;", compact)
+        self.assertIn("exercised.emplace_back(entry.id);++restartChecks;", compact)
+        self.assertIn("exercised.size()!=mods.size()", compact)
+        self.assertIn(" pending_restart=", smoke)
+        restart = self.files["BetaLive.inc"].split("static bool requiresRestart(", 1)[1].split("};", 1)[0]
+        self.assertEqual(len(set(re.findall(r'"([^"]+)"', restart))), 16)
         self.assertIn("BetaLive::cityMatches(entry.enabled)", smoke)
         self.assertIn("BetaLiveAudioMatches(", smoke)
         self.assertIn("BetaLiveAnimationMatches(", smoke)

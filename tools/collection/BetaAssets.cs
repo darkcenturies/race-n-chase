@@ -43,20 +43,61 @@ namespace GtaCollection
             }
         }
 
+        static readonly char[] InvalidName = Path.GetInvalidFileNameChars();
+
+        static string Combine(string path, string part)
+        {
+            if (part.Length == 0 || part.EndsWith(".", StringComparison.Ordinal) ||
+                part.EndsWith(" ", StringComparison.Ordinal) || part.IndexOfAny(InvalidName) >= 0)
+                throw new InvalidDataException("Invalid package path component " + part);
+            return Path.Combine(path, part);
+        }
+
         internal static string CheckedPath(string root, string relative)
         {
             string path = root;
             foreach (string part in relative.Split('/'))
             {
-                if (part.Length == 0 || part.EndsWith(".", StringComparison.Ordinal) ||
-                    part.EndsWith(" ", StringComparison.Ordinal) || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-                    throw new InvalidDataException("Invalid package path " + relative);
-                path = Path.Combine(path, part);
+                path = Combine(path, part);
                 if ((File.Exists(path) || Directory.Exists(path)) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
                     throw new InvalidDataException("Linked package path " + path);
             }
             return path;
         }
+
+#if STANDALONE
+        // Scope directory metadata to one locked staging pass. Recheck every
+        // leaf, including its link flag, and never cache executable hashes.
+        internal sealed class LayoutFiles
+        {
+            readonly string root;
+            readonly HashSet<string> directories = new HashSet<string>(StringComparer.Ordinal);
+
+            internal LayoutFiles(string folder) { root = folder; }
+
+            internal FileInfo Resolve(string relative)
+            {
+                string path = root;
+                var parts = relative.Split('/');
+                for (int i = 0; i < parts.Length - 1; ++i)
+                {
+                    path = Combine(path, parts[i]);
+                    if (directories.Contains(path)) continue;
+                    var flags = new DirectoryInfo(path).Attributes;
+                    if (flags == (FileAttributes)(-1)) continue;
+                    if ((flags & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
+                        throw new InvalidDataException("Expected an ordinary directory " + path);
+                    directories.Add(path);
+                }
+                var file = new FileInfo(Combine(path, parts[parts.Length - 1]));
+                var attributes = file.Attributes;
+                if (attributes != (FileAttributes)(-1) &&
+                    (attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+                    throw new InvalidDataException("Expected an ordinary file " + file.FullName);
+                return file;
+            }
+        }
+#endif
 
         static void Verify(Stream stream, XElement entry)
         {
@@ -133,10 +174,15 @@ namespace GtaCollection
             return pcm;
         }
 
-        // Reject a mismatched PC import before it can become the persistent base.
-        internal static void ValidateImport(string original)
+        internal static XElement LoadRecipes()
         {
-            var xml = XElement.Load(new MemoryStream(Resource("recipes")));
+            using (var stream = new MemoryStream(Resource("recipes"))) return XElement.Load(stream);
+        }
+
+        // Reject a mismatched PC import before it can become the persistent base.
+        internal static void ValidateImport(string original, XElement recipes = null)
+        {
+            var xml = recipes ?? LoadRecipes();
             foreach (var source in xml.Elements("source"))
                 using (var stream = File.OpenRead(CheckedPath(original, source.Attribute("path").Value)))
                     Verify(stream, source);
@@ -148,11 +194,11 @@ namespace GtaCollection
             Build(root, original, PortableBeta.User, root);
         }
 #endif
-        internal static void Build(string root, string original, string user, string package)
+        internal static void Build(string root, string original, string user, string package, XElement recipes = null)
         {
             using (File.Open(CheckedPath(user, "assets.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
             {
-                var xml = XElement.Load(new MemoryStream(Resource("recipes")));
+                var xml = recipes ?? LoadRecipes();
                 var sources = xml.Elements("source").ToDictionary(e => (string)e.Attribute("path"));
                 var inputs = new Dictionary<string, byte[]>();
                 string receipt = CheckedPath(user, "verified-assets.txt");

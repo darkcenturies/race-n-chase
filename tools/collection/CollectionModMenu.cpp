@@ -1299,6 +1299,7 @@ bool CollectionVerifyLiveSwitches(bool frontend)
     if (!menuApi || mods.empty()) { log << "FAIL missing native catalog\n"; return false; }
     bool ok = true;
     static std::vector<std::string> exercised;
+    static unsigned restartChecks;
     auto toggle = [&](re3mod::CollectionMod& mod) {
         const int previous = selectedMod;
         const bool requested = !mod.enabled;
@@ -1336,6 +1337,7 @@ bool CollectionVerifyLiveSwitches(bool frontend)
     using namespace CollectionFeatures;
     if (!liveVerificationPending) {
     if (!checkedMenu) {
+        log << "pid=" << GetCurrentProcessId() << std::endl;
         RwTexture* previous[ARRAY_SIZE(betaMenuArt)] = {};
         log << (frontend ? "frontend sprites=4\n" : "direct startup, staged menu atlas\n");
         cycle(betaColourRow, [&](bool expected) {
@@ -1515,18 +1517,30 @@ bool CollectionVerifyLiveSwitches(bool frontend)
             return back;
         }
 #endif
-        const bool saved = toggle(entry);
+        // Only declared restart rows may defer a change. A broken live
+        // handler must fail even when the menu successfully writes its INI.
+#ifdef INTEGRATED_BETA
+        if (!betaComposer || !BetaLive::requiresRestart(entry.id)) {
+            log << entry.id << " FAIL unobserved switch" << std::endl;
+            return false;
+        }
+#endif
+        const bool saved = entry.applied == original && toggle(entry);
         const bool pending = saved && entry.applied == original && entry.enabled != entry.applied;
         const bool restored = saved && toggle(entry) && entry.enabled == original && entry.applied == original;
         log << entry.id << " saved=" << saved << " pending=" << pending << " restored=" << restored
-            << (restored ? (pending ? " RESTART" : " UNOBSERVED") : " FAIL") << std::endl;
-        ok &= restored;
-#ifdef INTEGRATED_BETA
-        if(betaComposer)ok=false;
-#endif
+            << (pending && restored ? " RESTART" : " FAIL") << std::endl;
+        if (!pending || !restored) return false;
+        // Later live rows yield to the renderer across multiple frames.
+        // Do not repeatedly toggle earlier rows on every resumed frame.
+        exercised.emplace_back(entry.id);
+        ++restartChecks;
     }
     liveVerificationPending=false;
-    log << (ok ? "PASS" : "FAIL") << std::endl;
+    if (!Enabled("BETA_EFFECTS_ONLY") && exercised.size() != mods.size()) ok = false;
+    log << (ok ? "PASS" : "FAIL");
+    if (restartChecks) log << " pending_restart=" << restartChecks;
+    log << std::endl;
     return ok && bool(log);
 }
 

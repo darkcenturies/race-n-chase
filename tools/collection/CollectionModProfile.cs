@@ -457,6 +457,13 @@ namespace GtaCollection
                 catalog.Add("info\t" + group.Key + "\t" + mask + "\t" + (dependency == null ? need : key(dependency)));
             }
             File.WriteAllLines(Path.Combine(scratch, "collection-mod-catalog.txt"), catalog);
+#if INTEGRATED_BETA
+            // Expose the launcher's actual group membership to the isolated
+            // restart check. A menu row can own many independently mounted IDs.
+            if (linked && DirectBeta.Verify && Environment.GetEnvironmentVariable("BETA_LIVE_CHECK") == "1")
+                File.WriteAllLines(Path.Combine(scratch, "verify-owners.txt"),
+                    owners.Select(pair => pair.Value + "\t" + pair.Key));
+#endif
         }
 
         internal static string Label(string text)

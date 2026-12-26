@@ -73,6 +73,11 @@ class StageTest {
     static int Main() {
         try { BetaAssets.CheckedPath(".", "linked/data/main.scm"); return 8; }
         catch (InvalidDataException) {}
+        var files = new BetaAssets.LayoutFiles(".");
+        try { files.Resolve("linked/data/main.scm"); return 12; }
+        catch (InvalidDataException) {}
+        try { files.Resolve("linked"); return 13; }
+        catch (InvalidDataException) {}
         Directory.CreateDirectory("cache/profiles");
         int prompts = 0;
         Func<string, string> choose = reason => { prompts++; return @"..\retail"; };
@@ -105,9 +110,14 @@ class StageTest {
             File.ReadAllText("cache/modloader/Trainer/data.txt") != "bundled" ||
             File.ReadAllText("cache/modloader/Custom/data.txt") != "user mod") return 1;
         foreach (var path in new [] { "../outside", "other./x", "other /x", "a//b", @"x\y", "x:y" }) {
+            try { files.Resolve(path); return 14; }
+            catch (InvalidDataException) {}
             try { BetaAssets.CheckedPath("cache", path); return 2; }
             catch (InvalidDataException) {}
         }
+        File.WriteAllText("modloader/Custom/data.txt", "changed mod");
+        FirstLaunch.Stage("cache", map);
+        if (File.ReadAllText("cache/modloader/Custom/data.txt") != "changed mod") return 15;
         File.WriteAllText("modloader/Custom/unverified.asi", "inert fixture");
         try { FirstLaunch.Stage("cache", map); return 3; }
         catch (InvalidDataException) {}

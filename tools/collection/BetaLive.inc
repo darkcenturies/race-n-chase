@@ -51,12 +51,16 @@ static bool visual(const std::string& id) {
            id=="beta-manana-horn" || id=="beta-shot-kick" || id=="beta-player-walk" || id=="e3-colour-filter" || id=="e3-light-glows" ||
            id=="e3-lit-tiles" || id=="beta-no-light-streaks" || id=="beta-headlight-flares";
 }
-// Stream indices, world placements and compound HUD/script edits have no
-// independent file reader. Keep the requested change for the next launch.
+// Stream indices, world placements, model creation hooks and compound
+// HUD/script edits have no independent live reader. The last two loose
+// providers are Cartel Summer D and Petrol Advertising respectively.
 static bool requiresRestart(const std::string& id) {
     static const std::set<std::string> ids={
         "pack-beta-cast","pack-beta-city","pack-beta-vehicles","pack-beta-peds",
-        "pack-beta-radar","pack-beta-story-cars","pack-beta-finish"
+        "pack-beta-radar","pack-beta-story-cars","pack-beta-finish",
+        "beta-bagels","beta-canopy-shadows","beta-donkey-magazine","beta-space-paint",
+        "beta-gold-bullion","beta-lc-plates","beta-yakuza-trim",
+        "loose-vehicle-019dc8db4a8ed1b45a1b","loose-vehicle-95ef9755d7d56f0b08d4"
     };
     return ids.count(id)!=0;
 }
