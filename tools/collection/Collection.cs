@@ -1088,6 +1088,12 @@ namespace GtaCollection
             {
                 var rows = File.ReadAllLines(file);
                 var saved = ParseProfile(rows, edition);
+                if (edition.Harbor && !rows.Contains(SharedSeen + "extra-lights") &&
+                    home.Any(m => m.Id == "extra-lights" && m.DefaultEnabled))
+                {
+                    saved.Mods.Add("extra-lights");
+                    saved.HasNewDropIns = true;
+                }
                 if (!edition.IsClean)
                 {
                     if (!rows.Contains(TrainerMarker) && available.Any(mod => mod.NativeFeature == "trainer"))
@@ -1236,6 +1242,8 @@ namespace GtaCollection
             {
                 var lines = selected.Mods.OrderBy(id => id, StringComparer.Ordinal).ToList();
                 if (mods.Any(mod => !string.IsNullOrEmpty(mod.ComponentOf))) lines.Add("# components-v1");
+                if (edition.Harbor && mods.Any(m => m.Id == "extra-lights" && m.Scope == edition.Name))
+                    lines.Add(SharedSeen + "extra-lights");
                 if (mods.Any(WorldParts.IsPart)) lines.Add(WorldParts.Marker);
                 if (mods.Any(mod => mod.Id == "valkyrie-buskers" && mod.Scope == "shared"))
                     lines.Add(StreetMusiciansMarker);
@@ -1809,7 +1817,7 @@ namespace GtaCollection
                             }
                             if (edition.Harbor)
                             {
-                                foreach (string name in new[] { "timecyc.dat", "particle.cfg", "colourfilter.dat", "pixelgfx.dat" })
+                                foreach (string name in new[] { "timecyc.dat", "particle.cfg", "colourfilter.dat", "pixelgfx.dat", "extra-lights.dat" })
                                 {
                                     string target = BetaAssets.CheckedPath(scratch, "data/" + name);
                                     Directory.CreateDirectory(Path.GetDirectoryName(target));
@@ -2123,6 +2131,8 @@ namespace GtaCollection
                             }
                         }
                     }
+                    start.EnvironmentVariables["GTA_COLLECTION_EXTRA_LIGHTS"] =
+                        edition.Harbor && active.Contains("extra-lights") ? Path.Combine(scratch, "data", "extra-lights.dat") : "";
                     start.EnvironmentVariables["GTA_COLLECTION_HARBOR_WINDOWS"] =
                         edition.Harbor && active.Contains("harbor-night-pixel") && pixelModule != null ? "1" : "0";
                     start.EnvironmentVariables["GTA_COLLECTION_PIXEL"] = pixelModule != null ? "1" : "0";

@@ -58,7 +58,8 @@ namespace {
 std::array<rw::Camera*,6> cameras{};
 std::array<CVector,6> eyes{};
 IDirect3DPixelShader9* signShader=nullptr;
-IDirect3DTexture9* facadeAtlas=nullptr;
+IDirect3DTexture9* facadePages[gta2k_pixel::PanePages]{};
+unsigned boundFacadePage=0;
 IDirect3DBaseTexture9* previousFacadeTexture=nullptr;
 constexpr unsigned FacadeAtlasSlot=2;
 constexpr D3DSAMPLERSTATETYPE facadeSamplerStates[]={
@@ -66,7 +67,8 @@ constexpr D3DSAMPLERSTATETYPE facadeSamplerStates[]={
 };
 DWORD previousFacadeSampler[std::size(facadeSamplerStates)]{};
 
-bool MakeFacadeAtlas(IDirect3DDevice9* device){
+bool MakeFacadePage(IDirect3DDevice9* device,unsigned page){
+    auto& facadeAtlas=facadePages[page];
     using namespace gta2k_pixel;
     if(facadeAtlas)return true;
     if(FAILED(device->CreateTexture(PaneAtlasSize,PaneAtlasSize,1,0,D3DFMT_A8R8G8B8,
@@ -79,10 +81,17 @@ bool MakeFacadeAtlas(IDirect3DDevice9* device){
     }
     auto row=[&](unsigned y){return reinterpret_cast<DWORD*>(static_cast<char*>(pixels.pBits)+pixels.Pitch*y);};
     for(unsigned y=0;y<PaneAtlasSize;++y)std::fill_n(row(y),PaneAtlasSize,0u);
-    WriteFacadePaneRows([&](unsigned x,unsigned y,unsigned width,unsigned,unsigned pane,unsigned flags){
-        std::fill_n(row(y)+x,width,(flags<<24) | (pane<<16));
+    WriteFacadePaneRows(page,[&](unsigned x,unsigned y,unsigned width,unsigned height,unsigned v,unsigned pane,unsigned flags){
+        const unsigned base=(flags<<24) | (pane<<16) | ((2*v+1)*128/height);
+        for(unsigned u=0;u<width;++u)row(y)[x+u]=base | (((2*u+1)*128/width)<<8);
     });
     facadeAtlas->UnlockRect(0);
+    return true;
+}
+
+bool MakeFacadeAtlas(IDirect3DDevice9* device){
+    for(unsigned i=0;i<gta2k_pixel::PanePages;++i)
+        if(!MakeFacadePage(device,i))return false;
     return true;
 }
 
@@ -91,7 +100,8 @@ bool BindFacadeAtlas(){
     if(!device || !MakeFacadeAtlas(device))return false;
     rw::d3d::flushCache();
     if(FAILED(device->GetTexture(FacadeAtlasSlot,&previousFacadeTexture)))return false;
-    if(FAILED(device->SetTexture(FacadeAtlasSlot,facadeAtlas))){
+    boundFacadePage=0;
+    if(FAILED(device->SetTexture(FacadeAtlasSlot,facadePages[0]))){
         if(previousFacadeTexture)previousFacadeTexture->Release();
         previousFacadeTexture=nullptr;
         return false;
@@ -330,7 +340,7 @@ void* Depth(rw::Camera* camera,void* native){
     for(unsigned i=0;i<cameras.size();++i)if(camera==cameras[i])id=i+2;
     return api->depth(api->user,id,native);
 }
-void Release(){if(const auto* api=Service())api->release(api->user);ReleaseCameras(nullptr);if(signShader){signShader->Release();signShader=nullptr;}if(signVertexShader){signVertexShader->Release();signVertexShader=nullptr;}if(facadeAtlas){facadeAtlas->Release();facadeAtlas=nullptr;}}
+void Release(){if(const auto* api=Service())api->release(api->user);ReleaseCameras(nullptr);if(signShader){signShader->Release();signShader=nullptr;}if(signVertexShader){signVertexShader->Release();signVertexShader=nullptr;}for(auto& page:facadePages)if(page){page->Release();page=nullptr;}}
 }
 Re3PixelFacadeAtlasScope::Re3PixelFacadeAtlasScope(bool enable):active(enable && BindFacadeAtlas()){}
 Re3PixelFacadeAtlasScope::~Re3PixelFacadeAtlasScope(){
@@ -344,12 +354,13 @@ Re3PixelFacadeAtlasScope::~Re3PixelFacadeAtlasScope(){
 }
 void Re3PixelFacadeMaterial(const rw::Texture* texture,CEntity* entity,float night){
     using namespace gta2k_pixel;
-    float layout[4]{};
+    float layout[4]{},room[4]{};
     if(night>0.f && entity && entity->IsBuilding() && texture && texture->raster){
         SelectFacadeWindow(texture->name,texture->raster->width,texture->raster->height,
                            night,gta2k::pixel::FacadeSeed(entity->GetPosition()),layout);
     }
     rw::d3d::d3ddevice->SetPixelShaderConstantF(30,layout,1);
+    rw::d3d::d3ddevice->SetPixelShaderConstantF(32,room,1);
 }
 void Re3PixelWaterColour(unsigned char& r,unsigned char& g,unsigned char& b){
     if(Gta2kTimecycle!=0 || CWeather::LightningFlash)return;

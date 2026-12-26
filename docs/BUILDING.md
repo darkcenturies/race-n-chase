@@ -118,3 +118,20 @@ Maintainers with private inputs can instead run [build.ps1](../build.ps1) with t
 ```
 
 Omit **-CheckOnly** to package. For the original locked pair, run **python -B verify.py original-pair.zip**. Use **--session** only with an isolated extraction exercised by the full live verifier and the reviewed base data. See [QA](QA.md) and [release requirements](../PUBLISHING.md).
+
+## GTA III Forever lighting
+
+The Harbor Night PixelGFX Preset activates the window atlas only in Forever.
+The matching shared module uses the glass details in both the scene and water
+reflections. Material names select a page of 64 layouts. Measure only glass
+in 128-unit UV space and keep the header sorted. Exclude shutters, signs and
+baked night cards. Suppress a timed light mesh only after checking its detailed
+and distant replacements. The room occupancy threshold decreases from 43%
+at 22:00 to 14% at 03:00. The two colored rooms are tied to placements of
+model 334 in Hepburn Heights. Check both faces and the repeated upper floors.
+
+Extra Lights is a separate Forever replacement mod. Its table has one model
+ID, model name and radius in game units per line. Only visible zero-range
+fixtures gain a light. The engine retains the existing color and schedule.
+Test with PixelGFX disabled, then reverse the two selections and restart.
+Classic, Beta Story and Demo should receive no fixture table.

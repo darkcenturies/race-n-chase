@@ -26,6 +26,7 @@ def add(root, manifest, collection, pixel_module=None):
         put("shared/PixelGFX/" + filename, source.read_bytes())
     put("shared/PixelGFX/mod.xml",
         b'<mod schema="1" id="pixelgfx" name="PixelGFX" engines="re3" feature="pixelgfx" />\n')
+    add_extra_lights(put)
     with TemporaryDirectory(dir=root.parent) as temp:
         pack = Path(temp) / "pack"
         stage(collection, pack)
@@ -33,3 +34,11 @@ def add(root, manifest, collection, pixel_module=None):
         for file in sorted(harbor.rglob("*")):
             if file.is_file():
                 put("GTA III Forever/" + file.relative_to(harbor).as_posix(), file.read_bytes())
+
+
+def add_extra_lights(put):
+    put("GTA III Forever/Extra Lights/mod.xml",
+        b'<mod schema="1" id="extra-lights" name="Extra Lights" engines="re3" '
+        b'category="Effects" layout="replacements" defaultEnabled="true" />\n')
+    put("GTA III Forever/Extra Lights/files/data/extra-lights.dat",
+        Path(__file__).with_name("extra-lights.dat").read_bytes())
