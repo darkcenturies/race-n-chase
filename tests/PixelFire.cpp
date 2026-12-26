@@ -6,6 +6,37 @@
 int main()
 {
     using namespace pixel_fire;
+    const auto core=FireColour(.1f,1),rim=FireColour(.1f,0),tip=FireColour(1,1);
+    assert(core.red==255 && core.green==255 && core.blue==255);
+    assert(rim.red>rim.green && rim.green>rim.blue && rim.blue>tip.blue);
+    assert(Ignition(0)==0 && Ignition(55)>.98f && Ignition(380)==0);
+    for(unsigned i=56;i<=380;++i)assert(Ignition(i)<Ignition(i-1));
+    BurnClock clock{};
+    clock.update(UINT32_MAX-28,false,true);
+    clock.update(26,true,false);
+    clock.update(26,true,true); // damage and fire calls in the same frame
+    assert(clock.start==UINT32_MAX-28 && Ignition(26u-clock.start)>.98f);
+    clock.update(712,true,true);
+    assert(clock.start==712);
+    clock.update(725,false,true);
+    assert(clock.start==725);
+    for(int fps:{30,60,165,240}){
+        int count=0;
+        Heat heat{};
+        for(int frame=1;frame<=fps;++frame){
+            count+=Cinders(frame*1000/fps)-Cinders((frame-1)*1000/fps);
+            heat.advance(1,1.f/fps);
+        }
+        assert(count==44 && heat.temperature>.99f && heat.rise>.8f && heat.rise<1.f);
+        const float initial=heat.rise;
+        for(int frame=1;frame<=fps*2;++frame)heat.advance(0,1.f/fps);
+        assert(heat.temperature<.01f && heat.rise>initial && heat.rise<initial+.39f);
+    }
+    for(unsigned seed=0;seed<256;++seed){
+        const auto a=Scatter(seed,0),b=Scatter(seed,1);
+        assert(a.width>0 && a.life>.2f && a.life<=.78f && b.z>a.z);
+        assert(a.x==Scatter(seed,0).x && b.z==Scatter(seed,1).z);
+    }
     assert(Steering(0)==0 && Steering(.2f)==1 && Steering(1)==1);
     for(float a=0;a<1;a+=.01f)assert(Steering(a)<=Steering(a+.01f));
     assert(Exposure(0,0)==0 && Exposure(1,0)==1);
@@ -53,13 +84,15 @@ int main()
         });
         assert(tornPath.covered==4 && tornPath.ceiling[3]>tornPath.ceiling[0]);
     }
-    for(auto stage:{Stage::Steam,Stage::HeavySteam,Stage::Smoke,Stage::Soot,Stage::Burning}){
+    for(auto stage:{Stage::Steam,Stage::HeavySteam,Stage::Smoke,Stage::Soot,Stage::Burning,Stage::OpenFlame}){
         const auto profile=Profile(stage);
-        const auto fresh=EngineCloud(stage,.16f,1),old=EngineCloud(stage,.8f*profile.life,1);
+        const auto fresh=EngineCloud(stage,.5f,1),old=EngineCloud(stage,.8f*profile.life,1);
         assert(old.radius>fresh.radius && old.density<fresh.density && old.density>0);
         assert(EngineCloud(stage,0,1).density==0 && EngineCloud(stage,profile.life,1).density==0);
         assert((fresh.tint>0)==(stage==Stage::Burning));
     }
+    assert(EngineCloud(Stage::OpenFlame,.18f,1).density==0);
+    assert(EngineCloud(Stage::OpenFlame,.61f,1).density>EngineCloud(Stage::OpenFlame,.32f,1).density);
     assert(Profile(Stage::Soot).grey<Profile(Stage::Smoke).grey);
     const auto fuel=Cool(.15f,true,1),soot=Cool(1.65f,true,1);
     assert(fuel.tint>Cool(.15f,false,1).tint && soot.tint==0);

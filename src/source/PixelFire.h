@@ -34,8 +34,8 @@ inline Tongue DancingFlame(float time,int index,float x,float y)
     const float gust=std::sin(time*.61f+x*5.f+y*3.f);
     const float surge=.5f+.5f*std::sin(phase*.83f+.85f*gust);
     const float lick=surge*surge;
-    return {.66f+.93f*lick+.20f*gust+.16f*std::sin(1.43f*phase),
-            .22f+.088f*surge+.043f*std::sin(phase*1.17f),
+    return {.74f+.88f*lick+.23f*gust+.15f*std::sin(1.43f*phase),
+            .30f+.123f*surge+.052f*std::sin(phase*1.17f),
             .48f+.43f*surge+.085f*gust,phase};
 }
 // A cracked lid relieves pressure at the free edge. Turn the outflow
@@ -45,6 +45,62 @@ inline float Steering(float opening)
     const float t=std::clamp(opening*5.f,0.f,1.f);
     return t*t*(3.f-2.f*t);
 }
+// Shared by textured particle flames and mesh-routed engine flames.
+// The native flame raster is warm. Reserve full RGB for the inner lobe.
+struct Colour { float red,green,blue; };
+inline Colour FireColour(float height,float core)
+{
+    const float h=std::clamp(height,0.f,1.f);
+    const float white=std::clamp(core*(1.32f-2.f*h),0.f,1.f);
+    return {255.f, (199.f-152.f*h)*(1.f-white)+255.f*white,
+            (53.f-48.f*h)*(1.f-white)+255.f*white};
+}
+inline float Ignition(std::uint32_t age)
+{
+    // One fast expansion followed by a much slower collapse.
+    const float t=std::min(1.f,age/380.f);
+    return std::min(1.f,age/55.f)*(1.f-t)*(1.f-t)*1.36f;
+}
+struct BurnClock {
+    std::uint32_t start=0,last=0;
+    bool lit=false;
+    void update(std::uint32_t now,bool same,bool burning){
+        if(!same || now-last>500)lit=false;
+        if(!burning)return;
+        if(!lit)start=now;
+        last=now;
+        lit=true;
+    }
+};
+// Absolute counts preserve the initial spray and ongoing rate even
+// when a render frame spans several birth times.
+inline int Cinders(std::uint32_t age)
+{
+    return int(std::min(age,156u)/6u + age/53u);
+}
+struct Spark { float x,y,z,life,width; };
+inline Spark Scatter(unsigned seed,float burst)
+{
+    // Private variation only. Never advance the game's random sequence.
+    const auto random=[&](){
+        seed=1664525u*seed+1013904223u;
+        return float(seed>>8)*(1.f/16777216.f);
+    };
+    seed*=2654435761u;
+    const float angle=6.2831853f*random();
+    const float u=random();
+    const float speed=.38f+1.32f*random()+burst*2.35f;
+    return {speed*std::cos(angle),speed*std::sin(angle),2.3f+3.3f*random()+burst*1.3f,
+            .31f+.46f*random(),.005f+.006f*u};
+}
+struct Heat {
+    float temperature=0,rise=0;
+    void advance(float strength,float dt){
+        const float k=strength>temperature?9.f:2.6f;
+        temperature+=(strength-temperature)*(1.f-std::exp(-k*dt));
+        rise+=temperature*dt*.93f;
+    }
+};
 struct Route {
     static constexpr int Steps=24;
     float ceiling[Steps+1]{};
@@ -79,7 +135,7 @@ inline Aerosol Cool(float age,bool jet,float growth)
 
 // A parcel keeps the properties it had when it left the engine.
 // These are visual controls in seconds, metres and relative optical density.
-enum class Stage { Steam, HeavySteam, Smoke, Soot, Burning };
+enum class Stage { Steam, HeavySteam, Smoke, Soot, Burning, OpenFlame };
 struct Plume {
     float life,spread,density,lift,grey;
 };
@@ -90,6 +146,7 @@ inline Plume Profile(Stage stage)
         case Stage::HeavySteam: return {1.77f,.91f,.52f,.88f,.79f};
         case Stage::Smoke:      return {2.26f,1.21f,.73f,1.04f,.39f};
         case Stage::Soot:       return {2.73f,1.51f,.83f,1.22f,.078f};
+        case Stage::OpenFlame:  return {2.06f,1.08f,.32f,1.54f,.105f};
         default:                return {3.04f,1.70f,.75f,1.41f,.066f};
     }
 }
@@ -99,7 +156,11 @@ inline Aerosol EngineCloud(Stage stage,float age,float growth)
     const float t=std::clamp(age/p.life,0.f,1.f);
     const float fade=(1.f-t)*(1.f-t)*(1.f+2.f*t);
     const auto fuel=stage==Stage::Burning ? Cool(age,false,growth) : Aerosol{};
-    return {.115f+p.spread*growth*std::sqrt(t),p.density*fade*std::min(1.f,age*8.f),
+    // Hot open flames stay luminous at the root. Soot becomes opaque
+    // as it leaves the flame, then dissipates higher up.
+    const bool open=stage==Stage::OpenFlame;
+    const float formation=open?std::clamp((age-.19f)*2.1f,0.f,1.f):std::min(1.f,age*8.f);
+    return {.115f+p.spread*growth*std::sqrt(t),p.density*fade*formation,
             fuel.heat,fuel.tint};
 }
 
