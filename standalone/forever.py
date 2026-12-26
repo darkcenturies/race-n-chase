@@ -6,7 +6,7 @@ from xml.etree import ElementTree as ET
 from tools.collection.harbor_night import stage
 from verify import digest, require
 
-PIXEL = "6c9b73d336649920ebb7c1ee2768a5a3721f3cae826bfcffc5e28c9ef9a537db"
+PIXEL = "c29cd74f9cb43fbe1cdf568a7b0d7c4cfc98377c8f4c4f6006c388f4665f56d6"
 SETTINGS = "4ae0c259a2f02f32bf6b6cd885087e08f15b0dca317e9d9a2e24f37e895934dc"
 
 
