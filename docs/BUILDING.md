@@ -31,7 +31,7 @@ Edit [native services](../src), [profile code and engine patches](../tools/colle
 
 Both Open Beta shortcuts resolve the same Story mod list, loader priorities, trainer settings and outfit folders. Existing installations use Story’s previous choices, including Manual Reload. The next edit writes Manual Reload to the shared parent. The shortcut determines which mission script to stage and keeps a separate save directory. Campaign jobs require the campaign script.
 
-The [source preset](../profiles/Beta.ini) requires the updated host. Keep it out of older installations. Set **OPEN_BETA_ROOT** to a clean extracted package to exercise both menu paths, the 35 switches in both directions and the mission overlay with real assets in a temporary test profile. The managed tests do not launch the game. See [current verification limits](QA.md).
+The [source preset](../profiles/Beta.ini) requires the updated host. Keep it out of older installations. Set **OPEN_BETA_ROOT** to a clean extracted package to exercise both menu paths, the 35 switches in both directions and the mission overlay with real assets in a temporary test profile. For the 53-row standalone preset point **OPEN_BETA_ROOT** at the expanded test data inside **.test** and set **OPEN_BETA_COMPLETE=1**. The managed tests do not launch the game. See [current verification limits](QA.md).
 
 ## Windows icon and menu defaults
 
@@ -67,7 +67,7 @@ The root **re3.exe** is the source-built game. **modloader.asi**, **OpenAL32.dll
 
 Following [FulGer's first-launch convention](https://github.com/FulGerNet/III-beta/blob/v0.2.0/README.md), choose the classic GTA III root once. Keep the installation available. The engine saves `DataPath` under `[Game]` in `race-n-chase.ini` beside the executable and asks again for missing or incompatible data. Canceling leaves the saved selection intact. That file is the global control: the banner, Extended features and cutscene blur or stop-motion. Classic reads the original game files in place.
 
-Each shortcut opens the same executable. After folder selection the first instance calls `Process.Start` once for a game instance of the same root executable and waits for its exit code. The game instance stages data, owns the session lock, initializes Mod Loader and runs the native game. Beta contributes the mod selection and missions. Live resource changes stay in the game process.
+Each shortcut opens the same executable. The first instance calls `Process.Start` once for a game instance of the same root executable and waits for its exit code. The game instance owns the session lock during folder selection and play. It validates the import, uses the same recipe snapshot to reconstruct missing data, initializes Mod Loader and runs the native game. Staging reuses directory information only within that locked pass. Program files still require matching hashes. Beta contributes the mod selection and missions. Live resource changes stay in the game process.
 
 The **modloader** directory contains 53 shared features, the E3 mission and a private **.data** directory. Both Open Beta modes use the same mod selection and separate saves. The classic shortcut uses the embedded Clean re3 profile. Its mod selection starts empty. Modifications still lists the full catalog, including Open Beta mods and user folders. The classic preset only sets priority and on or off. The classic profile saves changes independently of Open Beta. First launch resolves shortcut icons and initializes settings under **%LOCALAPPDATA%/Race-n-Chase/Open Beta**. An untouched preset from the tester or the 35-switch standalone is replaced with the source preset. Customized settings are preserved.
 
@@ -97,7 +97,11 @@ The integrated menu uses the [Mod Loader](https://github.com/thelink2012/modload
 
 The 53-switch preset shows 50 on 49 rows. Beta Timecycle, Cartel Summer D, Canopy Shadows and Petrol Advertising use 100 to override competing files. A group with mixed priorities displays 50 and keeps its internal file order until the player changes that row. Changing a group sets every member to the chosen value and can change which assets win within the group.
 
-Live changes reuse the running session. File readers resolve their own data from the enabled mods and original files. Beta Cast, City & Roads, Beta Vehicles, Pedestrians, Radar, Story Mission Revisions and Vehicle Finish now wait for a restart. Test those changes across launches. A pending setting alone does not verify its effect in the game.
+Live changes reuse the running session. File readers resolve their own data from the enabled mods and original files. The complete standalone preset has 16 settings that take effect on restart. The other 37 have in-session checks, including a mission selection that applies on New Game.
+
+On a disposable copy call [verify_restarts](../standalone/verify_switches.py) with the extracted root and an isolated launcher callback. Keep the same test cache. The callback takes the mode and a live-test flag, sets **BETA_LIVE_CHECK=1** only for the two live runs, waits for successful exit and returns the observed game PID. The helper validates the native checks, disables the 16 settings together, restarts each mode, restores the preset and repeats both launches. Compare the exact active components on every run. A pending setting alone cannot confirm the effect on restart. Check individual visuals separately.
+
+For startup timings measure an empty test cache with **--story --test <game> prepare** and measure a separate fresh extraction with **--story --test <game> verify** followed by consecutive opens. Time from creation of the parent process to the first game window on the isolated desktop. Record the first menu capture separately. Exclude folder browsing and state whether the test refreshes shortcut icons.
 
 ## Legacy three-shortcut package
 

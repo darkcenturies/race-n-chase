@@ -1,5 +1,45 @@
 # Race'n'Chase with Open Beta 1.0
 
+## Standalone private candidate from cff93c1, 26 December 2026
+
+**Private testing only.** This new three-shortcut package differs from the earlier desktop playtest and the [held December player](#standalone-build-on-hold). The [publication checklist](../PUBLISHING.md), including security review, the asset permissions in [credits](../CREDITS.md) and review of this new player and lock, remains open. See [engine sources and build steps](BUILDING.md).
+
+| Windows x64 Release | SHA-256 |
+| --- | --- |
+| re3.exe | 18867b8be03b994f256f08c9eb96b34e70b37198c9703aae5873ac4ffe8dba90 |
+| ZIP | 8229a54a777953bbf9a81a86d8edd44e400012e992ad0d5b788548644852ab86 |
+| Per-file manifest | ad15776c56c1383701a98baacf1cebf38ebd73545a4c2ab8a95f0489758237fc |
+
+The clean source build compiled the player, Mod Loader and eight plugins. Mission generation matched all four locked outputs. The package contained 1,963 files. All CRCs, extracted hashes and three Windows shortcut targets and arguments passed. Defender scans passed with real-time protection on. Scans cannot clear the historical quarantine.
+
+### Launch measurements
+
+The test used the same PC and classic installation with the game folder already selected. Time starts before parent process creation. Setup uses a separate fresh extraction in prepare-only mode. Window times use hidden game windows on unswitched desktops. The menu measurement ends at the first new frame-30 capture. Each timed launch continued into gameplay. The Windows file cache was uncontrolled and other jobs were running. The tests omit folder browsing and shortcut icon refresh.
+
+| Story, seconds | Desktop playtest | Extracted candidate | [FulGer v0.2.0](https://github.com/FulGerNet/III-beta/tree/v0.2.0) |
+| --- | ---: | ---: | ---: |
+| Fresh setup only | unmeasured | 7.293 | 29.920 |
+| Empty cache to window | 9.695 | 10.873 | unmeasured |
+| Next three windows | 4.394 / 5.140 / 3.037 | 5.366 / 1.520 / 1.780 | 0.868 / 0.634 / 0.571 |
+| Median repeat to window | 4.394 | 1.780 | 0.634 |
+| Median repeat to menu capture | 5.469 | 2.937 | unmeasured |
+
+The comparison uses the 22 December same-PC record for FulGer. Its 640 by 480 window estimate adds a separately timed [readiness check](https://github.com/FulGerNet/III-beta/blob/v0.2.0/utils/windows-release/Setup.ps1) to direct launches. The executable alone had a 0.323 s median. The current runs used Direct3D 9 through DXVK 3.1.1 Vulkan at 1280 by 720 with silent audio. The translator was added to the test copies only. The desktop and candidate packages differ. These samples do not isolate the effect of one code change.
+
+The candidate reused verified directory metadata during staging and validated the original import against one recipe snapshot in the child. Each executable still requires its expected hash. The first repeat checks the newly generated files. The next three prepare-only times were 2.547, 1.385 and 1.282 seconds. Demo took 3.203 and 3.039 seconds to the window after Story. Classic took 1.951 and 2.499. Story and Classic reported 80 missions each and Demo reported one. The Classic active selection was empty.
+
+### Save and settings checks
+
+New slots still use direct creation. Overwrites now write beside the slot and replace it only after successful serialization and close. A native harness injected short writes at 45 positions and the previous bytes survived each one. The separate [regression test](../tests/test_save_overwrite.py) covers partial writes, forced process termination, close errors, locked and read-only files. Abrupt termination can leave an ignored temporary file. Power loss and consistency of the separate Darkel progress file remain unverified.
+
+The diagnostic x64 player (SHA-256 42072e73e295a8f9718d36c8d62178745631058d0ad002a7fa376146d7940326) added only a test controller to generated verification code after packaging. The controller attempted a save during the opening job, verified refusal, advanced to mission completion logic and saved slot 1. A second process used the loading screen, checked the cash marker and overwrote the slot. A third process loaded the replacement. All six loads identified a 16-byte-truncated slot 2 as corrupt. Only the intended profile and slot changed. Classic loaded 54,601 then 54,602, Story 13,501 then 13,502 and Demo 22,301 then 22,302. The final files passed checksum, aligned payload and five fixed record checks. The controller and test saves are excluded from the ZIP.
+
+Both the locked 35-row fixture and the expanded 53-row fixture passed all 50 source tests. The extracted player completed 20 gameplay runs with distinct renderer PIDs, captured frames, matching settings and movement above 0.5 units. Eight timed runs, six switch runs and six menu runs passed. Each Beta mode exercised 37 in-session checks and 16 pending changes. Disabling the pending group removed exactly 92 active components, leaving 40. Both modes recovered the original 132 after restoration. Two menu runs per profile passed list scrolling, overflow page scrolling and PixelGFX switching. After gameplay all 1,963 packaged files still matched the manifest.
+
+### Before distribution
+
+Exercise the exact ZIP with a regular installation, native Direct3D 9, audible playback, manual save and reload, a campaign playthrough and individual visual checks after restarting. The diagnostic controller skipped normal mission progression. The separate save report from a tester remains unattributed. The first repeat and empty-cache window were slower than the desktop samples. Rerun timings on an idle system before setting launch targets. Repeat the checks for any subsequent engine, asset or packaging changes.
+
 ## Standalone release audit, 26 December 2026
 
 **Hold public distribution.** The private desktop playtest and the three-shortcut source package have different contents. None of the four local standalone ZIP manifests checked identified the desktop player. The [release checklist](../PUBLISHING.md), including the asset review in [credits](../CREDITS.md), remains open.
