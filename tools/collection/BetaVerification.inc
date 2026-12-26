@@ -52,6 +52,27 @@ static uint32 betaStartMs;
 bool BetaSkipIntro()
 {
     static unsigned frames;
+    // Test a single Cross tap at the start of loading. The ordinary repeating
+    // input would mask a lost edge by skipping the scene on a later tick.
+    static unsigned waiting;
+    static bool tested;
+    if (!tested && CollectionFeatures::Enabled("RNC_VERIFY_EARLY_CROSS")) {
+        if (waiting) {
+            if (!CCutsceneMgr::IsCutsceneProcessing() || CCutsceneMgr::HasCutsceneFinished() ||
+                ++waiting >= 90) {
+                tested = true;
+                if (FILE* f = fopen("scene-cross.csv", "w")) {
+                    fprintf(f, "pid,ticks,skipped\n%lu,%u,%d\n", GetCurrentProcessId(), waiting, waiting < 90);
+                    fclose(f);
+                }
+            }
+            return false;
+        }
+        if (CCutsceneMgr::IsCutsceneProcessing() && CCutsceneMgr::ms_cutsceneLoadStatus == 1) {
+            waiting = 1;
+            return true;
+        }
+    }
     if (betaPlayFrames || !CCutsceneMgr::IsCutsceneProcessing()) { frames = 0; return false; }
     if (CollectionFeatures::Enabled("BETA_BORDER_CHECK") &&
         CCutsceneMgr::GetCutsceneTimeInMilleseconds() < 4500 && ++frames < 1200) return false;
@@ -186,11 +207,42 @@ static void VerifyCredits()
 static bool verifyPhotoForward;
 bool VerifyPhotoForward(){ return verifyPhotoForward; }
 
+// Optional, bounded readback from the isolated verification player. Sample
+// the moving camera, the scripted hand-off and the first controllable frames.
+static bool CaptureStoryTransition()
+{
+    static unsigned samples;
+    static uint32 previous;
+    if (samples >= 300 || gGameState != GS_PLAYING_GAME ||
+        FrontEndMenuManager.m_bMenuActive || FrontEndMenuManager.m_bGameNotLoaded ||
+        !Scene.camera || !FindPlayerPed()) return true;
+    const uint32 now = CTimer::GetTimeInMilliseconds();
+    if (samples && now - previous < 100) return true;
+    previous = now;
+    const CVector eye = RwFrameGetMatrix(RwCameraGetFrame(Scene.camera))->pos;
+    FILE* frames = fopen("scene-frames.ppm", samples ? "ab" : "wb");
+    if (!frames) return false;
+    const bool captured = BetaCapture(nullptr, frames);
+    if (fclose(frames) || !captured) return false;
+    FILE* log = fopen("scene-frames.csv", samples ? "a" : "w");
+    if (!log) return false;
+    if (!samples) fprintf(log, "pid,index,ms,cutscene,wide,controls,fade,x,y,z\n");
+    fprintf(log, "%lu,%u,%u,%d,%d,%d,%d,%.3f,%.3f,%.3f\n", GetCurrentProcessId(),
+            samples++, unsigned(now), int(CCutsceneMgr::IsCutsceneProcessing()),
+            int(TheCamera.m_WideScreenOn), int(!CPad::GetPad(0)->ArePlayerControlsDisabled()),
+            int(TheCamera.GetScreenFadeStatus()), eye.x, eye.y, eye.z);
+    return fclose(log) == 0;
+}
+
 static void VerifyBetaFrame()
 {
     static unsigned menuFrames, totalFrames;
     static DWORD started = GetTickCount();
     ++totalFrames;
+    if (CollectionFeatures::Enabled("RNC_VERIFY_SCENES") && !CaptureStoryTransition()) {
+        RsGlobal.quit = true;
+        return;
+    }
     if (CollectionFeatures::Enabled("BETA_BORDER_CHECK") && !betaPlayFrames &&
         CCutsceneMgr::IsRunning() && CCutsceneMgr::GetCutsceneTimeInMilleseconds() > 3200 &&
         TheCamera.GetScreenFadeStatus() == FADE_0) {
@@ -412,25 +464,30 @@ static void VerifyBetaFrame()
     }
 }
 
-// Compare the same rising Cross press with the Story switch on and off.
+// Compare the same press with the Story switch on and off. Early mode
+// gives the script one Space edge on the first locked tick, before fade-in.
 // Called exclusively by the hidden --verify-beta controller harness.
 static void VerifyStorySkip(bool locked, bool active)
 {
     static unsigned seen;
     static uint32 start;
-    static bool accelerated, done;
+    static bool accelerated, done, sent;
     if (done || !CollectionFeatures::Enabled("STORY_SKIP_CHECK")) return;
-    if (!start && locked && TheCamera.GetScreenFadeStatus() == FADE_0 && ++seen == 10) {
+    static const bool early = CollectionFeatures::Enabled("STORY_SKIP_EARLY");
+    if (!sent && locked && (early || (TheCamera.GetScreenFadeStatus() == FADE_0 && ++seen == 10))) {
         start = RsTimer();
-        CPad::GetPad(0)->NewState.Cross = 255;
-    } else if (start) {
+        sent = true;
+        if (early) CPad::NewKeyState.VK_KEYS[' '] = 1;
+        else CPad::GetPad(0)->NewState.Cross = 255;
+    } else if (sent) {
+        if (early) CPad::NewKeyState.VK_KEYS[' '] = 0;
         accelerated |= active;
         if (active || CPad::GetPad(0)->ArePlayerControlsDisabled()) return;
         done = true;
         if (FILE* f = fopen("scene-smoke.txt", "w")) {
-            fprintf(f, "accelerated=%d elapsed_ms=%u control=1 wide=%d camera=%d\n",
+            fprintf(f, "accelerated=%d elapsed_ms=%u control=1 wide=%d camera=%d input=%s\n",
                     accelerated, unsigned(RsTimer()-start), TheCamera.m_WideScreenOn,
-                    TheCamera.WhoIsInControlOfTheCamera);
+                    TheCamera.WhoIsInControlOfTheCamera, early ? "first-space" : "cross");
             fclose(f);
         }
     }

@@ -44,22 +44,30 @@ void DrawHeld(RwRaster* source){
  RwRenderStateSet(rwRENDERSTATEFOGENABLE,(void*)FALSE);
  RwRenderStateSet(rwRENDERSTATEZTESTENABLE,(void*)FALSE);
  RwRenderStateSet(rwRENDERSTATEZWRITEENABLE,(void*)FALSE);
+ RwRenderStateSet(rwRENDERSTATETEXTUREFILTER,(void*)rwFILTERNEAREST);
+ RwRenderStateSet(rwRENDERSTATESRCBLEND,(void*)rwBLENDONE);
+ RwRenderStateSet(rwRENDERSTATEDESTBLEND,(void*)rwBLENDZERO);
  RwRenderStateSet(rwRENDERSTATETEXTURERASTER,source);
  RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE,(void*)FALSE);
  RwIm2DVertex quad[4]{};
  const float w=float(source->width),h=float(source->height);
- const float x[]{0.f,0.f,w,w},y[]{0.f,h,h,0.f};
+ // Match the native post-effect quad and sample the entire captured frame.
+ const float offset=RwRasterGetDepth(source)==16?HALFPX:-HALFPX;
+ const float u[]{0.f,0.f,1.f,1.f},v[]{0.f,1.f,1.f,0.f};
  const float nearClip=RwCameraGetNearClipPlane(Scene.camera);
  for(int i=0;i<4;++i){
-  RwIm2DVertexSetScreenX(&quad[i],x[i]);
-  RwIm2DVertexSetScreenY(&quad[i],y[i]);
+  RwIm2DVertexSetScreenX(&quad[i],u[i]*w+offset);
+  RwIm2DVertexSetScreenY(&quad[i],v[i]*h+offset);
   RwIm2DVertexSetScreenZ(&quad[i],RwIm2DGetNearScreenZ());
   RwIm2DVertexSetCameraZ(&quad[i],nearClip);
   RwIm2DVertexSetRecipCameraZ(&quad[i],1.f/nearClip);
+  RwIm2DVertexSetU(&quad[i],u[i],1.f/nearClip);
+  RwIm2DVertexSetV(&quad[i],v[i],1.f/nearClip);
   RwIm2DVertexSetIntRGBA(&quad[i],255,255,255,255);
  }
  RwImVertexIndex indices[]{0,1,2,0,2,3};
  RwIm2DRenderIndexedPrimitive(rwPRIMTYPETRILIST,quad,4,indices,6);
+ RwRenderStateSet(rwRENDERSTATETEXTURERASTER,nil);
  DefinedState();
 }
 bool CameraCut(const CVector& position,const CVector& forward,uint32_t now){
@@ -141,7 +149,8 @@ Re3SmaaVehicleScope::~Re3SmaaVehicleScope(){
 }
 bool Re3SmaaCutsceneInkEnabled(){const auto* s=Service();return CCutsceneMgr::IsCutsceneProcessing() && !FrontEndMenuManager.m_bMenuActive && s && s->setting && s->setting(s->user,2)>0;}
 bool Re3SmaaCutsceneBlurEnabled(){
- if(!CCutsceneMgr::IsCutsceneProcessing())return true;
+ // Scripted letterbox shots can continue after the cinematic file ends.
+ if(!CCutsceneMgr::IsCutsceneProcessing() && !TheCamera.m_WideScreenOn)return true;
  const auto* s=Service();
  if(s && s->setting)return s->setting(s->user,4)!=0;
  return Re3CutsceneBlur!=0;

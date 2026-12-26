@@ -189,8 +189,8 @@ diff --git a/src/extras/postfx.cpp b/src/extras/postfx.cpp
 +static void BetaRenderColour(RwCamera* cam, uint32 red, uint32 blue, int32 type, bool scriptedIntro)
 +{
 +    // Keep the ungraded blur history and the original frame for both passes.
-+    const bool gameplaySky = !scriptedIntro && !CCutsceneMgr::IsRunning() &&
-+        TheCamera.m_ScreenReductionPercentage <= 0.0f && (type == MOTION_BLUR_NONE || type == MOTION_BLUR_LIGHT_SCENE);
++    // A letterbox changes framing, not weather. Preserve special script effects.
++    const bool worldSky = !scriptedIntro && (type == MOTION_BLUR_NONE || type == MOTION_BLUR_LIGHT_SCENE || type == MOTION_BLUR_CUT_SCENE);
 +    if(ActiveColourGrade()){
 +        CPostFX::GetBackBuffer(cam);
 +        RwRenderStateSet(rwRENDERSTATEFOGENABLE, (void*)FALSE);
@@ -218,7 +218,7 @@ diff --git a/src/extras/postfx.cpp b/src/extras/postfx.cpp
 +        RwIm2DRenderIndexedPrimitive(rwPRIMTYPETRILIST, Vertex, 4, Index, 6);
 +        BetaObserveGrade();
 +        // Reuse the main camera depth. No INTZ dependency or additional target.
-+        if(betaFilterEnabled && gameplaySky && betaCloud && daylight > 0.f && CTimeCycle::GetSkyTopBlue() > CTimeCycle::GetSkyTopRed() + 30){
++        if(betaFilterEnabled && worldSky && betaCloud && daylight > 0.f && CTimeCycle::GetSkyTopBlue() > CTimeCycle::GetSkyTopRed() + 30){
 +            const float gradient[8] = {
 +                CTimeCycle::GetSkyTopRed()/255.f, CTimeCycle::GetSkyTopGreen()/255.f,
 +                CTimeCycle::GetSkyTopBlue()/255.f, CClouds::ms_horizonZ,
@@ -335,3 +335,56 @@ diff --git a/vendor/librw/src/d3d/d3d9render.cpp b/vendor/librw/src/d3d/d3d9rend
      IDirect3DPixelShader9* oldPS=nil;IDirect3DBaseTexture9* oldTex=nil;
      DWORD oldU=0,oldV=0,oldMin=0,oldMag=0,oldMip=0,oldSrgb=0;
      int mode=-1;bool changed=false;
+diff --git a/src/renderer/Weather.h b/src/renderer/Weather.h
+--- a/src/renderer/Weather.h
++++ b/src/renderer/Weather.h
+@@ -55,4 +55,5 @@
+ 	static void StoreWeatherState();
+ 	static void RestoreWeatherState();
++	static bool RainSheltered();
+ 	static void AddRain();
+ };
+diff --git a/src/renderer/Weather.cpp b/src/renderer/Weather.cpp
+--- a/src/renderer/Weather.cpp
++++ b/src/renderer/Weather.cpp
+@@ -293,7 +293,16 @@
+ }
+ 
++bool CWeather::RainSheltered()
++{
++    // A cutscene can move the camera outside while the player stays indoors.
++    // Use this shot's position instead of the periodically updated zone flags.
++    if (CCutsceneMgr::IsRunning() || TheCamera.m_WideScreenOn)
++        return (CCullZones::FindAttributesForCoors(TheCamera.GetPosition(), nil) & ATTRZONE_NORAIN) != 0;
++    return CCullZones::CamNoRain() || CCullZones::PlayerNoRain();
++}
++
+ void CWeather::AddRain()
+ {
+-	if (CCullZones::CamNoRain() || CCullZones::PlayerNoRain())
++	if (RainSheltered())
+ 		return;
+ 	if (TheCamera.GetLookingLRBFirstPerson()) {
+diff --git a/src/renderer/Timecycle.cpp b/src/renderer/Timecycle.cpp
+--- a/src/renderer/Timecycle.cpp
++++ b/src/renderer/Timecycle.cpp
+@@ -337,6 +337,10 @@
+     m_nCurrentSunCoronaRed=alphaWeather.sunCorona[0];m_nCurrentSunCoronaGreen=alphaWeather.sunCorona[1];m_nCurrentSunCoronaBlue=alphaWeather.sunCorona[2];
+ 	Re3EffectsGraphicsFilter(m_fCurrentBlurRed,m_fCurrentBlurGreen,m_fCurrentBlurBlue,m_fCurrentBlurAlpha);
+-	if(TheCamera.m_BlurType == MOTION_BLUR_NONE || TheCamera.m_BlurType == MOTION_BLUR_LIGHT_SCENE)
+-		TheCamera.SetMotionBlur(m_fCurrentBlurRed, m_fCurrentBlurGreen, m_fCurrentBlurBlue, m_fCurrentBlurAlpha, MOTION_BLUR_LIGHT_SCENE);
++    // SET_MOTION_BLUR supplies zero RGB. An ordinary cinematic shot still
++    // uses the current weather colours. Leave authored intro tints alone.
++    const bool cinematic = TheCamera.m_BlurType == MOTION_BLUR_CUT_SCENE;
++    if(cinematic || TheCamera.m_BlurType == MOTION_BLUR_NONE || TheCamera.m_BlurType == MOTION_BLUR_LIGHT_SCENE)
++        TheCamera.SetMotionBlur(m_fCurrentBlurRed, m_fCurrentBlurGreen, m_fCurrentBlurBlue, m_fCurrentBlurAlpha,
++            cinematic ? MOTION_BLUR_CUT_SCENE : MOTION_BLUR_LIGHT_SCENE);
+ 
+ 	if(m_FogReduction != 0)
+@@ -384,5 +388,5 @@
+ 
+ 	if(TheCamera.GetForward().z < -0.9f ||
+-	   !CWeather::bScriptsForceRain && (CCullZones::PlayerNoRain() || CCullZones::CamNoRain() || CCutsceneMgr::IsRunning()))
++	   (!CWeather::bScriptsForceRain && CWeather::RainSheltered()))
+ 		m_FogReduction = Min(m_FogReduction+1, 64);
+ 	else

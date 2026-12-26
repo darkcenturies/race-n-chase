@@ -1,5 +1,24 @@
 # Race'n'Chase with Open Beta 1.0
 
+## Scene transitions and skip input, 26 December 2026
+
+The Windows x64 desktop integration used framework `4f3d563` plus this change and the Harbor overlay from Collection `21fbb0a5`. The tested player SHA-256 was `b23ac43df6f1fbf75b297e4bc799bc113df5ffbd177024e386742da6a7d620ff`. Runs used temporary files, unswitched desktops, silent OpenAL and 1280 × 720 Direct3D 9 through DXVK. Native Direct3D 9 could not open an adapter on that desktop. The test translator stayed outside the installation.
+
+### Give Me Liberty
+
+Use the [isolated verification procedure](BUILDING.md#campaign-smoke-test) in Story. Keep each run's fresh reports together. Scene Skip has two distinct paths. The ordinary menu test exercises the switch. Repeat these gameplay checks using the same build and game settings.
+
+1. **Early press** — Set `RNC_VERIFY_EARLY_CROSS=1`, `STORY_SKIP_CHECK=1` and `STORY_SKIP_EARLY=1`. The hidden controller taps Cross once during flyby setup and Space once at the first script lock. The old code missed both. The fixed player finished the native scene on tick 4 and returned control in 245 ms after Space.
+2. **Disabled** — Repeat with Scene Skip off. Native skip still works. The scripted scene played through in 9,787 ms, without acceleration.
+3. **Late press** — Enable Scene Skip and keep only `STORY_SKIP_CHECK=1` from the three flags. The delayed Cross press returned control in 144 ms. These timings describe one PC. The input harness does not test physical devices.
+4. **Transition** — Clear all three flags. Set `BETA_BORDER_CHECK=1` and `RNC_VERIFY_SCENES=1`. The first allows a longer view before the ordinary intro skip. The second records up to 300 pre-present samples as a concatenated PPM stream and a CSV of times, camera positions and game state. Allow 1 GB per run at 720p. Run `python -B standalone/verify_scenes.py early disabled late transition` with the four report directories in that order. Inspect the returned frame pair and the following camera movement.
+
+At the same camera position on frames 156 and 157, the centre 640 × 230 pixels changed by a mean absolute 24.49 levels per RGB channel before the fix and 2.97 after it. The same measurement was 3.15 with cutscene blur off and 2.92 with stop motion on. Measurements used decoded 10 fps verification clips and an 8-bit scale. Moving props and compression affect the result. Inspect the actual camera pan for trails as well. The comparison build used the earlier engine with the same recording and input probes. Other fire changes landed between builds.
+
+### Mod checks
+
+Both Story and Demo passed all 54 switch checks. In each mode 38 ran in the same process, including 19 state or request checks. The other 16 were switched off as a group and restored in fresh processes. Active components went from 132 to 40 and back to 132. This covers the tested configuration. It does not certify every mission, sound, save, mod combination or replacement asset. No campaign was completed.
+
 ## Standalone presets, 26 December 2026
 
 **Private candidate only.** The player and payload were built from clean main at e21d7b0 with the [preset implementation](https://github.com/darkcenturies/race-n-chase/commit/ba553a692f0c22da70ab1b55067a195a83efb95c). The follow-up README correction at 7ae6572 left the engine and packaging inputs unchanged. The earlier three-shortcut builds below describe older packages. [Build and launch guide](BUILDING.md#mod-presets) and [publication checks](../PUBLISHING.md).

@@ -31,16 +31,18 @@
  		CMenuManager::m_PrefsVsync = true;
 --- a/src/extras/postfx.cpp
 +++ b/src/extras/postfx.cpp
-@@ -18,6 +18,8 @@
+@@ -17,7 +17,10 @@
  
  
+ 
++#include "SmaaHost.h"
  #include "ExtendedBlurShader.h"
 +#include "Timer.h"
 +#include "CollectionBlur.h"
  #include <chrono>
  
  
-@@ -37,7 +39,8 @@
+@@ -37,7 +40,8 @@
  RwRaster *CPostFX::pBackBuffer;
  bool CPostFX::bJustInitialised;
  int CPostFX::EffectSwitch = POSTFX_NORMAL;
@@ -50,7 +52,7 @@
  
  static RwIm2DVertex Vertex[4];
  static RwIm2DVertex Vertex2[4];
-@@ -68,6 +71,7 @@
+@@ -68,6 +72,7 @@
  void
  CPostFX::Open(RwCamera *cam)
  {
@@ -58,26 +60,39 @@
  	Re3EffectsBlurReset();
  	if(pFrontBuffer)
  		Close();
-@@ -445,7 +449,7 @@
+@@ -436,7 +441,7 @@
+ // Floating-point weights avoid darkening from repeated 8-bit intermediate
+ // writes. Both source frames are copied textures, never the draw destination.
+ static void Re3RenderTimedBlur(int32 r, int32 g, int32 b, uint32 overlay,
+-                              uint32 motion, double seconds)
++                              uint32 motion, double seconds, bool cleanHistory)
+ {
+ #ifdef RE3_EXTENDED_TESTING
+     ++extendedTimedFrames;
+@@ -445,7 +450,8 @@
      const int32 tint[] = {r, g, b};
      float current[4] = {}, history[4] = {};
      for (int channel = 0; channel < 3; ++channel) {
 -        const auto weights = Re3EffectsBlurWeightsFor(tint[channel] / 255.0,
-+        const auto weights = extended::TimedBlurWeights(tint[channel] / 255.0,
++        const auto weights = cleanHistory ? CollectionBlur::weights(motion, seconds) :
++            extended::TimedBlurWeights(tint[channel] / 255.0,
              overlay / 255.0, motion / 255.0, seconds);
          current[channel] = float(weights.current);
          history[channel] = float(weights.history);
-@@ -541,19 +545,32 @@
+@@ -541,20 +547,41 @@
      // With the colour filter disabled, preserve the script's feedback strength
      // without reintroducing the intro colour tint. Normal retains native tint.
      if(EffectSwitch==POSTFX_OFF && scriptedIntro)bluralpha=Max(bluralpha,blur);
-+    // The Collection also runs without an Effects service. Only supply the
-+    // missing gameplay strength. Scripted and letterboxed shots own theirs.
-+    const bool gameplay = MotionBlurOn && !scriptedIntro &&
-+        (type == MOTION_BLUR_NONE || type == MOTION_BLUR_LIGHT_SCENE) &&
-+        TheCamera.m_ScreenReductionPercentage <= 0.0f && !CCutsceneMgr::IsRunning();
-+    if(gameplay && bluralpha == 0)
-+        bluralpha = CollectionBlur::strength;
++    // Letterboxing must not switch an ordinary shot to recursive tint and
++    // motion feedback. Keep dedicated intro and scope effects separate.
++    const bool cinematic = TheCamera.m_ScreenReductionPercentage > 0.0f ||
++        CCutsceneMgr::IsRunning() || CCutsceneMgr::IsCutsceneProcessing();
++    const bool gameplay = MotionBlurOn && (type == MOTION_BLUR_NONE ||
++        type == MOTION_BLUR_LIGHT_SCENE || type == MOTION_BLUR_CUT_SCENE);
++    const bool motionBlur = MotionBlurOn && Re3SmaaCutsceneBlurEnabled();
++    const bool cleanHistory = motionBlur && gameplay;
++    if(cleanHistory)
++        bluralpha = CollectionBlur::alpha(bluralpha, cinematic);
 +    if(gameplay)
 +        blur = 0;
      const bool cinematicGameplay = scriptedIntro || ((Re3EffectsSetting(RE3_EFFECT_GAMEPLAY_BLUR)==1 || bluralpha>0) &&
@@ -85,9 +100,9 @@
 -    const bool timedBlur = MotionBlurOn && (EffectSwitch == POSTFX_NORMAL ||
 -        (EffectSwitch == POSTFX_OFF && cinematicGameplay)) &&
 -                           Re3EffectsTimedBlur() && extendedBlurShader;
-+    const bool serviceBlur = MotionBlurOn && Re3EffectsTimedBlur() &&
++    const bool serviceBlur = motionBlur && Re3EffectsTimedBlur() &&
 +        (EffectSwitch == POSTFX_NORMAL || (EffectSwitch == POSTFX_OFF && cinematicGameplay));
-+    const bool timedBlur = (gameplay || serviceBlur) && extendedBlurShader;
++    const bool timedBlur = (cleanHistory || serviceBlur) && extendedBlurShader;
      double now = std::chrono::duration<double>(
          std::chrono::steady_clock::now().time_since_epoch()).count();
  #ifdef GTA2K_SOURCE_TESTING
@@ -96,46 +111,77 @@
 -    const auto timing = Re3EffectsBlurUpdate(now, timedBlur,
 -        type * 8 + EffectSwitch + Re3EffectsSetting(RE3_EFFECT_GAMEPLAY_BLUR) * 64, TheCamera.Get_Just_Switched_Status());
 -    if (timing.reset) bJustInitialised = true;
+-    if(NeedBackBuffer() || timedBlur)
 +    const int mode = type * 8 + EffectSwitch + Re3EffectsSetting(RE3_EFFECT_GAMEPLAY_BLUR) * 64;
 +    const bool cut = TheCamera.Get_Just_Switched_Status();
 +    const auto timing = Re3EffectsBlurUpdate(now, timedBlur, mode, cut);
++    const auto& eye = TheCamera.GetPosition();
++    const auto& look = TheCamera.GetForward();
 +    const auto frame = gameplayBlur.update(CTimer::GetRenderFrameCounter(),
-+        CTimer::GetRenderFrameLength(), gameplay, mode, cut || CTimer::GetIsPaused());
-+    if(frame.reset || (!gameplay && timing.reset)) bJustInitialised = true;
-+    const double seconds = gameplay ? frame.seconds : timing.seconds;
-     if(NeedBackBuffer() || timedBlur)
++        CTimer::GetRenderFrameLength(), motionBlur || type == MOTION_BLUR_SNIPER, mode,
++        cut || CTimer::GetIsPaused(), {eye.x, eye.y, eye.z, look.x, look.y, look.z, cinematic});
++    if(frame.reset || (!cleanHistory && timing.reset)) bJustInitialised = true;
++    const double seconds = cleanHistory ? frame.seconds : timing.seconds;
++    const bool filtered = EffectSwitch == POSTFX_SIMPLE || EffectSwitch == POSTFX_MOBILE;
++    if(NeedBackBuffer() || (!motionBlur && EffectSwitch == POSTFX_NORMAL) ||
++       (!filtered && (cleanHistory || timedBlur)))
          GetBackBuffer(cam);
  
-@@ -570,7 +587,7 @@
+ 	DefinedState();
+@@ -570,15 +597,15 @@
  	}else switch(EffectSwitch){
  	case POSTFX_OFF:
          if(timedBlur && !bJustInitialised)
 -            Re3RenderTimedBlur(255,255,255,0,bluralpha,timing.seconds);
-+            Re3RenderTimedBlur(255,255,255,0,bluralpha,seconds);
++            Re3RenderTimedBlur(255,255,255,0,bluralpha,seconds,cleanHistory);
          break;
  	case POSTFX_SIMPLE:
  		RenderOverlaySimple(cam, red, green, blue, blur);
-@@ -578,7 +595,7 @@
+ 		break;
  	case POSTFX_NORMAL:
- 		if(MotionBlurOn){
+-		if(MotionBlurOn){
++		if(motionBlur){
              if(!bJustInitialised) {
 -                if(timedBlur) Re3RenderTimedBlur(red, green, blue, blur, bluralpha, timing.seconds);
-+                if(timedBlur) Re3RenderTimedBlur(red, green, blue, blur, bluralpha, seconds);
++                if(timedBlur) Re3RenderTimedBlur(red, green, blue, blur, bluralpha, seconds, cleanHistory);
                  else RenderOverlayBlur(cam, red, green, blue, blur);
              }
  		}else{
-@@ -590,7 +607,13 @@
+@@ -590,10 +617,18 @@
  		break;
  	}
  
 -	// TODO? maybe we want this even without motion blur on sometimes?
+-	if(MotionBlurOn && !timedBlur)
+-		if(!bJustInitialised)
+-			RenderMotionBlur(cam, bluralpha);
 +    // Simple and Mobile draw their own colour first. Blend the filtered
 +    // result once, without applying the Normal tint a second time.
-+    if(timedBlur && !bJustInitialised &&
-+       (EffectSwitch == POSTFX_SIMPLE || EffectSwitch == POSTFX_MOBILE)){
++    if(filtered && (cleanHistory || timedBlur)){
 +        GetBackBuffer(cam);
-+        Re3RenderTimedBlur(255,255,255,0,bluralpha,seconds);
++        if(timedBlur && !bJustInitialised)
++            Re3RenderTimedBlur(255,255,255,0,bluralpha,seconds,cleanHistory);
 +    }
- 	if(MotionBlurOn && !timedBlur)
- 		if(!bJustInitialised)
- 			RenderMotionBlur(cam, bluralpha);
++    if(motionBlur && !timedBlur && !bJustInitialised){
++        if(cleanHistory)
++            bluralpha = uint32(CollectionBlur::weights(bluralpha, seconds).history * 255.0 + 0.5);
++        RenderMotionBlur(cam, bluralpha);
++    }
+ 
+ #ifdef RE3_EXTENDED_TESTING
+     if (extendedBlurGpuRequested) Re3BlurGpuTest(cam);
+@@ -605,7 +640,13 @@
+ 	RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)rwBLENDSRCALPHA);
+ 	RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDINVSRCALPHA);
+ 
+-	if(NeedFrontBuffer(type)){
++    // Promote the clean source, never the just-blended output. Rebind the
++    // borrowed history texture before the colour grade reuses pBackBuffer.
++    if(cleanHistory){
++        std::swap(pFrontBuffer, pBackBuffer);
++        RwTextureSetRaster(extendedBlurHistoryTexture, pFrontBuffer);
++        bJustInitialised = false;
++    }else if(motionBlur || type == MOTION_BLUR_SNIPER){
+ 		RwRasterPushContext(pFrontBuffer);
+ 		RwRasterRenderFast(RwCameraGetRaster(cam), 0, 0);
+ 		RwRasterPopContext();

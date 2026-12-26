@@ -44,6 +44,10 @@ def patch_cutscene_borders(engine):
             !fadeColor.r && !fadeColor.g && !fadeColor.b)
             rect = CRect(-2.0f, SCREEN_HEIGHT+2.0f, SCREEN_WIDTH+2.0f, -2.0f);
         CSprite2d::DrawRect(rect, fadeColor);""")
+    # This call also draws the native filter and E3 grade. The post-effect
+    # renderer checks the cutscene preference only for its temporal pass.
+    change("core/main.cpp", "if(Re3SmaaCutsceneBlurEnabled())TheCamera.RenderMotionBlur();",
+           "TheCamera.RenderMotionBlur();")
 
 
 def patch(engine):

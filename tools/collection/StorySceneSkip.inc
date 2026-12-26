@@ -7,10 +7,11 @@
 // the authored end of the scene. Never jump the script instruction pointer.
 namespace StorySceneSkip {
 bool active = false;
+static bool pendingPress = false;
 static bool Enabled()
 {
-    // Let an active skip run its cancellation branch if the player disables it.
-    return active || CollectionFeatures::BetaSceneSkip();
+    // Cancel both running and queued skips if the switch is turned off.
+    return active || pendingPress || CollectionFeatures::BetaSceneSkip();
 }
 
 extern bool MissionSpeechPlaying();
@@ -40,12 +41,16 @@ static void Tick()
             Re3DialogueReset();
         }
     } else {
-        if (ok && armed && (pad->GetCrossJustDown() || pad->GetLeftMouseJustDown() ||
-                            pad->GetEnterJustDown() || pad->GetCharJustDown(' '))) {
+        const bool pressed = ok && (pad->GetCrossJustDown() || pad->GetLeftMouseJustDown() ||
+                                    pad->GetEnterJustDown() || pad->GetCharJustDown(' '));
+        // Confirm a new script lock for two logical ticks. Remember a tap on
+        // the first tick, but never carry it across a released lock or menu.
+        if (ok && armed && (pendingPress || pressed)) {
             remaining = 30*90;
             active = true;
             Re3DialogueReset();
         }
+        pendingPress = !armed && pressed;
         armed = ok;
     }
 }

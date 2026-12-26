@@ -13,7 +13,45 @@ def install(root):
     story_switch.install(root, ID, NAME)
 
 
+def bind_native(edit):
+    # Native flybys have their own skip button even without the Story mod.
+    # Setup spans several logical ticks. Remember an edge only for this
+    # startup, and leave the actual finish to the initialized camera.
+    scene = "animation/CutsceneMgr.cpp"
+    edit(scene, '#include "Pad.h"', '#include "Pad.h"\n#include "Frontend.h"')
+    load = "switch (ms_cutsceneLoadStatus) {"
+    edit(scene, load, """static bool pendingSkip = false;
+    if (!ms_running || ms_cutsceneLoadStatus == CUTSCENE_LOADING_AUDIO)
+        pendingSkip = false;
+
+    """ + load)
+    edit(scene, '''if (CGeneral::faststricmp(ms_cutsceneName, "end") && TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_FLYBY && ms_cutsceneLoadStatus == CUTSCENE_LOADING_0) {
+\t\tif (CPad::GetPad(0)->GetCrossJustDown()
+\t\t\t|| (CGame::playingIntro && CPad::GetPad(0)->GetStartJustDown())
+\t\t\t|| CPad::GetPad(0)->GetLeftMouseJustDown()
+\t\t\t|| CPad::GetPad(0)->GetEnterJustDown()
+\t\t\t|| CPad::GetPad(0)->GetCharJustDown(' '))
+\t\t\tFinishCutscene();
+\t}''', '''if (!CGeneral::faststricmp(ms_cutsceneName, "end") || CTimer::GetIsPaused() ||
+        FrontEndMenuManager.m_bMenuActive || FrontEndMenuManager.m_bGameNotLoaded ||
+        FrontEndMenuManager.m_bWantToRestart || FrontEndMenuManager.m_bWantToLoad) {
+        pendingSkip = false;
+        return;
+    }
+    CPad* pad = CPad::GetPad(0);
+    const bool pressed = pad->GetCrossJustDown() || (CGame::playingIntro && pad->GetStartJustDown()) ||
+        pad->GetLeftMouseJustDown() || pad->GetEnterJustDown() || pad->GetCharJustDown(' ');
+    if (ms_cutsceneLoadStatus != CUTSCENE_LOADING_0) {
+        pendingSkip |= pressed;
+        return;
+    }
+    if ((pendingSkip || pressed) && TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_FLYBY)
+        FinishCutscene();
+    pendingSkip = false;''')
+
+
 def bind(edit):
+    bind_native(edit)
     main = "core/main.cpp"
     skip = Path(__file__).with_name("StorySceneSkip.inc").read_text(encoding="ascii")
     edit(main, "void\nIdle(void *arg)", skip + "\nvoid\nIdle(void *arg)")
