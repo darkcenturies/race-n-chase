@@ -255,7 +255,8 @@ void Gta2kPrepareReferenceFireParticle(tParticleType type,CParticle* p){
     // Reset on every native pool allocation, including reuse after reload.
     smokeOwners[FireSlot(*p)]={};
     FireBirth(*p) = CTimer::GetTimeInMilliseconds();
-    FireSource(*p) = type == PARTICLE_FIREBALL ? Source::Jet : Source::Open;
+    FireSource(*p) = type==PARTICLE_FIREBALL ? Source::Jet : type==PARTICLE_FLAME ? Source::World :
+        (type==PARTICLE_GUNFLASH || type==PARTICLE_GUNFLASH_NOANIM) ? Source::Flash : Source::Open;
     if(const auto* api=Service()){auto value=Copy(type,p);api->prepare(api->user,Host(),&value);Apply(p,value);}
 }
 bool Gta2kReferenceFireProfile(tParticleType type){const auto* api=Service();return api && api->profile(api->user,type);}
@@ -392,10 +393,11 @@ bool Re3PixelBlast(const CVector& origin, int type, int remaining)
     return true;
 }
 
-bool Re3PixelFireParticle(CParticle* p, bool vehicle, bool pool, bool bay)
+bool Re3PixelFireParticle(CParticle* p, bool vehicle, bool pool, bool bay, bool pedestrian)
 {
     if (!p) return false;
-    FireSource(*p) = bay ? Source::Bay : vehicle ? Source::Engine : pool ? Source::Pool : Source::Open;
+    FireSource(*p) = bay ? Source::Bay : vehicle ? Source::Engine : pool ? Source::Pool :
+                     pedestrian ? Source::Pedestrian : Source::Open;
     if (pool && Re3PixelDeferFlame(PARTICLE_CARFLAME)) {
         // Spread the existing pool emissions over the ground without moving
         // the gameplay fire, changing damage, or allocating more particles.
@@ -1381,6 +1383,26 @@ void CabinSmoke(Lid& lid,VehicleFlow& flow,AttachedSmoke& layer,float dt,bool ac
 }
 
 }
+namespace {
+struct Condensate { CVector point; float litres; uint32 time; };
+std::array<Condensate,32> condensate{};
+unsigned pendingMist=0;
+}
+float Re3PixelEvaporate(float x,float y,float z,float litres)
+{
+    const auto now=CTimer::GetTimeInMilliseconds();
+    if(!thermalAir.started || now-thermalAir.clock>500 || !(litres>0))return 0;
+    const CVector hit(x,y,z);
+    float used=0;
+    for(auto& region:thermalAir.regions){
+        if(!region.active)continue;
+        const auto v=hit-region.origin;
+        used+=region.grid.evaporate(v.x,v.y,v.z,litres-used);
+    }
+    if(used>.0001f && pendingMist<condensate.size())
+        condensate[pendingMist++]={hit,used,now};
+    return used;
+}
 bool Re3PixelMapMist()
 {
     return mistDrawn && mistFrame==CTimer::GetFrameCounter();
@@ -1466,6 +1488,14 @@ bool Re3PixelDrawClouds()
         vapour[head]={pos,velocity,now,jet,growth,true,stage,false,CVector(0,0,0),flux};
         head=(head+1)%unsigned(vapour.size());
     };
+    // Send cooled droplets through the existing steam transport and lighting.
+    for(unsigned i=0;i<pendingMist;++i){
+        const auto& q=condensate[i];
+        if(now-q.time>250)continue;
+        const float strength=std::min(1.f,q.litres*16.f);
+        emit(q.point+CVector(0,0,.08f),CVector(0,0,.85f),false,.96f,Stage::Steam,strength);
+    }
+    pendingMist=0;
     unsigned bands=now/64!=previous/64?3u:0u;
     const auto nearby=[](const Lid& lid){
         return lid.valid && CTimer::GetFrameCounter()-lid.frame<=1 &&
@@ -1615,7 +1645,7 @@ bool Re3PixelDrawClouds()
                 if(source!=Source::Bay && age<.38f)
                     field.add(pos,alpha*intensity*(jet?.72f:1.f));
                 if((kind==BlastFront || type==PARTICLE_FLAME || type==PARTICLE_CARFLAME) &&
-                   (source==Source::Pool || source==Source::Open) &&
+                   pixel_fire::OpenSmoke(source) &&
                    now-born>=46 && now-born-46<elapsed && (pos-TheCamera.GetPosition()).MagnitudeSqr()<55.f*55.f){
                     // Follow one cohort of the actual flame through burnout.
                     // Native short-lived smoke remains the fine contact layer.
@@ -2254,6 +2284,20 @@ CVector FlameWind(const CVector& point)
     return wind;
 }
 
+// Every fire feeds free air through the same bounded plume and attached
+// flame. A panel moves the release point but keeps the root under the lid.
+struct FlameRelease {
+    CVector point,wind,momentum;
+    float radius,height,heat;
+};
+void SubmitFlame(FireBatch& batch,const FlameInput& fire,const FlameRelease& out,
+                 const Lid* lid=nullptr,const Stream* stream=nullptr)
+{
+    if(batch.plume && out.heat>0)
+        batch.plume->inject(out.point,out.wind,out.momentum,out.radius,out.height,out.heat,lid?lid->id:-1);
+    DrawFlame(batch,fire,lid,stream);
+}
+
 void EmitEngine(FireBatch& batch,const Lid& lid,uint32 now)
 {
     if((TheCamera.GetPosition()-lid.exit).MagnitudeSqr()>85.f*85.f)return;
@@ -2275,15 +2319,12 @@ void EmitEngine(FireBatch& batch,const Lid& lid,uint32 now)
         const float height=std::max(.22f,(flame.height*1.32f*vent+.42f*burst-gap*.72f)/(1.f+run*1.15f));
         const float flow=std::min(stream.weight*pixel_fire::Directions,1.65f);
         const auto drift=bend*height+stream.direction*(.08f*std::sin(flame.phase)+burst*.36f);
-        if(batch.plume){
-            const auto momentum=lid.motion+stream.direction*(.5f+.95f*burst);
-            // Shared air at a crowded vent receives many streams at
-            // once. Attenuate the short, overlapping exits there.
-            const float heat=flow*vent*flame.heat*(.108f+.045f*burst)/(1.f+run*1.9f+gap*1.45f);
-            batch.plume->inject(stream.escape,wind,momentum,flame.width*.81f,height,heat,lid.id);
-        }
-        DrawFlame(batch,{stream.root,drift,height,flame.width*(1.06f+.32f*burst),
-                         flame.phase,vent*flow*flame.heat*(.36f+.25f*burst)},&lid,&stream);
+        const auto momentum=lid.motion+stream.direction*(.5f+.95f*burst);
+        // Attenuate overlapping exits at the rim.
+        const float heat=flow*vent*flame.heat*(.108f+.045f*burst)/(1.f+run*1.9f+gap*1.45f);
+        SubmitFlame(batch,{stream.root,drift,height,flame.width*(1.06f+.32f*burst),
+                           flame.phase,vent*flow*flame.heat*(.36f+.25f*burst)},
+                    {stream.escape,wind,momentum,flame.width*.81f,height,heat},&lid,&stream);
     }
 }
 
@@ -2307,37 +2348,32 @@ void EmitParticle(FireBatch& batch,const CParticle& p,int life,uint32 now,float 
         CVector hit,normal;
         if(Surface(p.m_vecPosition+CVector(0,0,.46f),root,hit,normal) && normal.z>.45f)
             root=hit+normal*.018f;
-        if(batch.plume && t<.82f){
-            const auto v=p.m_vecVelocity*10.f+CVector(0,0,.68f);
-            batch.plume->inject(root+CVector(0,0,.14f*shape.height),wind,v,
-                std::min(1.65f,.67f*shape.radius),shape.height,shape.energy*.42f,-1);
-        }
-        DrawFlame(batch,{root,wind*(.06f*t)+p.m_vecVelocity*2.f,shape.height,shape.radius,phase,shape.energy});
+        SubmitFlame(batch,{root,wind*(.06f*t)+p.m_vecVelocity*2.f,shape.height,shape.radius,phase,shape.energy},
+                    {root+CVector(0,0,.14f*shape.height),wind,p.m_vecVelocity*10.f+CVector(0,0,.68f),
+                     std::min(1.65f,.67f*shape.radius),shape.height,t<.82f?shape.energy*.42f:0.f});
         return;
     }
     const auto flame=pixel_fire::Shape(now,p.m_nTimeWhenWillBeDestroyed,life,p.m_nColorIntensity);
     const float phase=float(now-FireBirth(p))*.011f+float(FireSlot(p)%83)*2.399963f;
-    const bool jet=source==Source::Jet,pool=source==Source::Pool;
+    const auto tune=pixel_fire::Tune(source);
     const float size=p.m_fSize;
-    const float height=size*flame.height*(jet?1.5f:pool?1.96f:2.94f);
-    const float radius=size*flame.width*(jet?1.34f:pool?1.25f:1.48f);
-    const float energy=gain*flame.heat*(jet?.89f:pool?1.76f:2.02f);
+    const float height=size*flame.height*tune.height;
+    const float radius=size*flame.width*tune.radius;
+    const float energy=gain*flame.heat*tune.energy;
     const auto wind=FlameWind(p.m_vecPosition);
     auto drift=wind*(.083f*height);
     drift+=TheCamera.GetRight()*(flame.lean*size);
     // Do not trace up from below the road. Native ground fires can
     // start right on that plane, and a downward extension would hit
     // its underside and turn the entire flame flat.
-    auto root=p.m_vecPosition-CVector(0,0,height*(jet?.45f:pool?.04f:.16f));
+    auto root=p.m_vecPosition-CVector(0,0,height*tune.baseDrop);
     CVector hit,normal;
     if(Surface(p.m_vecPosition+CVector(0,0,.09f),root,hit,normal) && normal.z>.45f)
         root=hit+normal*.012f;
-    if(batch.plume && (!jet || FireSlot(p)%3==0)){
-        const auto velocity=p.m_vecVelocity*(jet?20.f:5.f);
-        batch.plume->inject(p.m_vecPosition,wind,velocity,std::min(.51f,radius*.58f),
-                            height*.92f,energy*(jet?.20f:.14f),-1);
-    }
-    DrawFlame(batch,{root,drift,height,radius,phase,energy});
+    const bool feed=tune.stride && (tune.stride==1 || FireSlot(p)%tune.stride==0);
+    SubmitFlame(batch,{root,drift,height,radius,phase,energy},
+                {p.m_vecPosition,wind,p.m_vecVelocity*tune.momentum,std::min(.51f,radius*.58f),
+                 height*.92f,feed?energy*tune.plumeHeat:0.f});
 }
 
 // A bounded visual pool. World positions survive the source particle,
@@ -2510,11 +2546,8 @@ void Re3PixelRenderFlames()
                 }
             }
             batch.origin=TheCamera.GetPosition();
-            // The map emitter holds a longer, denser trail than a
-            // managed fire. Keep the same colour without saturating it.
-            const float gain=type==PARTICLE_FLAME?.32f:1.f;
             for(auto* p=system.m_pParticles;p;p=p->m_pNext)
-                EmitParticle(batch,*p,system.m_nLifeSpan,now,gain);
+                EmitParticle(batch,*p,system.m_nLifeSpan,now,1.f);
             plume.draw(batch);
             batch.flush();
         });

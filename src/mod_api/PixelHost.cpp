@@ -19,6 +19,7 @@
 #include "Timer.h"
 #include "WaterLevel.h"
 #include "WaterCannon.h"
+#include "ParametricWaterHost.h"
 #include "ParticleObject.h"
 #include "ParticleMgr.h"
 #include "Particle.h"
@@ -53,6 +54,7 @@
 #include "PixelSignVertexShader.h"
 #endif
 extern "C" const Re3ModApi* Re3GetModApi(uint32_t) noexcept;
+extern RwTexture *gpWaterTex, *gpWatersprayTex[3], *gpRainSplashTex[5];
 extern RwRGBAReal AmbientLightColourForFrame,AmbientLightColourForFrame_PedsCarsAndObjects;
 using gta2k::pixel::NightFixtureIntensity;
 using gta2k::pixel::StadiumModel;
@@ -441,6 +443,20 @@ uint32_t ParticleSnapshot(uint32_t type,Re3PixelDrop* out,uint32_t capacity){
     }
     return n;
 }
+void* WaterTexture(uint32_t kind){
+    // Use the owning texture slots, which are cleared on particle/TXD shutdown.
+    // Resolve every draw so resets and live replacements never leave cached rasters.
+    RwTexture* tex=nullptr;
+    switch(kind){
+    case RE3_PIXEL_WATER_DETAIL: tex=gpWaterTex;break;
+    case RE3_PIXEL_WATER_SPRAY: tex=gpWatersprayTex[2];break;
+    case RE3_PIXEL_WATER_SPLASH: tex=gpRainSplashTex[1];break;
+    default:return nullptr;
+    }
+    auto* raster=tex?tex->raster:nullptr;
+    // librw preserves D3D8 tags on PC TXDs using the same D3D9 raster extension.
+    return raster && (raster->platform==rw::PLATFORM_D3D8 || raster->platform==rw::PLATFORM_D3D9)?GETD3DRASTEREXT(raster)->texture:nullptr;
+}
 uint32_t WaterSources(Re3PixelSpray* out,uint32_t capacity){
     if(!out || !capacity)return 0;
     uint32_t n=0;
@@ -466,7 +482,7 @@ uint32_t WaterSources(Re3PixelSpray* out,uint32_t capacity){
     }
     return n;
 }
-const Re3PixelHost host{sizeof(Re3PixelHost),1,nullptr,Flush,SetDepth,ReleaseCameras,PrepareCamera,CaptureCamera,EndCapture,Log,Triangles,ModelSources,PrepareSpot,CaptureEmission,CaptureMaterials,NearbyActors,RotatingParts,Re3PixelTrace,Re3PixelGround,WaterSources,ParticleSnapshot};
+const Re3PixelHost host{sizeof(Re3PixelHost),1,nullptr,Flush,SetDepth,ReleaseCameras,PrepareCamera,CaptureCamera,EndCapture,Log,Triangles,ModelSources,PrepareSpot,CaptureEmission,CaptureMaterials,NearbyActors,RotatingParts,Re3PixelTrace,Re3PixelGround,WaterSources,ParticleSnapshot,WaterTexture,Re3PixelEvaporate,Re3WaterVehicleReflection};
 Re3PixelFrame Frame(){
     Re3PixelFrame out{};out.size=sizeof(out);out.version=1;out.native_d3d9=1;out.device=rw::d3d::d3ddevice;out.camera=1;
     if(!Scene.camera || !Scene.camera->getFrame())return out;

@@ -8,6 +8,18 @@
 int main()
 {
     using namespace pixel_fire;
+    for(auto source:{Source::Open,Source::Engine,Source::Pool,Source::Jet,Source::World,Source::Pedestrian}){
+        const auto tuning=Tune(source);
+        assert(tuning.radius>0 && tuning.height>0 && tuning.energy>0 && tuning.baseDrop<1);
+        assert(tuning.plumeHeat>0 && tuning.stride>0);
+        assert(OpenSmoke(source)==(source!=Source::Jet && source!=Source::Engine));
+    }
+    assert(Tune(Source::World).energy==Tune(Source::Open).energy*.32f);
+    assert(Tune(Source::Pedestrian).radius<Tune(Source::Open).radius);
+    assert(Tune(Source::Pool).baseDrop<Tune(Source::Open).baseDrop);
+    assert(Tune(Source::Jet).stride==3 && Tune(Source::Jet).momentum>Tune(Source::Engine).momentum);
+    assert(Tune(Source::Flash).energy>0 && !Tune(Source::Flash).stride && !OpenSmoke(Source::Flash));
+    assert(!Tune(Source::Bay).energy && !OpenSmoke(Source::Bay));
     // A health-only hit sequence must show damage before native ignition.
     assert(!HealthVapour(1000) && !HealthVapour(801) && HealthVapour(800));
     assert(DamageMedium(Stage::Steam,753)==Stage::Steam);
@@ -65,13 +77,20 @@ int main()
     assert(lifted.z>0 && lifted.heat>0);
     assert(lifted.heat>air.sample(-.32f,0,.7f,1).heat);
     assert(air.sample(60,0,0,1).heat==0);
+    const auto hot=air.sample(0,0,0,1);
+    assert(air.evaporate(80,0,0,3)==0 && air.evaporate(0,0,0,0)==0);
+    assert(air.sample(0,0,0,1).heat==hot.heat);
+    const auto converted=air.evaporate(0,0,0,3);
+    assert(converted>0 && converted<=3);
     const auto before=air.sample(0,0,0,1);
+    assert(before.heat>=0 && before.heat<hot.heat);
     air.step({});
     assert(air.sample(0,0,0,0).heat==before.heat);
     for(int k=0;k<90;++k)air.step({});
     assert(air.sample(0,0,0,1).heat<.02f);
     air.clear();
     assert(air.sample(.32f,0,.7f,1).z==0);
+    assert(air.evaporate(0,0,0,3)==0);
     float lo=0,hi=0;
     for(int i=0;i<240;++i){
         const auto old=air.sample(0,0,.2f,1);

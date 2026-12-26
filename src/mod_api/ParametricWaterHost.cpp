@@ -7,6 +7,7 @@
 #include "ParametricWaterHost.h"
 #ifdef RW_D3D9
 #include "PixelStorm.h"
+#include "Pools.h"
 #endif
 
 #if defined(RW_D3D9) || defined(RW_D3D11)
@@ -52,6 +53,9 @@
 #include <vector>
 
 #ifdef RW_D3D9
+// WaterLevel and Particle own the active particle dictionary references.
+// Never store their rasters across a reload or release them on water reset.
+extern RwTexture *gpWaterTex, *gpWakeOldTex;
 namespace rw::d3d {
 extern void* parametricWaterVS;
 extern void* parametricWaterPS;
@@ -83,12 +87,11 @@ struct SurfaceResources {
     IDirect3DPixelShader9* planarPixel = nullptr;
     std::array<IDirect3DTexture9*,3> fields{};
     IDirect3DTexture9* windField = nullptr;
-    IDirect3DTexture9* shoreFoam = nullptr;
     IDirect3DTexture9* shoreDistance = nullptr;
-    IDirect3DTexture9* bedDetail = nullptr;
     RwRaster* opaqueScene = nullptr;
     RwRaster* skyScene = nullptr;
     RwCamera* reflectionCamera = nullptr;
+    RwCamera* vehicleCamera = nullptr;
     RwCamera* planarCamera = nullptr;
     D3DFORMAT sceneFormat = D3DFMT_UNKNOWN;
     D3DFORMAT skyFormat = D3DFMT_UNKNOWN;
@@ -904,6 +907,15 @@ bool GenerateNoiseField(WaterDevice& device,WaterTexture** target,bool fine) {
     return UploadWaveField(device,target,size,field);
 }
 
+#ifdef RW_D3D9
+IDirect3DTexture9* WaterRasterTexture(RwTexture* texture) {
+    auto* raster=texture ? RwTextureGetRaster(texture) : nullptr;
+    // librw shares the D3D raster extension and retains the original
+    // platform tag for compatible D3D8 dictionaries on the D3D9 backend.
+    if(!raster || (raster->platform!=rw::PLATFORM_D3D8 && raster->platform!=rw::PLATFORM_D3D9))return nullptr;
+    return static_cast<IDirect3DTexture9*>(GETD3DRASTEREXT(raster)->texture);
+}
+#else
 bool GenerateShoreFoam(WaterDevice& device, WaterTexture** target) {
     constexpr unsigned size=128;
     // Layer broad foam patches, their feathered edges and porous fine detail.
@@ -943,6 +955,8 @@ bool GenerateBedDetail(WaterDevice& device,WaterTexture** target) {
     return UploadWaveField(device,target,size,field);
 }
 
+#endif
+
 bool Prepare(WaterDevice& device) {
     if(!resources.attempted) {
         resources.attempted = true;
@@ -957,8 +971,11 @@ bool Prepare(WaterDevice& device) {
 #endif
            !GenerateFourierField(device,&resources.fields[0]) ||
            !GenerateNoiseField(device,&resources.fields[1],false) || !GenerateNoiseField(device,&resources.fields[2],true) ||
-           !GenerateWindField(device,&resources.windField) ||
-           !GenerateShoreFoam(device,&resources.shoreFoam) || !GenerateBedDetail(device,&resources.bedDetail)) {
+           !GenerateWindField(device,&resources.windField)
+#ifdef RW_D3D11
+           || !GenerateShoreFoam(device,&resources.shoreFoam) || !GenerateBedDetail(device,&resources.bedDetail)
+#endif
+           ) {
             Re3WaterShutdown();
             resources.attempted = true;
         }
@@ -1304,6 +1321,18 @@ bool DrawPlanarCamera(RwCamera* camera, const CVector& eye, float level)
 }
 #endif
 
+#ifdef RW_D3D9
+bool EnsurePlanarShaders() {
+    if(!resources.planarAttempted) {
+        auto* device=rw::d3d::d3ddevice;
+        if(!device)return false;
+        resources.planarAttempted=true;
+        device->CreateVertexShader(reinterpret_cast<const DWORD*>(WaterPlanarVertex),&resources.planarVertex);
+        device->CreatePixelShader(reinterpret_cast<const DWORD*>(WaterPlanarPixel),&resources.planarPixel);
+    }
+    return resources.planarVertex && resources.planarPixel;
+}
+#endif
 bool CaptureNightScenery(const CVector& eye,uint32 now, bool* retained) {
     float level=0.f;
 #ifdef RW_D3D11
@@ -1316,14 +1345,8 @@ bool CaptureNightScenery(const CVector& eye,uint32 now, bool* retained) {
 #endif
     if (!FindNightWaterLevel(eye, forward, level)) return false;
 #ifdef RW_D3D9
-    if(!resources.planarAttempted) {
-        resources.planarAttempted=true;
-        auto* device=rw::d3d::d3ddevice;
-        device->CreateVertexShader(reinterpret_cast<const DWORD*>(WaterPlanarVertex),&resources.planarVertex);
-        device->CreatePixelShader(reinterpret_cast<const DWORD*>(WaterPlanarPixel),&resources.planarPixel);
-        if(resources.planarVertex && resources.planarPixel)
-            resources.planarCamera=CreateReflectionCamera(512);
-    }
+    if(!resources.planarCamera && EnsurePlanarShaders())
+        resources.planarCamera=CreateReflectionCamera(512);
 #else
     if(!resources.planarCamera) resources.planarCamera=CreateReflectionCamera(512);
 #endif
@@ -1600,7 +1623,13 @@ bool Re3WaterPrepareSurface() {
     extern bool Re3PixelWaterEnabled();
     if(Settings().mode<0)enabled=Re3PixelWaterEnabled();
 #endif
+#ifdef RW_D3D9
+    // Keep the native water path during a dictionary change or device reset.
+    if(!enabled || !device || !WaterRasterTexture(gpWaterTex) || !WaterRasterTexture(gpWakeOldTex))return false;
+    return Prepare(*device);
+#else
     return enabled && device && Prepare(*device);
+#endif
 }
 
 float Re3WaterWaveDrawDistance(float original) {
@@ -1653,6 +1682,42 @@ static void CaptureWaterEnvironment(bool* retained)
 #endif
 }
 
+#ifdef RW_D3D9
+void* Re3WaterVehicleReflection(float level,float relativeVP[16]) {
+#ifdef EXTENDED_PIPELINES
+    if(!relativeVP || !std::isfinite(level) || !Scene.camera || !Scene.world ||
+       Scene.camera->projection!=rw::Camera::PERSPECTIVE || !Scene.camera->getFrame())return nullptr;
+    const auto eye=Scene.camera->getFrame()->getLTM()->pos;
+    if(eye.z<=level || eye.z-level>24.f)return nullptr;
+    auto* pool=CPools::GetVehiclePool();
+    if(!pool)return nullptr;
+    constexpr float range=32.f;
+    bool nearby=false;
+    for(int i=0;i<pool->GetSize();++i){
+        auto* v=pool->GetSlot(i);
+        if(!v || !v->m_rwObject || !v->bIsVisible)continue;
+        if((v->GetPosition()-CVector(eye)).MagnitudeSqr()<range*range){nearby=true;break;}
+    }
+    if(!nearby || !EnsurePlanarShaders())return nullptr;
+    // Keep sea-level caching and the moving vehicle pass independent.
+    if(!resources.vehicleCamera)resources.vehicleCamera=CreateReflectionCamera(512);
+    auto* camera=resources.vehicleCamera;
+    if(!camera)return nullptr;
+    CustomPipes::WaterPlanarCapture pass{resources.planarVertex,resources.planarPixel,level,range,true};
+    rw::d3d::flushCache();
+    if(!CustomPipes::Re3PipelineWaterPlanarRender(camera,pass))return nullptr;
+    rw::RawMatrix vp{};
+    rw::RawMatrix::mult(&vp,&camera->devView,&camera->devProj);
+    std::memcpy(relativeVP,&vp,16*sizeof(float));
+    for(unsigned i=0;i<4;i++)
+        relativeVP[12+i]+=eye.x*relativeVP[i]+eye.y*relativeVP[4+i]+eye.z*relativeVP[8+i];
+    return GETD3DRASTEREXT(RwCameraGetRaster(camera))->texture;
+#else
+    return nullptr;
+#endif
+}
+#endif
+
 void Re3WaterCaptureEnvironment() { CaptureWaterEnvironment(nullptr); }
 
 #ifdef RW_D3D11
@@ -1698,8 +1763,8 @@ Re3WaterSurfaceScope::Re3WaterSurfaceScope(const RwRGBA& tint,float flatOffset) 
     auto* planar=planarVisible ? static_cast<IDirect3DTexture9*>(
         GETD3DRASTEREXT(RwCameraGetRaster(resources.planarCamera))->texture) : nullptr;
     const std::array<IDirect3DTexture9*,11> textures{
-        resources.fields[0],resources.fields[1],scene,resources.shoreFoam,resources.shoreDistance,
-        resources.fields[2],reflection,resources.bedDetail,sky,resources.windField,planar
+        resources.fields[0],resources.fields[1],scene,WaterRasterTexture(gpWakeOldTex),resources.shoreDistance,
+        resources.fields[2],reflection,WaterRasterTexture(gpWaterTex),sky,resources.windField,planar
     };
     for(unsigned i=0;i<saved.size();++i) {
         device->GetTexture(i+1,&saved[i].texture);
@@ -1970,13 +2035,17 @@ void Re3WaterShutdown() {
 #endif
     for(auto* texture:resources.fields) if(texture) texture->Release();
     if(resources.windField) resources.windField->Release();
+#ifdef RW_D3D11
     if(resources.shoreFoam) resources.shoreFoam->Release();
+#endif
     if(resources.shoreDistance) resources.shoreDistance->Release();
+#ifdef RW_D3D11
     if(resources.bedDetail) resources.bedDetail->Release();
+#endif
 #ifdef RW_D3D9
     if(resources.opaqueScene) RwRasterDestroy(resources.opaqueScene);
     if(resources.skyScene) RwRasterDestroy(resources.skyScene);
-    const std::array cameras{resources.reflectionCamera,resources.planarCamera};
+    const std::array cameras{resources.reflectionCamera,resources.planarCamera,resources.vehicleCamera};
 #else
     const std::array cameras{resources.planarCamera};
     rw::d3d11::ReleaseWaterPipeline();

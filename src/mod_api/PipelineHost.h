@@ -22,6 +22,7 @@ namespace CustomPipes {
         void* pixel;
         float level;
         float range;
+        bool vehiclesOnly=false;
     };
     bool Re3PipelineWaterPlanarRender(RwCamera*,const WaterPlanarCapture&);
 }

@@ -26,7 +26,7 @@ static void Gta2kCreateVehicleShaders(){
     gta2kEnvPixel=Re3CreatePipelineShader(3,false);
     gta2kSphereVertex=Re3CreatePipelineShader(4,true);
     gta2kSpherePixel=Re3CreatePipelineShader(5,false);
-    if(gta2kSphereVertex && gta2kSpherePixel){
+    if(!gta2kSpherePipe && gta2kSphereVertex && gta2kSpherePixel){
         gta2kSpherePipe=rw::d3d9::ObjPipeline::create();
         if(!gta2kSpherePipe)return;
         gta2kSpherePipe->instanceCB=rw::d3d9::defaultInstanceCB;
@@ -235,7 +235,12 @@ template<class Pool> static void RenderProbePool(Pool* pool,const CVector& origi
             gta2kSpherePipe->render((rw::Atomic*)entity->m_rwObject);
         else if(RwObjectGetType(entity->m_rwObject)==rpCLUMP){
             auto* clump=(rw::Clump*)entity->m_rwObject;
-            FORLIST(link,clump->atomics)gta2kSpherePipe->render(rw::Atomic::fromClump(link));
+            FORLIST(link,clump->atomics){
+                auto* atomic=rw::Atomic::fromClump(link);
+                if(waterPlanarCapture && waterPlanarCapture->vehiclesOnly &&
+                   !(RpAtomicGetFlags(atomic)&rpATOMICRENDER))continue;
+                gta2kSpherePipe->render(atomic);
+            }
         }
     }
     waterWindowOverlay=false;
@@ -243,9 +248,19 @@ template<class Pool> static void RenderProbePool(Pool* pool,const CVector& origi
 }
 static bool RenderEnvironmentProbe(RwCamera* camera,const CVector& origin,bool water,const WaterPlanarCapture* planar=nullptr){
     Gta2kCreateVehicleShaders();
-    if(!gta2kSpherePipe || !camera)return false;
+    const bool vehicles=planar && planar->vehiclesOnly;
+    // The local plane uses its own shader pair even without vehicle paint.
+    if(vehicles && !gta2kSpherePipe){
+        gta2kSpherePipe=rw::d3d9::ObjPipeline::create();
+        if(gta2kSpherePipe){
+            gta2kSpherePipe->instanceCB=rw::d3d9::defaultInstanceCB;
+            gta2kSpherePipe->uninstanceCB=rw::d3d9::defaultUninstanceCB;
+            gta2kSpherePipe->renderCB=Gta2kSphereRenderCB;
+        }
+    }
+    if(!gta2kSpherePipe || !camera || (!planar && (!gta2kSphereVertex || !gta2kSpherePixel)))return false;
     re3Capture=Re3PipelineCapturePlan(CTimeCycle::GetSkyTopRed(),CTimeCycle::GetSkyTopGreen(),CTimeCycle::GetSkyTopBlue());
-    if(re3Capture.distance<=0)return false;
+    if(!vehicles && re3Capture.distance<=0)return false;
     if(planar)re3Capture.distance=planar->range;
     if(water) RwCameraEndUpdate(Scene.camera);
     Gta2kVehicleBlendState blendState;
@@ -287,7 +302,9 @@ static bool RenderEnvironmentProbe(RwCamera* camera,const CVector& origin,bool w
         rw::RawMatrix::mult(&viewProjection,&camera->devView,&camera->devProj);
         rw::d3d::d3ddevice->SetVertexShaderConstantF(61,reinterpret_cast<const float*>(&viewProjection),4);
     }
-    {
+    if(vehicles){
+        RenderProbePool(CPools::GetVehiclePool(),origin,camera);
+    }else{
         const float hour=CClock::GetHours()+CClock::GetMinutes()/60.f;
         const float windowNight=Clamp((hour<12.f?6.5f-hour:hour-18.f)*2.f,0.f,1.f);
         Re3PixelFacadeAtlasScope atlas(planar && windowNight>0 && Re3PixelUsesSurface());
@@ -297,7 +314,7 @@ static bool RenderEnvironmentProbe(RwCamera* camera,const CVector& origin,bool w
         RenderProbePool(CPools::GetTreadablePool(),origin,camera);
         waterFacadeNight=0.f;
     }
-    if(planar)Re3DrawWaterReflectionCoronas(camera,planar->level,planar->range);
+    if(planar && !vehicles)Re3DrawWaterReflectionCoronas(camera,planar->level,planar->range);
     waterPlanarCapture=nullptr;
     bRenderingEnvMap=false;RwCameraEndUpdate(camera);RwCameraBeginUpdate(Scene.camera);
     rw::SetRenderState(rw::CULLMODE,cull);rw::SetRenderState(rw::FOGENABLE,fog);

@@ -101,6 +101,26 @@ public:
             value=std::max(value,std::min(energy,1.3f)*f);
         }
     }
+    // A landing parcel cools only the hot cells inside its splash footprint.
+    // Energy units are visual. The returned volume is removed from runoff.
+    float evaporate(float x,float y,float z,float litres){
+        if(!(litres>0) || !std::isfinite(litres))return 0;
+        x=x/spacing+8.5f;y=y/spacing+8.5f;z=z/spacing+3.5f;
+        if(!(x>-3 && x<n+3 && y>-3 && y<n+3 && z>-3 && z<n+3))return 0;
+        const float strength=std::min(1.f,litres*.25f);
+        float used=0;
+        for(int k=std::max(1,int(z)-2);k<=std::min(n-2,int(z)+3);++k)
+        for(int j=std::max(1,int(y)-2);j<=std::min(n-2,int(y)+3);++j)
+        for(int i=std::max(1,int(x)-2);i<=std::min(n-2,int(x)+3);++i){
+            const float dx=x-i,dy=y-j,dz=z-k;
+            const float w=std::max(0.f,1.f-(dx*dx+dy*dy+dz*dz)/9.f);
+            auto& heat=buffers[head][index(i,j,k)].heat;
+            const float removed=std::min(heat*w*strength,(litres-used)*100.f);
+            heat-=removed;
+            used=std::min(litres,used+removed*.01f);
+        }
+        return used;
+    }
     void step(Flow wind){
         const auto& src=buffers[head];
         auto& dst=buffers[head^1];

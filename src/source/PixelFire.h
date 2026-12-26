@@ -4,7 +4,32 @@
 #include <cstdint>
 
 namespace pixel_fire {
-enum class Source : unsigned char { Open, Engine, Pool, Jet, Bay };
+enum class Source : unsigned char { Open, Engine, Pool, Jet, Bay, Pedestrian, World, Flash };
+
+// Source tags change the dimensions and momentum of a native flame, never
+// the mesh, thermal field, colour ramp or plume solver. World emitters
+// survive longer, jets overlap in groups, flashes expire before a plume forms.
+struct FlameTuning {
+    float height, radius, energy, baseDrop, momentum, plumeHeat;
+    unsigned stride;
+};
+inline FlameTuning Tune(Source source)
+{
+    switch(source){
+        case Source::Jet:        return {1.50f,1.34f,.89f,.45f,20.f,.20f,3};
+        case Source::Pool:       return {1.96f,1.25f,1.76f,.04f,5.f,.14f,1};
+        case Source::Pedestrian: return {2.35f,1.10f,1.62f,.12f,5.f,.14f,1};
+        case Source::World:      return {2.94f,1.48f,2.02f*.32f,.16f,5.f,.14f,1};
+        case Source::Flash:      return {2.94f,1.48f,2.02f,.16f,0.f,0.f,0};
+        case Source::Bay:        return {}; // The panel outlet supplies geometry directly.
+        default:                 return {2.94f,1.48f,2.02f,.16f,5.f,.14f,1};
+    }
+}
+inline bool OpenSmoke(Source source)
+{
+    return source==Source::Open || source==Source::Pedestrian ||
+           source==Source::Pool || source==Source::World;
+}
 
 // The cloud pass must keep a native puff if its attached stream was
 // culled, lost the bounded draw budget or was reassigned to another car.

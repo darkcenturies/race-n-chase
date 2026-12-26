@@ -18,6 +18,9 @@ void Re3WaterCaptureEnvironment();
 void Re3WaterCaptureSky();
 bool Re3WaterDrawGrid(const RwRGBA* colours, float x, float y, float z);
 void Re3WaterShutdown();
+#ifdef RW_D3D9
+void* Re3WaterVehicleReflection(float level,float relativeVP[16]);
+#endif
 
 #ifdef RW_D3D11
 #include <memory>

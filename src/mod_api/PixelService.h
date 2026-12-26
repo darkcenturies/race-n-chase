@@ -77,6 +77,7 @@ typedef struct Re3PixelDrop {
     float position[3],velocity[3],radius,opacity;
     uint32_t slot;
 } Re3PixelDrop;
+enum { RE3_PIXEL_WATER_DETAIL=1, RE3_PIXEL_WATER_SPRAY, RE3_PIXEL_WATER_SPLASH };
 typedef struct Re3PixelHost {
     uint32_t size,version;
     void* user;
@@ -107,6 +108,13 @@ typedef struct Re3PixelHost {
     /* Optional snapshot of active water emitters. Caller owns the buffer. */
     uint32_t (*sprays)(Re3PixelSpray*,uint32_t capacity);
     uint32_t (*particles)(uint32_t type,Re3PixelDrop*,uint32_t capacity);
+    /* Optional borrowed IDirect3DTexture9 for this draw only. Do not retain or release. */
+    void* (*water_texture)(uint32_t kind);
+    /* Optional. Actual world-space splash, returns evaporated litres. */
+    float (*evaporate)(float x,float y,float z,float litres);
+    /* Optional. Borrowed D3D9 RGBA camera texture for this frame only.
+     * Row vectors, camera-relative world position to mirrored clip space. */
+    void* (*vehicle_reflection)(float level,float relativeVP[16]);
 } Re3PixelHost;
 /* D3D9 COM interfaces obey their native COM ownership contract. The module
  * retains a device reference while bound and releases it before renderer death.

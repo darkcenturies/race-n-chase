@@ -115,7 +115,8 @@ def patch(engine, cache):
     edit(path, anchor, 'auto* flame = ' + anchor)
     anchor = '0, m_fStrength, 0, 0, 0, 0);'
     edit(path, anchor, anchor + '''
-        if (Re3PixelFireParticle(flame, veh && veh->IsVehicle(), !m_pEntity && !m_bIsScriptFire,outlet.guided))
+        if (Re3PixelFireParticle(flame, m_pEntity && m_pEntity->IsVehicle(), !m_pEntity && !m_bIsScriptFire,
+                                 outlet.guided, m_pEntity && m_pEntity->IsPed()))
             flame->m_vecPrevPosition = flame->m_vecPosition;
         if (flame && outlet.panel) flame->m_fSize *= outlet.aperture;''')
     guard = 'if(!Gta2kReferenceFireLight(m_vecPos,m_fStrength,nRandNumber/127.f))'
