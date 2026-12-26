@@ -177,6 +177,62 @@ static void Flame(CAutomobile& car,const CVector& at,float size)
     }
     if(noise > .36f) CParticle::AddParticle(PARTICLE_CARFLAME_SMOKE,p,velocity,nil,.27f);
 }
+static bool Scrapes(uint8 surface)
+{
+    switch(surface) {
+    case SURFACE_DEFAULT: case SURFACE_TARMAC: case SURFACE_PAVEMENT:
+    case SURFACE_CONCRETE_BEACH: case SURFACE_THICK_METAL_PLATE:
+    case SURFACE_GIRDER: case SURFACE_CONTAINER: return true;
+    default: return false;
+    }
+}
+
+static void RimSparks(CAutomobile& car, State& s, uint32 now)
+{
+    if(!Config().flat || !Config().sparks || car.GetStatus()==STATUS_SIMPLE ||
+       car.bIsInWater || now == s.sparkTick) return;
+    const auto* col = car.GetColModel();
+    if(!col->lines || col->numLines < 4) return;
+    const float ms = float(uint32(now-s.sparkTick));
+    s.sparkTick = now;
+    for(int i=0;i<4;i++) {
+        auto& tyre = s.tyres[i];
+        if(!tyre.flat) continue;
+        const auto& hit = car.m_aWheelColPoints[i];
+        // The wheel timer includes grace frames in the air. Require an
+        // actual suspension hit, with a hard surface facing the wheel.
+        const bool touching = car.Damage.GetWheelStatus(i)==WHEEL_STATUS_BURST &&
+            car.m_aWheelTimer[i]>0.f && car.m_aSuspensionSpringRatioPrev[i]<1.f &&
+            hit.normal.z>.45f && Scrapes(hit.surfaceB);
+        if(!touching) { tyre.scrape(false,0.f,0.f,ms); continue; }
+        const auto& n = hit.normal;
+        const auto velocity = car.GetSpeed(hit.point-car.GetPosition());
+        const auto tangent = velocity - n*DotProduct(n,velocity);
+        const float speed = tangent.Magnitude();
+        const int bursts = tyre.scrape(true,speed,Config().sparks,ms);
+        if(!bursts) continue;
+        // A brief fan of chips instead of a regularly spaced dotted trail.
+        const int count = bursts * (2 + int(Draw()*1.9f));
+        // Project the current hub onto the last contact plane. Reusing the
+        // old hit directly leaves a gap behind a moving wheel.
+        auto hub = col->lines[i].p0;
+        hub.z = car.m_aWheelPosition[i];
+        hub = car.GetMatrix()*hub;
+        const auto patch = hub - n*DotProduct(n,hub-hit.point);
+        const auto out = (car.GetRight()-n*DotProduct(n,car.GetRight()))*(i<2 ? -1.f : 1.f);
+        for(int j=0;j<count;j++) {
+            const auto origin = patch + n*.016f + out*(.038f+.048f*Draw()) - tangent*(.08f+.32f*Draw());
+            const auto direction = tangent*(.13f+.27f*Draw()) + out*(.009f+.035f*Draw()) + n*(.007f+.023f*Draw());
+            const auto colour = RwRGBA{255,uint8(154+80*Draw()),uint8(52+64*Draw()),255};
+            auto* spark = CParticle::AddParticle(PARTICLE_SPARK_SMALL,origin,direction,nil,
+                                .004f+.003f*Draw(),colour,0,0,0,62+int(61*Draw()));
+            // The generic spark profile adds random velocity large enough
+            // to throw a rim spark through the door. Keep this spray low.
+            if(spark) spark->m_vecVelocity = direction;
+        }
+    }
+}
+
 static void Effects(CAutomobile& car)
 {
     if(!Active(car) || car.GetStatus()==STATUS_WRECKED || !car.m_rwObject) return;
@@ -192,7 +248,9 @@ static void Effects(CAutomobile& car)
         }
     }
     const uint32 now = CTimer::GetTimeInMilliseconds();
-    if(uint32(now-s.effectTick)<43 || (TheCamera.GetPosition()-car.GetPosition()).MagnitudeSqr()>85.f*85.f) return;
+    if((TheCamera.GetPosition()-car.GetPosition()).MagnitudeSqr()>85.f*85.f) return;
+    RimSparks(car,s,now);
+    if(uint32(now-s.effectTick)<43) return;
     s.effectTick = now;
     const float speed = car.m_vecMoveSpeed.Magnitude();
     const auto engine = car.GetMatrix()*CVector(0,box.max.y*.63f,box.max.z*.31f);
@@ -239,10 +297,6 @@ static void Effects(CAutomobile& car)
             if(level) CParticle::AddParticle(PARTICLE_WHEEL_DIRT,p,trail,nil,level*.18f,colour);
         } else if(slip && cfg.rubber) {
             CParticle::AddParticle(PARTICLE_RUBBER_SMOKE,p,trail,nil,.39f*cfg.rubber*(1.f+s.spin));
-        }
-        if(cfg.sparks && !sand && !dirt && (tyre.flat>.85f || s.broken[i]) && speed>.12f) {
-            for(int j=0;j<int(3.f*cfg.sparks);j++)
-                CParticle::AddParticle(PARTICLE_SPARK_SMALL,p,trail+car.GetRight()*((Draw()-.5f)*.16f));
         }
     }
 }

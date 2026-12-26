@@ -37,7 +37,7 @@ def patch(engine):
          ("CAutomobile::PreRender(void)\n{", "CAutomobile::PreRender(void)\n{\n\tVehicleDynamics::Effects(*this);"),
          ("// wheel more bumpy the faster we are",
           """if(VehicleDynamics::Deflated(*this)){
-                    float drop = .32f*VehicleDynamics::Track(*this).tyres[i].flat;
+                    float drop = VehicleDynamics::Track(*this).tyres[i].radiusLoss();
                     m_aSuspensionSpringRatio[i] = Min(1.f,m_aSuspensionSpringRatio[i] +
                         drop*(m_aSuspensionLineLength[i]-m_aSuspensionSpringLength[i])/Max(.01f,m_aSuspensionSpringLength[i]));
                 }else"""),
@@ -140,15 +140,49 @@ def patch(engine):
                     }
                     damageDir += 2;"""))
 
-    # Flatten in vehicle vertical space after rotation, including dual axles and the excluded Dodo.
+    # Let the mod own the flat response end to end. Preserve the upstream
+    # burst path verbatim for excluded cars and disabled tyre simulation.
     import re
     path = root / "vehicles/Automobile.cpp"
     text = path.read_text(encoding="latin-1")
-    wheels = re.compile(r"(pos.z = m_aWheelPosition\[(CARWHEEL_\w+)\];\n\s*if\(Damage.GetWheelStatus\(\2\) == WHEEL_STATUS_BURST)\)(.{1,640}?mat.Scale\(mi->m_wheelScale\);)", re.S)
-    text, count = wheels.subn(r"\1 && !VehicleDynamics::Deflated(*this))\3\n\tVehicleDynamics::WheelPose(*this,\2,mat);",text)
+    wheels = re.compile(r"(pos.z = m_aWheelPosition\[(CARWHEEL_\w+)\];\n\s*if\(Damage.GetWheelStatus\(\2\) == WHEEL_STATUS_BURST)\)")
+    text, count = wheels.subn(r"\1 && !VehicleDynamics::Deflated(*this))",text)
     if count != 7:
         raise ValueError(f"Expected seven wheel matrices, got {count}")
+    for before, after, count in (
+        ("*Damage.m_fWheelDamageEffect,", "*(VehicleDynamics::Deflated(*this) ? 1.f : Damage.m_fWheelDamageEffect),", 4),
+        ("contactSpeeds[i], 0.5f*mi->m_wheelScale);",
+         "contactSpeeds[i], VehicleDynamics::RollingRadius(*this,i,0.5f*mi->m_wheelScale));", 2),
+        ("if(Damage.GetWheelStatus(i) == WHEEL_STATUS_BURST && m_aSuspensionSpringRatioPrev[i]",
+         "if(Damage.GetWheelStatus(i) == WHEEL_STATUS_BURST && !VehicleDynamics::Deflated(*this) && m_aSuspensionSpringRatioPrev[i]", 1),
+        ("CAutomobile::Render(void)\n{", "CAutomobile::Render(void)\n{\n\tVehicleDynamics::WheelDraw drawWheels(*this);", 1),
+    ):
+        if text.count(before) != count:
+            raise ValueError(f"Expected {count} wheel sites for {before!r}")
+        text = text.replace(before,after)
     path.write_bytes(text.encode("latin-1"))
+
+    # Apply the contact patch after wheel LOD selection. Restore the shared
+    # geometry immediately, including when a later frame changes LOD.
+    path = root / "rw/VisibilityPlugins.cpp"
+    text = path.read_text(encoding="latin-1")
+    start = text.index("RpAtomic*\nCVisibilityPlugins::RenderWheelAtomicCB")
+    end = text.index("\n}",start)
+    chunk = text[start:end]
+    before = """if(RpAtomicGetGeometry(lodatm) != RpAtomicGetGeometry(atomic))
+\t\t\tRpAtomicSetGeometry(atomic, RpAtomicGetGeometry(lodatm), rpATOMICSAMEBOUNDINGSPHERE);
+\t\tRENDERCALLBACK(atomic);"""
+    if chunk.count(before) != 1:
+        raise ValueError("Unexpected wheel render callback")
+    chunk = chunk.replace(before, """auto* original = RpAtomicGetGeometry(lodatm);
+        auto* wheel = VehicleDynamics::WheelGeometry(atomic,original);
+        if(wheel != RpAtomicGetGeometry(atomic))
+            RpAtomicSetGeometry(atomic,wheel,rpATOMICSAMEBOUNDINGSPHERE);
+        RENDERCALLBACK(atomic);
+        if(wheel != original)
+            RpAtomicSetGeometry(atomic,original,rpATOMICSAMEBOUNDINGSPHERE);""")
+    declaration = "namespace VehicleDynamics { RpGeometry* WheelGeometry(RpAtomic*,RpGeometry*); }\n"
+    path.write_bytes((text[:start]+declaration+chunk+text[end:]).encode("latin-1"))
 
     # Stock III discards the impact position on these calls. Preserve the
     # original default vector when the target opts out of regional damage.

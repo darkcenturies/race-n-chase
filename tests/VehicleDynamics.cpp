@@ -17,8 +17,30 @@ int main()
     assert(Launch(.7f, .14f) == 1 && Launch(.7f, .5f) == 1);
     assert(!Severe(300, 1000, .32f) && Severe(400, 1000, .32f));
     assert(!Severe(400, 2000, .32f));
+    Tyre puncture;
+    assert(puncture.grip()==1 && puncture.radiusLoss()==0);
+    puncture.update(true,true,false,675);
+    assert(puncture.grip()>.82f && puncture.grip()<.84f);
+    assert(puncture.scrape(true,.6f,1.f,50)==0);
+    puncture.update(true,true,false,675);
+    assert(puncture.compression(-.5f)==0 && puncture.compression(.34f)==0);
+    assert(puncture.compression(.5f)==.5f*puncture.radiusLoss());
+    assert(puncture.grip()>.65f && puncture.grip()<.67f);
+    assert(puncture.scrape(true,0,1,100)==0);
+    assert(puncture.scrape(true,.6f,0,100)==0);
+    assert(puncture.scrape(false,.6f,1,100)==0);
+    assert(puncture.scrape(true,.6f,1.25f,5000)<=3);
+    puncture.update(false,false,false,20);
+    assert(!puncture.sparks && !puncture.flat && puncture.grip()==1);
     for(int ms : {5,10,20,40}) {
         Tyre t;
+        t.flat = 1;
+        int emitted = 0;
+        for(int elapsed=0;elapsed<2000;elapsed+=ms)
+            emitted += t.scrape(true,.6f,1.f,float(ms));
+        assert(emitted>=31 && emitted<=32);
+        assert(!t.scrape(false,.6f,1.f,float(ms)) && !t.sparks);
+        t = {};
         for(int i=0;i<30000/ms-1;i++) assert(!t.update(true,true,true,float(ms)));
         assert(t.flat == 1 && t.flame == 0);
         assert(!t.update(true,true,true,float(ms)) && t.flame > 0);

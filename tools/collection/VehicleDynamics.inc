@@ -61,11 +61,23 @@ struct Mesh {
     RpAtomic* atomic;
     RpGeometry* original;
 };
+struct WheelBuffer {
+    RpGeometry* source = nullptr;
+    RpGeometry* copy = nullptr;
+    void clear()
+    {
+        if(copy) copy->destroy();
+        if(source) source->destroy();
+        source = copy = nullptr;
+    }
+};
 struct State {
     Tune tune{};
     Class type = Off;
     bool initialized = false;
     Tyre tyres[4]{};
+    WheelBuffer wheels[6]{};
+    uint32 sparkTick = 0;
     bool broken[4]{};
     CVector cap = CVector(0,0,0);
     float heat = 0, fuel = 0, coast = 0, kick = 0, shift = 0;
@@ -108,6 +120,7 @@ void Reset(CEntity* entity)
     auto it = cars.find(entity);
     if(it == cars.end()) return;
     Release(*static_cast<CVehicle*>(entity), it->second);
+    for(auto& wheel : it->second.wheels) wheel.clear();
     for(auto& mesh : it->second.meshes) {
         mesh.atomic->setGeometry(mesh.original, 0);
         mesh.original->destroy();

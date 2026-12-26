@@ -24,7 +24,27 @@ inline Response Dynamics(Class type)
     return table[type];
 }
 struct Tyre {
-    float flat = 0, driven = 0, flame = 0;
+    float flat = 0, driven = 0, flame = 0, sparks = 0;
+    float collapse() const { return flat * flat * (3.f - 2.f * flat); }
+    float radiusLoss() const { return .26f * collapse(); }
+    float grip() const { return 1.f - .34f * collapse(); }
+    // Wheel meshes use unit diameter. Preserve the hub and the upper tread.
+    float compression(float down) const
+    {
+        return .5f * radiusLoss() * Unit((down - .35f) / .15f);
+    }
+    int scrape(bool contact, float speed, float level, float ms)
+    {
+        if(!contact || speed <= .12f || flat < .92f || level <= 0.f) {
+            sparks = 0;
+            return 0;
+        }
+        const float rate = 16.f * level * Unit((speed-.12f)/.46f) * Unit((flat-.92f)/.08f);
+        sparks += rate * (ms > 70.f ? 70.f : ms) * .001f;
+        const int count = int(sparks);
+        sparks -= count;
+        return count;
+    }
     bool update(bool burst, bool rolling, bool fire, float ms)
     {
         if(!burst) { *this = {}; return false; }

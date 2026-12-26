@@ -99,7 +99,7 @@ void Wheel(CVehicle& car, int i, float& thrust, float& brake, float& grip, uint1
     auto& s = Track(car);
     if(status == WHEEL_STATUS_BURST && Config().flat) {
         status = WHEEL_STATUS_OK; // Suppress random lateral kicks on the flat.
-        grip *= 1.f - .38f * s.tyres[i].flat;
+        grip *= s.tyres[i].grip();
     }
     if(s.broken[i]) grip *= .66f;
     if(!s.spin || !PlayerCar(car) || !Driven(car.pHandling->Transmission.nDriveType,i)) return;
@@ -129,13 +129,68 @@ static bool Deflated(CAutomobile& car)
 {
     return Active(car) && Config().flat;
 }
-static void WheelPose(CAutomobile& car, int i, CMatrix& mat)
+static float RollingRadius(CAutomobile& car,int i,float radius)
 {
-    if(!Deflated(car)) return;
-    const float scale = 1.f - .32f*Track(car).tyres[i].flat;
-    mat.GetRight().z *= scale;
-    mat.GetForward().z *= scale;
-    mat.GetUp().z *= scale;
+    return Deflated(car) ? radius*(1.f-Track(car).tyres[i].radiusLoss()) : radius;
+}
+
+// The LOD callback selects a shared wheel after the automobile poses it.
+// Scope the active car to this draw, including nested vehicle renders.
+static thread_local CAutomobile* renderingCar = nullptr;
+struct WheelDraw {
+    CAutomobile* previous = renderingCar;
+    explicit WheelDraw(CAutomobile& car)
+    {
+        renderingCar = Deflated(car) ? &car : nullptr;
+    }
+    ~WheelDraw() { renderingCar = previous; }
+};
+
+RpGeometry* WheelGeometry(RpAtomic* atomic, RpGeometry* original)
+{
+    if(!renderingCar || !Eligible(original)) return original;
+    auto& car = *renderingCar;
+    auto* frame = RpAtomicGetFrame(atomic);
+    const int nodes[] = {CAR_WHEEL_LF,CAR_WHEEL_LB,CAR_WHEEL_RF,CAR_WHEEL_RB,CAR_WHEEL_LM,CAR_WHEEL_RM};
+    int slot = 0;
+    while(slot < 6 && car.m_aCarNodes[nodes[slot]] != frame) ++slot;
+    if(slot == 6) return original;
+    const int i = slot < 4 ? slot : (slot == 4 ? CARWHEEL_REAR_LEFT : CARWHEEL_REAR_RIGHT);
+    auto& state = Track(car);
+    const auto& tyre = state.tyres[i];
+    if(!tyre.flat || car.m_aWheelTimer[i] <= 0.f ||
+       car.Damage.GetWheelStatus(i) != WHEEL_STATUS_BURST) return original;
+    auto& buffer = state.wheels[slot];
+    if(buffer.source != original) {
+        buffer.clear();
+        buffer.copy = Re3CopyVehicleGeometry(original);
+        if(!buffer.copy) return original;
+        original->addRef();
+        buffer.source = original;
+    }
+    // Project the road normal into the rotating wheel. Rebuild from
+    // pristine vertices so the flat spot stays at the contact patch.
+    const CMatrix basis(RwFrameGetMatrix(frame));
+    CVector normal(0,0,1);
+    if(car.m_aSuspensionSpringRatioPrev[i] < 1.f) {
+        const auto& n = car.m_aWheelColPoints[i].normal;
+        if(DotProduct(n,car.GetUp()) > .75f)
+            normal = CVector(DotProduct(n,car.GetRight()),DotProduct(n,car.GetForward()),DotProduct(n,car.GetUp()));
+    }
+    CVector up(0,DotProduct(normal,basis.GetForward()),DotProduct(normal,basis.GetUp()));
+    up.Normalise();
+    const auto* src = original->morphTargets[0].vertices;
+    auto* dst = buffer.copy->morphTargets[0].vertices;
+    buffer.copy->lock(rw::Geometry::LOCKVERTICES);
+    for(int j=0;j<original->numVertices;++j) {
+        const float lift = tyre.compression(-(src[j].y*up.y + src[j].z*up.z));
+        dst[j] = src[j];
+        dst[j].y += lift*up.y;
+        dst[j].z += lift*up.z;
+        dst[j].x += lift*.30f*Clamp(src[j].x*6.f,-1.f,1.f);
+    }
+    buffer.copy->unlock();
+    return buffer.copy;
 }
 static bool Burst(CAutomobile& car,int i)
 {
