@@ -49,7 +49,7 @@ def apply(engine: Path):
         weaponAnimAssoc->animId == ourWeapon->m_AnimToPlay;
     const bool wrapped = cycle && (weaponAnimAssoc->flags & ASSOC_RNC_LOOP_CARRY);
     if (wrapped) weaponAnimAssoc->flags &= ~ASSOC_RNC_LOOP_CARRY;
-    const float previous = wrapped ? animStart : weaponAnimTime - weaponAnimAssoc->timeStep;
+    const float previous = RncMotion::Previous(weaponAnimTime, weaponAnimAssoc->timeStep, animStart, wrapped);
     if (weaponAnimTime <= delayBetweenAnimAndFire || previous > delayBetweenAnimAndFire || !weaponAnimAssoc->IsRunning()) {"""
     patch("peds/PedFight.cpp",
           ("uint16 nPlayerInComboMove;", '#include "RncMilsim.h"\n#include "RncMilsimAnimations.h"\n\nuint16 nPlayerInComboMove;'),
@@ -83,9 +83,7 @@ def apply(engine: Path):
             animLoopEnd = Max(animLoopEnd, animStart + .080f);
     }"""),
           ("weaponAnimAssoc->Start(animStart);", """if (cycle && animLoopEnd > animStart) {
-                        float carry = Max(0.0f, weaponAnimTime - animLoopEnd);
-                        if (carry >= animLoopEnd - animStart) carry = 0.0f;
-                        weaponAnimAssoc->Start(animStart + carry);
+                        weaponAnimAssoc->Start(RncMotion::Restart(weaponAnimTime, animStart, animLoopEnd));
                         weaponAnimAssoc->flags |= ASSOC_RNC_LOOP_CARRY;
                     } else {
                         weaponAnimAssoc->Start(animStart);
@@ -102,7 +100,7 @@ def apply(engine: Path):
     patch("extras/FirstPersonRender.cpp",
           ('#include "FirstPersonRender.h"', '#include "FirstPersonRender.h"\n#include "RncMilsim.h"'),
           ("if(!api || !ped || !ped->GetClump())return;",
-           "if((!api && !RncMilsimEnabled()) || !ped || !ped->GetClump())return;"),
+           "if((!api && !RncMilsimEnabled()) || !ped || !ped->m_rwObject)return;"),
           ("if(!api->hide_head(api->user,flags))return;",
            """if (RncMilsimEnabled()) {
         if (flags != (RE3_FP_PLAYER | RE3_FP_MAIN_CAMERA | RE3_FP_VIEW)) return;

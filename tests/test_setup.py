@@ -143,6 +143,9 @@ class ProfileProbe {
         return FirstLaunch.Run(args, profile => {
             if (Collection.Root != FirstLaunch.Cache(args)) return 8;
             if (args[1] != "--session") return 11;
+            bool milsim = args[0] == "--milsim";
+            if (System.IO.Path.GetFileName(Collection.Root) != (milsim ? ".test-milsim" : ".test")) return 12;
+            if (Environment.GetEnvironmentVariable("GTA_COLLECTION_MILSIM") != (milsim ? "1" : "0")) return 13;
             System.IO.File.WriteAllText("profile.txt",
                 System.Diagnostics.Process.GetCurrentProcess().Id + "|" + String.Join("|", profile));
             return 0;
@@ -183,7 +186,8 @@ ConvertTo-Json -InputObject $links -Compress"""
             self.assertEqual(links, {k: [str(root / "re3.exe"), v] for k, v in LAUNCH.items()})
             profiles = {"--stock": "Clean re3", "--story": "GTA III Beta Story", "--demo": "GTA III Beta",
                         "--forever": "GTA III Forever"}
-            for target, mode in links.values():
+            profiles["--milsim"] = "Clean re3"
+            for target, mode in [*links.values(), (root / "re3.exe", "--milsim")]:
                 with subprocess.Popen([target, mode, "--test", retail, "play"], cwd=temp) as parent:
                     self.assertEqual(parent.wait(timeout=15), 0)
                     pid, profile = (root / "profile.txt").read_text().split("|", 1)

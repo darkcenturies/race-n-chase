@@ -22,7 +22,7 @@ bool RncMilsimCrouched()
 
 static void RncMilsimStance(CPlayerPed *ped)
 {
-    if (!RncMilsimEnabled() || !ped->GetClump() || ped != FindPlayerPed()) return;
+    if (!RncMilsimEnabled() || !ped->m_rwObject || ped != FindPlayerPed()) return;
     auto *clump = ped->GetClump();
     const bool low = RncMilsimCrouched();
     auto *pose = RpAnimBlendClumpGetAssociation(clump, ANIM_STD_DUCK_LOW);

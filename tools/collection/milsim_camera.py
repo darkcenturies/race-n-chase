@@ -17,7 +17,9 @@ def _control(path):
     code = replace_once(code, "\tCamControl();", """\tconst bool lockView = RncMilsimEnabled() && m_bLookingAtPlayer &&
 		WhoIsInControlOfTheCamera == CAMCONTROL_GAME && !m_WideScreenOn &&
 		!CReplay::IsPlayingBack() && !CCutsceneMgr::IsCutsceneProcessing() &&
-		PLAYER && !PLAYER->DyingOrDead() && PLAYER->GetPedState() != PED_ARRESTED &&
+		PLAYER && PLAYER->m_rwObject && PLAYER->m_pFrames[PED_HEAD] &&
+		!PLAYER->DyingOrDead() && PLAYER->GetPedState() != PED_ARRESTED &&
+		(Cams[ActiveCam].Mode == CCam::MODE_REAL_1ST_PERSON || !CPad::GetPad(0)->ArePlayerControlsDisabled()) &&
 		(pTargetEntity == PLAYER || (pTargetEntity && pTargetEntity->IsVehicle() &&
 		 !((CVehicle*)pTargetEntity)->IsTrain() && ((CVehicle*)pTargetEntity)->pDriver == PLAYER));
 	const auto savedPedZoom = PedZoomIndicator;
@@ -76,6 +78,8 @@ def _camera(path):
     start = code.index("CCam::Process_Real_1st_Person(")
     end = code.index("void CCam::LimitAngleBeta", start)
     part = code[start:end]
+    part = replace_once(part, "if (!ped || !ped->GetClump())",
+                        "if (!ped || !ped->m_rwObject || !ped->m_pFrames[PED_HEAD])")
     part = replace_once(part, "FOV = FrontEndMenuManager.m_PrefsFOV_FP;", """FOV = FrontEndMenuManager.m_PrefsFOV_FP;
 	const bool milsim = RncMilsimEnabled() && ped == FindPlayerPed() &&
 		this == &TheCamera.Cams[TheCamera.ActiveCam];

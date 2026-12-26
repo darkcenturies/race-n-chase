@@ -25,16 +25,42 @@ static bool Sweep(CEntity *owner, const CVector &a, const CVector &b, CColPoint 
 
 static CVector HandMuzzle(CPed *ped, const CWeaponInfo *info)
 {
+    if (!ped->m_rwObject) return ped->GetPosition();
     CVector muzzle;
     if (RncMilsimMuzzle(ped, muzzle)) return muzzle;
     muzzle = info->m_vecFireOffset;
+    // The classic scope stores its offset along body +Y, whereas the hand
+    // transform uses +X for the bore. Respect already hand-oriented offsets.
+    if (ped->GetWeapon()->m_eWeaponType == WEAPONTYPE_SNIPERRIFLE &&
+        Abs(muzzle.x) < 0.001f && muzzle.y > 0.0f)
+        muzzle = CVector(muzzle.y, 0.0f, muzzle.z);
     Re3CharacterWeaponPoint(ped->GetClump(), ped->bInVehicle ? -1 : ped->m_wepModelID, muzzle);
     ped->TransformToNode(muzzle, PED_HANDR);
     return muzzle;
 }
 
+// Extend projectile life only. AI acquisition still reads weapon.dat. The
+// native sniper used 16 * 25 units/second for 1 s, despite a 100-unit table.
+static float Range(eWeaponType type, float configured)
+{
+    switch (type) {
+    case WEAPONTYPE_COLT45:
+    case WEAPONTYPE_MAGNUM:
+    case WEAPONTYPE_SILENCEDPISTOL:
+    case WEAPONTYPE_UZI:
+    case WEAPONTYPE_SILENCEDUZI: return Max(70.0f, configured);
+    case WEAPONTYPE_SHOTGUN:     return Max(40.0f, configured);
+    case WEAPONTYPE_AK47:
+    case WEAPONTYPE_M16:         return Max(200.0f, configured);
+    case WEAPONTYPE_SNIPERRIFLE: return Max(400.0f, configured);
+    default:                     return configured;
+    }
+}
+
 static Sight Aim(CPed *ped, const CVector &muzzle, float range, bool scoped = false)
 {
+    if (!ped->m_rwObject) return {muzzle, muzzle};
+    range = Range(ped->GetWeapon()->m_eWeaponType, range);
     CVector source, target;
     CCam &cam = TheCamera.Cams[TheCamera.ActiveCam];
 #ifdef EX_FIRST_PERSON
@@ -83,6 +109,7 @@ static float Speed(eWeaponType type)
 
 static bool Fire(CEntity *owner, eWeaponType type, Sight sight, int mountedDamage = 0)
 {
+    if (owner->IsPed() && !owner->m_rwObject) return false;
     if (owner->IsPed() && owner != FindPlayerPed()) {
         CVector chest;
         static_cast<CPed *>(owner)->m_pedIK.GetComponentPosition(chest, PED_MID);
@@ -94,7 +121,7 @@ static bool Fire(CEntity *owner, eWeaponType type, Sight sight, int mountedDamag
     const CVector line = sight.target - sight.origin;
     const float distance = line.Magnitude();
     if (!(distance > 0.0001f)) return false;
-    const float range = mountedDamage ? distance : CWeaponInfo::GetWeaponInfo(type)->m_fRange;
+    const float range = mountedDamage ? distance : Range(type, CWeaponInfo::GetWeaponInfo(type)->m_fRange);
     if (!(range > 0.f)) return false;
     const float speed = mountedDamage ? 780.0f : Speed(type);
     return CBulletInfo::AddBullet(owner, type, sight.origin, line * (speed / distance),

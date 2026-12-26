@@ -34,17 +34,15 @@ class RncMilsimArms {
     {
         const CVector shoulder = chain[0].pos, elbow = chain[1].pos, hand = chain[2].pos;
         const float upper = Distance(shoulder, elbow), lower = Distance(elbow, hand);
-        if (upper < .02f || lower < .02f) return false;
         CVector dir = wrist - shoulder;
-        if (dir.MagnitudeSqr() < .0001f) return false;
-        const float d = Clamp(dir.Magnitude(), Abs(upper - lower) + .002f, upper + lower - .002f);
+        RncMotion::Elbow joint;
+        if (!RncMotion::Solve(upper, lower, dir.Magnitude(), joint)) return false;
         dir.Normalise();
         pole -= dir * DotProduct(pole, dir);
         if (pole.MagnitudeSqr() < .0001f) return false;
         pole.Normalise();
-        const float axial = (upper * upper - lower * lower + d * d) / (2 * d);
-        const CVector bend = shoulder + axial * dir + Sqrt(Max(0.0f, upper * upper - axial * axial)) * pole;
-        wrist = shoulder + d * dir;
+        const CVector bend = shoulder + joint.axial * dir + Sqrt(joint.radiusSquared) * pole;
+        wrist = shoulder + joint.distance * dir;
         turn(chain[0], elbow - shoulder, bend - shoulder);
         turn(chain[1], hand - elbow, wrist - bend);
         turn(chain[2], hand - elbow, wrist - bend);
@@ -56,7 +54,7 @@ class RncMilsimArms {
 public:
     explicit RncMilsimArms(CPed *ped, CVector *muzzle = nullptr)
     {
-        if (!ped || !ped->GetClump() || !ped->IsPlayer() || !RncMilsimEnabled() || ped->InVehicle() ||
+        if (!ped || !ped->m_rwObject || !ped->IsPlayer() || !RncMilsimEnabled() || ped->InVehicle() ||
             ped->m_wepModelID < 0 || !ped->IsPedInControl() ||
             (!muzzle && RwCameraGetCurrentCamera() != Scene.camera)) return;
         const auto &cam = TheCamera.Cams[TheCamera.ActiveCam];
@@ -123,6 +121,9 @@ public:
         RwMatrixUpdate(&posed[2]);
         if (muzzle) {
             CVector offset = ped->GetWeapon()->GetInfo()->m_vecFireOffset;
+            // Vanilla sniper offsets are in the scope's +Y convention.
+            if (gun == WEAPONTYPE_SNIPERRIFLE && offset.y > Abs(offset.x))
+                offset = CVector(offset.y, -offset.x, offset.z);
             Re3CharacterWeaponPoint(clump, ped->m_wepModelID, offset);
             RwV3dTransformPoints(muzzle, &offset, 1, &posed[2]);
             changed = -1; // Query only. No bones were touched.

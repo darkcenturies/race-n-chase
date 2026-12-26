@@ -41,7 +41,9 @@ bool CBulletInfo::AdvanceRound()
         return false;
     }
     m_vecPosition = end;
-    if (!hit && m_flightLeft > 0.0f && Abs(end.x) < 1960.f && Abs(end.y) < 1960.f)
+    // Avoid a zero-length extra query at exact multiples of the update
+    // period. At the fastest muzzle speed this epsilon is under a millimetre.
+    if (!hit && m_flightLeft > 0.000001f && Abs(end.x) < 1960.f && Abs(end.y) < 1960.f)
         return true;
     if (hit) ++ms_hits;
     if (m_mountedDamage) {

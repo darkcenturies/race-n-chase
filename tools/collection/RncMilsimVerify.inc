@@ -5,6 +5,13 @@
 #include "BulletInfo.h"
 
 static bool milsimPassed;
+static unsigned milsimTrialStart;
+static int milsimPlayerRounds;
+
+void RncMilsimCountRound(CEntity *source)
+{
+    if (betaPlayFrames && source == FindPlayerPed()) ++milsimPlayerRounds;
+}
 
 void RncMilsimTestInput(CPad& pad)
 {
@@ -13,6 +20,12 @@ void RncMilsimTestInput(CPad& pad)
     pad.IsAffectedByController = false;
     pad.OldKeyState = pad.NewKeyState;
     pad.NewKeyState.Clear();
+    if (milsimTrialStart) {
+        const unsigned trial = t - milsimTrialStart;
+        if (trial >= 300 && trial < 1450) pad.NewState.RightShoulder1 = 255;
+        if (trial >= 810 && trial < 1280) pad.NewState.LeftShoulder1 = 255;
+        return;
+    }
     if ((t >= 2050 && t < 3350) || (t >= 6150 && t < 12000))
         pad.NewState.RightShoulder1 = 255;
     if ((t >= 2600 && t < 3200) || (t >= 6700 && t < 7800) || (t >= 8500 && t < 9700))
@@ -23,6 +36,72 @@ void RncMilsimTestInput(CPad& pad)
     if (t >= 9900 && t < 10500) pad.NewKeyState.VK_KEYS['Q'] = 1;
     if (t >= 10550 && t < 11200) pad.NewKeyState.VK_KEYS['E'] = 1;
     if (t >= 11300 && t < 12000) pad.NewKeyState.VK_KEYS['C'] = 1;
+}
+
+// Optional per-weapon checks run after the AK test. Capture the sight
+// before firing, then check ammo expenditure and the actual pool entries.
+static bool VerifyMilsimWeapons(unsigned t)
+{
+    static const struct { eWeaponType type; const char *name; } guns[] = {
+        {WEAPONTYPE_COLT45, "colt"}, {WEAPONTYPE_UZI, "uzi"},
+        {WEAPONTYPE_SHOTGUN, "shotgun"}, {WEAPONTYPE_M16, "m16"},
+        {WEAPONTYPE_SNIPERRIFLE, "sniper"}
+    };
+    static unsigned i;
+    static int initial, rounds, hits, active;
+    static float peak, zoom;
+    static bool aimed, firing, expectedView;
+    if (i == ARRAY_SIZE(guns)) return true;
+    const auto& test = guns[i];
+    auto *player = FindPlayerPed();
+    if (!milsimTrialStart) {
+        player->MakeChangesForNewWeapon(player->m_nSelectedWepSlot = test.type);
+        initial = int(player->GetWeapon()->m_nAmmoTotal);
+        milsimTrialStart = t;
+        rounds = milsimPlayerRounds;
+        hits = CBulletInfo::MilsimHits();
+        active = 0;
+        peak = zoom = 0.0f;
+        aimed = firing = expectedView = false;
+        return false;
+    }
+    const unsigned elapsed = t - milsimTrialStart;
+    const auto& cam = TheCamera.Cams[TheCamera.ActiveCam];
+    const bool sniper = test.type == WEAPONTYPE_SNIPERRIFLE;
+    peak = Max(peak, RncMilsimLift());
+    active = Max(active, CBulletInfo::MilsimActive());
+    if (elapsed >= 690 && !aimed) {
+        char file[80];
+        snprintf(file, sizeof(file), "verify-milsim-%s-aim.ppm", test.name);
+        aimed = BetaCapture(file);
+        zoom = cam.FOV;
+        expectedView = cam.Mode == (sniper ? CCam::MODE_SNIPER : CCam::MODE_REAL_1ST_PERSON);
+    }
+    if (elapsed >= 810 && !firing && milsimPlayerRounds > rounds) {
+        char file[80];
+        snprintf(file, sizeof(file), "verify-milsim-%s-fire.ppm", test.name);
+        firing = BetaCapture(file);
+    }
+    if (elapsed < 2100) return false;
+    auto *gun = player->GetWeapon();
+    const int spent = initial - int(gun->m_nAmmoTotal);
+    const int projectiles = milsimPlayerRounds - rounds;
+    const bool reset = cam.Mode == CCam::MODE_REAL_1ST_PERSON && cam.FOV > 75.0f;
+    const bool ok = gun->m_eWeaponType == test.type && spent > 0 && peak > 0.001f &&
+        aimed && firing && expectedView && reset && zoom <= (sniper ? 71.0f : 57.0f) &&
+        projectiles == spent * (test.type == WEAPONTYPE_SHOTGUN ? 5 : 1);
+    milsimPassed &= ok;
+    milsimTrialStart = 0;
+    ++i;
+    if (FILE *f = fopen("verify-milsim.txt", "a")) {
+        fprintf(f, "weapon=%s ok=%d spent=%d player_rounds=%d peak_active=%d world_hits=%d "
+            "aim_mode_ok=%d zoom=%.2f peak=%.5f restored=%d fov=%.2f captured=%d\\n",
+            test.name, ok, spent, projectiles, active, CBulletInfo::MilsimHits() - hits,
+            expectedView, zoom, peak, reset, cam.FOV, aimed && firing);
+        if (i == ARRAY_SIZE(guns)) fprintf(f, "all_weapons_pass=%d\\n", milsimPassed);
+        fclose(f);
+    } else milsimPassed = false;
+    return i == ARRAY_SIZE(guns);
 }
 
 static bool VerifyMilsimFrame()
@@ -39,9 +118,10 @@ static bool VerifyMilsimFrame()
         equipped = true;
         initial = player->GetWeapon()->m_nAmmoTotal;
         loaded = player->GetWeapon()->m_nAmmoInClip;
-        rounds = CBulletInfo::MilsimShots();
+        rounds = milsimPlayerRounds;
         return false;
     }
+    static const bool extended = CollectionFeatures::Enabled("RNC_VERIFY_WEAPONS");
     auto* gun = player->GetWeapon();
     auto& cam = TheCamera.Cams[TheCamera.ActiveCam];
     fps &= cam.Mode == CCam::MODE_REAL_1ST_PERSON;
@@ -53,7 +133,7 @@ static bool VerifyMilsimFrame()
         {8380,"burst-ready"}, {9490,"burst"}, {10300,"left"}, {11000,"right"},
         {11750,"crouch"}, {12400,"rest"}
     };
-    if (sample >= ARRAY_SIZE(checks)) return true;
+    if (sample >= ARRAY_SIZE(checks)) return !extended || VerifyMilsimWeapons(t);
     if (t < checks[sample].time) return false;
     const char* name = checks[sample].name;
     char path[80];
@@ -87,10 +167,10 @@ static bool VerifyMilsimFrame()
     if (++sample == ARRAY_SIZE(checks)) {
         milsimPassed = captured && fps && zoom >= 54.0f && zoom < 57.0f && peak > 0.001f &&
             automatic >= 2 && refilled && singleMode && single == 1 && burstMode && burst == 3 &&
-            crouch && CBulletInfo::MilsimShots() - rounds >= used && gun->m_eWeaponType == WEAPONTYPE_AK47;
+            crouch && milsimPlayerRounds - rounds == used && gun->m_eWeaponType == WEAPONTYPE_AK47;
         fprintf(f, "pass=%d auto=%d single=%d burst=%d reload=%d refilled=%d peak=%.5f captured=%d\n",
             milsimPassed, automatic, single, burst, reload, refilled, peak, captured);
     }
     fclose(f);
-    return sample == ARRAY_SIZE(checks);
+    return sample == ARRAY_SIZE(checks) && !extended;
 }

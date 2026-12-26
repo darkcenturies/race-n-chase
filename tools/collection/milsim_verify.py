@@ -7,6 +7,12 @@ def apply(engine: Path):
     core = engine / "src/core"
     name = "RncMilsimVerify.inc"
     (core / name).write_bytes(Path(__file__).with_name(name).read_bytes())
+    bullets = engine / "src/weapons/BulletInfo.cpp"
+    marker = "++ms_shots;"
+    bullets.write_bytes(replace_once(bullets.read_text("latin-1"), marker, marker + """
+        extern bool CollectionVerifying();
+        extern void RncMilsimCountRound(CEntity*);
+        if (CollectionVerifying()) RncMilsimCountRound(pSource);""").encode("latin-1"))
     pad = core / "Pad.cpp"
     marker = "if (BetaSkipIntro()) GetPad(0)->NewState.Cross = 255;"
     pad.write_bytes(replace_once(pad.read_text("latin-1"), marker, marker + """

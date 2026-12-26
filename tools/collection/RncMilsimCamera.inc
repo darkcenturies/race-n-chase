@@ -4,7 +4,7 @@ static float aim, lean;
 
 static bool LeanKey(char key)
 {
-	return ControlsManager.GetIsKeyboardKeyDown(static_cast<RsKeyCodes>(key));
+	return CPad::GetPad(0)->GetChar(key);
 }
 
 static bool Aiming(CPlayerPed *ped)
@@ -33,6 +33,7 @@ static void Step(CPlayerPed *ped, bool reset)
 	aim += (target - aim) * (1.0f - Pow(0.05f, dt / 0.16f));
 	lean += (side - lean) * (1.0f - Pow(0.05f, dt / 0.20f));
 	if (Abs(lean) < 0.001f) lean = 0.0f;
+	if (Abs(aim - target) < 0.001f) aim = target;
 }
 
 static void Apply(CPlayerPed *ped, CVector& source, CVector& front, CVector& up)
@@ -51,12 +52,12 @@ static void Apply(CPlayerPed *ped, CVector& source, CVector& front, CVector& up)
 		up = CrossProduct(right, front);
 	}
 	if (!lean) return;
-	const CVector eye = source + (0.27f * lean) * right - (0.035f * Abs(lean)) * up;
+	const CVector limit = source + (lean < 0.0f ? -0.27f : 0.27f) * right - 0.035f * up;
+	const CVector eye = source + Abs(lean) * (limit - source);
 	// Test the whole lateral path as well as near-plane clearance. Never
 	// carry a blocked displacement across frames or through a thin wall.
-	if (!CWorld::GetIsLineOfSightClear(source, eye, true, true, false, true, true, false) ||
+	if (!CWorld::GetIsLineOfSightClear(source, limit, true, true, false, true, true, false) ||
 	    CWorld::TestSphereAgainstWorld(eye, 0.09f, ped, true, true, false, true, true, false)) {
-		lean = 0.0f;
 		return;
 	}
 	source = eye;
