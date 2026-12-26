@@ -159,3 +159,49 @@ def patch(engine):
         raise ValueError('Expected both main camera paths')
     source = source.replace('Re3PixelRender();', 'Re3PixelRender(); Re3PixelRenderJet();')
     main.write_bytes(b'#include "FireHost.h"\n' + source.encode('latin1'))
+    engine_smoke(engine)
+    local_clouds(engine)
+
+
+def engine_smoke(engine):
+    """Mark only guided vehicle smoke. Preserve native particles for fallback."""
+    import re
+    for name in ('src/core/Fire.cpp', 'src/vehicles/Automobile.cpp'):
+        target = engine/name
+        source = target.read_text(encoding='latin1')
+        source, count = re.subn(
+            r'CParticle::AddParticle\(PARTICLE_CARFLAME_SMOKE, outlet\.[^;]+?\)(?=;)',
+            r'Re3PixelEngineSmoke(\g<0>,outlet)', source)
+        if count != 1:
+            raise ValueError(f'Unexpected burning smoke sites in {name}')
+        if name.endswith('Automobile.cpp'):
+            anchor = 'const auto outlet = Re3PixelEngineOutlet(this,damagePos,false);'
+            source = replace_once(source, anchor, """if(fwdSpeed >= 90.f || (engineStatus >= ENGINE_STATUS_ON_FIRE && m_fHealth <= 250.f))
+        return;
+    """ + anchor)
+            source = replace_once(source, 'Gta2kPrepareAlphaEngineSmoke(smoke);',
+                                  'Gta2kPrepareAlphaEngineSmoke(Re3PixelEngineSmoke(smoke,outlet));')
+            source, count = re.subn(
+                r'CParticle::AddParticle\(PARTICLE_ENGINE_(?:STEAM|SMOKE2?), damagePos,[^()\n;]*\)',
+                r'Re3PixelEngineSmoke(\g<0>,outlet)', source)
+            if count != 5:
+                raise ValueError('Unexpected engine damage smoke sites')
+        target.write_bytes(source.encode('latin1'))
+
+
+def local_clouds(engine):
+    """Feed both exhaust pipes and map-authored mist to the existing smoke pass."""
+    path = engine/'src/vehicles/Automobile.cpp'
+    source = path.read_text(encoding='latin1')
+    for pipe, count in (('pos1', 2), ('pos2', 1)):
+        site = f'CParticle::AddParticle(PARTICLE_EXHAUST_FUMES, {pipe}, dir)'
+        if source.count(site) != count:
+            raise ValueError(f'Unexpected exhaust sites for {pipe}')
+        source = source.replace(site, f'Re3PixelExhaust({site},{pipe},*this)')
+    path.write_bytes(source.encode('latin1'))
+    path = engine/'src/renderer/PointLights.cpp'
+    source = path.read_text(encoding='latin1')
+    anchor = 'if(aLights[i].fogType != FOG_NORMAL && aLights[i].fogType != FOG_ALWAYS)'
+    source = replace_once(source, anchor,
+                          'if(aLights[i].type == LIGHT_FOGONLY_ALWAYS && Re3PixelMapMist())continue;\n\t\t' + anchor)
+    path.write_bytes(b'#include "FireHost.h"\n' + source.encode('latin1'))

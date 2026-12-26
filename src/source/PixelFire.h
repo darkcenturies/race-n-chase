@@ -16,6 +16,35 @@ inline float Exposure(float opening,float clearance)
 // Follow the connected underside away from the ignition point. Stop at
 // the first clear column, even if a second folded section lies beyond it.
 constexpr int Directions=40;
+// Deterministic area samples. The panel state, frame counter and camera
+// never participate in picking a location on the engine material.
+struct Weights { float a,b,c; };
+inline Weights TrianglePoint(int i)
+{
+    const float r=std::sqrt(std::fmod(.42f+i*.754877666f,1.f));
+    const float s=std::fmod(.31f+i*.569840296f,1.f);
+    return {1.f-r,r*(1.f-s),r*s};
+}
+// Position and phase belong to the burning surface. Removing a panel
+// cannot change either the heat input or the phase of a rising fold.
+struct Tongue { float height,width,heat,phase; };
+inline Tongue DancingFlame(float time,int index,float x,float y)
+{
+    const float phase=time+index*2.399963f;
+    const float gust=std::sin(time*.61f+x*5.f+y*3.f);
+    const float surge=.5f+.5f*std::sin(phase*.83f+.85f*gust);
+    const float lick=surge*surge;
+    return {.66f+.93f*lick+.20f*gust+.16f*std::sin(1.43f*phase),
+            .22f+.088f*surge+.043f*std::sin(phase*1.17f),
+            .48f+.43f*surge+.085f*gust,phase};
+}
+// A cracked lid relieves pressure at the free edge. Turn the outflow
+// continuously away from the closed seams rather than swapping emitters.
+inline float Steering(float opening)
+{
+    const float t=std::clamp(opening*5.f,0.f,1.f);
+    return t*t*(3.f-2.f*t);
+}
 struct Route {
     static constexpr int Steps=24;
     float ceiling[Steps+1]{};
@@ -46,6 +75,32 @@ inline Aerosol Cool(float age,bool jet,float growth)
     // from the Alpha Edition pointlight, independently of flame heat.
     return {.16f+growth*std::sqrt(t), (1.f-t)*(1.f-.42f*t)*std::min(1.f,age*9.f),
             mix*mix, std::clamp(1.24f-age*(jet?.86f:1.04f),0.f,1.f)*(jet?.68f:.18f)};
+}
+
+// A parcel keeps the properties it had when it left the engine.
+// These are visual controls in seconds, metres and relative optical density.
+enum class Stage { Steam, HeavySteam, Smoke, Soot, Burning };
+struct Plume {
+    float life,spread,density,lift,grey;
+};
+inline Plume Profile(Stage stage)
+{
+    switch(stage){
+        case Stage::Steam:      return {1.38f,.62f,.34f,.73f,.84f};
+        case Stage::HeavySteam: return {1.77f,.91f,.52f,.88f,.79f};
+        case Stage::Smoke:      return {2.26f,1.21f,.73f,1.04f,.39f};
+        case Stage::Soot:       return {2.73f,1.51f,.83f,1.22f,.078f};
+        default:                return {3.04f,1.70f,.75f,1.41f,.066f};
+    }
+}
+inline Aerosol EngineCloud(Stage stage,float age,float growth)
+{
+    const auto p=Profile(stage);
+    const float t=std::clamp(age/p.life,0.f,1.f);
+    const float fade=(1.f-t)*(1.f-t)*(1.f+2.f*t);
+    const auto fuel=stage==Stage::Burning ? Cool(age,false,growth) : Aerosol{};
+    return {.115f+p.spread*growth*std::sqrt(t),p.density*fade*std::min(1.f,age*8.f),
+            fuel.heat,fuel.tint};
 }
 
 struct Light {

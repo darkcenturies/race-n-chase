@@ -6,9 +6,34 @@
 int main()
 {
     using namespace pixel_fire;
+    assert(Steering(0)==0 && Steering(.2f)==1 && Steering(1)==1);
+    for(float a=0;a<1;a+=.01f)assert(Steering(a)<=Steering(a+.01f));
     assert(Exposure(0,0)==0 && Exposure(1,0)==1);
     assert(Exposure(0,.23f)>Exposure(0,.04f));
     for(float a=0;a<1;a+=.01f)assert(Exposure(a,.2f)<=Exposure(a+.01f,.2f));
+    float extent[3]={},average[3]={};
+    for(int i=0;i<Directions;++i){
+        const auto p=TrianglePoint(i);
+        const float weights[]={p.a,p.b,p.c};
+        assert(std::abs(p.a+p.b+p.c-1.f)<.00001f);
+        for(int j=0;j<3;++j){
+            assert(weights[j]>=0 && weights[j]<=1);
+            average[j]+=weights[j]/Directions;
+            extent[j]=std::max(extent[j],weights[j]);
+        }
+        float low=10.f,high=0.f;
+        for(int k=0;k<200;++k){
+            const auto v=DancingFlame(k*.15f,i,p.b,p.c);
+            assert(v.width>0 && v.height>0 && v.heat>0 && v.heat<=1.f);
+            low=std::min(low,v.height);
+            high=std::max(high,v.height);
+        }
+        assert(high-low>.65f);
+    }
+    for(int j=0;j<3;++j){
+        assert(std::abs(average[j]-1.f/3)<.055f);
+        assert(extent[j]>.68f);
+    }
     const auto open=Trace(2.f,[](float,float&){return false;});
     assert(open.covered==0);
     for(int i=0;i<Directions;++i){
@@ -28,6 +53,14 @@ int main()
         });
         assert(tornPath.covered==4 && tornPath.ceiling[3]>tornPath.ceiling[0]);
     }
+    for(auto stage:{Stage::Steam,Stage::HeavySteam,Stage::Smoke,Stage::Soot,Stage::Burning}){
+        const auto profile=Profile(stage);
+        const auto fresh=EngineCloud(stage,.16f,1),old=EngineCloud(stage,.8f*profile.life,1);
+        assert(old.radius>fresh.radius && old.density<fresh.density && old.density>0);
+        assert(EngineCloud(stage,0,1).density==0 && EngineCloud(stage,profile.life,1).density==0);
+        assert((fresh.tint>0)==(stage==Stage::Burning));
+    }
+    assert(Profile(Stage::Soot).grey<Profile(Stage::Smoke).grey);
     const auto fuel=Cool(.15f,true,1),soot=Cool(1.65f,true,1);
     assert(fuel.tint>Cool(.15f,false,1).tint && soot.tint==0);
     assert(Cool(1.f,true,1).tint>0 && Cool(1.f,true,1).tint<fuel.tint);
