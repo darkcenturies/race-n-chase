@@ -1,4 +1,6 @@
 // Integrated re3 adapter. Never change pooled car sizes or save records.
+#include "Object.h"
+#include "Collision.h"
 #include <windows.h>
 #include <unordered_map>
 #include <vector>
@@ -6,18 +8,12 @@
 
 extern RpGeometry* Re3CopyVehicleGeometry(RpGeometry*);
 namespace VehicleDynamics {
-static const char* Settings() { return getenv("GTA_COLLECTION_DYNAMICS_INI"); }
-static bool Effect(const char* key)
-{
-    return !Settings() || GetPrivateProfileIntA("Effects", key, 1, Settings()) != 0;
-}
+#include "VehicleSettings.inc"
 static bool GlassEnabled()
 {
-    static const bool glass = Effect("BreakableGlass");
-    return CollectionFeatures::VehicleDynamicsEnabled() && glass;
+    return CollectionFeatures::VehicleDynamicsEnabled() && Config().glass;
 }
 
-enum Class { Off, Super, Sports, Muscle, SUV, Luxury, Sedan, Van, Truck, Bus, Classic };
 static Class Category(CVehicle& car)
 {
     switch(car.pHandling->nIdentifier) {
@@ -38,13 +34,16 @@ static Class Category(CVehicle& car)
     }
 }
 
-static Tune Tuning(CVehicle& car)
+static Tune Tuning(CVehicle& car, Class& type)
 {
-    Class type = Category(car);
+    type = Category(car);
     if(type != Off && Settings()) {
         char value[24];
         auto name = CModelInfo::GetModelInfo(car.GetModelIndex())->GetModelName();
-        if(GetPrivateProfileStringA("Classes", name, "", value, sizeof value, Settings())) {
+        char id[16];
+        _snprintf_s(id, sizeof id, _TRUNCATE, "%d", int(car.GetModelIndex()));
+        if(GetPrivateProfileStringA("Classes", id, "", value, sizeof value, Settings()) ||
+           GetPrivateProfileStringA("Classes", name, "", value, sizeof value, Settings())) {
             const char* names[] = {"off","super","sports","muscle","suv","luxury","sedan","van","truck","bus","70s"};
             for(unsigned i=0; i<ARRAY_SIZE(names); ++i)
                 if(!_stricmp(value, names[i])) type = Class(i);
@@ -63,7 +62,20 @@ struct Mesh {
     RpGeometry* original;
 };
 struct State {
-    Tune tune;
+    Tune tune{};
+    Class type = Off;
+    bool initialized = false;
+    Tyre tyres[4]{};
+    bool broken[4]{};
+    CVector cap = CVector(0,0,0);
+    float heat = 0, fuel = 0, coast = 0, kick = 0, shift = 0;
+    float lastGas = 0, spin = 0;
+    bool burnout = false, lifted = false, holdDoor = false;
+    int gear = -1, slippingSide = 0;
+    unsigned lastImpact = 0, effectTick = 0;
+    CPed* escape = nullptr;
+    CVector landing = CVector(0,0,0);
+    CVector escapeStart = CVector(0,0,0);
     Starter starter;
     bool stalled = false;
     std::vector<Mesh> meshes;
@@ -72,8 +84,16 @@ static std::unordered_map<CEntity*,State> cars;
 static State& Track(CVehicle& car)
 {
     auto& state = cars[&car];
-    if(!state.tune.crankMs) state.tune = Tuning(car);
+    if(!state.initialized) {
+        state.tune = Tuning(car, state.type);
+        state.initialized = true;
+    }
     return state;
+}
+static bool Active(CVehicle& car)
+{
+    return CollectionFeatures::VehicleDynamicsEnabled() && car.IsCar() && car.pHandling &&
+        (!Config().local || (car.pDriver && car.pDriver == FindPlayerPed())) && Track(car).type != Off;
 }
 static void Release(CVehicle& car, State& state)
 {
@@ -104,7 +124,7 @@ static float Draw() { return (CGeneral::GetRandomNumber() % 10001) / 10000.f; }
 void Enter(CVehicle* car)
 {
     if(!CollectionFeatures::VehicleDynamicsEnabled() || !car->IsCar() || car->bEngineOn ||
-       !car->pHandling || !Effect("EngineCrank")) return;
+       !car->pHandling || !Config().crank) return;
     auto& s = Track(*car);
     if(!s.tune.crankMs) return;
     float first = Draw(), second = Draw();
@@ -115,7 +135,9 @@ void Leave(CVehicle* car)
     auto it = cars.find(car);
     if(it == cars.end()) return;
     Release(*car, it->second);
-    if(it->second.meshes.empty()) cars.erase(it);
+    it->second.coast = 0;
+    it->second.escape = nullptr;
+    it->second.holdDoor = false;
 }
 static void Control(CAutomobile& car, bool burnout)
 {
@@ -134,7 +156,7 @@ static void Control(CAutomobile& car, bool burnout)
         car.m_fGasPedal = 0.f;
         return;
     }
-    static const bool launch = Effect("ProgressiveLaunch");
+    const bool launch = Config().launch;
     if(launch && !burnout && car.m_fGasPedal > 0.f && !car.bIsHandbrakeOn)
         car.m_fGasPedal *= Launch(s.tune.launch, Abs(DotProduct(car.GetForward(),car.m_vecMoveSpeed)));
 }
@@ -284,7 +306,7 @@ static RpAtomic* RemovePane(RpAtomic* atomic, void* data)
 // collision triangles. Measure the live mesh before the panel disappears.
 static bool FrontDebris(CAutomobile& car)
 {
-    if(!GlassEnabled() || !car.m_rwObject || !car.pHandling || !Track(car).tune.crankMs) return false;
+    if(!GlassEnabled() || !car.m_rwObject || !Active(car)) return false;
     struct Bounds {
         CAutomobile& car;
         CVector lo = CVector(100,100,100), hi = CVector(-100,-100,-100);
@@ -341,7 +363,7 @@ bool HandlesGlass(CEntity* entity)
 {
     if(!GlassEnabled() || !entity || !entity->IsVehicle() || !static_cast<CVehicle*>(entity)->IsCar()) return false;
     auto& car = *static_cast<CAutomobile*>(entity);
-    return car.m_rwObject && car.pHandling && Track(car).tune.crankMs;
+    return car.m_rwObject && Active(car);
 }
 bool Shot(CEntity* entity, const CVector& origin, const CVector& target)
 {
@@ -353,12 +375,16 @@ bool Shot(CEntity* entity, const CVector& origin, const CVector& target)
     return Shatter(car,ray.hit);
 }
 
+#include "VehicleMotion.inc"
+#include "VehiclePanels.inc"
+
 static void Impact(CAutomobile& car, int piece, float impulse, float multiplier)
 {
-    if(!CollectionFeatures::VehicleDynamicsEnabled() || multiplier != 1.f ||
+    if(!Active(car) || multiplier != 1.f ||
        !Severe(impulse,car.m_fMass,.16f)) return;
     auto& state = Track(car);
     if(!state.tune.crankMs) return;
+    Crash(car,state,piece,impulse);
     if(GlassEnabled()) {
         switch(piece) {
         case CAR_PIECE_DOOR_LF: Shatter(car,Left); break;
@@ -368,10 +394,11 @@ static void Impact(CAutomobile& car, int piece, float impulse, float multiplier)
         case CAR_PIECE_BUMP_REAR: Shatter(car,Rear); break;
         }
     }
-    static const bool stalls = Effect("CrashStalls");
+    const bool stalls = Config().stalls;
     if(stalls && car.GetStatus() == STATUS_PLAYER && car.pDriver == FindPlayerPed() &&
        car.bEngineOn && car.m_fHealth > 250.f && !state.starter.duration &&
-       Severe(impulse,car.m_fMass,state.tune.stall) && car.m_fHealth < 600.f) {
+       Severe(impulse,car.m_fMass,state.tune.stall) &&
+       (car.m_fHealth < 600.f || (Severe(impulse,car.m_fMass,.6f) && Draw() < .35f))) {
         state.stalled = true;
         car.bEngineOn = false;
         car.m_fGasPedal = 0.f;

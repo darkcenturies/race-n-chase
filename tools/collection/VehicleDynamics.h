@@ -1,5 +1,5 @@
 #pragma once
-#include <cstdint>
+#include "VehiclePhysics.h"
 
 namespace VehicleDynamics {
 struct Tune {
@@ -7,11 +7,6 @@ struct Tune {
     float launch;
     float stall;
 };
-
-inline float Unit(float value)
-{
-    return value < 0.f ? 0.f : value > 1.f ? 1.f : value;
-}
 
 // SA's ordinary entry path, with independent uniform draws in [0,1].
 // The fixed engagement delay is outside the cap on crank time.
@@ -40,10 +35,27 @@ inline bool Severe(float impulse, float mass, float threshold)
 }
 }
 class CVehicle;
+class CPed;
+struct CColPoint;
+struct CColModel;
 class CEntity;
 class CVector;
 namespace VehicleDynamics {
 void Enter(CVehicle*);
+void Wheel(CVehicle&, int wheel, float& thrust, float& brake, float& grip, uint16_t& status);
+void Hit(CVehicle&, const CVector& point, float& damage, bool bullet);
+float Sound(CEntity*, CEntity*, float power);
+bool Breakable(CEntity*, CEntity*);
+bool OverHood(CVehicle*, const CVector& delta);
+bool WaitForDoor(CVehicle*,bool);
+bool DemoTyres();
+CVector HitPoint(CEntity*, const CVector&);
+bool SkipClose(CVehicle*, CPed*);
+bool BeginEscape(CVehicle*, CPed*);
+bool Escape(CVehicle*, CPed*, float t);
+bool FinishEscape(CVehicle*, CPed*);
+void Jolt(CVehicle*, CPed*, CVector&);
+int PanelContacts(CEntity*, CEntity*, CColModel&, CColPoint*, int, bool);
 void Leave(CVehicle*);
 void Reset(CEntity*);
 void Toggle(bool);

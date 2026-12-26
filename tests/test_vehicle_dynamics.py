@@ -28,3 +28,26 @@ class DynamicsTest(unittest.TestCase):
             subprocess.run(command, cwd=ROOT, shell=True, check=True, creationflags=flags)
             subprocess.run([Path(temp) / "VehicleDynamics.exe"], cwd=ROOT, check=True,
                            timeout=15, creationflags=flags)
+
+    def test_all_car_options_are_configurable(self):
+        from configparser import ConfigParser
+        ini = ConfigParser()
+        ini.optionxform = str
+        ini.read(ROOT / "modloader/Vehicle Dynamics/VehicleDynamics.ini")
+        settings = (ROOT / "tools/collection/VehicleSettings.inc").read_text()
+        expected = {
+            "Compatibility": "Handling DriverJolt SAMP",
+            "Levels": "SoftSuspension SpeedShake TyreSmoke EngineSmoke Sand Dirt Sparks",
+            "Damage": "BodyDamage EngineDamage",
+            "On/Off": "ChassisShake Wheelspin OpenDiff MuscleWheelie AirControl TyreBursts "
+                      "ShotTyresFlip BurstTyresCatchFire BrokenSuspension EngineStalls EngineCrank "
+                      "CrashSounds FlippedCarsCatchFire GasCapFireSpreads BreakThrough PedsOverTheHood "
+                      "SolidDoors BreakableGlass BlockedDoorExits SkipDoorClose CloseDoorsLater InteriorLight",
+        }
+        for section, keys in expected.items():
+            self.assertEqual(set(ini[section]),set(keys.split()))
+            for key in ini[section]:
+                self.assertIn(f'"{key}"',settings)
+        self.assertEqual(ini.getint("Damage","BodyDamage"),70)
+        self.assertEqual(ini.getint("Damage","EngineDamage"),130)
+        self.assertEqual(ini.getint("Compatibility","SAMP"),0)

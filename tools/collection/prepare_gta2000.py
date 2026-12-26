@@ -321,6 +321,9 @@ def prepare(cache, engine, librw, ancestor, output, *, collection_host=False, in
             patch_cutscene_settings(engine_root)
             from tools.collection.inplace_launch import patch as patch_inplace_launch
             patch_inplace_launch(engine_root)
+            if integrated_beta:
+                from tools.collection.vehicle_dynamics import tyre_profile
+                tyre_profile(engine_root)
         receipt = {"hezkore": ENGINE, "librw": LIBRW, "engine_ancestor": ANCESTOR,
                    "extended": revision, "backend": "D3D9", "integrated_beta": integrated_beta,
                    "runtime_acceptance": False}
