@@ -51,6 +51,14 @@ Launch re3.exe in the new folder and check your profiles. If missions or
 maps changed, use an empty slot. To roll back, quit and launch the old copy.
 New saves stay in the new folder.
 
+Save folders
+Look beside re3.exe in userfiles\classic, userfiles\demo or userfiles\story.
+The first time you play an older profile, missing saves are copied from
+%LOCALAPPDATA%\Race-n-Chase\Open Beta\profiles or the older Open Beta\profiles
+folder beside re3.exe. The original files stay there. If slots conflict,
+your current saves win. Check .import-*.txt in the save folder for details.
+Keep those files when moving the game so deleted saves stay deleted.
+
 Mod presets
 A preset lets you switch between lists of mods. Double-click re3.exe for
 your usual list ([Mods]). GTA III Beta and Demo share a separate mod list.

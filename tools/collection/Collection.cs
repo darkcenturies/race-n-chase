@@ -1447,13 +1447,6 @@ namespace GtaCollection
                              bool vulkan, bool configure, bool stock, string spawnCar, bool prepareOnly,
                              bool delivery)
         {
-#if RNC_STANDALONE
-            if (edition.IsClean && !configure && !DirectBeta.Verify &&
-                !ModPresets.ConfirmSaves(BetaAssets.CheckedPath(AppDomain.CurrentDomain.BaseDirectory, "userfiles/classic"),
-                    enabled, message => MessageBox.Show(message, "Race'n'Chase - Save compatibility",
-                        MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes))
-                return 0;
-#endif
             string baseline = BasePath(edition.Engine);
             string variant = enabled.Select(mod => mod.GameVariant).FirstOrDefault(value => value.Length > 0) ?? "classic";
             var dropIns = enabled.Where(mod => mod.DropInAssets != null).ToList();
@@ -1883,10 +1876,13 @@ namespace GtaCollection
 #if RNC_STANDALONE
                 sessionSaves = Path.Combine(package, "userfiles", stock || edition.IsClean ? "classic" :
                     delivery ? "demo" : "story");
-                Directory.CreateDirectory(Path.GetDirectoryName(sessionSaves));
-                if (!Directory.Exists(sessionSaves) && Directory.Exists(saves))
-                    Directory.Move(saves, sessionSaves);
+                FirstLaunch.MigrateSaves(sessionSaves, saves, Root);
                 saves = sessionSaves;
+                if (edition.IsClean && Path.GetFileName(sessionSaves) == "classic" && !configure && !DirectBeta.Verify &&
+                    !ModPresets.ConfirmSaves(sessionSaves, enabled,
+                        message => MessageBox.Show(message, "Race'n'Chase - Save compatibility",
+                            MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes))
+                    return 0;
 #endif
                 bool betaWeaponHudStaged = false;
                 var interfaceParts = !stock && !configure && PortableBeta.Active(edition)

@@ -363,6 +363,91 @@ namespace GtaCollection
                                        "Race-n-Chase/Open Beta");
         }
 
+        // Publish complete files only. A failed import can be retried without
+        // replacing a slot or removing the player's only copy in an old profile.
+        static void ImportFile(string target, Action<Stream> write)
+        {
+            string folder = Path.GetDirectoryName(target);
+            Directory.CreateDirectory(folder);
+            string temp = Path.Combine(folder, Path.GetRandomFileName());
+            var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            try
+            {
+                using (output) write(output);
+                File.Move(temp, target);
+            }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
+        }
+
+        static void ImportFile(string target, string source)
+        {
+            using (var input = File.OpenRead(source)) ImportFile(target, input.CopyTo);
+        }
+
+        static void ImportProfile(string source, string target, string receipt)
+        {
+            string marker = BetaAssets.CheckedPath(target, receipt);
+            if (File.Exists(marker) || !Directory.Exists(source)) return;
+            var report = new List<string> { "Legacy save import complete. Original files kept." };
+            foreach (string file in LooseFiles(source))
+            {
+                Plain(file);
+                string ext = Path.GetExtension(file).ToLowerInvariant();
+                if (Path.GetFileName(file).StartsWith(".import-", StringComparison.OrdinalIgnoreCase) ||
+                    !new[] { ".b", ".sav", ".set", ".ini", ".cfg", ".txt", ".json", ".dat", ".rep",
+                             ".jpg", ".jpeg", ".png", ".bmp" }.Contains(ext)) continue;
+                string name = file.Substring(source.Length + 1).Replace('\\', '/');
+                string destination = BetaAssets.CheckedPath(target, name);
+                // A sidecar belongs to one exact save. Never attach it to a
+                // different slot or put an imported save over a stale sidecar.
+                bool slot = ext == ".b";
+                string extra = slot ? BetaAssets.CheckedPath(source, name + ".darkel") : null;
+                string sidecar = slot ? BetaAssets.CheckedPath(target, name + ".darkel") : null;
+                bool exists = File.Exists(destination);
+                if (Directory.Exists(destination) || (exists && Hash(destination) != Hash(file)) ||
+                    (slot && (Directory.Exists(sidecar) || (File.Exists(sidecar) &&
+                        (!exists || !File.Exists(extra) || Hash(sidecar) != Hash(extra))))))
+                {
+                    report.Add("Kept existing file or slot: " + name);
+                    continue;
+                }
+                if (!exists) ImportFile(destination, file);
+                if (slot && File.Exists(extra) && !File.Exists(sidecar))
+                    ImportFile(sidecar, extra);
+            }
+            ImportFile(marker, stream => {
+                byte[] text = Encoding.UTF8.GetBytes(String.Join(Environment.NewLine, report));
+                stream.Write(text, 0, text.Length);
+            });
+        }
+
+        internal static void MigrateSaves(string target, string profileSaves, string cache)
+        {
+            string mode = Path.GetFileName(target);
+            if (!new[] { "classic", "demo", "story", "forever", "milsim" }.Contains(mode) ||
+                !String.Equals(target, BetaAssets.CheckedPath(Root, "userfiles/" + mode), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Invalid portable save folder.");
+            if (new[] { ".test", ".test-milsim" }.Contains(Path.GetFileName(cache), StringComparer.OrdinalIgnoreCase) ||
+                Environment.GetCommandLineArgs().LastOrDefault() == "--prepare-only") return;
+            Plain(cache);
+            string profile = Path.GetDirectoryName(profileSaves);
+            string variant = Path.GetFileName(profile);
+            string edition = Path.GetFileName(Path.GetDirectoryName(profile));
+            string expected = mode == "demo" ? "GTA III Beta" : mode == "story" ? "GTA III Beta Story" :
+                              mode == "forever" ? "GTA III Forever" : "Clean re3";
+            string cacheName = mode == "milsim" ? "Military Simulation" : "Open Beta";
+            string relative = "profiles/" + edition + "/" + variant + "/userfiles";
+            string source = BetaAssets.CheckedPath(cache, relative);
+            if (edition != expected || Path.GetFileName(cache) != cacheName ||
+                !String.Equals(source, profileSaves, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Invalid legacy save folder.");
+            // Import only the active variant. Settings and generated game data stay
+            // in the cache. Receipts move with the profile so deletions stay deleted.
+            ImportProfile(source, target, ".import-cache-" + variant + ".txt");
+            ImportProfile(BetaAssets.CheckedPath(Root, cacheName + "/" + relative), target,
+                          ".import-portable-" + variant + ".txt");
+        }
+
         public static int Run(string[] args, Func<string[], int> play, Action<int> window = null,
                               Func<string[], Task> discover = null)
         {
