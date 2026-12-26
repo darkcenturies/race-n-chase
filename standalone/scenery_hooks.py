@@ -22,6 +22,11 @@ def install(src):
           'fadefactor = (limit - (camdist - FADE_DISTANCE))/FADE_DISTANCE;'))
     path = src / 'renderer/Renderer.cpp'
     text = path.read_text('latin1')
+    # SimpleModelInfo already scales its cutoffs by the active camera.
+    # Keep sector coverage, model requests and the big-building handoff in
+    # sync with those cutoffs. Preserve the native minimum for wide views.
+    text = text.replace('Gta2kBuildingLodDistance(LOD_DISTANCE)',
+                        '(Gta2kBuildingLodDistance(LOD_DISTANCE)*Max(1.f,TheCamera.LODDistMultiplier))')
     text = text.replace('mi->GetAtomicFromDistance(', 'SceneryHost::select(mi,')
     text = text.replace('mi->GetLargestLodDistance()', 'SceneryHost::limit(mi)')
     text = text.replace('lodatm = SceneryHost::select(mi,camdist - FADE_DISTANCE);',
