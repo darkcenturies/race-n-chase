@@ -10,6 +10,7 @@
 #include "Timecycle.h"
 #include "Weather.h"
 #include "SanAndreasWind.h"
+#include "PixelStorm.h"
 #ifdef INTEGRATED_BETA
 #include "CollectionFeatures.h"
 #endif
@@ -447,6 +448,10 @@ Re3PixelFrame Frame(){
     RE3_PIXEL_COLOUR(sun_core,SunCore) RE3_PIXEL_COLOUR(sun_corona,SunCorona)
     RE3_PIXEL_COLOUR(cloud_top,FluffyCloudsTop) RE3_PIXEL_COLOUR(cloud_bottom,FluffyCloudsBottom) RE3_PIXEL_COLOUR(fog_colour,Fog)
 #undef RE3_PIXEL_COLOUR
+    const auto& storm=pixel_storm::storm;
+    out.flash=storm.light();
+    out.strike_seed=storm.seed;
+    out.strike[0]=storm.x;out.strike[1]=storm.y;out.strike[2]=storm.z;
     return out;
 }
 void SampleFogMotion(Re3PixelFrame& frame){
@@ -544,6 +549,11 @@ void Re3PixelHostInit(){rw::d3d::re3PixelDepthProvider=Depth;rw::d3d::re3PixelRe
 static bool weatherFog,weatherRain;
 bool Re3PixelFog(){return weatherFog;}
 bool Re3PixelRain(){return weatherRain;}
+bool Re3PixelWaterEnabled(){const auto* api=Service();return api && api->setting(api->user,0)!=0;}
+bool Re3PixelStormEnabled(){
+    const auto* api=Service();
+    return api && api->setting(api->user,RE3_PIXEL_STORM)==1;
+}
 static void WeatherPass(bool fog,bool rain){
     weatherFog=fog;weatherRain=rain;
     rw::d3d::setPixelWeatherFog(fog);

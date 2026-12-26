@@ -5,6 +5,9 @@
 #endif
 #include "common.h"
 #include "ParametricWaterHost.h"
+#ifdef RW_D3D9
+#include "PixelStorm.h"
+#endif
 
 #if defined(RW_D3D9) || defined(RW_D3D11)
 #include "Camera.h"
@@ -320,7 +323,7 @@ constexpr int GridCells = WaterTileSize/GridStep;
 constexpr int GridSide = GridCells+1;
 constexpr int NativeGridSide = 9;
 struct WaterSettings {
-    bool enabled = false;
+    int mode = -1;
     unsigned profile = 2;
     Float4 slopeWeights{1.39f,.46f,1.17f,0.f};
     Float4 highlightWeights{.78f,.59f,1.94f,0.f};
@@ -334,13 +337,13 @@ const WaterSettings& Settings() {
         const DWORD count = GetModuleFileNameW(nullptr,path,32768);
         if(!count || count>=32768) return WaterSettings{};
         const auto ini = std::filesystem::path(path).parent_path() / L"gta-2k.ini";
-        const bool enabled = GetPrivateProfileIntW(L"Experimental",L"ParametricWater",0,ini.c_str()) != 0;
+        const int mode = int(GetPrivateProfileIntW(L"Experimental",L"ParametricWater",-1,ini.c_str()));
         const unsigned profile = GetPrivateProfileIntW(L"Experimental",L"ParametricWaterProfile",2,ini.c_str());
         const auto percent=[&](const wchar_t* key,int fallback,int maximum) {
             const int value=static_cast<int>(GetPrivateProfileIntW(L"Experimental",key,fallback,ini.c_str()));
             return .01f*std::clamp(value,0,maximum);
         };
-        WaterSettings result{enabled,profile>=1 && profile<=Profiles.size() ? profile : 2u};
+        WaterSettings result{mode,profile>=1 && profile<=Profiles.size() ? profile : 2u};
         result.slopeWeights={percent(L"WaterBroadWeight",139,300),percent(L"WaterMiddleWeight",46,300),
                              percent(L"WaterFineWeight",117,300),0.f};
         result.highlightWeights={percent(L"WaterBroadHighlightWeight",78,300),percent(L"WaterMiddleHighlightWeight",59,300),
@@ -386,17 +389,22 @@ struct DepthSample {
     bool valid = false;
 };
 constexpr float DepthSampleStep = 2.f;
-std::array<DepthSample,4096> depthCache{};
+// The sampled disc and interpolation halo fit inside this rolling window.
+// Preserve full coordinate, level and age checks when it moves or wraps.
+constexpr uint32 DepthSide = 64;
+static_assert((DepthSide & (DepthSide-1)) == 0);
+static_assert(2.f*(BedSampleFadeEnd+2.f*DepthSampleStep) < DepthSide*DepthSampleStep);
+std::array<DepthSample,DepthSide*DepthSide> depthCache{};
 
 float ShallowAtGrid(int x, int y, float z, uint32 now) {
+    const int level = int(std::lround(z*32.f));
+    const auto key = (uint32(y)&(DepthSide-1))*DepthSide + (uint32(x)&(DepthSide-1));
+    auto& sample = depthCache[key];
+    if(sample.valid && sample.x==x && sample.y==y && sample.level==level && now-sample.stamp<2500)
+        return sample.shallow;
     const float wx=x*DepthSampleStep, wy=y*DepthSampleStep;
     const int sectorX=CWorld::GetSectorIndexX(wx), sectorY=CWorld::GetSectorIndexY(wy);
     if(sectorX<0 || sectorX>=NUMSECTORS_X || sectorY<0 || sectorY>=NUMSECTORS_Y) return 0.f;
-    const int level = int(std::lround(z*32.f));
-    const auto key = (uint32(x)*73856093u) ^ (uint32(y)*19349663u) ^ (uint32(level)*83492791u);
-    auto& sample = depthCache[key % depthCache.size()];
-    if(sample.valid && sample.x==x && sample.y==y && sample.level==level && now-sample.stamp<2500)
-        return sample.shallow;
     CEntity* bed = nullptr;
     CColPoint hit{};
     const bool found = CWorld::ProcessVerticalLine(CVector(wx,wy,z-.04f),z-8.f,hit,bed,
@@ -410,9 +418,15 @@ float ShallowAt(float x,float y,float z,uint32 now) {
     // Four-metre samples cover the bed. Refine to the actual mesh vertices at the shore.
     const int ix=int(std::floor(x/(2.f*DepthSampleStep))), iy=int(std::floor(y/(2.f*DepthSampleStep)));
     const float tx=x/(2.f*DepthSampleStep)-ix, ty=y/(2.f*DepthSampleStep)-iy;
-    const float top=(1.f-tx)*ShallowAtGrid(2*ix,2*iy,z,now)+tx*ShallowAtGrid(2*ix+2,2*iy,z,now);
-    const float bottom=(1.f-tx)*ShallowAtGrid(2*ix,2*iy+2,z,now)+tx*ShallowAtGrid(2*ix+2,2*iy+2,z,now);
-    const float estimate=top+(bottom-top)*ty;
+    // Mesh vertices often land directly on a sample or a grid line.
+    // Avoid collision probes for zero-weight neighbours.
+    const auto row = [&](int y0) {
+        const float left=ShallowAtGrid(2*ix,y0,z,now);
+        return tx==0.f ? left : (1.f-tx)*left+tx*ShallowAtGrid(2*ix+2,y0,z,now);
+    };
+    const float top=row(2*iy);
+    if(tx==0.f && ty==0.f) return top;
+    const float estimate=ty==0.f ? top : top+(row(2*iy+2)-top)*ty;
     return estimate>.61f ? ShallowAtGrid(int(std::lround(x/DepthSampleStep)),int(std::lround(y/DepthSampleStep)),z,now) : estimate;
 }
 
@@ -1538,7 +1552,14 @@ bool Re3WaterPrepareSurface() {
 #else
     auto* device = rw::d3d::d3d11Globals.d3ddevice;
 #endif
-    return Settings().enabled && device && Prepare(*device);
+    // The launcher stores PixelGFX in the active profile. Keep explicit
+    // standalone overrides, but sample the live switch on every water pass.
+    bool enabled=Settings().mode>0;
+#if defined(RW_D3D9) && defined(INTEGRATED_BETA)
+    extern bool Re3PixelWaterEnabled();
+    if(Settings().mode<0)enabled=Re3PixelWaterEnabled();
+#endif
+    return enabled && device && Prepare(*device);
 }
 
 float Re3WaterWaveDrawDistance(float original) {
@@ -1724,6 +1745,23 @@ Re3WaterSurfaceScope::Re3WaterSurfaceScope(const RwRGBA& tint,float flatOffset) 
 #ifdef RW_D3D9
     const auto waves = gta2k::water::BuildSpectrum(spectrum);
     auto pixelConstants = constants;
+    // The sky capture precedes the weather composite. Light the waves from
+    // the same channel as the wet road instead of baking it into the probe.
+    const auto& event=pixel_storm::storm;
+    const float flash=event.light();
+    if(flash>0.f){
+        CVector toward(event.x-camera.x,event.y-camera.y,event.z-camera.z+125.f);
+        toward.Normalise();
+        pixelConstants[3]={toward.x,toward.y,toward.z,daylight};
+        pixelConstants[4]={.76f,.85f,1.f,1.35f*flash};
+        for(int i=0;i<3;i++){
+            const float light=flash*(.68f+.16f*i);
+            pixelConstants[1][i]+=.45f*light;
+            pixelConstants[2][i]+=.34f*light;
+            pixelConstants[5][i]+=.25f*light;
+            pixelConstants[6][i]+=.12f*light;
+        }
+    }
     pixelConstants[13] = waves.crestWeights;
     device->SetVertexShaderConstantF(80,constants[0].data(),1);
     device->SetVertexShaderConstantF(82,waves.axes[0].data(),unsigned(waves.axes.size()));

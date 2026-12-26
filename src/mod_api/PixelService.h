@@ -25,11 +25,14 @@ typedef struct Re3PixelFrame {
 #define RE3_PIXEL_WIND_VECTOR 1
     uint32_t wind_enabled;
     float wind_velocity[3];
+    /* World-space channel root, flash envelope and stable geometry key. */
+    float strike[3],flash;
+    uint32_t strike_seed;
 } Re3PixelFrame;
 enum {
     RE3_WAKE_FOOT = 1, RE3_WAKE_VEHICLE = 2, RE3_WAKE_AIRCRAFT = 3,
     RE3_PIXEL_FOG = 1, RE3_PIXEL_RAIN = 2, RE3_PIXEL_SHELTER = 4,
-    RE3_PIXEL_HANDLES_FOG = 24, RE3_PIXEL_HANDLES_RAIN = 25
+    RE3_PIXEL_HANDLES_FOG = 24, RE3_PIXEL_HANDLES_RAIN = 25, RE3_PIXEL_STORM = 26
 };
 typedef struct Re3PixelShadowRequest {
     uint32_t index,size;

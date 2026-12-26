@@ -222,6 +222,7 @@ float Re3FixtureCoronaRange(CEntity* entity,float authored,const CVector& positi
     files[name]=('#include "PixelHost.h"\n'+text).encode('latin1')
     if not native_d3d9:return
     patch_weather(files)
+    files["src/extras/PixelStorm.h"] = (Path(__file__).resolve().parents[1] / "src/mod_api/PixelStorm.h").read_bytes()
     name='vendor/librw/src/d3d/d3ddevice.cpp';text=files[name].decode('latin1')
     text=one(text,'D3d9Globals d3d9Globals;','D3d9Globals d3d9Globals;\nvoid* (*re3PixelDepthProvider)(Camera*,void*)=nil;\nvoid (*re3PixelReleaseProvider)()=nil;')
     text=one(text,'\t\tsetDepthSurface(natras->texture);','\t\tsetDepthSurface(re3PixelDepthProvider?re3PixelDepthProvider(cam,natras->texture):natras->texture);')

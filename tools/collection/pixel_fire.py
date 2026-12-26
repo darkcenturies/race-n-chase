@@ -26,7 +26,55 @@ def haze(engine):
         ''.join(','.join(map(str, rgba[i:i+64])) + ',\n' for i in range(0, len(rgba), 64)), encoding='ascii')
 
 
+def patch_storm(engine):
+    from tools.source_val_pixel import one
+    files = {}
+    for key in ("src/renderer/Weather.cpp","src/audio/sampman_oal.cpp"):
+        files[key] = (engine / key).read_bytes().replace(b'\r\n', b'\n')
+    api = Path(__file__).resolve().parents[2] / "src/mod_api"
+    for name in ("PixelStorm.h", "PixelThunder.inc"):
+        files["src/extras/" + name] = (api / name).read_bytes()
+    name = "src/renderer/Weather.cpp"
+    text = files[name].decode("latin1")
+    text = one(text, "\t// Lightning\n", "\t// Lightning\n" + """    if(Re3PixelStormEnabled()){
+        LightningBurst=LightningFlash=false;
+        WhenToPlayLightningSound=0;
+        const auto& eye=TheCamera.GetPosition();
+        const auto& dir=TheCamera.GetForward();
+        auto& event=pixel_storm::storm;
+        if(event.advance(CTimer::GetTimeInMilliseconds(),Rain>.19f && (NewWeatherType==WEATHER_RAINY || OldWeatherType==WEATHER_RAINY),
+                         eye.x,eye.y,eye.z,dir.x,dir.y)){
+            bool found=false;
+            const float ground=CWorld::FindGroundZFor3DCoord(event.x,event.y,600.f,&found);
+            if(found)event.z=ground;
+        }
+        if(event.pending)event.locate(eye.x,eye.y,eye.z,dir.x,dir.y);
+        if(event.thunder()){
+#ifdef AUDIO_OAL
+            extern bool Re3PlayThunder(bool);
+            if(!Re3PlayThunder(TheCamera.SoundDistUp<20.f))
+#endif
+                DMAudio.PlayOneShot(SoundHandle,SOUND_LIGHTNING,4.f+18.f*event.nearby);
+        }
+    }else{
+        pixel_storm::storm={};
+""")
+    text = one(text, "\t// Wet roads\n", "    }\n\t// Wet roads\n")
+    files[name] = ('#include "PixelStorm.h"\nextern bool Re3PixelStormEnabled();\n' + text).encode("latin1")
+    name = "src/audio/sampman_oal.cpp"
+    text = files[name].decode("latin1")
+    text = one(text, "ALCcontext   *ALContext = NULL;", 'ALCcontext   *ALContext = NULL;\n#include "PixelThunder.inc"')
+    text = one(text, "\t\talcMakeContextCurrent(NULL);", "\t\tReleaseThunder();\n\t\talcMakeContextCurrent(NULL);")
+    entry = "cSampleManager::Service(void)\n{"
+    text = one(text, entry, entry + "\n\tServiceThunder(m_nEffectsVolume,m_nEffectsFadeVolume);")
+    files[name] = ('#include "PixelStorm.h"\n' + text).encode("latin1")
+
+    for name, data in files.items():
+        (engine / name).write_bytes(data)
+
+
 def patch(engine):
+    patch_storm(engine)
     haze(engine)
     def edit(path, before, after):
         target = engine/path
