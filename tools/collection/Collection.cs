@@ -795,6 +795,8 @@ namespace GtaCollection
                     if (!edition.IsClean && (id == "beta-no-vegetation" || BetaEffects.Contains(id)) &&
                         edition.ContentPreset != "GTA III Beta") continue;
                     if (edition.IsBetaStory && id == "e3-player") name = "Default Beta Claude";
+                    // Locked packages still carry the previous display name.
+                    if (id == "e3-fonts") name = "Basic Money Font";
                     string category = (string)xml.Attribute("category");
                     if (!String.IsNullOrEmpty(category)) name = category + " / " + name;
                     string variant = (string)xml.Attribute("saveVariant") ?? "";
@@ -1676,7 +1678,7 @@ namespace GtaCollection
                 var reusedDirectories = new HashSet<string>(Paths);
                 foreach (Mod mod in ModPriorities.Ordered(enabled).Reverse())
                 {
-                    // Basic Fonts draws natively. Its legacy dictionary
+                    // Basic Money Font draws natively. Its legacy dictionary
                     // would also change every menu, subtitle and heading.
                     if (mod.DropInAssets != null || mod.Id == "e3-fonts") continue;
 #if PORTABLE_BETA

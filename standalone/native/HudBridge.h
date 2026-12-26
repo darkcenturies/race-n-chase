@@ -8,7 +8,7 @@ template<class Sink>
 bool cash(const unsigned short* text, unsigned colour, float depth, Sink& sink) {
     using Span = void (*)(void*,float,float,float,float,unsigned);
     using Draw = void (*)(const unsigned short*,unsigned,float,void*,Span);
-    static auto fn = RncPlugin::resolve<Draw>("BasicFonts","Cash");
+    static auto fn = RncPlugin::resolve<Draw>("BasicMoneyFont","Cash");
     if (!fn) return false;
     fn(text,colour,depth,&sink,[](void* data,float l,float t,float r,float b,unsigned ink) {
         static_cast<Sink*>(data)->span(l,t,r,b,ink);

@@ -301,7 +301,7 @@ namespace GtaCollection
             add("railway", "Beta Railway", "e3-elevated-railway e3-silver-train");
             // Some Story installs still have Demo-only icons. Leave those
             // outside the group so switching portraits cannot request the mission.
-            // Keep Basic Fonts and Beta HUD separate from each other and the icon pack.
+            // Keep Basic Money Font and Beta HUD separate from each other and the icon pack.
             bool demoIcons = edition.IsBetaStory && available.ContainsKey("e3-weapon-icons") &&
                 available["e3-weapon-icons"].Needs == "iii-beta-demo";
             add("interface", "Beta Interface", "e3-mission-portraits" + (demoIcons ? "" : " e3-weapon-icons"));

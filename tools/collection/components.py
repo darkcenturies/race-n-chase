@@ -29,7 +29,7 @@ GROUPS = {
     ],
     "iii-beta-demo": [
         ("e3-player", "Alex's Beta Claude", "", "models/iiibeta/* data/default.dat"),
-        ("e3-fonts", "Basic Fonts", "", "models/fonts.txd"),
+        ("e3-fonts", "Basic Money Font", "", "models/fonts.txd"),
         ("e3-hud", "Beta HUD", "", ""),
         ("e3-loading", "Revival Loading Screen", "", "txd/loadsc0.txd"),
         ("e3-loading-hold", "Longer Loading Screens", "", ""),
@@ -179,7 +179,7 @@ def split(root, catalog):
             elif current.get("componentOf") != pid or current.get("folder") != relative:
                 raise ValueError(f"Duplicate component identity: {key}")
             if current is not None:
-                if key == "e3-fonts" and current.get("name") == "Beta HUD Fonts":
+                if key == "e3-fonts" and current.get("name") in ("Beta HUD Fonts", "Basic Fonts"):
                     current.set("name", name)
                 if key in ("e3-hud", "e3-fonts"):
                     current.set("defaultEnabled", "false")

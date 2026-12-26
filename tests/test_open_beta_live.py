@@ -315,8 +315,8 @@ class Probe {
                       !enabled.Contains(Collection.BetaMenuColours), "coloured menu should start off");
                 Check(enabled.Contains("e3-hud") && menu.Any(row => row.StartsWith("mod\te3-hud\t1\t")),
                       "Beta HUD should start on for both shortcuts");
-                Check(!enabled.Contains("e3-fonts") && menu.Any(row => row.StartsWith("mod\te3-fonts\t0\t")),
-                      "Basic Fonts should stay opt-in");
+                Check(!enabled.Contains("e3-fonts") && menu.Contains("mod\te3-fonts\t0\tBasic Money Font"),
+                      "Basic Money Font should stay opt-in");
                 var current = menu.Concat(enabled).ToArray();
                 Check(previous == null || previous.SequenceEqual(current), "different enabled mods or menus");
                 previous = current;

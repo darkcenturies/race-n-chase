@@ -4,7 +4,7 @@ The original shared preset’s 35 switches cover 128 components, including alter
 
 | In-game entry | Components and variants |
 | --- | --- |
-| **Basic Fonts** | Beta HUD Fonts |
+| **Basic Money Font** | Beta HUD Fonts |
 | **Beta Cast** | Catalina TV Outfit, Beta Joey, 8-Ball Plain Prison Outfit, Alpha Misty, Beta Donald Love, Keep Player Outfit, Beta Characters, Catalina Black Outfit |
 | **Beta Claude** | Alex's Beta Claude |
 | **Beta HUD** | Beta HUD |

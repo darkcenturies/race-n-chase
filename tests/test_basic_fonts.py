@@ -12,7 +12,7 @@ from tools.collection.build import scan_defender
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class BasicFontsTest(unittest.TestCase):
+class BasicMoneyFontTest(unittest.TestCase):
     def test_only_cash_is_redirected_and_both_stock_passes_survive(self):
         prefix = 'sprintf(sTemp, "$%08d", amount);\nAsciiToUnicode(sTemp, sPrint);\n'
         shadow = "CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(MONEY_X) + counterX, SCREEN_SCALE_Y(43.0f) + counterY, sPrint);"
@@ -42,14 +42,14 @@ class BasicFontsTest(unittest.TestCase):
             native = ROOT / "standalone/native"
             command = (f'call "{setup}" >nul && cl /nologo /std:c++17 /EHsc /MT /LD '
                        f'/I"{native}" /I"{ROOT}/tools/collection" /I"{ROOT}/src/core" '
-                       f'/DRNC_PLUGIN_NAME=\\"BasicFonts\\" "{native}/BasicFonts.cpp" /Fe:BasicFonts.asi')
+                       f'/DRNC_PLUGIN_NAME=\\"BasicMoneyFont\\" "{native}/BasicMoneyFont.cpp" /Fe:BasicMoneyFont.asi')
             subprocess.run(command, cwd=work, shell=True, check=True, creationflags=flags)
-            path = Path(work) / "BasicFonts.asi"
+            path = Path(work) / "BasicMoneyFont.asi"
             scan_defender(path)
             api = ctypes.CDLL(str(path))
             try:
                 api.RncModuleV1.restype = ctypes.c_char_p
-                self.assertEqual(api.RncModuleV1(), b"BasicFonts")
+                self.assertEqual(api.RncModuleV1(), b"BasicMoneyFont")
                 span = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_float, ctypes.c_float,
                                        ctypes.c_float, ctypes.c_float, ctypes.c_uint)
                 api.Cash.argtypes = [ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_float, ctypes.c_void_p, span]
