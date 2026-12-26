@@ -23,6 +23,7 @@
 #include "PixelHost.h"
 #include "PixelService.h"
 #include "PixelFire.h"
+#include "PixelThermalGrid.h"
 #include "Sprite.h"
 #include "Shadows.h"
 #include "Coronas.h"
@@ -880,6 +881,77 @@ struct Exhaust {
 std::array<Exhaust,RE3_PIXEL_PARTICLES> exhaust{};
 // Only hot, live flame samples supply heat. Cold exhaust and street
 // smoke use the same cloud transport even when no fire is nearby.
+struct ThermalAir {
+    struct Region {
+        CVector origin;
+        pixel_fire::ThermalGrid grid;
+        uint32 last;
+        bool active;
+    };
+    // Fixed world-space cells. Moving fires feed new cells while old
+    // regions keep transporting their residual heat for two seconds.
+    std::array<Region,4> regions{};
+    uint32 clock=0;
+    float elapsed=0;
+    bool started=false;
+    pixel_fire::Flow sample(const CVector& point) const {
+        pixel_fire::Flow total{};
+        for(const auto& r:regions){
+            if(!r.active)continue;
+            const auto v=point-r.origin;
+            if(v.MagnitudeSqr()>48.f)continue;
+            total=total+r.grid.sample(v.x,v.y,v.z,elapsed/pixel_fire::ThermalGrid::dt);
+        }
+        return total;
+    }
+    template<class Sources> void advance(const Sources& sources,uint32 now){
+        using Grid=pixel_fire::ThermalGrid;
+        if(!started || now-clock>500){
+            for(auto& r:regions)r.active=false;
+            started=true;
+            elapsed=Grid::dt;
+        }else elapsed+=.001f*float(now-clock);
+        clock=now;
+        if(elapsed<Grid::dt)return;
+        // Bound catch-up after a stall. Never integrate the same tick
+        // twice if weather or a second camera re-enters the particle pass.
+        elapsed=std::min(elapsed,4.f*Grid::dt);
+        for(auto& r:regions)if(r.active && now-r.last>2000)r.active=false;
+        while(elapsed>=Grid::dt){
+            elapsed-=Grid::dt;
+            for(unsigned i=0;i<sources.count;++i){
+                const auto& src=sources.hot[i];
+                Region* target=nullptr;
+                Region* spare=nullptr;
+                for(auto& r:regions){
+                    if(!r.active){spare=&r;continue;}
+                    const auto d=src.position-r.origin;
+                    if(std::abs(d.x)<2.05f && std::abs(d.y)<2.05f && d.z>-.7f && d.z<2.8f){
+                        target=&r;break;
+                    }
+                }
+                if(!target){
+                    if(!spare)continue;
+                    target=spare;
+                    target->grid.clear();
+                    target->origin=src.position;
+                    target->active=true;
+                }
+                const auto d=src.position-target->origin;
+                target->grid.fuel(d.x,d.y,d.z,std::min(1.3f,src.power));
+                target->last=now;
+            }
+            for(auto& r:regions)if(r.active){
+                CVector wind(0,0,0);
+#ifdef RW_D3D9
+                Re3PixelAirVelocity(&r.origin,wind);
+#endif
+                r.grid.step({wind.x,wind.y,wind.z,0});
+            }
+        }
+    }
+};
+ThermalAir thermalAir;
 struct FlameField {
     struct SourcePoint { CVector position; float power; };
     std::array<SourcePoint,64> hot;
@@ -895,7 +967,7 @@ struct FlameField {
         hot[count++]={position,power};
     }
     void heat(Re3PixelPuff& puff,uint32 now) const {
-        struct Parcel { uint32 born,updated; pixel_fire::Heat energy; };
+        struct Parcel { uint32 born,updated; pixel_fire::Heat energy; CVector drift{0,0,0}; };
         static std::array<Parcel,RE3_PIXEL_PARTICLES+RE3_PIXEL_VAPOUR> parcels{};
         if(puff.slot>=parcels.size())return;
         auto& p=parcels[puff.slot];
@@ -910,13 +982,20 @@ struct FlameField {
                 const float weight=1.f-delta.MagnitudeSqr()/(radius*radius);
                 if(weight>0)strength=std::max(strength,weight*weight*hot[i].power);
             }
-            p.energy.advance(strength,(now-p.updated)*.001f);
+            const float dt=(now-p.updated)*.001f;
+            const auto local=thermalAir.sample(centre+p.drift);
+            // Ambient wind is already integrated by PixelSmoke. Apply
+            // only heat-driven displacement here, including to old puffs.
+            p.drift+=CVector(local.x,local.y,local.z*.54f)*dt;
+            p.energy.advance(std::max(.58f*strength,local.heat),dt);
             p.updated=now;
         }
         // Warm the lower scattering lobe. Keep upper smoke dark and let
         // old smoke continue rising as the source moves away or goes out.
         puff.heat=std::max(puff.heat,p.energy.temperature*.59f);
-        puff.centre[2]+=p.energy.rise;
+        puff.centre[0]+=p.drift.x;
+        puff.centre[1]+=p.drift.y;
+        puff.centre[2]+=p.drift.z+p.energy.rise*.65f;
     }
 };
 bool mistDrawn=false;
@@ -1133,6 +1212,7 @@ bool Re3PixelDrawClouds()
             {colour.x,colour.y,colour.z},medium.density*(q.jet?1.25f:1.f),
             age,medium.heat*.085f,RE3_PIXEL_PARTICLES+i,q.born});
     }
+    thermalAir.advance(field,now);
     for(auto& cloud:clouds)field.heat(cloud,now);
     mistFrame=CTimer::GetFrameCounter();
     mistDrawn=Re3PixelSmoke(clouds.data(),unsigned(clouds.size()));
@@ -1398,8 +1478,9 @@ void DrawFlame(FireBatch& batch,const FlameInput& fire,const Lid* lid=nullptr,co
     // A tall opening leaves room for combustion below the cover. The
     // texture advances with vertical travel, not the length of the detour.
     const float gap=guided?std::max(0.f,stream->path.ceiling[0]):0.f;
-    const float under=gap/(gap+fire.height);
-    const int extra=guided?8:0;
+    const float clearance=pixel_fire::UnderPanel(gap);
+    const float under=clearance*gap/(gap+fire.height);
+    const int extra=clearance>0.f?8:0;
     constexpr int cols=5,rows=10;
     FireVertex vertices[(rows+8)*cols];
     RwImVertexIndex indices[(rows+7)*(cols-1)*6];
@@ -1411,15 +1492,25 @@ void DrawFlame(FireBatch& batch,const FlameInput& fire,const Lid* lid=nullptr,co
         const auto rest=start+rise-hit;
         rise=hit-start+normal*.015f+(rest-normal*DotProduct(normal,rest));
     }
-    if(batch.haze)batch.haze->add(start+rise*.83f,fire.radius*1.25f,fire.height*.94f,fire.energy);
+    // Sample along the rise, leaving the foot locked to the actual
+    // opening. Nearby tongues ride the same updraft and pull together.
+    const auto mid=thermalAir.sample(start+rise*.42f);
+    const auto high=thermalAir.sample(start+rise*.89f);
+    const auto curl=[](pixel_fire::Flow v){
+        return CVector(v.x,v.y,v.z*.26f)*(.41f/(1.f+.25f*std::abs(v.z)));
+    };
+    const auto middle=curl(mid),tip=curl(high);
+    if(batch.haze)batch.haze->add(start+rise*.83f+tip*.7f,fire.radius*1.25f,
+                                    fire.height*.94f,fire.energy);
     for(int row=0;row<rows+extra;++row){
         const float h=float(std::max(0,row-extra))/(rows-1);
-        const float s=guided?std::min(1.f,float(row)/extra):1.f;
+        const float s=extra?std::min(1.f,float(row)/extra):1.f;
         const float lift=std::min(1.f,s*2.f);
-        const float uv=pixel_fire::TextureHeight(guided,under,lift,s,h);
+        const float uv=h+clearance*(pixel_fire::TextureHeight(guided,under,lift,s,h)-h);
         const auto fold=pixel_fire::FlameFold(uv,fire.phase);
-        auto centre=start+rise*h;
-        float heat=fold.energy;
+        auto centre=start+rise*h+(middle*(2.f*(1.f-h))+tip*h)*(h*std::min(1.f,fire.height));
+        const float local=mid.heat*(1.f-h)+high.heat*h;
+        float heat=fold.energy*(.91f+.25f*std::min(1.f,local));
         float width=fire.radius*fold.width;
         if(guided && row<extra){
             const auto& path=stream->path;
@@ -1429,14 +1520,26 @@ void DrawFlame(FireBatch& batch,const FlameInput& fire,const Lid* lid=nullptr,co
             const float next=k+1<path.covered?path.ceiling[k+1]:z;
             centre=fire.root+stream->direction*(along*path.step)
                 +lid->up*((z+(next-z)*(along-k))*lift);
-            width*=.92f+.08f*lift;
-            heat*=1.24f-.24f*s;
+            // Only turn parallel to the rim at the actual restriction.
+            // Inside an open bay the rising flame keeps its full section
+            // and bends into the shared updraft before reaching the panel.
+            const float room=clearance*(1.f-s*s);
+            const float arch=4.f*lift*(1.f-lift)*room;
+            centre+=(middle+side*(fold.sway*fire.radius))*arch;
+            width*=.55f+.61f*room;
+            heat*=clearance*(1.10f-.14f*s);
         }
         // Spread only on the free side of the opening. Billows expand
         // once they have cleared the panel, including from above.
-        const float free=guided?std::min(1.f,h*4.f):1.f;
+        const float free=guided?std::min(1.f,h*3.4f):1.f;
+        if(guided && row>=extra){
+            // A narrow seam should glow continuously, without exposing
+            // the square ends of the triangles running beneath the lid.
+            heat*=.86f+.14f*free;
+            width*=.68f+.32f*free;
+        }
         centre+=side*(fold.sway*fire.radius*free)+depth*(above*fire.radius*(h-.32f)*1.8f*free);
-        if(guided)centre+=stream->direction*(free*.12f);
+        if(guided)centre+=stream->direction*(free*.14f);
         for(int col=0;col<cols;++col){
             const float x=.5f*col-1.f;
             const float mask=(1.f-x*x)*(1.f-x*x);
@@ -1446,9 +1549,12 @@ void DrawFlame(FireBatch& batch,const FlameInput& fire,const Lid* lid=nullptr,co
             const auto channel=[&](float v){return std::min(255.f,v*light);};
             const CVector rgb(channel(colour.red),channel(colour.green),channel(colour.blue*(1.12f+.92f*core)));
             auto delta=side*(width*x);
-            if(guided && row>=extra){
-                const float back=DotProduct(delta,stream->direction);
-                if(back<0)delta-=stream->direction*(back*(1.f-free));
+            if(guided){
+                // The lower cross-section follows the seam. Both edges
+                // rotate into the view-facing section as the gas rises.
+                const float along=DotProduct(delta,stream->direction);
+                const float restriction=row<extra?std::max(0.f,2.f*s-1.f):1.f-free;
+                delta-=stream->direction*(along*restriction);
             }
             const auto point=centre+delta;
             const int index=row*cols+col;
@@ -1488,11 +1594,14 @@ void EmitEngine(FireBatch& batch,const Lid& lid,uint32 now)
         const auto flame=pixel_fire::DancingFlame(time,i,DotProduct(offset,lid.across),DotProduct(offset,forward));
         const float run=stream.path.step*stream.path.covered;
         const float gap=stream.path.covered?std::max(0.f,stream.path.ceiling[0]):0.f;
-        const float height=std::max(.22f,(flame.height*1.32f+.42f*burst-gap*.72f)/(1.f+run*1.15f));
+        const float exposure=pixel_fire::UnderPanel(gap);
+        const float front=std::max(0.f,DotProduct(stream.direction,forward)*lid.freeEdge);
+        const float vent=stream.path.covered?.54f+.46f*std::max(front,exposure):1.f;
+        const float height=std::max(.22f,(flame.height*1.32f*vent+.42f*burst-gap*.72f)/(1.f+run*1.15f));
         const float flow=std::clamp(std::sqrt(stream.weight*pixel_fire::Directions),.53f,1.32f);
         const auto drift=bend*height+stream.direction*(.08f*std::sin(flame.phase)+burst*.36f);
         DrawFlame(batch,{stream.root,drift,height,flame.width*(1.06f+.32f*burst),
-                         flame.phase,flow*flame.heat*(.45f+.29f*burst)},&lid,&stream);
+                         flame.phase,vent*flow*flame.heat*(.45f+.29f*burst)},&lid,&stream);
     }
 }
 
@@ -1585,6 +1694,8 @@ void Crackle(uint32 now)
 #ifdef RW_D3D9
             Re3PixelAirVelocity(&e.point,air);
 #endif
+            const auto flow=thermalAir.sample(e.point);
+            air+=CVector(flow.x,flow.y,flow.z);
             const float drag=1.f-std::exp(-dt*2.f);
             e.velocity+=(air-e.velocity)*drag;
             e.velocity.z-=dt*1.1f;

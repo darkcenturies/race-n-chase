@@ -47,6 +47,13 @@ inline float Steering(float opening)
 }
 // A row across the flame. Height and lateral distance are normalized so
 // the same profile also works on a small jet particle or an engine vent.
+// The connecting path is hidden when a closed panel leaves no
+// vertical room for the foot of the flame. Reveal it continuously.
+inline float UnderPanel(float gap)
+{
+    const float t=std::clamp((gap-.07f)/.22f,0.f,1.f);
+    return t*t*(3.f-2.f*t);
+}
 inline float TextureHeight(bool guided,float under,float lift,float travel,float h)
 {
     // Unguided roots must start transparent, even when the flame is

@@ -1,6 +1,7 @@
 // Standalone C++17 regression. No game data or renderer required.
 #include "../src/source/PixelFire.h"
 #include <cassert>
+#include "../src/source/PixelThermalGrid.h"
 #include "../src/mod_api/SanAndreasWind.h"
 
 int main()
@@ -25,6 +26,9 @@ int main()
             assert(fold.energy>0 && fold.energy<=1);
         }
     }
+    assert(UnderPanel(-.1f)==0 && UnderPanel(.05f)==0 && UnderPanel(.3f)==1);
+    for(int i=1;i<=30;++i)
+        assert(UnderPanel(i*.01f)>=UnderPanel((i-1)*.01f));
     assert(TextureHeight(false,0,1,1,0)==0);
     assert(TextureHeight(true,.35f,0,0,0)==0);
     assert(TextureHeight(true,.35f,1,1,0)>.35f);
@@ -35,6 +39,22 @@ int main()
         assert(a.weight==1 && std::abs(a.x)<6 && std::abs(a.y)<=4);
         assert(std::abs(a.x-b.x)<.001f && std::abs(a.y-b.y)<.001f);
     }
+    static ThermalGrid air;
+    for(int step=0;step<24;++step){
+        air.fuel(0,0,0,1);
+        air.step({1.f,0,0,0});
+    }
+    const auto lifted=air.sample(.32f,0,.7f,1);
+    assert(lifted.z>0 && lifted.heat>0);
+    assert(lifted.heat>air.sample(-.32f,0,.7f,1).heat);
+    assert(air.sample(60,0,0,1).heat==0);
+    const auto before=air.sample(0,0,0,1);
+    air.step({});
+    assert(air.sample(0,0,0,0).heat==before.heat);
+    for(int k=0;k<90;++k)air.step({});
+    assert(air.sample(0,0,0,1).heat<.02f);
+    air.clear();
+    assert(air.sample(.32f,0,.7f,1).z==0);
     BurnClock clock{};
     clock.update(UINT32_MAX-28,false,true);
     clock.update(26,true,false);

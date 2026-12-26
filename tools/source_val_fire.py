@@ -11,6 +11,7 @@ def clean(source):
 def patch(files):
     for name in ('FireHost.cpp','FireHost.h','FireService.h'):
         files['src/extras/'+name]=(ROOT/'src/mod_api'/name).read_bytes()
+    files['src/extras/PixelThermalGrid.h']=(ROOT/'src/source/PixelThermalGrid.h').read_bytes()
     files['src/extras/PixelFire.h']=(ROOT/'src/source/PixelFire.h').read_bytes()
     files['src/extras/ParticleDrawOrder.h']=(ROOT/'src/source/ParticleDrawOrder.h').read_bytes()
     for path in ('src/objects/Object.cpp','src/renderer/Coronas.cpp','src/core/Fire.cpp','src/weapons/Explosion.cpp'):
