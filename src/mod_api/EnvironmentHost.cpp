@@ -3,6 +3,7 @@
 #include "CampaignService.h"
 #include "Re3ModApi.h"
 #include "Horizon.h"
+#include <cmath>
 #include "RoadReflections.h"
 #include "CoronaVisibility.h"
 #include "AlphaSmoke.h"
@@ -43,7 +44,8 @@ bool Re3CampaignEnvironmentAvailable(){return Service()!=nullptr;}
 Re3HorizonLodPolicy Re3HorizonPolicyForPublication()
 {
     const auto* api = Service();
-    if (!api || !api->lod_distance) return {};
+    if (!api) return {nullptr, nullptr, 2};
+    if (!api->lod_distance) return {};
     if (api->size >= sizeof(*api) && api->published_lod_mode) {
         const int mode = api->published_lod_mode(api->user);
         if (mode >= 0 && mode <= 2) return {nullptr, nullptr, mode};
@@ -51,11 +53,38 @@ Re3HorizonLodPolicy Re3HorizonPolicyForPublication()
     return {api->user, api->lod_distance, -1};
 }
 #endif
-float Gta2kHorizonClip(float value){const auto* api=Service();return api?api->horizon_clip(api->user,value,1):value;}
-float Gta2kHorizonWaterDistance(float value){const auto* api=Service();return api?api->horizon_clip(api->user,value,0):value;}
-float Gta2kDetailScanClip(float value,float nearLod){const auto* api=Service();return api?api->detail_scan(api->user,value,nearLod):value;}
-float Gta2kHorizonLodDistance(float value,float limit){const auto* api=Service();return api?api->lod_distance(api->user,value,limit):value;}
-int Gta2kHorizonIslandLoading(int value){const auto* api=Service();return api?api->island_loading(api->user,value):value;}
+namespace {
+// A city-wide projection needs only the last building LOD on distant islands.
+// Keep the original weather clip for the high-detail streaming pass.
+constexpr float cityRange = 12000.f;
+float detailRange = 500.f;
+}
+float Gta2kHorizonClip(float value){
+    if(const auto* api=Service())return api->horizon_clip(api->user,value,1);
+    detailRange=std::isfinite(value) && value>0 ? value : 500.f;
+    return Max(detailRange,cityRange);
+}
+float Gta2kHorizonWaterDistance(float value){
+    if(const auto* api=Service())return api->horizon_clip(api->user,value,0);
+    return Max(value,cityRange);
+}
+float Gta2kDetailScanClip(float value,float nearLod){
+    if(const auto* api=Service())return api->detail_scan(api->user,value,nearLod);
+    return Min(value,Max(detailRange,nearLod));
+}
+float Gta2kHorizonLodDistance(float value,float limit){
+    if(const auto* api=Service())return api->lod_distance(api->user,value,limit);
+    // GetAtomicFromDistance uses a strict less-than comparison.
+    return limit>0 && value>=limit && value<cityRange ? std::nextafter(limit,0.f) : value;
+}
+int Gta2kHorizonIslandLoading(int value){
+    if(const auto* api=Service())return api->island_loading(api->user,value);
+#ifdef NO_ISLAND_LOADING
+    return CMenuManager::ISLAND_LOADING_HIGH;
+#else
+    return value;
+#endif
+}
 void Gta2kHorizonChanged(signed char,signed char after){
     const auto* api=Service();if(!api || !api->set_horizon(api->user,after))return;
     if(!FrontEndMenuManager.m_bGameNotLoaded){CStreaming::RemoveUnusedBigBuildings(CGame::currLevel);CStreaming::RequestBigBuildings(CGame::currLevel);}

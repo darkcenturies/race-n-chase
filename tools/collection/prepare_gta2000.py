@@ -226,6 +226,11 @@ def prepare(cache, engine, librw, ancestor, output, *, collection_host=False, in
         cmake.write_text(text.replace(f'set(GIT_SHA1 "{revision}")', f'set(GIT_SHA1 "{ENGINE}")'),
                          encoding="utf-8")
         engine_root = tree / "engine"
+        # Replay uses signed slot+1 for vehicles (0 means on foot).
+        # Apply the standalone pool size to the reviewed merged configuration.
+        config = engine_root / "src/core/config.h"
+        config.write_bytes(replace_once(config.read_text(encoding="latin-1"),
+            "NUMVEHICLES = 110,", "NUMVEHICLES = 127,").encode("latin-1"))
         patch_native_d3d9_startup(engine_root)
         patch_native_window_focus(engine_root)
         windows = engine_root / "src/skel/win/win.cpp"

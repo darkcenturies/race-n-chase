@@ -4,6 +4,8 @@
 #include "Darkel.h"
 #include "Pools.h"
 #include "Radar.h"
+#include "Horizon.h"
+#include "DistanceControls.h"
 #include "PlayerInfo.h"
 #include "CollectionFeatures.h"
 #include <d3d9.h>
@@ -424,6 +426,11 @@ static void VerifyBetaFrame()
         if (FILE *f = fopen("verify-result.txt", "w")) {
             fprintf(f, "pid=%lu frames=%u gameplay=%u start=%.2f,%.2f,%.2f end=%.2f,%.2f,%.2f distance=%.2f capture=%d\n",
                 GetCurrentProcessId(), totalFrames, betaPlayFrames, start.x,start.y,start.z,end.x,end.y,end.z,moved,frame);
+            fprintf(f, "far_clip=%.0f detail_clip=%.0f island_lod=%d ped_range=%.1f vehicle_range=%.1f peds=%d/%d vehicles=%d/%d\n",
+                RwCameraGetFarClipPlane(Scene.camera),Gta2kDetailScanClip(RwCameraGetFarClipPlane(Scene.camera),LOD_DISTANCE+STREAM_DISTANCE),
+                Gta2kHorizonIslandLoading(0),Gta2kPedDistance(1),Gta2kVehicleDistance(1),
+                CPools::GetPedPool()->GetNoOfUsedSpaces(),CPools::GetPedPool()->GetSize(),
+                CPools::GetVehiclePool()->GetNoOfUsedSpaces(),CPools::GetVehiclePool()->GetSize());
             const bool story = CollectionFeatures::BetaStory();
             const bool demo = CollectionFeatures::IiiBeta();
             const bool outfit = CollectionFeatures::KeepPlayerOutfit();

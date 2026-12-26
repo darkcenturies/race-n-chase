@@ -28,13 +28,7 @@ def patch(files):
         source=patch_corona_visibility(name,source)
         source=patch_road_reflections(name,source)
         if name=='Renderer.cpp':
-            source='extern bool Re3CampaignEnvironmentAvailable();\n'+source
             source=one(source,'Gta2kDetailScanClip(RwCameraGetFarClipPlane(TheCamera.m_pRwCamera),LOD_DISTANCE + STREAM_DISTANCE)','Gta2kDetailScanClip(RwCameraGetFarClipPlane(TheCamera.m_pRwCamera),Gta2kBuildingLodDistance(LOD_DISTANCE) + STREAM_DISTANCE)')
-            start=source.index('CRenderer::SetupBigBuildingVisibility(CEntity *ent)')
-            end=source.index('CRenderer::ConstructRenderList',start)
-            body=one(source[start:end],'\tif(a){\n\t\tent->bDistanceFade = false;',
-                     '\tif(a){\n\t\tif(Re3CampaignEnvironmentAvailable())ent->bDistanceFade = false;')
-            source=source[:start]+body+source[end:]
         elif name=='Coronas.cpp':
             source='extern bool Re3CampaignEnvironmentAvailable();\n'+source
             # With no campaign provider, keep the pinned native flare depth state.

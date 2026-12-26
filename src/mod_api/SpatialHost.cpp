@@ -25,8 +25,15 @@ void Re3SpatialSync(){
         // lookup for every streamed model. Negative inputs retain max() policy.
         for(uint32_t kind=0;kind<8;++kind){factors[0][kind]=api->distance(api->user,kind,1);factors[1][kind]=-api->distance(api->user,kind,-1);}
     }else{
-        Gta2kBuildingLodScale=Gta2kVehicleLodScale=Gta2kPedLodScale=Gta2kVehicleSpawnScale=Gta2kPedSpawnScale=Gta2kShadowScale=1;
-        for(auto& sign:factors)for(auto& factor:sign)factor=1;
+        // Preserve the player's geometry and shadow settings. Distant actors
+        // use their cheaper models after the normal detail handoff.
+        Gta2kBuildingLodScale=Gta2kVehicleLodScale=Gta2kPedLodScale=Gta2kShadowScale=1;
+        Gta2kVehicleSpawnScale=Gta2kPedSpawnScale=3;
+        for(auto& sign:factors){
+            for(auto& factor:sign)factor=1;
+            sign[RE3_DISTANCE_VEHICLE_VISIBLE]=sign[RE3_DISTANCE_VEHICLE_SPAWN]=Gta2kVehicleSpawnScale;
+            sign[RE3_DISTANCE_PED_VISIBLE]=sign[RE3_DISTANCE_PED_SPAWN]=Gta2kPedSpawnScale;
+        }
     }
 }
 namespace {float Distance(uint32_t kind,float value){return value*factors[value<0?1:0][kind];}}
