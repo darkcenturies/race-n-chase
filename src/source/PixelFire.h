@@ -173,7 +173,7 @@ inline Aerosol Cool(float age,bool jet,float growth)
     // Keep the underlying vapour cool. The multicolour detail comes
     // from the Alpha Edition pointlight, independently of flame heat.
     return {.16f+growth*std::sqrt(t), (1.f-t)*(1.f-.42f*t)*std::min(1.f,age*9.f),
-            mix*mix, std::clamp(1.24f-age*(jet?.86f:1.04f),0.f,1.f)*(jet?.68f:.18f)};
+            mix*mix, std::clamp(1.24f-age*(jet?.86f:1.04f),0.f,1.f)*(jet?.68f:.35f)};
 }
 
 // A parcel keeps the properties it had when it left the engine.
@@ -235,6 +235,20 @@ inline Inside Contain(float height,float radius,float ceiling,float floor,float 
     const float r=std::max(0.f,std::min({radius,wall-.025f,(ceiling-floor)*.49f}));
     return {std::min(height,ceiling-r-.018f),r};
 }
+// Fuel haze belongs to combustion. Coolant steam and cold exhaust stay neutral.
+inline float Fuel(Stage stage){
+    return stage==Stage::Burning || stage==Stage::OpenFlame ? 1.f :
+           stage==Stage::Soot ? .32f : stage==Stage::Smoke ? .13f : 0.f;
+}
+struct BlastShape { float radius,height,lift,energy; };
+inline BlastShape Blast(float frame,float size,float intensity){
+    const float t=std::clamp(frame,0.f,1.f);
+    const float spread=1.f-(1.f-t)*(1.f-t);
+    const float r=std::clamp(size,.08f,3.8f)*(.77f+.62f*spread);
+    return {r,r*(1.72f+.56f*t),r*t*.42f,
+            std::clamp(intensity,0.f,1.f)*(1.55f-1.42f*t*t)};
+}
+
 struct Plume {
     float life,spread,density,lift,grey;
 };
@@ -254,7 +268,7 @@ inline Aerosol EngineCloud(Stage stage,float age,float growth)
     const auto p=Profile(stage);
     const float t=std::clamp(age/p.life,0.f,1.f);
     const float fade=(1.f-t)*(1.f-t)*(1.f+2.f*t);
-    const auto fuel=stage==Stage::Burning ? Cool(age,false,growth) : Aerosol{};
+    const auto fuel=stage==Stage::Burning || stage==Stage::OpenFlame ? Cool(age,false,growth) : Aerosol{};
     // Hot open flames stay luminous at the root. Soot becomes opaque
     // as it leaves the flame, then dissipates higher up.
     const bool open=stage==Stage::OpenFlame;

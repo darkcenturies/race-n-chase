@@ -186,11 +186,17 @@ int main()
         const auto fresh=EngineCloud(stage,.5f,1),old=EngineCloud(stage,.8f*profile.life,1);
         assert(old.radius>fresh.radius && old.density<fresh.density && old.density>0);
         assert(EngineCloud(stage,0,1).density==0 && EngineCloud(stage,profile.life,1).density==0);
-        assert((fresh.tint>0)==(stage==Stage::Burning));
+        assert((fresh.tint>0)==(stage==Stage::Burning || stage==Stage::OpenFlame));
+        assert(old.tint==0);
     }
     assert(EngineCloud(Stage::OpenFlame,.18f,1).density==0);
     assert(EngineCloud(Stage::OpenFlame,.61f,1).density>EngineCloud(Stage::OpenFlame,.32f,1).density);
     assert(Profile(Stage::Soot).grey<Profile(Stage::Smoke).grey);
+    assert(Fuel(Stage::Steam)==0 && Fuel(Stage::HeavySteam)==0);
+    assert(Fuel(Stage::Smoke)<Fuel(Stage::Soot) && Fuel(Stage::Soot)<Fuel(Stage::Burning));
+    const auto flash=Blast(0,1,1),curl=Blast(.4f,1,1),lastBlast=Blast(1,1,1);
+    assert(flash.radius<curl.radius && curl.height<lastBlast.height && lastBlast.lift>curl.lift);
+    assert(flash.energy>curl.energy && curl.energy>lastBlast.energy && Blast(.5f,1,0).energy==0);
     const auto fuel=Cool(.15f,true,1),soot=Cool(1.65f,true,1);
     assert(fuel.tint>Cool(.15f,false,1).tint && soot.tint==0);
     assert(Cool(1.f,true,1).tint>0 && Cool(1.f,true,1).tint<fuel.tint);

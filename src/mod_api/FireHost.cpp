@@ -241,8 +241,18 @@ int Gta2kReferenceFireRasterCount(const void* frames){for(uint32_t type=0;type<M
 pixel_fire::Source& FireSource(const CParticle&);
 unsigned FireSlot(const CParticle&);
 uint32& FireBirth(const CParticle&);
+int Re3PixelRasterCount(RwRaster**);
 namespace {
 using pixel_fire::Source;
+constexpr tParticleType flameTypes[]={PARTICLE_FLAME,PARTICLE_CARFLAME,PARTICLE_FIREBALL,
+    PARTICLE_EXPLOSION_MEDIUM,PARTICLE_EXPLOSION_LARGE,PARTICLE_EXPLOSION_MFAST,PARTICLE_EXPLOSION_LFAST};
+bool BlastType(int t){
+    return t==PARTICLE_EXPLOSION_MEDIUM || t==PARTICLE_EXPLOSION_LARGE ||
+           t==PARTICLE_EXPLOSION_MFAST || t==PARTICLE_EXPLOSION_LFAST;
+}
+bool FlameType(int t){
+    return t==PARTICLE_FLAME || t==PARTICLE_CARFLAME || t==PARTICLE_FIREBALL || BlastType(t);
+}
 void JetLights();
 }
 
@@ -713,6 +723,17 @@ void Re3PixelSlideFlame(CParticle& p,CVector& next)
     p.m_vecVelocity+=normal*impact+rise*(.42f*impact);
 }
 
+uint32_t Re3PixelGround(float x,float y,float z,float* height)
+{
+    CColPoint hit;
+    CEntity* entity=nullptr;
+    if(!height || !CWorld::ProcessVerticalLine(CVector(x,y,z+1.6f),z-6.f,hit,entity,
+                                             true,false,false,false,true,true,nullptr) ||
+       hit.normal.z<.35f)return 0;
+    *height=hit.point.z;
+    return 1;
+}
+
 uint32_t Re3PixelTrace(const float from[3],const float to[3],float result[6])
 {
     CVector hit,n;
@@ -1141,9 +1162,18 @@ struct AttachedSmoke {
     uint32 now;
     static constexpr unsigned budget=240;
     unsigned draws=0;
-    void add(const CVector& p,float radius,float grey,float density,float age=0,float heat=0){
+    // Sample one fuel colour for the cabin, engine gaps and escaping gas.
+    // Carry the colour with the stream as the entrained smoke cools.
+    void add(const CVector& p,float radius,float grey,float density,float age=0,float heat=0,
+             float fuel=0,float travel=0){
         if(draws>=budget || density<.001f || radius<.025f)return;
-        clouds.push_back({{p.x,p.y,p.z},radius,{grey,grey,grey*1.04f},density,
+        CVector colour(grey,grey,grey*1.04f);
+        if(fuel>0 && travel<1.2f){
+            const auto tint=pixel_fire::Cool(travel,false,1.f).tint*fuel;
+            const auto haze=HazeColour(.46f+.34f*std::sin((now%64000)*.001374447f-travel*.85f));
+            colour+=(haze-colour)*tint;
+        }
+        clouds.push_back({{p.x,p.y,p.z},radius,{colour.x,colour.y,colour.z},density,
                           age,heat,slot,now});
         ++draws;
     }
@@ -1166,16 +1196,8 @@ struct AttachedSmoke {
             // Share the material phase along the length. The moving
             // profile travels from the mouth, without periodic respawns.
             const float noise=.58f+.4f*std::sin(seconds*1.3744468f+phase)-.26f*age;
-            const auto used=draws;
-            add(q.pos,r,q.grey,strength,noise,kind==Engine?.085f*thermalAir.sample(q.pos).heat:0.f);
-            if(used!=draws && q.fuel>0 && age<1.2f){
-                const auto tint=pixel_fire::Cool(age,false,1.f).tint*q.fuel;
-                const auto haze=HazeColour(.42f+.38f*wave+age*.11f);
-                auto& rgb=clouds.back().colour;
-                rgb[0]+=(haze.x-rgb[0])*tint;
-                rgb[1]+=(haze.y-rgb[1])*tint;
-                rgb[2]+=(haze.z-rgb[2])*tint;
-            }
+            add(q.pos,r,q.grey,strength,noise,kind==Engine?.085f*thermalAir.sample(q.pos).heat:0.f,
+                q.fuel,age);
         }
     }
 };
@@ -1263,7 +1285,7 @@ void CabinSmoke(Lid& lid,VehicleFlow& flow,AttachedSmoke& layer,float dt,bool ac
                       screen,car.CarHasRoof(),relative.Magnitude());
     const float mass=lid.cabin.mass;
     if(mass<.004f)return;
-    const float grey=Profile(lid.cabin.medium).grey;
+    const float grey=Profile(lid.cabin.medium).grey,fuel=Fuel(lid.cabin.medium);
     const float opacity=1.f-std::exp(-2.2f*mass);
     const float phase=float(layer.now%64000)*.00009817477f;
     const float drift=std::clamp(.05f*DotProduct(relative,car.GetRight()),-.11f,.11f);
@@ -1279,7 +1301,7 @@ void CabinSmoke(Lid& lid,VehicleFlow& flow,AttachedSmoke& layer,float dt,bool ac
         const float top=*std::min_element(flow.roof,flow.roof+4);
         const auto middle=Contain(z,.34f,top,front.z-.04f,width*.7f);
         layer.add(car.GetMatrix()*CVector(drift,(front.y+back.y)*.5f+.15f,middle.height),
-                  middle.radius,grey,opacity*.62f,.34f);
+                  middle.radius,grey,opacity*.62f,.34f,0,fuel);
     }
     for(int i=0;i<(row?4:2);i++){
         const float side=i%2?1.f:-1.f;
@@ -1288,7 +1310,7 @@ void CabinSmoke(Lid& lid,VehicleFlow& flow,AttachedSmoke& layer,float dt,bool ac
         const auto inside=Contain(z,.365f,flow.roof[i],front.z-.04f,width*.86f-std::abs(x));
         const auto p=car.GetMatrix()*CVector(x,y,inside.height);
         const float age=.38f+.25f*std::sin(phase*9.f+side);
-        layer.add(p,inside.radius,grey,opacity*.76f,age);
+        layer.add(p,inside.radius,grey,opacity*.76f,age,0,fuel);
         // From the free edge of a cracked door to the whole aperture.
         // On closure only smoke which has already escaped can drift.
         const float out=std::clamp(.76f+.11f*side*DotProduct(relative,car.GetRight()),.29f,1.f);
@@ -1299,15 +1321,15 @@ void CabinSmoke(Lid& lid,VehicleFlow& flow,AttachedSmoke& layer,float dt,bool ac
                         car.GetForward()*(.65f+.4f*gap[i]);
         if(gap[i]>.01f){
             for(float t:{.33f,.67f}){
-                layer.add(p+(edge-p)*t,.15f,grey,opacity*gap[i]*out*.57f,age);
+                layer.add(p+(edge-p)*t,.15f,grey,opacity*gap[i]*out*.57f,age,0,fuel);
             }
         }
-        layer.line(flow.vents[i],{edge,motion+vout,opacity*gap[i]*out*.66f,grey,.42f,1.08f,.84f},
+        layer.line(flow.vents[i],{edge,motion+vout,opacity*gap[i]*out*.66f,grey,.42f,1.08f,.84f,fuel},
                    wind*.46f,AttachedSmoke::Vent,float(i));
     }
     const auto glass=centre+car.GetForward()*.54f+car.GetUp()*.06f;
     layer.line(flow.vents[4],{glass,motion+car.GetForward()*.78f+car.GetUp()*.54f,
-               opacity*screen*.29f,grey,.47f,.88f,.84f},wind*.61f,AttachedSmoke::Vent,4.f);
+               opacity*screen*.29f,grey,.47f,.88f,.84f,fuel},wind*.61f,AttachedSmoke::Vent,4.f);
 }
 
 }
@@ -1464,7 +1486,7 @@ bool Re3PixelDrawClouds()
             const auto mouth=s.escape+jet*.08f;
             const float density=profile.density*(.28f*std::sqrt(port.mass)+.82f*port.mass);
             layer.line(flow.engine[k],{mouth,lid.motion+jet,density,profile.grey,
-                       profile.spread,profile.lift,std::min(2.28f,profile.life),stage==Stage::Burning?1.f:0.f},
+                       profile.spread,profile.lift,std::min(2.28f,profile.life),pixel_fire::Fuel(stage)},
                        wind*.68f,AttachedSmoke::Engine,phase);
         }
     }
@@ -1497,7 +1519,7 @@ bool Re3PixelDrawClouds()
     previous=now;
     for (int type=0; type<MAX_PARTICLES; ++type) {
         const auto& system = mod_ParticleSystemManager.m_aParticles[type];
-        const bool fire = type == PARTICLE_FIREBALL || type == PARTICLE_CARFLAME || type == PARTICLE_FLAME;
+        const bool fire = FlameType(type);
         if (!fire && !Re3PixelSmokeType(type)) continue;
         if (fire && Gta2kReferenceFireProfile(system.m_Type)) continue;
         for (auto* p=system.m_pParticles; p; p=p->m_pNext) {
@@ -1512,12 +1534,22 @@ bool Re3PixelDrawClouds()
                 const bool jet = source == Source::Jet;
                 if(source!=Source::Bay && age<.38f)
                     field.add(pos,alpha*intensity*(jet?.72f:1.f));
-                if(type==PARTICLE_CARFLAME && (source==Source::Pool || source==Source::Open) &&
+                if((BlastType(type) || type==PARTICLE_FLAME || type==PARTICLE_CARFLAME) &&
+                   (source==Source::Pool || source==Source::Open) &&
                    now-born>=46 && now-born-46<elapsed && (pos-TheCamera.GetPosition()).MagnitudeSqr()<55.f*55.f){
                     // Follow one cohort of the actual flame through burnout.
                     // Native short-lived smoke remains the fine contact layer.
-                    emit(pos,p->m_vecVelocity*10.f+CVector(0,0,1.25f),false,
-                         source==Source::Pool?1.f:.74f,Stage::OpenFlame);
+                    if(BlastType(type)){
+                        const float size=std::clamp(p->m_fSize,.65f,2.2f);
+                        const int count=size>1.5f?4:1;
+                        for(int i=0;i<count;i++){
+                            const float a=FireSlot(*p)*2.39996f+float(i)*1.5708f;
+                            const auto outward=CVector(std::cos(a),std::sin(a),.8f)*size;
+                            emit(pos+outward*.17f,p->m_vecVelocity*10.f+outward*1.35f,
+                                 false,size,Stage::OpenFlame,1.65f);
+                        }
+                    }else emit(pos,p->m_vecVelocity*10.f+CVector(0,0,1.25f),false,
+                               source==Source::Pool?1.f:.74f,Stage::OpenFlame);
                 }
                 if (!jet && source != Source::Engine) continue;
                 // Two age bands cover the inner stream and its spreading end.
@@ -1655,9 +1687,14 @@ void Re3PixelDrawGas()
 
 bool Re3PixelDeferFlame(int type)
 {
-    if(type!=PARTICLE_FLAME && type!=PARTICLE_CARFLAME && type!=PARTICLE_FIREBALL)return false;
+    if(!FlameType(type))return false;
     const auto& system=mod_ParticleSystemManager.m_aParticles[type];
-    return system.m_ppRaster && *system.m_ppRaster && !system.m_nFinalAnimationFrame &&
+    if(!system.m_ppRaster || !*system.m_ppRaster)return false;
+    if(system.m_nFinalAnimationFrame){
+        if(!BlastType(type) || system.m_nFinalAnimationFrame>=Re3PixelRasterCount(system.m_ppRaster))return false;
+        for(int i=1;i<=system.m_nFinalAnimationFrame;i++)if(!system.m_ppRaster[i])return false;
+    }
+    return
            !(system.Flags & (DRAW_OPAQUE | DRAW_DARK | DRAWTOP2D)) &&
            Re3PixelUsesSurface() && !Gta2kReferenceFireProfile(system.m_Type);
 }
@@ -2142,13 +2179,34 @@ void EmitEngine(FireBatch& batch,const Lid& lid,uint32 now)
     }
 }
 
-void EmitParticle(FireBatch& batch,const CParticle& p,int life,uint32 now,float gain)
+void EmitParticle(FireBatch& batch,const CParticle& p,int life,uint32 now,float gain,int blastFrames=0)
 {
     const auto source=FireSource(p);
     if(source==Source::Bay || !p.m_nAlpha || p.m_fSize<=0)return;
     CVector screen;
     float w,h;
     if(!CSprite::CalcScreenCoors(p.m_vecPosition,&screen,&w,&h,true))return;
+    if(blastFrames){
+        // Native simulation owns expansion, frame cadence, lifespan and damage.
+        // Match the broad front to its animated texture, then roll the crest up.
+        const float t=float(p.m_nCurrentFrame)/blastFrames;
+        const auto shape=pixel_fire::Blast(t,p.m_fSize,p.m_nAlpha*p.m_nColorIntensity/65025.f);
+        const auto wind=FlameWind(p.m_vecPosition);
+        const float phase=FireSlot(p)*2.39996f+float(now-FireBirth(p))*.008f;
+        // A grenade's sprite centre is often on the pavement. If the
+        // rising front starts below it the surface trace flattens the blast.
+        auto root=p.m_vecPosition+CVector(0,0,shape.lift-shape.height*.29f);
+        CVector hit,normal;
+        if(Surface(p.m_vecPosition+CVector(0,0,.46f),root,hit,normal) && normal.z>.45f)
+            root=hit+normal*.018f;
+        if(batch.plume && t<.82f){
+            const auto v=p.m_vecVelocity*10.f+CVector(0,0,.68f);
+            batch.plume->inject(root+CVector(0,0,.14f*shape.height),wind,v,
+                std::min(1.65f,.67f*shape.radius),shape.height,shape.energy*.42f,-1);
+        }
+        DrawFlame(batch,{root,wind*(.06f*t)+p.m_vecVelocity*2.f,shape.height,shape.radius,phase,shape.energy});
+        return;
+    }
     const auto flame=pixel_fire::Shape(now,p.m_nTimeWhenWillBeDestroyed,life,p.m_nColorIntensity);
     const float phase=float(now-FireBirth(p))*.011f+float(FireSlot(p)%83)*2.399963f;
     const bool jet=source==Source::Jet,pool=source==Source::Pool;
@@ -2210,7 +2268,7 @@ void Crackle(uint32 now)
                 spawn(stream.escape,lid.motion+stream.direction*(.37f+1.6f*blast),seed,blast);
             }
         }
-        for(const auto type:{PARTICLE_CARFLAME,PARTICLE_FLAME,PARTICLE_FIREBALL}){
+        for(const auto type:flameTypes){
             const auto& system=mod_ParticleSystemManager.m_aParticles[type];
             if(Gta2kReferenceFireProfile(type))continue;
             for(auto* p=system.m_pParticles;p;p=p->m_pNext){
@@ -2220,7 +2278,7 @@ void Crackle(uint32 now)
                 const bool jet=type==PARTICLE_FIREBALL;
                 if(jet && seed%5)continue;
                 const auto point=p->m_vecPosition+CVector(0,0,jet?0.f:.16f);
-                spawn(point,p->m_vecVelocity*(jet?20.f:6.f),seed,0);
+                spawn(point,p->m_vecVelocity*(jet?20.f:6.f),seed,BlastType(type)?1.f:0.f);
                 if(!jet)spawn(point,p->m_vecVelocity*5.f,seed+157u,0);
             }
         }
@@ -2271,7 +2329,31 @@ void Re3PixelRenderFlames()
     HeatHaze haze;
     static std::array<FirePlume,3> plumes;
     int slot=0;
-    for(const auto type:{PARTICLE_FLAME,PARTICLE_CARFLAME,PARTICLE_FIREBALL}){
+    for(const auto type:flameTypes){
+        if(BlastType(type)){
+            const auto& system=mod_ParticleSystemManager.m_aParticles[type];
+            if(!system.m_pParticles || !Re3PixelDeferFlame(type))continue;
+            // Group additive draws by the original raster, without replaying
+            // the stock sprite or maintaining a second animation clock.
+            const int last=system.m_nFinalAnimationFrame;
+            for(int frame=0;frame<=last;frame++){
+                auto* first=system.m_pParticles;
+                while(first && std::min(int(first->m_nCurrentFrame),last)!=frame)first=first->m_pNext;
+                if(!first)continue;
+                WithFlareState(system.m_ppRaster[frame],[&]{
+                    FireBatch batch;
+                    batch.haze=&haze;
+                    // Continue into the ordinary sustained flame plume after
+                    // the animated front expires, even when its slot is reused.
+                    batch.plume=&plumes[1];
+                    batch.origin=TheCamera.GetPosition();
+                    for(auto* q=first;q;q=q->m_pNext)if(std::min(int(q->m_nCurrentFrame),last)==frame)
+                        EmitParticle(batch,*q,system.m_nLifeSpan,now,1.f,std::max(1,last));
+                    batch.flush();
+                });
+            }
+            continue;
+        }
         auto& plume=plumes[slot++];
         plume.advance(now);
         if(!Re3PixelDeferFlame(type))continue;

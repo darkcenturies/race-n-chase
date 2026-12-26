@@ -140,6 +140,9 @@ def patch(engine):
                 Re3PixelUsesSurface() && !Gta2kReferenceFireProfile(psystem->m_Type))
                 Re3PixelSlideFlame(*particle,moveStep);
             ''' + anchor)
+    # Keep animation bounds owned by the renderer, including replacement rasters.
+    anchor = 'void CParticle::ReloadConfig()'
+    edit(path, anchor, 'int Re3PixelRasterCount(RwRaster** frames){return Gta2kParticleRasterCount(frames);}\n' + anchor)
     anchor = 'CSprite::InitSpriteBuffer2D();'
     edit(path, anchor, anchor + '\n\tconst bool smokeClouds = Re3PixelDrawClouds();\n\tif (!smokeClouds) Re3PixelDrawGas();')
     anchor = 'const auto& system=mod_ParticleSystemManager.m_aParticles[type];'

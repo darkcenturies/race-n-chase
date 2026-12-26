@@ -210,6 +210,14 @@ float Re3FixtureCoronaRange(CEntity* entity,float authored,const CVector& positi
     text=one(text,'\tTempBufferVerticesStored = 0;\n\tTempBufferIndicesStored = 0;\n\t\n\tRwRenderStateSet(rwRENDERSTATETEXTURERASTER, (void *)gpWaterRaster);','\tRe3PixelWaterColour(color.red,color.green,color.blue);\n\tTempBufferVerticesStored = 0;\n\tTempBufferIndicesStored = 0;\n\t\n\tRwRenderStateSet(rwRENDERSTATETEXTURERASTER, (void *)gpWaterRaster);')
     files[name]=('#include "PixelHost.h"\n'+text).encode('latin1')
     name='src/renderer/Renderer.cpp';text=files[name].decode('latin1')
+    # The classic sorted list normally contains boats alone. PixelGFX
+    # already consumes its non-boat half before the surface resolve. Populate
+    # it once so wet paint and the vehicle depth enter the same frame.
+    a='if(e->IsVehicle() && ((CVehicle*)e)->IsBoat()){\n\t\t\t\tei.ent = e;'
+    text=one(text,a,a.replace('((CVehicle*)e)->IsBoat()', '(((CVehicle*)e)->IsBoat() || Re3PixelUsesSurface())'))
+    text=one(text,'gSortedVehiclesAndPeds.Init(40);','gSortedVehiclesAndPeds.Init(160);')
+    text=one(text,'gSortedVehiclesAndPeds.InsertSorted(ei);\n\t\t\t}else{',
+             'if(!gSortedVehiclesAndPeds.InsertSorted(ei))RenderOneNonRoad(e);\n\t\t\t}else{')
     text=one(text,'CRenderer::RenderOneBuilding(CEntity *ent, float camdist)\n{','CRenderer::RenderOneBuilding(CEntity *ent, float camdist)\n{\n    if(Re3PixelReplaceBeam(ent))return;\n    Re3PixelSelectWorldEmission(ent);')
     files[name]=('#include "PixelHost.h"\n'+text).encode('latin1')
     if not native_d3d9:return

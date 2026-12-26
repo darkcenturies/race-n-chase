@@ -89,6 +89,8 @@ typedef struct Re3PixelHost {
     uint32_t (*rotating_parts)(Re3PixelRotor*,uint32_t capacity);
     /* Optional world sweep for smoke. Returns contact point and outward normal. */
     uint32_t (*trace)(const float from[3],const float to[3],float result[6]);
+    /* Static world only. A passing vehicle must never become part of the road. */
+    uint32_t (*ground)(float x,float y,float z,float* height);
 } Re3PixelHost;
 /* D3D9 COM interfaces obey their native COM ownership contract. The module
  * retains a device reference while bound and releases it before renderer death.

@@ -418,7 +418,7 @@ uint32_t RotatingParts(Re3PixelRotor* out,uint32_t capacity){
     }
     return n;
 }
-const Re3PixelHost host{sizeof(Re3PixelHost),1,nullptr,Flush,SetDepth,ReleaseCameras,PrepareCamera,CaptureCamera,EndCapture,Log,Triangles,ModelSources,PrepareSpot,CaptureEmission,CaptureMaterials,NearbyActors,RotatingParts,Re3PixelTrace};
+const Re3PixelHost host{sizeof(Re3PixelHost),1,nullptr,Flush,SetDepth,ReleaseCameras,PrepareCamera,CaptureCamera,EndCapture,Log,Triangles,ModelSources,PrepareSpot,CaptureEmission,CaptureMaterials,NearbyActors,RotatingParts,Re3PixelTrace,Re3PixelGround};
 Re3PixelFrame Frame(){
     Re3PixelFrame out{};out.size=sizeof(out);out.version=1;out.native_d3d9=1;out.device=rw::d3d::d3ddevice;out.camera=1;
     if(!Scene.camera || !Scene.camera->getFrame())return out;
