@@ -26,7 +26,6 @@ OMIT = {"concrt140.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll",
 GROUPS = json.loads((HERE / "components.json").read_bytes())
 GROUPS.update({label: [item["path"]] for label, item in additions.EXTRA.items()})
 LAUNCH = {
-    "Race'n'Chase.lnk": "--stock",
     "GTA III Beta Demo.lnk": "--demo",
     "GTA III Beta.lnk": "--story",
 }
@@ -126,7 +125,7 @@ def stage(archive, base, root, work, compiled, player, extra):
         ET.SubElement(manifest, "mod", name=group.split(" / ")[-1])
     save("modloader/Beta HUD/Read Me.txt", HUD_NOTE)
     save("modloader/Manual Reload/Read Me.txt", b"Press R to reload. Toggle Manual Reload in Modifications.\r\n")
-    save("modloader/modloader.ini", additions.preset(compiled[PRESET].read_bytes()))
+    save(DATA + "Beta-defaults.ini", additions.preset(compiled[PRESET].read_bytes()))
     save("Read Me.txt", (SOURCE / "Read Me.txt").read_bytes())
     save("race-n-chase.ini", (SOURCE / "race-n-chase.ini").read_bytes())
     recipes.write(work)

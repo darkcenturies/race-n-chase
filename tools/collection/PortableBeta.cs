@@ -15,7 +15,11 @@ namespace GtaCollection
         static readonly string Ini = Path.Combine(Collection.Root, "modloader", "modloader.ini");
 #else
         static readonly string User = Path.Combine(Collection.Root, "profiles");
+#if RNC_STANDALONE
+        static string Ini { get { return RaceControl.PathBeside(AppDomain.CurrentDomain.BaseDirectory); } }
+#else
         static readonly string Ini = Path.Combine(User, "Beta.ini");
+#endif
 #endif
         internal static bool Active(Edition edition)
         {
@@ -54,7 +58,11 @@ namespace GtaCollection
         static string Child(Edition edition) { return edition.IsBetaStory ? "Story" : "Demo"; }
         static string Key(string profile, string section)
         {
+#if RNC_STANDALONE
+            return "[OpenBeta." + profile + "." + section + "]";
+#else
             return "[Profiles." + profile + "." + section + "]";
+#endif
         }
 
         static IEnumerable<string> Section(IEnumerable<string> lines, string profile, string section)

@@ -2,8 +2,8 @@ Race'n'Chase with Open Beta | Private Windows x64 playtest
 
 Extract to a new writable folder outside classic GTA III.
 Keep re3.exe, modloader.asi, OpenAL32.dll, libmpg123-0.dll and the modloader folder together.
-Choose Race'n'Chase for the classic game, GTA III Beta for Story,
-or GTA III Beta Demo for the E3 demo. Opening re3.exe starts Classic.
+Double-click re3.exe for Classic. The two shortcuts open GTA III Beta
+(Story) and GTA III Beta Demo (the E3 demo).
 PixelGFX starts off in Classic. Turn MSAA off before enabling PixelGFX.
 Select the root folder of your clean classic PC GTA III installation.
 Keep that installation available. The game reads the original files in place
@@ -23,7 +23,22 @@ Set either value to 0 in race-n-chase.ini beside re3.exe to turn it off.
 Open Beta has 53 switches shared across its two shortcuts. Restart when a
 change is marked pending. Canopy Shadows needs City & Roads enabled.
 Saves live in userfiles beside re3.exe. Generated files stay in %LOCALAPPDATA%\Race-n-Chase\Open Beta.
-The modes use separate saves. Menu Colours starts off.
+Classic, Story and Demo have separate saves. Menu Colours starts off.
+
+Custom presets
+Close the game and edit race-n-chase.ini beside re3.exe. [Mods] stores
+your usual selection after first use. Add a section for each separate
+mod list. For example, with a loose folder named modloader\My Sunset
+
+[Preset.City Lights]
+My Sunset=70
+
+Run re3.exe --preset "City Lights" or add those arguments to a shortcut.
+You can also start with an empty preset section and choose mods in the
+game. Normal exit saves edits to that list. Double-clicking re3.exe always
+uses [Mods]. Priorities are 1 to 100. Higher values win. Zero disables a mod.
+Custom presets share Classic saves and controls. Mission and map mods may
+break existing saves. Start a new game and use an empty slot for those mods.
 
 Based on Hezkore's re3 and x87's GTA Extended
 https://github.com/Hezkore/hez-gta-re3

@@ -148,11 +148,42 @@ class StageTest {
             probe.write_text(r"""
 using System;
 using GtaCollection;
+using System.IO;
+using System.Linq;
 class ProfileProbe {
     [STAThread] static int Main(string[] args) {
         return FirstLaunch.Run(args, profile => {
             if (Collection.Root != FirstLaunch.Cache(args)) return 8;
-            if (args[1] != "--session") return 11;
+            if (Array.IndexOf(args, "--session") < 0) return 11;
+            if (profile[1] == "Clean re3" && File.Exists("exercise.txt")) {
+                var game = Collection.CleanEditions.Single(e => e.Engine == "re3");
+                var mods = Collection.Discover(game);
+                var sunset = mods.Single(m => m.Name == "My Sunset");
+                var chosen = Collection.ReadProfile(game, mods, false);
+                var saves = Directory.CreateDirectory("warning-fixtures").FullName;
+                var slot = Path.Combine(saves, "GTA3sf8.b");
+                var map = new Mod { Name="Test City", DropInAssets =
+                    new System.Collections.Generic.Dictionary<string,string> { { "data/Map.IPL", "fixture" } } };
+                File.Delete(slot);
+                if (!ModPresets.ConfirmSaves(saves, new[] { map }, _ => false)) return 16;
+                File.WriteAllText(slot, "keep");
+                if (!ModPresets.ConfirmSaves(saves, mods, _ => false)) return 17;
+                if (ModPresets.ConfirmSaves(saves, new[] { map }, _ => false)) return 18;
+                map.DropInAssets.Clear();
+                map.DropInAssets.Add("data/main.scm", "fixture");
+                string warning = "";
+                if (!ModPresets.ConfirmSaves(saves, new[] { map }, msg => { warning=msg; return true; }) ||
+                    !warning.Contains("Test City") || File.ReadAllText(slot) != "keep") return 19;
+                File.Delete(slot);
+                File.WriteAllText("choice.txt", (RaceControl.Preset ?? "base") + "|" +
+                    chosen.Mods.Contains(sunset.Id) + "|" + sunset.Priority);
+                if (File.Exists("edit.txt")) {
+                    string changed = Path.Combine(Collection.Root, "collection-mod-changes.txt");
+                    File.WriteAllText(changed, "# priority\t" + sunset.Id + "\t83\n# complete\n");
+                    if (!CollectionModProfile.Commit(Collection.Root, game, mods)) return 12;
+                    File.Delete(changed);
+                }
+            }
             System.IO.File.WriteAllText("profile.txt",
                 System.Diagnostics.Process.GetCurrentProcess().Id + "|" + String.Join("|", profile));
             return 0;
@@ -168,7 +199,7 @@ class ProfileProbe {
             (retail / "fixture.dat").write_bytes(b"fixture")
             mods = root / "modloader"
             (mods / ".data").mkdir(parents=True)
-            (mods / "modloader.ini").write_bytes(b"fixture")
+            (mods / ".data/Beta-defaults.ini").write_bytes(b"[Profiles.Beta.IncludeMods]\r\n")
             decoder = mods / ".data/Flac.dll"
             decoder.write_bytes(b"inert")
             asi = root / "modloader.asi"
@@ -192,7 +223,7 @@ ConvertTo-Json -InputObject $links -Compress"""
                 ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", shell], cwd=root))
             self.assertEqual(links, {k: [str(root / "re3.exe"), v] for k, v in LAUNCH.items()})
             profiles = {"--stock": "Clean re3", "--story": "GTA III Beta Story", "--demo": "GTA III Beta"}
-            for target, mode in links.values():
+            for target, mode in [*links.values(), [str(root / "re3.exe"), "--stock"]]:
                 with subprocess.Popen([target, mode, "--test", retail, "play"], cwd=temp) as parent:
                     self.assertEqual(parent.wait(timeout=15), 0)
                     pid, profile = (root / "profile.txt").read_text().split("|", 1)
@@ -208,6 +239,46 @@ ConvertTo-Json -InputObject $links -Compress"""
             self.assertFalse(list((root / ".test").rglob("*.asi")))
             self.assertFalse((root / "re3betamod.ini").exists())
             self.assertTrue((root / "race-n-chase.ini").exists())
+            # Real first launch, discovery, menu commit and next-process readback.
+            control = root / "race-n-chase.ini"
+            self.assertIn("[OpenBeta.Beta.IncludeMods]", control.read_text())
+            self.assertFalse((root / ".test/profiles/Beta.ini").exists())
+            folder = mods / "My Sunset/data"
+            folder.mkdir(parents=True)
+            (folder / "timecyc.dat").write_text("fixture")
+            (root / "exercise.txt").touch()
+            legacy = root / ".test/profiles/Clean re3"
+            legacy.mkdir(parents=True)
+            import hashlib
+            key = "loose-vehicle-" + hashlib.sha256(b"ROOT/MY SUNSET").hexdigest()[:20]
+            (legacy / "enabled-mods.txt").write_text(key + "\n")
+            (legacy / "mod-priorities.txt").write_text(key + "=61\n")
+            control.write_text(control.read_text() +
+                "\n[Preset.City Lights]\n; preserve this\nMy Sunset=72\nAbsent mod=59\n"
+                "\n[Preset.Day]\nMy Sunset=0\n")
+            def launch(*args, expected=0):
+                result = subprocess.call([root / "re3.exe", *args, "--test", retail, "play"],
+                                         cwd=temp, timeout=15)
+                self.assertEqual(result, expected, args)
+                if expected == 0:
+                    return (root / "choice.txt").read_text()
+            self.assertEqual(launch(), "base|True|61")
+            (root / "edit.txt").touch()
+            self.assertEqual(launch("--preset", "City Lights"), "City Lights|True|72")
+            (root / "edit.txt").unlink()
+            self.assertEqual(launch("--preset", "city lights"), "city lights|False|83")
+            self.assertEqual(launch("--preset", "Day"), "Day|False|0")
+            self.assertEqual(launch(), "base|True|61")
+            for text in ("; preserve this", "Absent mod=59", "My Sunset=off,83", "[Mods]", "My Sunset=61"):
+                self.assertIn(text, control.read_text())
+            self.assertNotIn("Active=", control.read_text())
+            self.assertEqual((legacy / "enabled-mods.txt").read_text(), key + "\n")
+            launch("--preset", "Missing", expected=1)
+            launch("--preset", "../Other", expected=1)
+            control.write_text(control.read_text() + "\n[Preset.Bad]\nMy Sunset=101\n[Preset.DAY]\n")
+            launch("--preset", "Bad", expected=1)
+            launch("--preset", "Day", expected=1)
+            self.assertEqual(launch(), "base|True|61")
             asi.write_bytes(b"changed")
             self.assertEqual(subprocess.call([root / "re3.exe", "--stock", "--test", retail, "play"],
                                              cwd=temp, timeout=15), 1)

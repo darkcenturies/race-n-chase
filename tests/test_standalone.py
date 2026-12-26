@@ -34,7 +34,6 @@ class StandaloneTests(unittest.TestCase):
 
     def test_profile_names_match_icon_setup(self):
         self.assertEqual(LAUNCH, {
-            "Race'n'Chase.lnk": "--stock",
             "GTA III Beta Demo.lnk": "--demo",
             "GTA III Beta.lnk": "--story",
         })

@@ -38,11 +38,15 @@ namespace GtaCollection
                 !Paths.Equals(Path.GetFileName(path), "txd.img") && !Paths.Equals(Path.GetFileName(path), "txd.dir");
         }
 
+        internal static bool ChangesWorld(string path)
+        {
+            return Paths.Equals(Path.GetExtension(path), ".scm") || Paths.Equals(Path.GetExtension(path), ".ipl") ||
+                Paths.Equals(Path.GetExtension(path), ".ide") || WorldLists.Contains(Path.GetFileName(path));
+        }
+
         internal static string SaveSuffix(List<Mod> mods)
         {
-            string key = string.Join("\n", mods.Where(mod => mod.DropInAssets.Keys.Any(path =>
-                Paths.Equals(Path.GetExtension(path), ".scm") || Paths.Equals(Path.GetExtension(path), ".ipl") ||
-                Paths.Equals(Path.GetExtension(path), ".ide") || WorldLists.Contains(Path.GetFileName(path))))
+            string key = string.Join("\n", mods.Where(mod => mod.DropInAssets.Keys.Any(ChangesWorld))
                 .Select(mod => mod.Id).OrderBy(id => id, StringComparer.Ordinal));
             if (key.Length == 0) return "";
             using (var hash = SHA256.Create())

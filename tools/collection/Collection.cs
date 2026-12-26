@@ -1083,6 +1083,9 @@ namespace GtaCollection
 
         internal static LaunchProfile ReadProfile(Edition edition, List<Mod> available, bool configure)
         {
+#if RNC_STANDALONE
+            if (edition.IsClean) return ModPresets.Read(edition, available);
+#endif
             var home = available.Where(mod => mod.Scope == "shared" || mod.Scope == edition.Name || mod.Scope == edition.ContentPreset).ToList();
             if (PortableBeta.Active(edition))
                 return PortableBeta.Selection(edition, available, configure);
@@ -1231,6 +1234,9 @@ namespace GtaCollection
                 PortableBeta.Save(edition, selected.Mods, mods);
                 return;
             }
+#if RNC_STANDALONE
+            if (edition.IsClean) { ModPresets.Save(mods, selected, null); return; }
+#endif
             string destination = ProfilePath(edition);
             Directory.CreateDirectory(Path.GetDirectoryName(destination));
             string temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -1360,6 +1366,13 @@ namespace GtaCollection
                              bool vulkan, bool configure, bool stock, string spawnCar, bool prepareOnly,
                              bool delivery)
         {
+#if RNC_STANDALONE
+            if (edition.IsClean && !configure && !DirectBeta.Verify &&
+                !ModPresets.ConfirmSaves(BetaAssets.CheckedPath(AppDomain.CurrentDomain.BaseDirectory, "userfiles/classic"),
+                    enabled, message => MessageBox.Show(message, "Race'n'Chase - Classic saves",
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes))
+                return 0;
+#endif
             string baseline = BasePath(edition.Engine);
             string variant = enabled.Select(mod => mod.GameVariant).FirstOrDefault(value => value.Length > 0) ?? "classic";
             var dropIns = enabled.Where(mod => mod.DropInAssets != null).ToList();
@@ -2184,6 +2197,16 @@ namespace GtaCollection
                     if (direct) mount.Started = true;
                     string ini = edition.Engine + ".ini";
                     string oldIni = Path.Combine(profile, ini);
+#if RNC_STANDALONE
+                    // Mission and map variants must not fork a preset's controls or display settings.
+                    if (edition.IsClean && !DirectBeta.Verify)
+                    {
+                        string shared = Path.Combine(editionProfile, "classic", ini);
+                        Directory.CreateDirectory(Path.GetDirectoryName(shared));
+                        if (!File.Exists(shared) && File.Exists(oldIni)) File.Copy(oldIni, shared);
+                        oldIni = shared;
+                    }
+#endif
                     string sessionIni = Path.Combine(scratch, ini);
 #if INTEGRATED_BETA
                     if (DirectBeta.Verify)

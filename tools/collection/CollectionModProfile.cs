@@ -549,8 +549,18 @@ namespace GtaCollection
                 pack.Expand(candidate.Mods, previous.Mods);
             if (!preview)
             {
-                Collection.SaveProfile(edition, available, candidate);
-                if (updated.Count > 0) ModPriorities.SaveChanges(edition, updated);
+#if RNC_STANDALONE
+                if (edition.IsClean)
+                {
+                    Collection.Resolve(edition, available, candidate.Mods);
+                    ModPresets.Save(available, candidate, updated);
+                }
+                else
+#endif
+                {
+                    Collection.SaveProfile(edition, available, candidate);
+                    if (updated.Count > 0) ModPriorities.SaveChanges(edition, updated);
+                }
                 foreach (var edit in updated) edit.Key.Priority = edit.Value;
             }
             return candidate;

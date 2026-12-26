@@ -45,7 +45,11 @@ namespace GtaCollection
 
         internal static void Write(string root, string section, string key, string value)
         {
-            string path = Ensure(root);
+            WriteFile(Ensure(root), section, key, value);
+        }
+
+        static void WriteFile(string path, string section, string key, string value)
+        {
             var lines = File.ReadAllLines(path).ToList();
             int header = lines.FindIndex(line => line.Trim().Equals("[" + section + "]", StringComparison.OrdinalIgnoreCase));
             if (header < 0)
@@ -89,7 +93,7 @@ namespace GtaCollection
                 if (String.IsNullOrWhiteSpace(previous))
                 {
                     string migrated = ReadLegacyPath(legacy);
-                    if (!String.IsNullOrWhiteSpace(migrated)) Write(root, "Game", "DataPath", migrated);
+                    if (!String.IsNullOrWhiteSpace(migrated)) WriteFile(path, "Game", "DataPath", migrated);
                 }
             }
             return path;
@@ -137,7 +141,67 @@ namespace GtaCollection
             return String.Join("\r\n", lines);
         }
 
-        static void Save(string path, List<string> lines)
+        // This selection lasts only for the current process. The default has no preset.
+        internal static string Preset { get; private set; }
+
+        internal static void CheckName(string name)
+        {
+            // Preset names cross the command line to the child process.
+            if (String.IsNullOrEmpty(name) || name.Length > 48 || name != name.Trim() ||
+                !name.All(c => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                               (c >= '0' && c <= '9') || c == ' ' || c == '_' || c == '-'))
+                throw new InvalidDataException("Use 1-48 letters A-Z, digits, spaces, - or _ for the preset name.");
+        }
+
+        internal static string Header(string name) { return "[Preset." + name + "]"; }
+
+        internal static string Select(string root, string name)
+        {
+            CheckName(name);
+            Preset = null;
+            if (name.Equals("Story", StringComparison.OrdinalIgnoreCase)) return "--story";
+            if (name.Equals("Demo", StringComparison.OrdinalIgnoreCase)) return "--demo";
+            if (!name.Equals("Classic", StringComparison.OrdinalIgnoreCase))
+            {
+                var found = File.ReadAllLines(Ensure(root)).Select(s => s.Trim())
+                    .Where(s => s.Equals(Header(name), StringComparison.OrdinalIgnoreCase)).ToList();
+                if (found.Count != 1)
+                    throw new InvalidDataException("Expected exactly one " + Header(name) + " in " + FileName);
+                Preset = name;
+            }
+            return "--stock";
+        }
+
+        // Import a pre-preset installation once. Thereafter the package INI
+        // is authoritative, even if an older cache is still present.
+        internal static void ImportBeta(string root, string legacy)
+        {
+            string path = Ensure(root);
+            var lines = File.ReadAllLines(path).ToList();
+            if (lines.Any(l => l.Trim().Equals("[OpenBeta.Beta.IncludeMods]", StringComparison.OrdinalIgnoreCase))) return;
+            if (lines.Any(l => l.TrimStart().StartsWith("[OpenBeta.Beta.", StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException("Missing [OpenBeta.Beta.IncludeMods] in " + FileName);
+            string source = BetaAssets.CheckedPath(root, "modloader/.data/Beta-defaults.ini");
+            if (File.Exists(legacy))
+            {
+                string hash = FirstLaunch.Hash(legacy);
+                if (hash != "9b8aa2772cee02611dbc1cedecc169d65ab3942b5d096d7e5102cda921a7c4c1" &&
+                    hash != "1f7b14159bbc361920225f9f023744b9d61c884ac959ce8b93f9ba7c4962d226")
+                    source = legacy;
+            }
+            lines.Add("");
+            foreach (string row in File.ReadAllLines(source))
+            {
+                string key = row.Trim();
+                if (key.StartsWith("[") && !key.StartsWith("[Profiles.", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Unexpected legacy Beta section " + key);
+                lines.Add(key.StartsWith("[Profiles.", StringComparison.OrdinalIgnoreCase)
+                    ? "[OpenBeta." + key.Substring(10) : row);
+            }
+            Save(path, lines);
+        }
+
+        internal static void Save(string path, List<string> lines)
         {
             string pending = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try

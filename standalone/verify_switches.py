@@ -82,7 +82,7 @@ def _disabled(preset, members):
     include = False
     for line in preset.decode("utf-8-sig").splitlines(keepends=True):
         if line.startswith("["):
-            include = line.strip() in ("[Profiles.Beta.IncludeMods]", "[Profiles.Story.IncludeMods]")
+            include = line.strip() in ("[OpenBeta.Beta.IncludeMods]", "[OpenBeta.Story.IncludeMods]")
         key = line.strip().split("=")[0]
         if include and key in members:
             removed.add(key)
@@ -96,8 +96,8 @@ def verify_restarts(root: Path, launch):
     """Check all pending components as a group across two new launches per profile."""
     root = root.resolve(strict=True)
     scratch = root / ".test"
-    ini = scratch / "profiles/Beta.ini"
-    preset = (root / "modloader/modloader.ini").read_bytes()
+    ini = root / "race-n-chase.ini"
+    shipped = (root / "modloader/.data/Beta-defaults.ini").read_bytes().replace(b"[Profiles.", b"[OpenBeta.")
     baseline = {}
     pids = set()
 
@@ -122,8 +122,10 @@ def verify_restarts(root: Path, launch):
         run(mode, True)
     require(baseline["story"] == baseline["demo"], "Beta shortcuts resolved different switches")
     members = baseline["story"][3]
-    require(ini.resolve(strict=True) == ini and ini.stat().st_nlink == 1 and ini.read_bytes() == preset,
-            "Expected an isolated .test cache with the unmodified packaged preset")
+    preset = ini.read_bytes()
+    require(ini.resolve(strict=True) == ini and ini.stat().st_nlink == 1 and
+            shipped.splitlines() == preset[preset.find(b"[OpenBeta."):].splitlines()[:len(shipped.splitlines())],
+            "Expected an isolated copy with the unmodified packaged preset")
     disabled = _disabled(preset, members)
     try:
         ini.write_bytes(disabled)

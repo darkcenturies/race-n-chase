@@ -17,13 +17,13 @@ namespace GtaCollection
     {
         static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
         static readonly string Mods = Path.Combine(Root, "modloader");
-        static readonly string[] Links = { "Race'n'Chase.lnk", "GTA III Beta Demo.lnk", "GTA III Beta.lnk" };
-        static readonly string[] Modes = { "--stock", "--demo", "--story" };
+        static readonly string[] Links = { "GTA III Beta Demo.lnk", "GTA III Beta.lnk" };
+        static readonly string[] Modes = { "--demo", "--story" };
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
         static extern bool CreateHardLink(string link, string existing, IntPtr reserved);
 
-        static string Hash(string path)
+        internal static string Hash(string path)
         {
             using (var file = File.OpenRead(path))
             using (var sha = SHA256.Create())
@@ -32,7 +32,7 @@ namespace GtaCollection
 
         static void SetIcons()
         {
-            // Explorer caches an absolute icon path. Refresh only our three local links.
+            // Explorer caches an absolute icon path. Refresh only the two Beta links.
             try
             {
                 dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
@@ -197,13 +197,19 @@ namespace GtaCollection
 
         static bool TestMode(string[] args)
         {
-            return args.Length == 4 && (args[1] == "--test" ||
-                (args[1] == "--session" && args[2] == "--test"));
+            int offset = args.Length == 0 || args[0] == "--test" ? 0 : args[0] == "--preset" ? 2 : 1;
+            return args.Length == offset + 3 && (args[offset] == "--test" ||
+                (args[offset] == "--session" && args[offset + 1] == "--test"));
         }
 
         public static string Cache(string[] args)
         {
-            return TestMode(args) ? BetaAssets.CheckedPath(Root, ".test") :
+            return CacheFor(TestMode(args));
+        }
+
+        static string CacheFor(bool test)
+        {
+            return test ? BetaAssets.CheckedPath(Root, ".test") :
                 BetaAssets.CheckedPath(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                                        "Race-n-Chase/Open Beta");
         }
@@ -211,17 +217,26 @@ namespace GtaCollection
         public static int Run(string[] args, Func<string[], int> play)
         {
             Directory.SetCurrentDirectory(Root);
-            string mode = args.Length == 0 ? "--stock" : args[0];
             bool test = TestMode(args);
+            if (args.Length == 0 || args[0] == "--test")
+                args = new[] { "--stock" }.Concat(args).ToArray();
+            string mode = args[0];
+            string name = null;
+            if (mode == "--preset" && args.Length >= 2)
+            {
+                name = args[1];
+                args = args.Skip(1).ToArray();
+            }
             bool session = args.Length >= 2 && args[1] == "--session";
             string cache = null;
             try
             {
                 if (mode == "--icons" && args.Length == 1) { SetIcons(); return 0; }
-                if (!Modes.Contains(mode) || (args.Length > 1 && !test && !(session && args.Length == 2)) ||
+                if (mode == "--preset") RaceControl.CheckName(name);
+                if ((!Modes.Contains(mode) && mode != "--preset" && mode != "--stock") || (args.Length > 1 && !test && !(session && args.Length == 2)) ||
                     (test && !new[] { "play", "verify", "prepare" }.Contains(args[3])))
-                    throw new ArgumentException("Choose a game shortcut.");
-                cache = Cache(args);
+                    throw new ArgumentException("Open re3.exe or use --preset followed by the preset name.");
+                cache = CacheFor(test);
                 Directory.CreateDirectory(cache);
                 Plain(cache);
                 BetaAssets.CheckedPath(cache, "session.lock");
@@ -244,6 +259,7 @@ namespace GtaCollection
                         // against the same recipe snapshot used for reconstruction.
                         string profiles = BetaAssets.CheckedPath(cache, "profiles");
                         Directory.CreateDirectory(profiles);
+                        if (name != null) mode = RaceControl.Select(Root, name);
                         string supplied = test ? Environment.GetEnvironmentVariable("RNC_TEST_ORIGINAL") ??
                             File.ReadAllText(BetaAssets.CheckedPath(profiles, "GTA III.path")).Trim() : null;
                         var recipes = BetaAssets.LoadRecipes();
@@ -255,7 +271,8 @@ namespace GtaCollection
 
                 // All profiles start the same game executable, including Classic.
                 // Keep user-supplied paths out of the command line.
-                var start = new ProcessStartInfo(engine, mode + " --session" + (test ? " --test " + args[3] : "")) {
+                string command = mode == "--preset" ? "--preset \"" + name + "\"" : mode;
+                var start = new ProcessStartInfo(engine, command + " --session" + (test ? " --test " + args[3] : "")) {
                     WorkingDirectory = Root, UseShellExecute = false
                 };
                 if (test) start.EnvironmentVariables["RNC_TEST_ORIGINAL"] = Path.GetFullPath(args[2]);
@@ -288,10 +305,7 @@ namespace GtaCollection
             string ini = BetaAssets.CheckedPath(profiles, "Beta.ini");
             // An interrupted December tester setup left its untouched default preset behind.
             // Preserve settings whenever the user has edited them.
-            if (!File.Exists(ini) ||
-                Hash(ini) == "9b8aa2772cee02611dbc1cedecc169d65ab3942b5d096d7e5102cda921a7c4c1" ||
-                Hash(ini) == "1f7b14159bbc361920225f9f023744b9d61c884ac959ce8b93f9ba7c4962d226")
-                File.Copy(BetaAssets.CheckedPath(Root, "modloader/modloader.ini"), ini, true);
+            RaceControl.ImportBeta(Root, ini);
             Stage(cache, map);
             BetaAssets.Build(cache, original, cache, Root, recipes);
             string profile = mode == "--stock" ? "Clean re3" :

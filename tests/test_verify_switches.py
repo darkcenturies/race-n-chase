@@ -11,18 +11,17 @@ class RestartTest(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
-        self.ini = self.root / ".test/profiles/Beta.ini"
-        self.ini.parent.mkdir(parents=True)
-        shipped = self.root / "modloader/modloader.ini"
-        shipped.parent.mkdir()
+        self.ini = self.root / "race-n-chase.ini"
+        shipped = self.root / "modloader/.data/Beta-defaults.ini"
+        shipped.parent.mkdir(parents=True)
         self.keys = [f"row{i}" for i in range(53)]
         self.members = dict(zip(self.keys, self.keys))
         self.members["additional"] = self.keys[-1]
         self.members.update({f"pack{i}": self.keys[-1] for i in range(75)})
         self.members.update({f"live{i}": self.keys[0] for i in range(3)})
-        self.preset = ("[Profiles.Beta.IncludeMods]\r\n" + "\r\n".join(self.members) +
-                       "\r\n[Profiles.Beta.KnownFolders]\r\nadditional\r\n").encode()
-        shipped.write_bytes(self.preset)
+        self.preset = ("[OpenBeta.Beta.IncludeMods]\r\n" + "\r\n".join(self.members) +
+                       "\r\n[OpenBeta.Beta.KnownFolders]\r\nadditional\r\n").encode()
+        shipped.write_bytes(self.preset.replace(b"[OpenBeta.", b"[Profiles."))
         self.ini.write_bytes(self.preset)
         self.calls = []
         self.fault = None
@@ -32,8 +31,8 @@ class RestartTest(unittest.TestCase):
         folder = self.root / ".test/.cache/Beta" / mode.title()
         folder.mkdir(parents=True, exist_ok=True)
         pid = len(self.calls)
-        active = self.ini.read_text().split("[Profiles.Beta.KnownFolders]")[0].splitlines()[1:]
-        self.assertIn("[Profiles.Beta.KnownFolders]\nadditional\n", self.ini.read_text())
+        active = self.ini.read_text().split("[OpenBeta.Beta.KnownFolders]")[0].splitlines()[1:]
+        self.assertIn("[OpenBeta.Beta.KnownFolders]\nadditional\n", self.ini.read_text())
         (folder / "collection-mod-catalog.txt").write_text("".join(
             f"mod\t{key}\t{int(key in active)}\tName\n" for key in self.keys))
         if self.fault == "partial" and pid == 4:

@@ -1,6 +1,6 @@
 # Race'n'Chase
 
-**Race'n'Chase** is a Windows x64 modding framework for classic *Grand Theft Auto III*. It combines [Hezkore’s re3][hez] and [x87’s GTA Extended][extended]. The classic shortcut starts with no mods selected. Classic lists the Open Beta mods and PixelGFX. To use PixelGFX, turn MSAA off and enable PixelGFX in Modifications. It keeps Extended controls and **Options → Mod Loader → Modifications** available, with separate settings and saves. Add your own mod folders under **modloader** and enable them in the game.
+**Race'n'Chase** is a Windows x64 modding framework for classic *Grand Theft Auto III*. It combines [Hezkore’s re3][hez] and [x87’s GTA Extended][extended]. Open **re3.exe** for Classic. It starts with no mods selected. Classic lists the Open Beta mods and PixelGFX. To use PixelGFX, turn MSAA off and enable PixelGFX in Modifications. It keeps Extended controls and **Options → Mod Loader → Modifications** available, with separate settings and saves. Add your own mod folders under **modloader** and enable them in the game.
 
 The first phase of our rollout pairs Race'n'Chase with the **Open Beta** modpack. We plan to follow it with **Open Alpha** and **expansions for GTA III**, all built on the same framework.
 
@@ -10,11 +10,22 @@ I encourage **re3 modders** to adopt Race'n'Chase as a shared base for new mods 
 
 Open Beta recreates earlier versions of Liberty City from footage, screenshots and community work. Our map builds on [Alex Moreau’s GTA 3 E3 2001 Edition 2.0][alex] and incorporates Portland scenery and pedestrians from [GTA3D’s *Back to the Streets*][gta3d]. Our own additions include maps, characters, scripts and interpretations of unfinished ideas.
 
+## One profile and named presets
+
+Double-click **re3.exe** for your usual Classic setup. The only supplied shortcuts are **GTA III Beta** and **GTA III Beta Demo**. Close the game before editing **race-n-chase.ini** next to the executable. After the first Classic launch, `[Mods]` holds your usual choices. To make a separate mod list, add a section like this one.
+
+```ini
+[Preset.City Lights]
+My Sunset=70
+```
+
+With a folder called **modloader/My Sunset**, launch `re3.exe --preset "City Lights"`. Or leave the section empty, launch it and use **Options → Mod Loader → Modifications**. Changes on normal exit apply to the list you opened. You can copy a section under another name or remove just that section. Presets share Classic controls, graphics and save slots. Use a new game and an empty slot when changing missions or map definitions. See [preset syntax and upgrades](docs/BUILDING.md#mod-presets).
+
 ## Your first standalone mod
 
 1. Close the game. Create `modloader/My Sunset/data/` in the standalone folder. Leave the original game and the loader's private files untouched.
 2. Copy your own GTA III `data/timecyc.dat` into that folder. Edit the copy in a text editor. For a visible test, change the sky colour for one time and weather combination, preserving the number of columns.
-3. Open **Race'n'Chase → Options → Mod Loader → Modifications**. Enable **My Sunset**, quit normally and restart. Disable other timecycle mods for this test.
+3. Open **re3.exe → Options → Mod Loader → Modifications**. Enable **My Sunset**, quit normally and restart. Disable other timecycle mods for this test.
 4. Compare the same place, hour and weather with the mod enabled and disabled. To uninstall, close the game and remove only `modloader/My Sunset/`.
 
 A loose data replacement needs no compiler. For changes to engine behaviour, see the [source build guide](docs/BUILDING.md).
