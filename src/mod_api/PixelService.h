@@ -23,7 +23,7 @@ typedef struct Re3PixelFrame {
     float wake_position[3];
 } Re3PixelFrame;
 enum {
-    RE3_WAKE_FOOT = 1, RE3_WAKE_VEHICLE = 2,
+    RE3_WAKE_FOOT = 1, RE3_WAKE_VEHICLE = 2, RE3_WAKE_AIRCRAFT = 3,
     RE3_PIXEL_FOG = 1, RE3_PIXEL_RAIN = 2, RE3_PIXEL_SHELTER = 4,
     RE3_PIXEL_HANDLES_FOG = 24, RE3_PIXEL_HANDLES_RAIN = 25
 };
@@ -43,6 +43,7 @@ typedef struct Re3PixelMaterialCapture {
     float ambient_gain;
 } Re3PixelMaterialCapture;
 /* World-space snapshot. id includes the pool generation and kind (RE3_WAKE_*).
+ * Airliners report the wing midpoint and full nav-light span.
  * Axes are model right and forward. Dimensions are full metres, velocity m/s. */
 typedef struct Re3PixelActor {
     uint32_t id,kind;
@@ -70,7 +71,7 @@ typedef struct Re3PixelHost {
     /* Borrowed D3D9 target; draws only authored visible window-light overlays. */
     uint32_t (*capture_emission)(void*,void* target);
     uint32_t (*capture_materials)(void*,const Re3PixelMaterialCapture*);
-    /* Optional engine-thread query. Nearest first, up to 64 within 80 m.
+    /* Optional engine-thread query. Nearest first, up to 64 within 80 m (420 m for airliners).
      * Includes the player on equal terms. Seated peds share their vehicle. Caller owns output. */
     uint32_t (*actors)(Re3PixelActor*,uint32_t capacity);
 } Re3PixelHost;

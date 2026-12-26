@@ -291,7 +291,8 @@ uint32_t NearbyActors(Re3PixelActor* out,uint32_t capacity){
     uint32_t count=0;
     auto consider=[&](CPhysical* entity,uint32_t ref,uint32_t kind){
         const float d=(entity->GetPosition()-eye).MagnitudeSqr();
-        if(!(d<=80.f*80.f) || (count==capacity && d>=nearest[count-1].distance2))return;
+        const float range=kind==RE3_WAKE_AIRCRAFT?420.f:80.f;
+        if(!(d<=range*range) || (count==capacity && d>=nearest[count-1].distance2))return;
         if(count<capacity)++count;
         uint32_t i=count-1;
         while(i && d<nearest[i-1].distance2){nearest[i]=nearest[i-1];--i;}
@@ -301,7 +302,7 @@ uint32_t NearbyActors(Re3PixelActor* out,uint32_t capacity){
         for(int i=0;i<pool->GetSize();++i){
             auto* car=pool->GetSlot(i);
             if(car)
-                consider(car,pool->GetIndex(car),RE3_WAKE_VEHICLE);
+                consider(car,pool->GetIndex(car),car->GetModelIndex()==MI_AIRTRAIN?RE3_WAKE_AIRCRAFT:RE3_WAKE_VEHICLE);
         }
     }
     if(auto* pool=CPools::GetPedPool()){
@@ -327,6 +328,18 @@ uint32_t NearbyActors(Re3PixelActor* out,uint32_t capacity){
         }
         out[i]={entry.id,entry.kind,{p.x,p.y,p.z},{v.x,v.y,v.z},
                 {right.x,right.y,right.z},{forward.x,forward.y,forward.z},size.x,size.y,size.z};
+        if(entry.kind==RE3_WAKE_AIRCRAFT){
+            // Only the jumbo has actual wings. The two Dodos in this set
+            // retain light dummies on deleted geometry.
+            auto* model=static_cast<CVehicleModelInfo*>(CModelInfo::GetModelInfo(MI_AIRTRAIN));
+            const CVector tip=model->m_positions[PLANE_POS_LIGHT_RIGHT];
+            const CVector centre=entity->GetMatrix()*CVector(0,tip.y,tip.z);
+            auto& a=out[i];
+            a.position[0]=centre.x;a.position[1]=centre.y;a.position[2]=centre.z;
+            a.width=2.f*std::abs(tip.x);
+            // Plane.cpp stores path speed divided by 60 instead of 50.
+            for(auto& speed:a.velocity)speed*=60.f/GAME_SPEED_TO_METERS_PER_SECOND;
+        }
         if(entry.kind==RE3_WAKE_VEHICLE && entity->GetModelIndex()>=0){
             const auto* model=entity->GetColModel();
             if(!model || !model->spheres)continue;
