@@ -107,6 +107,8 @@ Your usual list and every custom preset share controls and the eight slots in `u
 
 Close the game before moving saves. To back up, copy the mode folder and `race-n-chase.ini` somewhere safe. Slot 1 is `GTA3sf1.b`. Keep `GTA3sf1.b.darkel` with it if present for Darkel progress. To free a slot, move its files out of the folder. To restore it, preserve any newer progress first and copy the matching files back to the same mode folder.
 
+On the next launch of a mode, an interrupted older session returns its saves to the recorded profile. If ownership is unclear or that profile already has saves, look in `%LOCALAPPDATA%\Race-n-Chase\Open Beta\Recovered` for the preserved session.
+
 ### Interface checks
 
 Basic Fonts and Beta HUD start off across all three modes.

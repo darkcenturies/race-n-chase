@@ -687,24 +687,6 @@ namespace GtaCollection
 #endif
         }
 
-        static void RecoverStandalonePlay(string play, string profileSaves)
-        {
-            if (!Directory.Exists(play)) return;
-            string leftover = Path.Combine(play, "userfiles");
-            string classic = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "userfiles", "classic");
-            if (Directory.Exists(leftover))
-            {
-                string dest = Directory.Exists(classic) || Directory.Exists(profileSaves) ? profileSaves : classic;
-                if (!Directory.Exists(dest))
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(dest));
-                    Directory.Move(leftover, dest);
-                }
-            }
-            if (!Directory.Exists(leftover))
-                Directory.Delete(play, true);
-        }
-
         static void StageRuntime(Dictionary<string, string> files, string runtime, string engine)
         {
             string library = Path.Combine(Root, "modloader");
@@ -1508,6 +1490,9 @@ namespace GtaCollection
 #endif
             string modProfile = delivery ? Path.GetDirectoryName(ProfilePath(edition)) : editionProfile;
             string profile = Path.Combine(editionProfile, variant);
+#if RNC_STANDALONE
+            BetaSession.CheckProfile(profile);
+#endif
             Directory.CreateDirectory(profile);
             if (delivery) Directory.CreateDirectory(modProfile);
 #if PORTABLE_BETA
@@ -1608,13 +1593,11 @@ namespace GtaCollection
             {
 #if PORTABLE_BETA
                 BetaSession.Recover(legacy, editionProfile);
-#else
-#if RNC_STANDALONE
-                RecoverStandalonePlay(legacy, Path.Combine(profile, "userfiles"));
+#elif RNC_STANDALONE
+                BetaSession.RecoverPlay(legacy, editionProfile);
 #else
                 if (Directory.Exists(legacy))
                     throw new InvalidOperationException("An interrupted session still has local files at " + legacy);
-#endif
 #endif
                 var files = new Dictionary<string, string>(Paths);
 #if !PORTABLE_BETA

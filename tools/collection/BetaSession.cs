@@ -71,10 +71,29 @@ namespace GtaCollection
             }
         }
 
+        static void RejectLink(string path)
+        {
+            FileAttributes attributes;
+            try { attributes = File.GetAttributes(path); }
+            catch (FileNotFoundException) { return; }
+            catch (DirectoryNotFoundException) { return; }
+            if ((attributes & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Cannot recover through a link: " + path);
+        }
+
+        internal static void CheckProfile(string profile)
+        {
+            string edition = Path.GetDirectoryName(profile);
+            RejectLink(Path.GetDirectoryName(edition));
+            RejectLink(edition);
+            RejectLink(profile);
+        }
+
         static void Preserve(string session)
         {
             // Older builds did not record the save variant. Never guess or overwrite.
             string root = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(session)), "Recovered");
+            RejectLink(root);
             Directory.CreateDirectory(root);
             Directory.Move(session, Path.Combine(root, Path.GetFileName(session) + "-" + Guid.NewGuid().ToString("N")));
         }
@@ -84,6 +103,24 @@ namespace GtaCollection
             if (!Directory.Exists(session)) return;
             CheckTree(session);
             RecoverChecked(session, edition, false);
+        }
+
+        // Standalone now runs in place. Only older players used .play, and
+        // some left no owner record. Discard disposable files only when idle.
+        internal static void RecoverPlay(string session, string edition)
+        {
+            RejectLink(Path.GetDirectoryName(session));
+            if (!Directory.Exists(session)) return;
+            CheckTree(session);
+            string saves = Path.Combine(session, "userfiles");
+            if (File.Exists(Path.Combine(session, Owner)) || Directory.Exists(saves)
+                || File.Exists(saves) || File.Exists(Path.Combine(session, "re3.ini")))
+            {
+                RecoverChecked(session, edition, false);
+                return;
+            }
+            CheckIdle(session);
+            Directory.Delete(session, true);
         }
 
         // A linked mount can survive an interrupted session. Only release the
@@ -101,22 +138,25 @@ namespace GtaCollection
                 return;
             }
             string original = Path.Combine(edition, lines[1]);
-            if (!Directory.Exists(original) || (File.GetAttributes(original) & FileAttributes.ReparsePoint) != 0)
+            CheckProfile(original);
+            string saves = Path.Combine(session, "userfiles");
+            if (!Directory.Exists(original) || File.Exists(saves))
             {
                 Preserve(session);
                 return;
             }
-            string saves = Path.Combine(session, "userfiles");
             string target = Path.Combine(original, "userfiles");
+            string ini = Path.Combine(session, "re3.ini");
+            string dest = Path.Combine(original, "re3.ini");
+            RejectLink(dest);
             if (Directory.Exists(saves))
             {
+                RejectLink(target);
                 if (Directory.Exists(target) || File.Exists(target)) { Preserve(session); return; }
                 Directory.Move(saves, target);
             }
-            string ini = Path.Combine(session, "re3.ini");
             if (File.Exists(ini))
             {
-                string dest = Path.Combine(original, "re3.ini");
                 if (Stamp(original) != stamp || new FileInfo(ini).Length == 0)
                 {
                     Preserve(session);

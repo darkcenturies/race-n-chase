@@ -41,11 +41,11 @@ class InPlaceLaunchTests(unittest.TestCase):
 
     def test_standalone_reads_originals_in_place(self):
         launcher = (ROOT / "tools/collection/Collection.cs").read_text(encoding="utf-8")
-        self.assertIn("RecoverStandalonePlay(legacy", launcher)
+        self.assertIn("BetaSession.RecoverPlay(legacy, editionProfile);", launcher)
         self.assertIn('GTA_COLLECTION_CACHE', launcher)
         self.assertIn('GTA_COLLECTION_USERFILES', launcher)
         self.assertIn('delivery ? "demo" : "story"', launcher)
-        self.assertIn("if (!Directory.Exists(leftover))", launcher)
+        self.assertIn("if (direct) BetaSession.Remember(scratch, profile);", launcher)
         self.assertIn("Classic reads the prepared cache and DataPath in place.", launcher)
         self.assertIn("File.Copy(configSource, stagedConfig, true);", launcher)
         self.assertIn("StageInPlaceLoader(scratch, enabled, availablePixel != null);", launcher)
