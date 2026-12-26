@@ -11,6 +11,7 @@ def clean(source):
 def patch(files):
     for name in ('FireHost.cpp','FireHost.h','FireService.h'):
         files['src/extras/'+name]=(ROOT/'src/mod_api'/name).read_bytes()
+    files['src/extras/PixelFire.h']=(ROOT/'src/source/PixelFire.h').read_bytes()
     files['src/extras/ParticleDrawOrder.h']=(ROOT/'src/source/ParticleDrawOrder.h').read_bytes()
     for path in ('src/objects/Object.cpp','src/renderer/Coronas.cpp','src/core/Fire.cpp','src/weapons/Explosion.cpp'):
         source=patch_gta3d_behavior(path.rsplit('/',1)[-1],files[path].decode('latin1'))
@@ -25,6 +26,15 @@ def patch(files):
         files[path]=clean(source).encode('latin1')
     path='src/renderer/Particle.cpp'
     source=files[path].decode('latin1')
+    anchor = 'CParticle gParticleArray[MAX_PARTICLES_ON_SCREEN];'
+    source=once(source, anchor, anchor + '''
+#include "PixelFire.h"
+pixel_fire::Source& FireSource(const CParticle& p)
+{
+    static pixel_fire::Source sources[MAX_PARTICLES_ON_SCREEN]{};
+    return sources[&p - gParticleArray];
+}
+''')
     # The clean environment capability already extended the native table.
     source=once(source,'\t\t\tcase PARTICLE_BLOOD_SPLASH:\n\t\t\tcase PARTICLE_TEST:\n','\t\t\tcase PARTICLE_TEST:\n')
     source=patch_gta3d_behavior('Particle.cpp',source)

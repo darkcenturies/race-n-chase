@@ -300,6 +300,8 @@ def prepare(cache, engine, librw, ancestor, output, *, collection_host=False, in
             from tools.collection.beta_details import patch as patch_details
             patch_details(engine_root, cache)
             patch_press(engine_root)
+            from tools.collection.pixel_fire import patch as patch_fire
+            patch_fire(engine_root)
             from tools.collection.save_slots import patch as patch_save_slots
             patch_save_slots(engine_root)
             if integrated_beta:

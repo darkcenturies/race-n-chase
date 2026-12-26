@@ -18,6 +18,9 @@
 #include "Camera.h"
 #include "World.h"
 #include "PointLights.h"
+#include "PixelHost.h"
+#include "PixelFire.h"
+#include "Sprite.h"
 #include "Shadows.h"
 #include "Coronas.h"
 #include "Explosion.h"
@@ -218,7 +221,17 @@ void Re3FireReloadCollectionBanks(void (*reloadTextures)()){
 void Re3FireBeforeReload(){for(uint32_t i=0;i<MAX_PARTICLES;++i)Bind(nullptr,i,nullptr,0);}
 void Re3FireAfterReload(){if(ready)Gta2kInitReferenceFireRasters(mod_ParticleSystemManager.m_aParticles);}
 int Gta2kReferenceFireRasterCount(const void* frames){for(uint32_t type=0;type<MAX_PARTICLES;++type)if(lengths[type] && frames==bindings[type].data())return lengths[type];return 0;}
-void Gta2kPrepareReferenceFireParticle(tParticleType type,CParticle* p){if(const auto* api=Service()){auto value=Copy(type,p);api->prepare(api->user,Host(),&value);Apply(p,value);}}
+pixel_fire::Source& FireSource(const CParticle&);
+namespace {
+using pixel_fire::Source;
+void JetLights();
+}
+
+void Gta2kPrepareReferenceFireParticle(tParticleType type,CParticle* p){
+    // Reset on every native pool allocation, including reuse after reload.
+    FireSource(*p) = type == PARTICLE_FIREBALL ? Source::Jet : Source::Open;
+    if(const auto* api=Service()){auto value=Copy(type,p);api->prepare(api->user,Host(),&value);Apply(p,value);}
+}
 bool Gta2kReferenceFireProfile(tParticleType type){const auto* api=Service();return api && api->profile(api->user,type);}
 bool Gta2kReferenceFireSolid(tParticleType type){const auto* api=Service();return api && api->solid(api->user,type);}
 int Gta2kFireRenderIntensity(tParticleType type,int intensity,int alpha){const auto* api=Service();return api?api->intensity(api->user,type,intensity,alpha):intensity;}
@@ -228,7 +241,7 @@ void Gta2kStartReferenceExplosion(unsigned id,const CVector& position,unsigned d
  if(const auto* api=Service()){const auto point=Point(position);api->start_explosion(api->user,Host(),offset/sizeof(CExplosion),&point,CTimer::GetTimeInMilliseconds(),delay);}
 }
 void Gta2kUpdateReferenceExplosionFlares(){Update(1);}
-void Gta2kReferenceFlameJetLights(){Update(2);}
+void Gta2kReferenceFlameJetLights(){Update(2); JetLights();}
 void Gta2kUpdateFlyingPartTrails(){Update(0);}
 bool Gta2kReferenceFireLight(const CVector& position,float strength,float flicker){const auto* api=Service();const auto point=Point(position);return api && api->fire_light(api->user,Host(),&point,strength,flicker);}
 #ifdef RW_D3D11
@@ -291,3 +304,180 @@ void Re3FireWeaponBlast(int type,const CVector& position,const RwRGBA& medium,co
  if(const auto* api=Service()){const auto point=Point(position);const Re3FireColour a{medium.red,medium.green,medium.blue,medium.alpha},b{flash.red,flash.green,flash.blue,flash.alpha};api->weapon_blast(api->user,Host(),type==EXPLOSION_MINE?1u:0u,&point,Distance(position,TheCamera.GetPosition()),&a,&b);}
 }
 void Re3FireVehicleLight(const CVector& position){if(const auto* api=Service()){const auto point=Point(position);api->vehicle_light(api->user,Host(),&point,CTimer::GetTimeInMilliseconds());}}
+
+namespace {
+bool PixelLights()
+{
+    return Re3PixelUsesSurface() && !Gta2kReferenceExplosionLightEnabled();
+}
+
+void SubmitFire(const CVector& origin, const pixel_fire::Light& light)
+{
+    if (light.red <= 0.f) return;
+    CPointLights::AddLight(CPointLights::LIGHT_POINT, origin + CVector(0,0,light.height),
+        CVector(0,0,0), light.radius, light.red, light.green, light.blue, CPointLights::FOG_NONE, false);
+}
+
+void JetLights()
+{
+    const auto* p = mod_ParticleSystemManager.m_aParticles[PARTICLE_FIREBALL].m_pParticles;
+    if (!p || !PixelLights()) return;
+    // Five native particles per shot. Coalesce neighbours so a sustained
+    // stream cannot flood the actor light list or brighten with shot count.
+    struct Group { CVector centre; float heat; };
+    std::array<Group, 8> groups{};
+    unsigned count = 0;
+    for (; p; p = p->m_pNext) {
+        const float heat = p->m_nColorIntensity * p->m_nAlpha / 65025.f;
+        if (heat < .04f) continue;
+        unsigned i = 0;
+        while (i < count && (groups[i].centre - p->m_vecPosition).MagnitudeSqr() > 5.f) ++i;
+        if (i == count) {
+            if (count < groups.size()) groups[count++] = {p->m_vecPosition, heat};
+        } else {
+            groups[i].centre += (p->m_vecPosition - groups[i].centre) * .2f;
+            groups[i].heat = (std::max)(groups[i].heat, heat);
+        }
+    }
+    for (unsigned i = 0; i < count; ++i) {
+        auto light = pixel_fire::Illuminate(.7f*groups[i].heat, CTimer::GetTimeInMilliseconds(), i);
+        light.height = .08f;
+        light.radius *= .74f;
+        SubmitFire(groups[i].centre, light);
+    }
+}
+}
+
+bool Re3PixelFireLight(const CVector& origin, float strength, const void* emitter)
+{
+    if (!PixelLights() || !std::isfinite(strength) || strength <= 0.f) return false;
+    SubmitFire(origin, pixel_fire::Illuminate(strength, CTimer::GetTimeInMilliseconds(),
+                                            unsigned(uintptr_t(emitter) >> 3)));
+    return true;
+}
+
+bool Re3PixelBlast(const CVector& origin, int type, int remaining)
+{
+    if (!PixelLights()) return false;
+    const bool spill = type == EXPLOSION_MOLOTOV;
+    const bool car = type == EXPLOSION_CAR || type == EXPLOSION_CAR_QUICK;
+    const int duration = spill ? 3000 : car ? 4250 : 750;
+    SubmitFire(origin, pixel_fire::Flash(duration - remaining, spill));
+    return true;
+}
+
+bool Re3PixelFireParticle(CParticle* p, bool vehicle, bool pool)
+{
+    if (!p) return false;
+    FireSource(*p) = vehicle ? Source::Engine : pool ? Source::Pool : Source::Open;
+    if (pool && Re3PixelUsesSurface() && !Gta2kReferenceFireProfile(PARTICLE_CARFLAME)) {
+        // Spread the existing pool emissions over the ground without moving
+        // the gameplay fire, changing damage, or allocating more particles.
+        const float angle = (CTimer::GetTimeInMilliseconds() % 10000) * .0238761f;
+        const CVector spread(.62f*std::cos(angle), .62f*std::sin(angle), .08f);
+        p->m_vecPosition += spread;
+        p->m_vecVelocity.z *= .32f;
+        p->m_fSize *= .72f;
+        return true;
+    }
+    return false;
+}
+
+void Re3PixelDrawGas()
+{
+    // The tinted STEAM2 bank used by the GTA 2000 gas cloud. Draw directly
+    // from live flame positions to avoid allocating a second particle stream.
+    const auto& steam = mod_ParticleSystemManager.m_aParticles[PARTICLE_STEAM2];
+    if (!steam.m_ppRaster || !*steam.m_ppRaster || !Re3PixelUsesSurface()) return;
+    bool bound = false;
+    for (const auto type : {PARTICLE_FIREBALL, PARTICLE_CARFLAME}) {
+        if (Gta2kReferenceFireProfile(type)) continue;
+        for (auto* p = mod_ParticleSystemManager.m_aParticles[type].m_pParticles; p; p = p->m_pNext) {
+            const auto source = FireSource(*p);
+            if (source != Source::Engine && source != Source::Jet) continue;
+            const bool jet = source == Source::Jet;
+            const float heat = p->m_nColorIntensity * p->m_nAlpha / 65025.f;
+            // Render the cooler boundary above the stream. The hue fades
+            // from warm vapour into soot as the centre loses intensity.
+            const float age = 1.f - heat;
+            const int alpha = int((jet ? 92.f : 68.f) * heat * (.5f + age));
+            if (!alpha || p->m_fSize <= 0) continue;
+            CVector screen;
+            float w,h;
+            const float lift = jet ? 3.2f*age*age : 1.65f*age;
+            const CVector centre = p->m_vecPosition + CVector(0,0,lift);
+            if (!CSprite::CalcScreenCoors(centre,&screen,&w,&h,true)) continue;
+            if (!bound) {
+                RwRenderStateSet(rwRENDERSTATETEXTURERASTER, *steam.m_ppRaster);
+                bound = true;
+            }
+            const float radius = p->m_fSize * (jet ? 1.74f : 1.23f) + .09f;
+            CSprite::RenderBufferedOneXLUSprite(screen.x,screen.y,screen.z,
+                radius*w,radius*h,
+                uint8(30 + (jet ? 202 : 132)*heat*heat),
+                uint8(26 + (jet ? 125 : 66)*heat*heat),uint8(26 + 40*heat),
+                255,1.f/screen.z,uint8(alpha));
+        }
+    }
+    if (bound) CSprite::FlushSpriteBuffer();
+}
+
+void Re3PixelDrawFlame(const CParticle& p, int life, const CVector& screen, float w, float h)
+{
+    const auto flame = pixel_fire::Shape(CTimer::GetTimeInMilliseconds(),
+        p.m_nTimeWhenWillBeDestroyed, life, p.m_nColorIntensity);
+    const auto source = FireSource(p);
+    const bool pool = source == Source::Pool, engine = source == Source::Engine;
+    const float x = w * p.m_fSize * (pool ? 1.27f : engine ? .73f : 1.f);
+    const float y = h * p.m_fSize * (pool ? .94f : engine ? 1.44f : 1.f);
+    const float f = flame.heat;
+    if (source == Source::Jet) {
+        // Keep the native flame5 texture on the moving, expanding stream.
+        CSprite::RenderBufferedOneXLUSprite(screen.x,screen.y,screen.z,x,y*(.48f+.55f*flame.height),
+            255, uint8(60+103*f*f), uint8(14+132*f*f*f*f), int16(196*f), 1.f/screen.z, p.m_nAlpha);
+        // A thin pale core follows the youngest part of the jet, even as the
+        // live particles expand, turn and cool. Keep the same bound raster.
+        if (f > .74f)
+            CSprite::RenderBufferedOneXLUSprite(screen.x, screen.y, screen.z,
+                .52f*x,.52f*y,255,218,162,int16(840*(f-.74f)),1.f/screen.z,p.m_nAlpha);
+        return;
+    }
+    // The particle renderer already selected the current flame raster and
+    // additive blend. Reuse its batch, depth and UVs for both tongues.
+    const auto tongue = [&](float offset, float width, float height, float tilt, float gain) {
+        CSprite::RenderBufferedOneXLUSprite_Rotate_2Colours(
+            screen.x + offset*x, screen.y - (.48f*height - .19f)*y, screen.z,
+            width*x, height*y, uint8(255*gain), uint8((engine ? 153 : 195)*gain), uint8(76*gain),
+            uint8(228*gain), uint8(42*gain), uint8(5*gain), 0.f, 1.f, 1.f/screen.z, tilt, p.m_nAlpha);
+    };
+    tongue(.14f+flame.lean, .63f*flame.width, flame.height, .1f+flame.lean, .92f*f);
+    tongue(-.28f-.6f*flame.lean, .53f*flame.width, 1.29f-.72f*flame.height, -.21f-flame.lean, .82f*f);
+    CSprite::RenderBufferedOneXLUSprite(screen.x, screen.y-.12f*y, screen.z,
+        1.21f*x, 1.12f*y, 255, 80, 14, int16(42*f), 1.f/screen.z, p.m_nAlpha);
+}
+
+bool Re3PixelDeferJet()
+{
+    const auto& jet = mod_ParticleSystemManager.m_aParticles[PARTICLE_FIREBALL];
+    return jet.m_pParticles && jet.m_ppRaster && *jet.m_ppRaster &&
+        !jet.m_nFinalAnimationFrame && !(jet.Flags & (DRAW_OPAQUE | DRAW_DARK | DRAWTOP2D)) &&
+        Re3PixelUsesSurface() && !Gta2kReferenceFireProfile(PARTICLE_FIREBALL);
+}
+
+void Re3PixelRenderJet()
+{
+    if (!Re3PixelDeferJet()) return;
+    const auto& jet = mod_ParticleSystemManager.m_aParticles[PARTICLE_FIREBALL];
+    // Keep scene depth testing for the hot core, with the cooler vapour
+    // still participating in the normal particle and weather passes.
+    WithFlareState(*jet.m_ppRaster, [&] {
+        CSprite::InitSpriteBuffer2D();
+        for (auto* p = jet.m_pParticles; p; p = p->m_pNext) {
+            CVector screen;
+            float w,h;
+            if (p->m_nAlpha && CSprite::CalcScreenCoors(p->m_vecPosition,&screen,&w,&h,true))
+                Re3PixelDrawFlame(*p, jet.m_nLifeSpan, screen, w, h);
+        }
+        CSprite::FlushSpriteBuffer();
+    });
+}

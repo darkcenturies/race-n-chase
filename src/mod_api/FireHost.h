@@ -14,6 +14,13 @@ bool Gta2kReferenceExplosionLightEnabled();
 void Gta2kStartReferenceExplosion(unsigned,const CVector&,unsigned);
 void Gta2kUpdateReferenceExplosionFlares();
 bool Gta2kReferenceFireLight(const CVector&,float,float);
+bool Re3PixelFireLight(const CVector&, float strength, const void* emitter);
+bool Re3PixelBlast(const CVector&, int type, int remaining);
+bool Re3PixelFireParticle(CParticle*, bool vehicle, bool pool);
+void Re3PixelDrawGas();
+bool Re3PixelDeferJet();
+void Re3PixelRenderJet();
+void Re3PixelDrawFlame(const CParticle&, int life, const CVector& screen, float w, float h);
 void Gta2kReferenceFlameJetLights();
 void Gta2kResetReferenceExplosionFlares();
 #ifdef RW_D3D11
