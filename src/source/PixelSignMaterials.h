@@ -43,6 +43,9 @@ inline float SignEmission(SignType type, int model)
 
 inline float SignEmission(const char* texture, int model)
 {
+    // Both detail meshes of lamppost1 put the lens alone on white64.
+    // The pole uses Metal1_128. Other white64 surfaces must remain unlit.
+    if (model == 1393 && texture && !_stricmp(texture, "white64")) return -5.f;
     return SignEmission(ClassifySign(texture), model);
 }
 }

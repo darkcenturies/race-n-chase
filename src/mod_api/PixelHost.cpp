@@ -612,6 +612,14 @@ uint32_t CaptureEmission(void*,void* target){
 // One opaque material replay, with three MRT outputs. It uses current native
 // transforms and skin matrices and the original depth, never guessed screen RGB.
 // Translucent glass/water retains its native path; cutout alpha is sampled.
+static int FixtureModel(CEntity* entity){
+    if(!entity)return -1;
+    const int id=entity->GetModelIndex();
+    // Match the native streetlight damage and tilt checks in both passes.
+    if(id==1393 && (entity->bRenderDamaged || !entity->bIsVisible || entity->GetUp().z<.96f ||
+       _stricmp(CModelInfo::GetModelInfo(id)->GetModelName(),"lamppost1")))return -1;
+    return id;
+}
 struct MaterialCapture {
     const Re3PixelMaterialCapture& request;
     const float night;
@@ -689,7 +697,7 @@ struct MaterialCapture {
         vehicle=entity->IsVehicle();
         actor=vehicle || entity->IsPed();
         wreck=vehicle && (entity->bRenderScorched || entity->GetStatus()==STATUS_WRECKED);
-        model=entity->GetModelIndex();
+        model=FixtureModel(entity);
         if(RwObjectGetType(entity->m_rwObject)==rpATOMIC)Atomic(reinterpret_cast<rw::Atomic*>(entity->m_rwObject));
         else if(RwObjectGetType(entity->m_rwObject)==rpCLUMP)
             RpClumpForAllAtomics(reinterpret_cast<rw::Clump*>(entity->m_rwObject),[](RpAtomic* atomic,void* context){static_cast<MaterialCapture*>(context)->Atomic(atomic);return atomic;},this);
@@ -733,7 +741,7 @@ uint32_t CaptureMaterials(void*,const Re3PixelMaterialCapture* request){
 }
 void Re3PixelSelectWorldEmission(CEntity* entity){
     rw::d3d::gta2kWorldEmission=Re3PixelIsWindowOverlay(entity);
-    selectedWorldModel=entity?entity->GetModelIndex():-1;
+    selectedWorldModel=FixtureModel(entity);
     if(collectingMaterials && !capturing && entity && entity->m_rwObject &&
        submittedMaterialSet.insert(entity).second)
         submittedMaterials.push_back(entity);
