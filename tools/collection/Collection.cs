@@ -1773,7 +1773,8 @@ namespace GtaCollection
 #endif
                 string sessionSaves = Path.Combine(scratch, "userfiles");
 #if RNC_STANDALONE
-                sessionSaves = Path.Combine(package, "userfiles", edition.Harbor ? "forever" : stock || edition.IsClean ? "classic" :
+                sessionSaves = Path.Combine(package, "userfiles",
+                    Environment.GetEnvironmentVariable("GTA_COLLECTION_MILSIM") == "1" ? "milsim" : edition.Harbor ? "forever" : stock || edition.IsClean ? "classic" :
                     delivery ? "demo" : "story");
                 Directory.CreateDirectory(Path.GetDirectoryName(sessionSaves));
                 if (!Directory.Exists(sessionSaves) && Directory.Exists(saves))

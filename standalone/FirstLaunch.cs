@@ -18,7 +18,7 @@ namespace GtaCollection
         static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
         static readonly string Mods = Path.Combine(Root, "modloader");
         static readonly string[] Links = { "Race'n'Chase.lnk", "GTA III Beta Demo.lnk", "GTA III Beta.lnk", "GTA III Forever.lnk" };
-        static readonly string[] Modes = { "--stock", "--demo", "--story", "--forever" };
+        static readonly string[] Modes = { "--stock", "--demo", "--story", "--forever", "--milsim" };
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
         static extern bool CreateHardLink(string link, string existing, IntPtr reserved);
@@ -200,9 +200,10 @@ namespace GtaCollection
 
         public static string Cache(string[] args)
         {
-            return TestMode(args) ? BetaAssets.CheckedPath(Root, ".test") :
+            bool milsim = args.Length > 0 && args[0] == "--milsim";
+            return TestMode(args) ? BetaAssets.CheckedPath(Root, milsim ? ".test-milsim" : ".test") :
                 BetaAssets.CheckedPath(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                                       "Race-n-Chase/Open Beta");
+                                       milsim ? "Race-n-Chase/Military Simulation" : "Race-n-Chase/Open Beta");
         }
 
         public static int Run(string[] args, Func<string[], int> play)
@@ -285,12 +286,13 @@ namespace GtaCollection
                 File.Copy(BetaAssets.CheckedPath(Root, "modloader/modloader.ini"), ini, true);
             Stage(cache, map);
             BetaAssets.Build(cache, original, cache, Root);
-            string profile = mode == "--forever" ? "GTA III Forever" : mode == "--stock" ? "Clean re3" :
+            string profile = mode == "--forever" ? "GTA III Forever" : (mode == "--stock" || mode == "--milsim") ? "Clean re3" :
                 mode == "--demo" ? "GTA III Beta" : "GTA III Beta Story";
             var profileArgs = new List<string> { "-modprof", profile };
             if (test && args[3] == "prepare") profileArgs.Add("--prepare-only");
             else if (test && args[3] == "verify") profileArgs.Add("--verify-beta");
             Environment.SetEnvironmentVariable("GTA_COLLECTION_ORIGINAL", original);
+            Environment.SetEnvironmentVariable("GTA_COLLECTION_MILSIM", mode == "--milsim" ? "1" : "0");
             return play(profileArgs.ToArray());
         }
     }
