@@ -41,6 +41,14 @@ struct CColModel;
 class CEntity;
 class CVector;
 namespace VehicleDynamics {
+struct Mix {
+    int cue = -1;
+    float pitch = 1, starter = 0, load = 0, impact = 0;
+    float roll = 0, rate = 1, metal = 0;
+};
+Mix Audio(CVehicle*);
+bool Starting(CVehicle*);
+bool FlatAudio(CVehicle*);
 void Enter(CVehicle*);
 void Wheel(CVehicle&, int wheel, float& thrust, float& brake, float& grip, uint16_t& status);
 void Hit(CVehicle&, const CVector& point, float& damage, bool bullet);

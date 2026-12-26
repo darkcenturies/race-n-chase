@@ -29,9 +29,12 @@ struct Tyre {
     float radiusLoss() const { return .26f * collapse(); }
     float grip() const { return 1.f - .34f * collapse(); }
     // Wheel meshes use unit diameter. Preserve the hub and the upper tread.
-    float compression(float down) const
+    float compression(float down, float radiusSquared) const
     {
-        return .5f * radiusLoss() * Unit((down - .35f) / .15f);
+        // Sport Rims has a textured hub quad whose transparent corners
+        // extend past the tread. Moving those corners warps the entire rim.
+        if(radiusSquared > .53f*.53f || down <= .37f) return 0.f;
+        return .5f * radiusLoss() * Unit((down - .37f) / .13f);
     }
     int scrape(bool contact, float speed, float level, float ms)
     {

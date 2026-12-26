@@ -44,7 +44,9 @@ RNC_EXPORT bool RncWheel(const Tyre& tyre,Class type,int wheel,bool burst,bool b
     if(flat) grip*=tyre.grip();
     if(broken) grip*=.66f;
     if(!spin || !player || !Driven(drive,wheel)) return flat;
-    if(Config().diff && Dynamics(type).open && (wheel & 2)!=slippingSide) {
+    // Zero grip means the Burnouts provider has released this axle.
+    if(grip<=0.f) return flat;
+    if(!burnout && Config().diff && Dynamics(type).open && (wheel & 2)!=slippingSide) {
         thrust=std::min(thrust,.18f*grip*dt);
     } else if(burnout) {
         brake=0;
@@ -64,7 +66,7 @@ RNC_EXPORT void RncDeform(const Tyre& tyre,const void* source,void* target,int c
     for(int i=0;i<count;++i) {
         Vertex v;
         std::memcpy(&v,src+i*sizeof(v),sizeof(v));
-        const float lift=tyre.compression(-(v.y*y+v.z*z));
+        const float lift=tyre.compression(-(v.y*y+v.z*z),v.y*v.y+v.z*v.z);
         v.y+=lift*y;
         v.z+=lift*z;
         v.x+=lift*.30f*std::clamp(v.x*6.f,-1.f,1.f);

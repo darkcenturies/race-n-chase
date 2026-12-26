@@ -5,6 +5,7 @@ from pathlib import Path
 def patch(engine):
     root = engine / "src"
     for name in ("VehicleDynamics.h", "VehicleDynamics.inc", "VehiclePhysics.h",
+                 "VehicleAudio.h", "VehicleMix.inc", "VehicleVoices.inc",
                  "VehicleSettings.inc", "VehicleMotion.inc", "VehiclePanels.inc"):
         (root / "core" / name).write_bytes(Path(__file__).with_name(name).read_bytes())
 
@@ -83,6 +84,44 @@ def patch(engine):
          ("CWeapon::CheckForShootingVehicleOccupant(",
           "VehicleDynamics::Shot(pHitEntity, vecOldPos, vecNewPos);\n\t\t\tCWeapon::CheckForShootingVehicleOccupant("))
 
+    # Keep the optional campaign bank and weapon IDs intact, including on
+    # a live profile switch. The extra voices have their own sample range.
+    header = root / "audio/AudioSamples.h"
+    marker = "\tTOTAL_AUDIO_SAMPLES,"
+    text = header.read_text(encoding="latin-1")
+    if text.count(marker) != 1:
+        raise ValueError("Unexpected audio sample layout")
+    header.write_text('#include "VehicleAudio.h"\n' + text.replace(marker,
+        "\tSFX_DYNAMICS,\n\tTOTAL_AUDIO_SAMPLES = SFX_DYNAMICS + VehicleAudio::Count,"),
+        encoding="latin-1", newline="\n")
+    edit("extras/SampleBankHost.cpp",
+         ("== TyreSamples + WeaponSamples,", "== TyreSamples + WeaponSamples + VehicleAudio::Count,"),
+         ("sample >= SFX_ALPHA_MINIGUN &&", "sample >= SFX_ALPHA_MINIGUN && sample < SFX_DYNAMICS &&"),
+         ("    try {\n        if (const auto* api = Service())", """    for(unsigned i=0; i<VehicleAudio::Count; ++i) {
+        const auto pcm = VehicleAudio::Render(VehicleAudio::Voice(i));
+        const auto* start = reinterpret_cast<const uint8_t*>(pcm.data());
+        const uint32_t size = uint32_t(pcm.size()*sizeof(int16_t));
+        const std::array<Re3SampleDescription,1> record{{{0,size,VehicleAudio::Rate,0,-1}}};
+        publish(SFX_DYNAMICS-NEW_SAMPLEBANK_START+i, record, std::vector<uint8_t>(start,start+size));
+    }
+    try {
+        if (const auto* api = Service())"""))
+    edit("audio/AudioLogic.cpp",
+         ("UpdateGasPedalAudio((CAutomobile *)veh);",
+          '#include "VehicleVoices.inc"\n\t\tUpdateGasPedalAudio((CAutomobile *)veh);'),
+         ("case SOUND_CAR_ENGINE_START:", "case SOUND_CAR_ENGINE_START:\n"
+          "\t\t\tif(VehicleDynamics::Starting(params.m_pVehicle)) continue;"),
+         ("ProcessVehicleFlatTyre(params);",
+          "if(!VehicleDynamics::FlatAudio(veh)) ProcessVehicleFlatTyre(params);"),
+         ("GetSampleBaseFrequency(SFX_TYRE_BUMP);",
+          "GetSampleBaseFrequency(m_sQueueSample.m_nSampleIndex);"),
+         ("m_sQueueSample.m_nSampleIndex = SFX_TYRE_BURST_B;",
+          "m_sQueueSample.m_nSampleIndex = VehicleDynamics::FlatAudio(params.m_pVehicle) ? "
+          "SFX_DYNAMICS+VehicleAudio::Bump : SFX_TYRE_BURST_B;"),
+         ("m_sQueueSample.m_nSampleIndex = SFX_TYRE_BURST;",
+          "m_sQueueSample.m_nSampleIndex = VehicleDynamics::FlatAudio(params.m_pVehicle) ? "
+          "SFX_DYNAMICS+VehicleAudio::Pop : SFX_TYRE_BURST;"),
+         ("GetSampleBaseFrequency(SFX_TYRE_BURST);", "GetSampleBaseFrequency(m_sQueueSample.m_nSampleIndex);"))
     edit("audio/AudioCollision.cpp",
          ("m_sQueue.m_fIntensity1 = collisionPower;",
           "m_sQueue.m_fIntensity1 = VehicleDynamics::Sound(entity1,entity2,collisionPower);"))
@@ -104,6 +143,10 @@ def patch(engine):
                             return false;
                         }"""))
     edit("peds/Ped.cpp",
+         ("if (!veh->bEngineOn)\n\t\t\tveh->bEngineOn = true;",
+          "if (!veh->bEngineOn && !VehicleDynamics::Starting(veh))\n\t\t\tveh->bEngineOn = true;"),
+         ("if (!veh->bEngineOn) {", "if (!veh->bEngineOn && !VehicleDynamics::Starting(veh)) {"),
+         ("if (!car->bEngineOn) {", "if (!car->bEngineOn && !VehicleDynamics::Starting(car)) {"),
          ("Re3SteeringSeat(this,seatPos);",
           "Re3SteeringSeat(this,seatPos);\n\tVehicleDynamics::Jolt(m_pMyVehicle,this,seatPos);"),
          ("if (ourCollidedSpheres > 0 || belowTorsoCollided) {",

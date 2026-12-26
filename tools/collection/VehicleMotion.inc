@@ -81,7 +81,14 @@ static void Motion(CAutomobile& car)
         s.slippingSide = car.m_aSuspensionSpringRatio[axle] >= car.m_aSuspensionSpringRatio[axle+2] ? 0 : 2;
     }
     s.spin = slip * tune.spin;
-    if(burning) {
+    if(burning && car.pHandling->Transmission.nDriveType=='4' && car.m_nWheelsOnGround>=2) {
+        // With all four wheels slipping there is no braked axle left to
+        // hold a gentle slope. Keep a bounded longitudinal brake force.
+        const float limit = .003f*dt;
+        const float hold = Clamp(DotProduct(car.GetForward(),car.m_vecMoveSpeed),-limit,limit);
+        car.ApplyMoveForce(car.GetForward()*(-hold*car.m_fMass));
+    }
+    if(burning && car.pHandling->Transmission.nDriveType=='R') {
         car.ApplyTurnForce(car.GetRight()*(car.m_fTurnMass*.0022f*car.m_fSteerAngle*dt),
                            -1.f*car.GetForward());
     }
@@ -103,7 +110,10 @@ void Wheel(CVehicle& car, int i, float& thrust, float& brake, float& grip, uint1
     }
     if(s.broken[i]) grip *= .66f;
     if(!s.spin || !PlayerCar(car) || !Driven(car.pHandling->Transmission.nDriveType,i)) return;
-    bool single = Config().diff && Dynamics(s.type).open;
+    // An axle released by the standalone Burnouts provider already has
+    // zero adhesion. Limiting torque to its grip would zero one wheel.
+    if(grip<=0.f) return;
+    bool single = !s.burnout && Config().diff && Dynamics(s.type).open;
     if(single && (i & 2) != s.slippingSide) {
         // Torque on the loaded wheel is limited by the slipping wheel.
         thrust = Min(thrust,.18f*grip*CTimer::GetTimeStep());
@@ -183,7 +193,8 @@ RpGeometry* WheelGeometry(RpAtomic* atomic, RpGeometry* original)
     auto* dst = buffer.copy->morphTargets[0].vertices;
     buffer.copy->lock(rw::Geometry::LOCKVERTICES);
     for(int j=0;j<original->numVertices;++j) {
-        const float lift = tyre.compression(-(src[j].y*up.y + src[j].z*up.z));
+        const float lift = tyre.compression(-(src[j].y*up.y + src[j].z*up.z),
+                                            src[j].y*src[j].y+src[j].z*src[j].z);
         dst[j] = src[j];
         dst[j].y += lift*up.y;
         dst[j].z += lift*up.z;
@@ -280,8 +291,18 @@ float Sound(CEntity* first,CEntity* second,float power)
     auto* a = Automobile(first);
     auto* b = Automobile(second);
     if((!a && !b) || !Config().sounds) return power;
-    return power*CrashGain(((a ? a->m_vecMoveSpeed : CVector(0,0,0)) -
-                              (b ? b->m_vecMoveSpeed : CVector(0,0,0))).Magnitude());
+    const float speed = ((a ? a->m_vecMoveSpeed : CVector(0,0,0)) -
+                         (b ? b->m_vecMoveSpeed : CVector(0,0,0))).Magnitude();
+    // Keep the two native surface voices. Add one body transient per
+    // impact, allowing a harder second hit through the contact debounce.
+    auto& s = Track(a ? *a : *b);
+    const uint32 now = CTimer::GetTimeInMilliseconds();
+    const float level = Unit((speed-.12f)*2.f) * Unit(power/35.f);
+    if(level>.06f && (now-s.crashTime>250 || level>s.lastCrash*1.35f)) {
+        s.crashTime = now;
+        s.impact = s.lastCrash = level;
+    }
+    return power*CrashGain(speed);
 }
 bool Breakable(CEntity* entity,CEntity* obstacle)
 {

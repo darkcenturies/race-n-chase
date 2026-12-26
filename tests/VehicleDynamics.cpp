@@ -1,6 +1,7 @@
 #include <initializer_list>
 #include "../tools/collection/VehicleDynamics.h"
 #include <cassert>
+#include "../tools/collection/VehicleAudio.h"
 using namespace VehicleDynamics;
 
 int main()
@@ -23,8 +24,16 @@ int main()
     assert(puncture.grip()>.82f && puncture.grip()<.84f);
     assert(puncture.scrape(true,.6f,1.f,50)==0);
     puncture.update(true,true,false,675);
-    assert(puncture.compression(-.5f)==0 && puncture.compression(.34f)==0);
-    assert(puncture.compression(.5f)==.5f*puncture.radiusLoss());
+    assert(puncture.compression(-.5f,.25f)==0 && puncture.compression(.36f,.13f)==0);
+    assert(puncture.compression(.5f,.25f)==.5f*puncture.radiusLoss());
+    assert(puncture.compression(.429f,.44f*.44f+.429f*.429f)==0);
+    for(int id=0;id<VehicleAudio::Count;++id) {
+        const auto pcm = VehicleAudio::Render(VehicleAudio::Voice(id));
+        assert(pcm.size()>2000 && pcm.front()==0 && pcm.back()==0);
+        int peak=0;
+        for(int sample : pcm) if(std::abs(sample)>peak) peak=std::abs(sample);
+        assert(peak>8000 && peak<30000);
+    }
     assert(puncture.grip()>.65f && puncture.grip()<.67f);
     assert(puncture.scrape(true,0,1,100)==0);
     assert(puncture.scrape(true,.6f,0,100)==0);
@@ -55,7 +64,8 @@ int main()
         assert(CloseAfterCoast(coast,true,true,1000));
     }
     assert(Driven('F',0) && Driven('F',2) && !Driven('F',1) && !Driven('F',3));
-    assert(!Driven('R',0) && Driven('R',1) && Driven('R',3) && Driven('4',2));
+    assert(!Driven('R',0) && Driven('R',1) && !Driven('R',2) && Driven('R',3));
+    for(int i=0;i<4;i++) assert(Driven('4',i) && !Driven('?',i));
     assert(Dynamics(Sedan).open && !Dynamics(Muscle).open);
     assert(Pitch(1,0,0)>0 && Pitch(0,1,0)<0 && Pitch(1,0,.1f)==0);
     assert(Pressure(.1f,false,0)==1 && Pressure(.1f,true,1)<Pressure(.1f,false,1));

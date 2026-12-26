@@ -213,9 +213,18 @@ static void RimSparks(CAutomobile& car, State& s, uint32 now)
         if(!bursts) continue;
         // A brief fan of chips instead of a regularly spaced dotted trail.
         const int count = bursts * (2 + int(Draw()*1.9f));
+        // III shares one damage slot and one collision line between the
+        // rear and middle wheels. Split the spray without doubling its rate.
+        const int middle = i==CARWHEEL_REAR_LEFT ? CAR_WHEEL_LM : CAR_WHEEL_RM;
+        const auto tandem = (i&1) ? car.m_aCarNodes[middle] : nullptr;
         // Project the current hub onto the last contact plane. Reusing the
         // old hit directly leaves a gap behind a moving wheel.
         auto hub = col->lines[i].p0;
+        if(tandem && Draw()<.5f) {
+            const CMatrix frame(RwFrameGetMatrix(tandem));
+            hub.x = frame.GetPosition().x;
+            hub.y = frame.GetPosition().y;
+        }
         hub.z = car.m_aWheelPosition[i];
         hub = car.GetMatrix()*hub;
         const auto patch = hub - n*DotProduct(n,hub-hit.point);

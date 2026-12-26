@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include <vector>
 #include "VehicleDynamics.h"
+#include "VehicleAudio.h"
 
 extern RpGeometry* Re3CopyVehicleGeometry(RpGeometry*);
 namespace VehicleDynamics {
@@ -89,7 +90,15 @@ struct State {
     CVector landing = CVector(0,0,0);
     CVector escapeStart = CVector(0,0,0);
     Starter starter;
-    bool stalled = false;
+    bool stalled = false, retry = false, failed = false;
+    int cue = -1;
+    uint32 cueTime = 0, crashTime = 0;
+    float impact = 0, lastCrash = 0;
+    void play(VehicleAudio::Voice sound, uint32 now)
+    {
+        cue = sound;
+        cueTime = now;
+    }
     std::vector<Mesh> meshes;
 };
 static std::unordered_map<CEntity*,State> cars;
@@ -110,10 +119,11 @@ static bool Active(CVehicle& car)
 static void Release(CVehicle& car, State& state)
 {
     if((state.starter.duration || state.stalled) &&
-       car.GetStatus() != STATUS_WRECKED && car.m_fHealth > 0.f)
+       car.pDriver && car.GetStatus() != STATUS_WRECKED && car.m_fHealth >= 250.f)
         car.bEngineOn = true;
     state.starter.duration = 0;
-    state.stalled = false;
+    state.stalled = state.retry = state.failed = false;
+    state.cue = -1;
 }
 void Reset(CEntity* entity)
 {
@@ -140,14 +150,20 @@ void Enter(CVehicle* car)
        !car->pHandling || !Config().crank) return;
     auto& s = Track(*car);
     if(!s.tune.crankMs) return;
+    s.retry = s.failed = s.stalled = false;
     float first = Draw(), second = Draw();
     s.starter = {CTimer::GetTimeInMilliseconds(), Delay(s.tune.crankMs, car->m_fHealth, first, second)};
+    s.play(VehicleAudio::Relay,s.starter.began);
 }
 void Leave(CVehicle* car)
 {
     auto it = cars.find(car);
     if(it == cars.end()) return;
-    Release(*car, it->second);
+    auto& s = it->second;
+    if(s.starter.duration || s.stalled) car->bEngineOn = false;
+    s.starter = {};
+    s.stalled = s.retry = s.failed = false;
+    s.cue = -1;
     it->second.coast = 0;
     it->second.escape = nullptr;
     it->second.holdDoor = false;
@@ -159,14 +175,40 @@ static void Control(CAutomobile& car, bool burnout)
     auto& s = Track(car);
     if(!s.tune.crankMs) return;
     const uint32 now = CTimer::GetTimeInMilliseconds();
-    if(s.stalled && Abs(car.m_fGasPedal) > .1f && !s.starter.duration) {
-        s.starter = {now, 1300u + unsigned(700.f * Draw())};
-        DMAudio.PlayOneShot(car.m_audioEntityId, SOUND_CAR_ENGINE_START, 1.f);
+    const bool dead = car.m_fHealth < 250.f;
+    const bool pressed = CPad::GetPad(0)->GetAccelerate() > 25;
+    if(dead && Config().stalls && !s.stalled && !s.starter.duration && car.bEngineOn) {
+        s.play(VehicleAudio::Cut,now);
+        s.stalled = true;
     }
-    if(s.starter.duration && !s.starter.running(now)) Release(car, s);
+    if(s.stalled && !s.starter.duration) {
+        if(!pressed) s.retry = true;
+        else if(s.retry) {
+            s.retry = false;
+            if(dead) s.play(VehicleAudio::Click,now);
+            else {
+                s.starter = {now, 1300u + unsigned(700.f * Draw())};
+                s.play(VehicleAudio::Relay,now);
+            }
+        }
+    }
+    if(s.starter.duration && !s.starter.running(now)) {
+        // One missed catch near the fire threshold. A serviceable engine
+        // always catches on the next deliberate attempt.
+        if(dead || (car.m_fHealth < 350.f && !s.failed)) {
+            s.stalled = s.failed = true;
+            s.retry = !pressed;
+            s.starter.duration = 0;
+            s.play(VehicleAudio::Cut,now);
+        } else {
+            Release(car,s);
+            s.play(VehicleAudio::Catch,now);
+        }
+    }
     if(s.stalled || s.starter.duration) {
         car.bEngineOn = false;
         car.m_fGasPedal = 0.f;
+        s.burnout = false;
         return;
     }
     const bool launch = Config().launch;
@@ -390,6 +432,7 @@ bool Shot(CEntity* entity, const CVector& origin, const CVector& target)
 
 #include "VehicleMotion.inc"
 #include "VehiclePanels.inc"
+#include "VehicleMix.inc"
 
 static void Impact(CAutomobile& car, int piece, float impulse, float multiplier)
 {
@@ -413,6 +456,8 @@ static void Impact(CAutomobile& car, int piece, float impulse, float multiplier)
        Severe(impulse,car.m_fMass,state.tune.stall) &&
        (car.m_fHealth < 600.f || (Severe(impulse,car.m_fMass,.6f) && Draw() < .35f))) {
         state.stalled = true;
+        state.retry = false;
+        state.play(VehicleAudio::Cut,CTimer::GetTimeInMilliseconds());
         car.bEngineOn = false;
         car.m_fGasPedal = 0.f;
     }
