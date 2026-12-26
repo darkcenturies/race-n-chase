@@ -55,6 +55,18 @@ int main()
     assert(air.sample(0,0,0,1).heat<.02f);
     air.clear();
     assert(air.sample(.32f,0,.7f,1).z==0);
+    float lo=0,hi=0;
+    for(int i=0;i<240;++i){
+        const auto old=air.sample(0,0,.2f,1);
+        air.fuel(0,0,0,1);
+        air.step({});
+        assert(air.sample(0,0,.2f,0).heat==old.heat);
+        if(i>90){
+            const float y=air.sample(0,0,1,1).y;
+            lo=std::min(lo,y);hi=std::max(hi,y);
+        }
+    }
+    assert(lo<-.05f && hi>.05f);
     BurnClock clock{};
     clock.update(UINT32_MAX-28,false,true);
     clock.update(26,true,false);

@@ -954,26 +954,33 @@ struct ThermalAir {
 ThermalAir thermalAir;
 struct FlameField {
     struct SourcePoint { CVector position; float power; };
-    std::array<SourcePoint,64> hot;
+    std::array<SourcePoint,96> hot;
     unsigned count=0;
     void add(CVector position,float power){
-        if(power<=.01f || count==hot.size() ||
+        if(power<=.01f ||
            (position-TheCamera.GetPosition()).MagnitudeSqr()>55.f*55.f)return;
         for(unsigned i=0;i<count;++i){
-            if((position-hot[i].position).MagnitudeSqr()>.36f)continue;
+            // Merge only within a thermal cell. Keep hot and cold sides
+            // of the same engine separate so a roll can form between them.
+            if((position-hot[i].position).MagnitudeSqr()>.09f)continue;
             hot[i].power=std::max(hot[i].power,power);
             return;
         }
-        hot[count++]={position,power};
+        if(count<hot.size())hot[count++]={position,power};
     }
     void heat(Re3PixelPuff& puff,uint32 now) const {
-        struct Parcel { uint32 born,updated; pixel_fire::Heat energy; CVector drift{0,0,0}; };
+        struct Parcel {
+            uint32 born,updated;
+            pixel_fire::Heat energy;
+            CVector drift{0,0,0},velocity{0,0,0};
+            float spread=0;
+        };
         static std::array<Parcel,RE3_PIXEL_PARTICLES+RE3_PIXEL_VAPOUR> parcels{};
         if(puff.slot>=parcels.size())return;
         auto& p=parcels[puff.slot];
         if(p.born!=puff.born_ms || now-p.updated>500)p={puff.born_ms,now,{}};
         if(now!=p.updated){
-            const CVector centre(puff.centre[0],puff.centre[1],puff.centre[2]+p.energy.rise);
+            const auto centre=CVector(puff.centre[0],puff.centre[1],puff.centre[2])+p.drift;
             float strength=0;
             const float radius=1.05f+std::min(.55f,puff.radius*.52f);
             for(unsigned i=0;i<count;++i){
@@ -983,11 +990,23 @@ struct FlameField {
                 if(weight>0)strength=std::max(strength,weight*weight*hot[i].power);
             }
             const float dt=(now-p.updated)*.001f;
-            const auto local=thermalAir.sample(centre+p.drift);
-            // Ambient wind is already integrated by PixelSmoke. Apply
-            // only heat-driven displacement here, including to old puffs.
-            p.drift+=CVector(local.x,local.y,local.z*.54f)*dt;
+            // Track thermal momentum independently of the module's ambient
+            // wind and surface contacts. Sample the leading edge as well as
+            // the core so a lobe rolls out as it reaches the plume cap.
+            const auto mid=centre+p.velocity*(.5f*dt);
+            const auto local=thermalAir.sample(mid);
+            const auto cap=thermalAir.sample(mid+CVector(0,0,std::min(.65f,.62f*puff.radius)));
+            const CVector shear(cap.x-local.x,cap.y-local.y,cap.z-local.z);
             p.energy.advance(std::max(.58f*strength,local.heat),dt);
+            const auto flow=CVector(local.x,local.y,local.z)+shear*.38f;
+            const auto target=CVector(1.65f*flow.x,1.65f*flow.y,.42f*flow.z+.20f*p.energy.temperature);
+            // Exact integration of a parcel relaxing towards local flow.
+            // Retain momentum outside the grid and on source extinction.
+            const float drag=3.5f+6.f*std::min(1.f,p.energy.temperature);
+            const float follow=1.f-std::exp(-drag*dt);
+            p.drift+=target*dt+(p.velocity-target)*(follow/drag);
+            p.velocity+=(target-p.velocity)*follow;
+            p.spread=std::min(.38f,p.spread+.36f*shear.Magnitude()*dt);
             p.updated=now;
         }
         // Warm the lower scattering lobe. Keep upper smoke dark and let
@@ -995,7 +1014,11 @@ struct FlameField {
         puff.heat=std::max(puff.heat,p.energy.temperature*.59f);
         puff.centre[0]+=p.drift.x;
         puff.centre[1]+=p.drift.y;
-        puff.centre[2]+=p.drift.z+p.energy.rise*.65f;
+        puff.centre[2]+=p.drift.z;
+        // Spread the same optical mass over a growing projected area.
+        const float expansion=1.f+p.spread;
+        puff.radius*=expansion;
+        puff.density/=expansion*expansion;
     }
 };
 bool mistDrawn=false;
@@ -1058,18 +1081,35 @@ bool Re3PixelDrawClouds()
     for(const auto& lid:lids){
         if(!nearby(lid))continue;
         if(lid.burning){
-            const float power=.86f+.48f*pixel_fire::Ignition(now-lid.ignition.start);
-            for(int i=0;i<pixel_fire::Directions;i+=5)
-                field.add(lid.streams[i].escape+CVector(0,0,.26f),power);
+            const float burst=pixel_fire::Ignition(now-lid.ignition.start);
+            const float time=float(now%64000)*.0081f+float(lid.id%127);
+            const auto forward=CrossProduct(lid.up,lid.across);
+            for(int i=0;i<pixel_fire::Directions;++i){
+                const auto& stream=lid.streams[i];
+                const auto offset=stream.root-lid.exit;
+                const float x=DotProduct(offset,lid.across),y=DotProduct(offset,forward);
+                const auto flame=pixel_fire::DancingFlame(time,i,x,y);
+                const float pulse=.88f+.33f*std::sin(.61f*time+5.f*x+3.f*y);
+                const float flux=std::clamp(std::sqrt(stream.weight*pixel_fire::Directions),.4f,1.3f);
+                field.add(stream.escape+CVector(0,0,.12f+.14f*flame.height),
+                          flux*(pulse*flame.heat+.54f*burst));
+            }
         }
         const unsigned offset=unsigned(lid.id)*37u%interval;
         const auto tick=(now+offset)/interval;
         if(tick==(previous+offset)/interval)continue;
-        const float roll=std::sin(float(now%65536)*.01438107f+float(lid.id%113));
-        const auto& stream=SmokePath(lid,tick);
-        emit(stream.escape,lid.motion+stream.direction*(.39f+.19f*roll)+
-             CVector(0,0,.43f+.59f*lid.exposure),false,
-             1.f+.13f*roll,lid.burning?Stage::Burning:lid.stage);
+        // Spend the same parcel budget in short cohorts. A leading wisp,
+        // a dense core and its trailing fold share a weighted escape route.
+        // Re-evaluate the moving panel every tick, never cache a world vent.
+        const unsigned group=interval<=115u?3u:interval<=180u?2u:1u;
+        const unsigned seed=tick/group+unsigned(lid.id)*19u;
+        const float side=group==1?0.f:2.f*float(tick%group)/float(group-1)-1.f;
+        const float roll=std::sin(float(seed%257)*2.399963f);
+        const auto& stream=SmokePath(lid,seed);
+        const auto across=CrossProduct(lid.up,stream.direction);
+        emit(stream.escape,lid.motion+stream.direction*(.48f+.19f*roll)+
+             across*(.64f*side+.38f*roll)+CVector(0,0,.55f+.59f*lid.exposure-.28f*side),false,
+             1.f+.16f*roll-.15f*side*side,lid.burning?Stage::Burning:lid.stage);
     }
     // Map-authored permanent mist has its own colour and ground probe.
     // Ordinary weather fog is already drawn by PixelWeather.
@@ -1197,19 +1237,23 @@ bool Re3PixelDrawClouds()
         }
         const auto plume=pixel_fire::Profile(q.stage);
         if(age>=(q.jet?1.82f:plume.life)){q.active=false;continue;}
-        const float swirl=std::sin(float(q.born%4096)*.02454f+age*4.f);
         const auto medium=q.jet ? pixel_fire::Cool(age,true,q.growth) :
                                  pixel_fire::EngineCloud(q.stage,age,q.growth);
-        const float rise=q.jet?1.27f:plume.lift;
+        const float rise=q.jet?1.27f:plume.lift*(.73f+.27f*std::min(1.f,age));
         const auto pos=q.origin+q.momentum*((1.f-std::exp(-age*3.f))/3.f)+
-                       CVector(.11f*swirl*age,0,(rise+(q.jet?.22f:.09f)*swirl)*age);
+                       CVector(0,0,rise*age);
         const float phase=float(q.born%3072)*.006136f+i*1.72f;
         const auto haze=HazeColour(.42f+.38f*std::sin(phase+age*1.36f)+age*.11f);
         const float tint=medium.tint;
         const auto base=q.jet?CVector(.15f,.145f,.15f):CVector(plume.grey,plume.grey,plume.grey*1.04f);
         const auto colour=base*(1.f-tint)+haze*tint;
-        clouds.push_back({{pos.x,pos.y,pos.z},medium.radius,
-            {colour.x,colour.y,colour.z},medium.density*(q.jet?1.25f:1.f),
+        // Give individual folds time to separate as soot forms, then
+        // entrain clear air into old lobes instead of a solid black column.
+        const float maturity=std::min(1.f,age/plume.life);
+        const float mix=q.jet?1.f:.90f+.10f*maturity;
+        const float density=q.jet?1.25f:std::clamp(q.growth,.76f,1.15f)*(1.f-.35f*maturity);
+        clouds.push_back({{pos.x,pos.y,pos.z},medium.radius*mix,
+            {colour.x,colour.y,colour.z},medium.density*density,
             age,medium.heat*.085f,RE3_PIXEL_PARTICLES+i,q.born});
     }
     thermalAir.advance(field,now);
@@ -1279,8 +1323,10 @@ struct FireVertex {
 };
 struct FireTriangle { FireVertex p[3]; };
 struct HeatHaze;
+struct FirePlume;
 struct FireBatch {
     HeatHaze* haze=nullptr;
+    FirePlume* plume=nullptr;
     CVector origin;
     std::vector<FireTriangle> pending,next;
     RwIm3DVertex vertices[1536];
@@ -1457,6 +1503,137 @@ struct HeatHaze {
     }
 };
 
+// Transport luminous material independently of the current openings.
+// The rolling Eulerian air grid drives a Lagrangian plume. A lobe retains
+// its velocity after a gust or a change to the emitting panel.
+struct FirePlume {
+    struct Parcel {
+        CVector pos,velocity,wind,tail;
+        float age,life,radius,energy;
+        int vehicle;
+    };
+    std::array<Parcel,1536> particles{};
+    unsigned head=0;
+    uint32 clock=0,tick=0;
+    bool emit=false;
+    void advance(uint32 now){
+        const uint32 elapsed=now-clock;
+        if(elapsed>350){
+            for(auto& p:particles)p.life=0;
+            head=0;
+        }
+        clock=now;
+        // Keep the emission budget independent of display refresh.
+        constexpr uint32 cadence=50;
+        emit=now-tick>=cadence;
+        if(emit)tick=now-(now-tick)%cadence;
+        if(!elapsed || elapsed>350)return;
+        const float dt=.001f*elapsed;
+        for(auto& p:particles){
+            if(p.life<=0)continue;
+            p.age+=dt;
+            if(p.age>=p.life){p.life=0;continue;}
+            const auto v=thermalAir.sample(p.pos);
+            // Exchange momentum progressively, so that a rising fold
+            // trails the eddy at its base instead of pivoting as a unit.
+            const float heat=1.f-p.age/p.life;
+            const auto target=p.wind+CVector(2.3f*v.x,2.3f*v.y,1.37f+1.06f*heat+.46f*v.z);
+            p.velocity+=(target-p.velocity)*(1.f-std::exp(-dt*9.f));
+            const auto step=p.velocity*dt;
+            auto next=p.pos+step;
+            // Keep sliding along a folding bonnet. Native particles
+            // already handle world contact at their root.
+            if(p.vehicle>=0){
+                for(const auto& lid:lids){
+                    if(!lid.valid || lid.id!=p.vehicle || CTimer::GetFrameCounter()-lid.frame>1)continue;
+                    float t=1.001f;
+                    CVector hit,normal;
+                    PanelHit(lid,p.pos,step,t,hit,normal);
+                    if(t<=1.f){
+                        next+=normal*(.025f-DotProduct(next-hit,normal));
+                        p.velocity-=normal*std::min(0.f,DotProduct(p.velocity,normal));
+                    }
+                    break;
+                }
+            }
+            p.tail+=(p.pos-p.tail)*(1.f-std::exp(-dt*12.f));
+            p.pos=next;
+        }
+    }
+
+    void inject(const CVector& root,const CVector& wind,const CVector& motion,
+                float radius,float height,float energy,int vehicle){
+        if(!emit || energy<.035f || height<.15f || radius<.04f)return;
+        const auto v=thermalAir.sample(root+CVector(0,0,.24f));
+        const auto drift=wind*(.49f/(1.f+.08f*wind.Magnitude()));
+        const float strength=std::clamp(.65f+.45f*v.heat+.14f*v.z,.65f,1.32f);
+        const float life=std::clamp(.095f+.36f*height*strength,.18f,.76f);
+        auto& p=particles[head++%particles.size()];
+        p={root+CVector(0,0,.075f),motion+drift+CVector(v.x,v.y,1.68f+.6f*v.z),drift,
+           root,0,life,radius,energy,vehicle};
+    }
+
+    void draw(FireBatch& batch){
+        batch.origin=TheCamera.GetPosition();
+        const auto right=TheCamera.GetRight(),up=TheCamera.GetUp();
+        for(const auto& p:particles){
+            if(p.life<=0)continue;
+            const float t=p.age/p.life;
+            const float temp=std::min(1.f,thermalAir.sample(p.pos).heat);
+            const float fade=std::min(1.f,t*5.f)*(1.f-t*t*t);
+            const float gain=std::min(1.f,p.energy*fade*(.72f+.55f*temp));
+            if(gain<.012f)continue;
+            const float radius=p.radius*(.77f+.21f*temp)*(1.f-.72f*t*t);
+            auto view=batch.origin-p.pos;
+            if(view.MagnitudeSqr()<.16f)continue;
+            view.Normalise();
+            auto axis=p.velocity-view*DotProduct(p.velocity,view);
+            const float speed=axis.Magnitude();
+            if(speed<.15f)axis=up;
+            else axis.Normalise();
+            auto across=CrossProduct(axis,view);
+            if(across.MagnitudeSqr()<.001f)across=right;
+            else across.Normalise();
+            // Bend each lobe along its own recent trajectory. The tail
+            // trails behind the leading edge when the flow turns.
+            auto trail=p.tail-p.pos;
+            trail-=view*DotProduct(trail,view);
+            const auto y=axis*(radius+.105f*std::min(4.f,speed));
+            const auto bend=trail-axis*DotProduct(trail,axis);
+            const auto curve=bend*(.35f/(.25f+bend.Magnitude()));
+            const auto x=across*radius;
+            const auto rgb=pixel_fire::FireColour(.12f+.85f*t,std::max(0.f,1.f-3.4f*t));
+            const auto centre=p.pos-batch.origin;
+            const auto colour=CVector(rgb.red,rgb.green*.92f,rgb.blue)*gain;
+            // An ellipsoidal kernel per parcel. Its footprint is the
+            // native flame raster, with zero energy along the boundary.
+            FireVertex vertices[9];
+            for(int j=-1;j<=1;++j)for(int i=-1;i<=1;++i){
+                const auto k=4+3*j+i;
+                vertices[k]={centre+x*(i*(1.f-.22f*j))+y*float(j)+curve*float(j*j),k==4?colour:CVector(0,0,0),
+                             .5f+.49f*i,.51f-.48f*j};
+            }
+            if(p.vehicle>=0){
+                const Lid* owner=nullptr;
+                for(const auto& lid:lids)if(lid.valid && lid.id==p.vehicle &&
+                        CTimer::GetFrameCounter()-lid.frame<=1 && !lid.covers.empty()){owner=&lid;break;}
+                if(owner){
+                    for(auto& v:vertices)v.position+=batch.origin;
+                    static constexpr RwImVertexIndex order[]={0,1,3,3,1,4,1,2,4,4,2,5,3,4,6,6,4,7,4,5,7,7,5,8};
+                    batch.origin=owner->exit;
+                    batch.draw(owner->covers,vertices,order,24);
+                    batch.origin=TheCamera.GetPosition();
+                    continue;
+                }
+            }
+            for(int a:{0,1,3,4}){
+                batch.submit({{vertices[a],vertices[a+1],vertices[a+3]}});
+                batch.submit({{vertices[a+3],vertices[a+1],vertices[a+4]}});
+            }
+        }
+    }
+};
+
 // All fire uses one textured, world-space flame. Emitters supply a root,
 // size and motion. A covered root also supplies the path to free air.
 struct FlameInput {
@@ -1510,7 +1687,10 @@ void DrawFlame(FireBatch& batch,const FlameInput& fire,const Lid* lid=nullptr,co
         const auto fold=pixel_fire::FlameFold(uv,fire.phase);
         auto centre=start+rise*h+(middle*(2.f*(1.f-h))+tip*h)*(h*std::min(1.f,fire.height));
         const float local=mid.heat*(1.f-h)+high.heat*h;
+        // The connected foot feeds the moving combustion volume.
+        // Transfer brightness to it above the opening.
         float heat=fold.energy*(.91f+.25f*std::min(1.f,local));
+        heat*=std::clamp(1.37f-2.23f*h,0.f,1.f);
         float width=fire.radius*fold.width;
         if(guided && row<extra){
             const auto& path=stream->path;
@@ -1583,7 +1763,8 @@ CVector FlameWind(const CVector& point)
 void EmitEngine(FireBatch& batch,const Lid& lid,uint32 now)
 {
     if((TheCamera.GetPosition()-lid.exit).MagnitudeSqr()>85.f*85.f)return;
-    const auto relative=FlameWind(lid.exit)-lid.motion;
+    const auto wind=FlameWind(lid.exit);
+    const auto relative=wind-lid.motion;
     const auto bend=relative*(.22f/(1.f+.17f*relative.Magnitude()));
     const auto forward=CrossProduct(lid.up,lid.across);
     const float time=float(now%64000)*.0081f+float(lid.id%127);
@@ -1600,8 +1781,15 @@ void EmitEngine(FireBatch& batch,const Lid& lid,uint32 now)
         const float height=std::max(.22f,(flame.height*1.32f*vent+.42f*burst-gap*.72f)/(1.f+run*1.15f));
         const float flow=std::clamp(std::sqrt(stream.weight*pixel_fire::Directions),.53f,1.32f);
         const auto drift=bend*height+stream.direction*(.08f*std::sin(flame.phase)+burst*.36f);
+        if(batch.plume){
+            const auto momentum=lid.motion+stream.direction*(.5f+.95f*burst);
+            // Shared air at a crowded vent receives many streams at
+            // once. Attenuate the short, overlapping exits there.
+            const float heat=flow*vent*flame.heat*(.108f+.045f*burst)/(1.f+run*1.9f+gap*1.45f);
+            batch.plume->inject(stream.escape,wind,momentum,flame.width*.81f,height,heat,lid.id);
+        }
         DrawFlame(batch,{stream.root,drift,height,flame.width*(1.06f+.32f*burst),
-                         flame.phase,vent*flow*flame.heat*(.45f+.29f*burst)},&lid,&stream);
+                         flame.phase,vent*flow*flame.heat*(.36f+.25f*burst)},&lid,&stream);
     }
 }
 
@@ -1619,7 +1807,8 @@ void EmitParticle(FireBatch& batch,const CParticle& p,int life,uint32 now,float 
     const float height=size*flame.height*(jet?1.5f:pool?1.96f:2.94f);
     const float radius=size*flame.width*(jet?1.34f:pool?1.25f:1.48f);
     const float energy=gain*flame.heat*(jet?.89f:pool?1.76f:2.02f);
-    auto drift=FlameWind(p.m_vecPosition)*(.083f*height);
+    const auto wind=FlameWind(p.m_vecPosition);
+    auto drift=wind*(.083f*height);
     drift+=TheCamera.GetRight()*(flame.lean*size);
     // Do not trace up from below the road. Native ground fires can
     // start right on that plane, and a downward extension would hit
@@ -1628,6 +1817,11 @@ void EmitParticle(FireBatch& batch,const CParticle& p,int life,uint32 now,float 
     CVector hit,normal;
     if(Surface(p.m_vecPosition+CVector(0,0,.09f),root,hit,normal) && normal.z>.45f)
         root=hit+normal*.012f;
+    if(batch.plume && (!jet || FireSlot(p)%3==0)){
+        const auto velocity=p.m_vecVelocity*(jet?20.f:5.f);
+        batch.plume->inject(p.m_vecPosition,wind,velocity,std::min(.51f,radius*.58f),
+                            height*.92f,energy*(jet?.20f:.14f),-1);
+    }
     DrawFlame(batch,{root,drift,height,radius,phase,energy});
 }
 
@@ -1726,13 +1920,18 @@ void Re3PixelRenderFlames()
     if(!Re3PixelUsesSurface())return;
     const auto now=CTimer::GetTimeInMilliseconds();
     HeatHaze haze;
+    static std::array<FirePlume,3> plumes;
+    int slot=0;
     for(const auto type:{PARTICLE_FLAME,PARTICLE_CARFLAME,PARTICLE_FIREBALL}){
+        auto& plume=plumes[slot++];
+        plume.advance(now);
         if(!Re3PixelDeferFlame(type))continue;
         const auto& system=mod_ParticleSystemManager.m_aParticles[type];
-        if(!system.m_pParticles && type!=PARTICLE_CARFLAME)continue;
+        if(!system.m_pParticles && type!=PARTICLE_CARFLAME && !plume.head)continue;
         WithFlareState(*system.m_ppRaster,[&]{
             FireBatch batch;
             batch.haze=&haze;
+            batch.plume=&plume;
             if(type==PARTICLE_CARFLAME){
                 for(const auto& lid:lids){
                     if(!lid.valid || !lid.burning || CTimer::GetFrameCounter()-lid.frame>1)continue;
@@ -1746,6 +1945,7 @@ void Re3PixelRenderFlames()
             const float gain=type==PARTICLE_FLAME?.32f:1.f;
             for(auto* p=system.m_pParticles;p;p=p->m_pNext)
                 EmitParticle(batch,*p,system.m_nLifeSpan,now,gain);
+            plume.draw(batch);
             batch.flush();
         });
     }
