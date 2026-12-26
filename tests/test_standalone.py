@@ -118,7 +118,7 @@ class StandaloneTests(unittest.TestCase):
     def test_feature_folders(self):
         routes = layout()
         folders = {target.split("/")[1] for target in routes.values()}
-        self.assertEqual(len(folders), len(GROUPS))
+        self.assertEqual(folders | {"Skip Startup Videos"}, {g.split(" / ")[-1] for g in GROUPS})
         self.assertEqual(len(folders), 54)
         self.assertTrue(folders.isdisjoint({"GTA 2000", "GTA III Beta", "GTA III Beta Story", "shared"}))
         for source, expected in {
@@ -141,6 +141,7 @@ class StandaloneTests(unittest.TestCase):
                          "msvcp140_codecvt_ids.dll", "ModLoaderMenu.dll"} <= OMIT)
 
     def test_native_folders_survive_zip_extraction(self):
+        self.assertIn("modloader/Skip Startup Videos/SkipStartupVideos.asi", source.PAYLOADS)
         names = {"modloader/" + group.split(" / ")[-1] + "/Read Me.txt" for group in GROUPS}
         names.add(DATA + "Flac.dll")
         with self.assertRaisesRegex(ValueError, "Vehicle Dynamics"):

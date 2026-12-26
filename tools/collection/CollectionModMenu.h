@@ -2,6 +2,9 @@
 
 namespace CollectionModMenu {
 void Install();
+#ifdef INTEGRATED_BETA
+int ConfigurationPage();
+#endif
 const char* SkinBitmap(const char* name,bool generic);
 const char* StreamFile(const char* model,bool texture);
 void SelectSceneAssets(bool begin);

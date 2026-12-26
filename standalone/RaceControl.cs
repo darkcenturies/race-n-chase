@@ -105,7 +105,7 @@ namespace GtaCollection
             if (File.Exists(packaged)) return File.ReadAllText(packaged);
             return
                 "; Race'n'Chase\r\n" +
-                "\r\n[Game]\r\nDataPath=\r\n\r\n[Features]\r\n" +
+                "\r\n[Game]\r\nDataPath=\r\nSkipStartupVideos=1\r\n\r\n[Features]\r\n" +
                 "HealthRegenerationUpToHalf=1\r\nEnableDistantLights=1\r\n\r\n" +
                 "[Cutscenes]\r\nBlur=1\r\nStopMotion=0\r\n";
         }

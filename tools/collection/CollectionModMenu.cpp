@@ -141,6 +141,7 @@ wchar* CollectionModMenu::NativeCaption(const char* key, wchar* text, bool right
 
 #ifdef INTEGRATED_BETA
 #include "RncPlugin.h"
+#include "GameDataPath.h"
 static bool BetaSimpleSwitch(const std::string& id)
 {
     static const std::string direct[] = {
@@ -1205,6 +1206,22 @@ void AddAction(const char* key, DrawFunc draw, ButtonPressFunc action)
     FrontendOptionAddDynamic(key, draw, nullptr, action);
 #endif
 }
+#ifdef INTEGRATED_BETA
+static bool startupVideosSkipped;
+static wchar* DrawStartupVideos(bool*, bool)
+{
+    return TheText.Get(startupVideosSkipped ? "FEM_ON" : "FEM_OFF");
+}
+
+static void ToggleStartupVideos(int8 action)
+{
+    if (action == FEOPTION_ACTION_FOCUSLOSS) return;
+    const auto set = RncPlugin::resolve<bool(*)(const char*,bool)>("SkipStartupVideos", "SetEnabled");
+    if (set && set(Re3ControlIniPath(), !startupVideosSkipped))
+        startupVideosSkipped = !startupVideosSkipped;
+}
+#endif
+
 void RegisterRow(ModMenu::Page page, ModMenu::Action action, int index, const char* key)
 {
     static int current = -1;
@@ -1236,7 +1253,15 @@ void RegisterRow(ModMenu::Page page, ModMenu::Action action, int index, const ch
     switch (action) {
     case ModMenu::Config: AddAction(key, config[index], change[index]); break;
     case ModMenu::Refresh: AddAction(key, nullptr, Refresh); break;
-    case ModMenu::List: AddLink(key, modifications); break;
+    case ModMenu::List:
+#ifdef INTEGRATED_BETA
+        if (auto read = RncPlugin::resolve<bool(*)(const char*)>("SkipStartupVideos", "Enabled")) {
+            startupVideosSkipped = read(Re3ControlIniPath());
+            AddAction("ML_SKIP", DrawStartupVideos, ToggleStartupVideos);
+        }
+#endif
+        AddLink(key, modifications);
+        break;
     case ModMenu::Back: AddLink(key, parents[page]); break;
     case ModMenu::Entry: AddAction(key, draw[index], press[index]); break;
     case ModMenu::Previous: AddAction(key, nullptr, ShiftPage<-1>); break;
@@ -1256,6 +1281,10 @@ void RegisterRow(ModMenu::Page page, ModMenu::Action action, int index, const ch
 #include "CollectionShadowOptions.inc"
 #endif
 }
+
+#ifdef INTEGRATED_BETA
+int CollectionModMenu::ConfigurationPage() { return configuration; }
+#endif
 
 void CollectionModMenu::Install()
 {
@@ -1840,6 +1869,7 @@ wchar* CollectionModMenu::Text(const char* key)
         if (!std::strcmp(key, option.key)) return Widen(option.label, value);
 #endif
     if (std::strcmp(key, "ML_BLUR") == 0) return Widen("MENU BLUR", value);
+    if (std::strcmp(key, "ML_SKIP") == 0) return Widen("SKIP STARTUP VIDEOS", value);
     if (std::strcmp(key, "ML_RATE") == 0) return Widen("MENU FPS LIMIT", value);
     if (std::strcmp(key, "ML_SUB") == 0) return Widen("SUBTITLE SIZE", value);
     if (std::strcmp(key, "ML_LOCK") == 0) return Widen("LOCK RADIO STATION", value);

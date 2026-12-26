@@ -61,7 +61,23 @@ def add_verification(engine: Path):
     code = code.replace("\tClipCursor(nil);", "\tif (!CollectionVerifying()) ClipCursor(nil);")
     code = replace_once(code, 'HRESULT _InputInitialiseMouse()\n{', 'HRESULT _InputInitialiseMouse()\n{\n\tif (CollectionVerifying() || !PSGLOBAL(dinterface)) return E_FAIL;')
     code = replace_once(code, "if ( _InputInitialise() == S_OK )", "if (!CollectionVerifying() && _InputInitialise() == S_OK)")
-    code = replace_once(code, "gGameState = Re3LoadingSkipMovies(gbNoMovies) ?", "gGameState = CollectionVerifying() || Re3LoadingSkipMovies(gbNoMovies) ?")
+    # Observe the real startup path. Forcing a skip here would hide regressions.
+    direct = "gGameState = CollectionFeatures::IiiDemo() ? GS_INIT_ONCE : GS_START_UP;"
+    code = replace_once(code, direct, direct + """
+    if (CollectionVerifying() && gGameState == GS_INIT_ONCE) {
+        if (FILE* f = fopen("verify-movies.txt", "w")) {
+            fprintf(f, "pid=%lu direct=1 bypass=1\\n", GetCurrentProcessId());
+            fclose(f);
+        }
+    }""")
+    code = replace_once(code, "CIntroMovie::RunState();", """if (CollectionVerifying() &&
+                            (gGameState == GS_INIT_LOGO_MPEG || gGameState == GS_INIT_INTRO_MPEG)) {
+                            if (FILE* f = fopen("verify-movies.txt", "a")) {
+                                fprintf(f, "movie=%s\\n", gGameState == GS_INIT_LOGO_MPEG ? "logo" : "titles");
+                                fclose(f);
+                            }
+                        }
+                        CIntroMovie::RunState();""")
     code = replace_once(code, "switch ( gGameState )", """if (CollectionVerifying() && IsWindowVisible(PSGLOBAL(window))) return 3;
                 switch ( gGameState )""")
     code = replace_once(code, '#include "common.h"', """#include "common.h"
@@ -102,6 +118,11 @@ static int BetaVerificationHeight()
         ("RwCameraEndUpdate(Scene.camera);\n\tRsCameraShowRaster(Scene.camera);",
          "RwCameraEndUpdate(Scene.camera);\n\tif (CollectionVerifying()) VerifyBetaFrame();\n\tRsCameraShowRaster(Scene.camera);")])
     shutil.copyfile(Path(__file__).with_name("BetaVerification.inc"), root / "core/BetaVerification.inc")
+    change("core/BetaVerification.inc", [
+        ('{ MENUPAGE_OPTIONS, "verify-options.ppm" },',
+         '{ MENUPAGE_OPTIONS, "verify-options.ppm" },\n'
+         '                { CollectionModMenu::ConfigurationPage(), "verify-modloader.ppm" },'),
+        ('#include "crossplatform.h"', '#include "crossplatform.h"\n#include "CollectionModMenu.h"')])
     change("core/re3.cpp", [
         ('nCode = ::MessageBoxA(nil, re3_buff,', 'if (CollectionVerifying()) { fprintf(stderr, "%s\\n", re3_buff); _exit(3); }\n\tnCode = ::MessageBoxA(nil, re3_buff,'),
         ('::MessageBoxA(nil, re3_buff, "RE3 Error!"', 'if (CollectionVerifying()) { fprintf(stderr, "%s\\n", re3_buff); _exit(3); }\n\t::MessageBoxA(nil, re3_buff, "RE3 Error!"')])

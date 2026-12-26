@@ -1,4 +1,5 @@
 {
+  "SkipStartupVideos": ["Skip Startup Videos", "skip-startup-videos"],
   "DarkelMissions": ["Darkel Missions", "beta-darkel"],
   "LuigisGirls": ["Story Mission Revisions/Luigi's Girls", "beta-luigis-girls"],
   "Butler": ["Story Mission Revisions/Donald Love's Butler", "beta-love-butler"],

@@ -2,9 +2,17 @@
 #include <cassert>
 #include <cstdlib>
 
-int main(int argc, char**) {
+int main(int argc, char** argv) {
     _set_error_mode(_OUT_TO_STDERR);
     assert(RncPlugin::available("ordinary-asset-mod"));
+    if (argc == 3) {
+        const auto read = RncPlugin::resolve<bool(*)(const char*)>("SkipStartupVideos", "Enabled");
+        const auto set = RncPlugin::resolve<bool(*)(const char*,bool)>("SkipStartupVideos", "SetEnabled");
+        assert(read && set && read(argv[2]));
+        assert(set(argv[2], false) && !read(argv[2]));
+        assert(set(argv[2], true) && read(argv[2]));
+        return 0;
+    }
     auto choose=RncPlugin::resolve<int(*)(bool,unsigned,unsigned,unsigned,int,int,int,int,int,int)>(
         "ManualReload","ReloadAnimation");
     if (argc>1) {

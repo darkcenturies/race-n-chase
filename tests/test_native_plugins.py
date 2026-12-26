@@ -37,7 +37,7 @@ class NativePlugins(unittest.TestCase):
             rows = []
             build = [f'call "{setup}" >nul']
             compile_flags = f'cl /nologo /std:c++17 /EHsc /MT /I"{SOURCE}" /I"{ROOT}/tools/collection"'
-            for module in ("ManualReload", "BetaHud"):
+            for module in ("ManualReload", "BetaHud", "SkipStartupVideos"):
                 label, component = MODULES[module]
                 path = Path("modloader") / label / (module + ".asi")
                 rows.append(f'{{"{module}","{component}",L"{path.as_posix()}"}},')
@@ -53,6 +53,12 @@ class NativePlugins(unittest.TestCase):
             def run(*args):
                 subprocess.run([folder / "probe.exe", *args], cwd=ROOT, timeout=15,
                                check=True, creationflags=flags)
+            ini = folder / "race-n-chase.ini"
+            ini.write_text("[Game]\nDataPath=existing\n[Cutscenes]\nBlur=0\n")
+            run("videos", ini)
+            self.assertIn("DataPath=existing", ini.read_text())
+            self.assertIn("Blur=0", ini.read_text())
+            self.assertIn("SkipStartupVideos=1", ini.read_text())
             run()
             paths["ManualReload"].unlink()
             run("missing")

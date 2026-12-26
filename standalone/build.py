@@ -28,6 +28,8 @@ OMIT = {"concrt140.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll",
         "ModLoaderMenu.dll"}
 GROUPS = json.loads((HERE / "components.json").read_bytes())
 GROUPS.update({label: [item["path"]] for label, item in additions.EXTRA.items()})
+# Native-only folder. The switch lives on the shared Mod Loader page.
+GROUPS["Skip Startup Videos"] = []
 LAUNCH = {
     "Demo.lnk": "--demo",
     "GTA III Beta.lnk": "--story",

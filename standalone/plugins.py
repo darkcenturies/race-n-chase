@@ -12,7 +12,7 @@ PAYLOADS = {f"modloader/{folder}/{stem}.asi": component
 
 
 def install(engine):
-    from .plugin_hooks import patch
+    from .plugin_hooks import edit, patch
     native = engine / "plugins"
     shutil.copytree(SOURCE, native)
     src = engine / "src"
@@ -21,6 +21,21 @@ def install(engine):
     rows = (f'    {{"{stem}", "{component}", L"modloader/{folder}/{stem}.asi"}},\n'
             for stem, (folder, component) in MODULES.items())
     (src / "core/RncPlugins.inc").write_text("".join(rows), encoding="utf-8")
+    # Only the Windows pre-menu movie states. Keep direct-to-game launches,
+    # native NoMovies and the campaign's own cutscene controls intact.
+    edit(src / "skel/win/win.cpp",
+         ('#include "LoadingHost.h"', '#include "LoadingHost.h"\n#include "RncPlugin.h"'),
+         ('gGameState = Re3LoadingSkipMovies(gbNoMovies) ? GS_INIT_ONCE : CIntroMovie::FirstState();',
+          '''const auto read = RncPlugin::resolve<bool(*)(const char*)>("SkipStartupVideos", "Enabled");
+                        const bool skip = read && read(Re3ControlIniPath());
+                        gGameState = skip || Re3LoadingSkipMovies(gbNoMovies) ? GS_INIT_ONCE : CIntroMovie::FirstState();
+                        if (CollectionVerifying()) {
+                            if (FILE* f = fopen("verify-movies.txt", "w")) {
+                                fprintf(f, "pid=%lu provider=%d skip=%d bypass=%d\\n",
+                                    GetCurrentProcessId(), int(read != nullptr), skip, gGameState == GS_INIT_ONCE);
+                                fclose(f);
+                            }
+                        }'''))
     cmake = src / "CMakeLists.txt"
     with cmake.open("a", encoding="utf-8") as f:
         f.write("""

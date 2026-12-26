@@ -17,6 +17,10 @@ A preset lets you switch between lists of mods. Double-click re3.exe for
 your usual list ([Mods]). GTA III Beta and Demo share a separate mod list.
 In Demo, press Shift+Esc for the full menu.
 
+Options > Mod Loader > Skip Startup Videos is on by default for all profiles.
+It skips the logo and title videos before the menu. Turn it off to restore
+normal startup on the next launch. This shared switch leaves mission scenes alone.
+
 Mod switches and priorities apply during play. Large asset sets can take
 several seconds to reload. Start a new game to change the mission program.
 
