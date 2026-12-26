@@ -65,6 +65,107 @@ class Probe {
               "failed composition replaced the active layer");
     }
 
+    // Minimal PC native chunks. The two payload bytes identify independent textures.
+    static byte[] Chunk(int id, byte[] body) {
+        return BitConverter.GetBytes(id).Concat(BitConverter.GetBytes(body.Length))
+            .Concat(BitConverter.GetBytes(0x310)).Concat(body).ToArray();
+    }
+    static byte[] Texture(string name, byte value) {
+        var data = new byte[41];
+        data[0] = 8;
+        System.Text.Encoding.ASCII.GetBytes(name).CopyTo(data, 8);
+        data[40] = value;
+        return Chunk(0x15, Chunk(1, data));
+    }
+    static byte[] Textures(byte reflection, byte paper) {
+        var first = Texture("reflection01", reflection);
+        return Chunk(0x16, paper == 0 ? first : first.Concat(Texture("newspaper01_64", paper)).ToArray());
+    }
+
+    static void CheckTexturePriority(string session, Edition edition) {
+        const string key = @"models\particle.txd", menu = @"models\menu.txd";
+        var full = new Mod { Id="paper", Name="Yellow" };
+        full.AssetRoot = Path.Combine(session, "Yellow");
+        Directory.CreateDirectory(Path.Combine(full.AssetRoot, "models"));
+        string dictionary = Path.Combine(full.AssetRoot, key);
+        File.WriteAllBytes(dictionary, Textures(1, 2));
+        File.Copy(dictionary, Path.Combine(full.AssetRoot, menu));
+        string original = Path.Combine(session, "original.txd");
+        File.WriteAllBytes(original, Textures(1, 1));
+        var files = new Dictionary<string, string> { {key, original}, {menu, original} };
+        var patch = new Mod { Id="reflection", Name="GTA3D" };
+        patch.AssetRoot = Path.Combine(session, "GTA3D");
+        string overlay = Path.Combine(session, "overlay.txd");
+        File.WriteAllBytes(overlay, Textures(3, 0));
+        patch.DropInAssets = new Dictionary<string, string> {
+            { @"texture-overlays\" + key, overlay }, { @"texture-overlays\" + menu, overlay }
+        };
+        var mods = new List<Mod> { full, patch };
+        var cold = Directory.CreateDirectory(Path.Combine(session, "startup")).FullName;
+        Directory.CreateDirectory(Path.Combine(cold, "models"));
+        foreach (bool loose in new[] { false, true }) {
+            if (loose) full.DropInAssets = new Dictionary<string, string> {
+                { key, dictionary }, { menu, Path.Combine(full.AssetRoot, menu) }
+            };
+            foreach (int priority in new[] { 50, 49, 51, 0, 50 }) {
+                full.Priority = 50;
+                patch.Priority = priority;
+                var want = Textures((byte)(priority >= 50 ? 3 : 1), 2);
+                var owners = new Dictionary<string, Mod>();
+                foreach (string k in files.Keys) {
+                    if (!loose) owners[k] = full;
+                    File.Copy(loose ? original : dictionary, Path.Combine(cold, k), true);
+                }
+                foreach (var group in ModPriorities.Ordered(mods.Where(m => m.DropInAssets != null)).GroupBy(m => m.Priority))
+                    DropInMods.Apply(cold, edition, false, false, files.Keys, group.ToList(), owners,
+                                     new HashSet<string>(), null, new List<FileStream>());
+                string live = Collection.StageLiveLayers(session, edition, files, mods, mods, null, null);
+                string direct = DirectBeta.ResolveFiles(session, Collection.BetaMenuColours, files, mods, true, null);
+                foreach (string path in new[] { Path.Combine(cold, key), Path.Combine(live, key), Path.Combine(direct, menu) })
+                    Check(File.ReadAllBytes(path).SequenceEqual(want), "texture priority " + priority + " in " + path);
+                Check(File.ReadAllBytes(dictionary).SequenceEqual(Textures(1, 2)) &&
+                      File.ReadAllBytes(original).SequenceEqual(Textures(1, 1)), "changed source TXD");
+            }
+        }
+    }
+
+    static void StreamedTextureOverlays(string root, Edition edition) {
+        var image = new byte[2048];
+        Textures(1, 2).CopyTo(image, 0);
+        var index = new byte[32];
+        index[4] = 1;
+        const string member = "block.txd";
+        System.Text.Encoding.ASCII.GetBytes(member).CopyTo(index, 8);
+        var patch = Part(root, "A-Sign", 50);
+        var whole = Part(root, "Z-Block", 50);
+        string patchFile = Path.Combine(patch.AssetRoot, member), wholeFile = Path.Combine(whole.AssetRoot, member);
+        File.WriteAllBytes(patchFile, Textures(9, 0));
+        File.WriteAllBytes(wholeFile, Textures(3, 4));
+        patch.DropInAssets = new Dictionary<string,string> { { @"texture-overlays\gta3.img\" + member, patchFile } };
+        whole.DropInAssets = new Dictionary<string,string> { { member, wholeFile } };
+        foreach (int priority in new[] { 51, 50, 49 }) {
+            whole.Priority = priority;
+            string stage = Path.Combine(root, "stream-" + priority);
+            var mount = new BetaMount(stage);
+            Directory.CreateDirectory(Path.Combine(stage, "models"));
+            const string img = @"models\gta3.img", dir = @"models\gta3.dir";
+            File.WriteAllBytes(Path.Combine(stage, img), image);
+            File.WriteAllBytes(Path.Combine(stage, dir), index);
+            var handles = new List<FileStream>();
+            try {
+                var detached = new HashSet<string>();
+                foreach (var group in ModPriorities.Ordered(new[] { whole, patch }).GroupBy(m => m.Priority))
+                    DropInMods.Apply(stage, edition, false, false, new[] { img, dir }, group.ToList(),
+                        new Dictionary<string,Mod>(), detached, mount, handles);
+                var expected = priority > patch.Priority ? Textures(3, 4) : Textures(9, 4);
+                Check(File.ReadAllBytes(mount.Streams[member]).SequenceEqual(expected),
+                      "wrong streamed texture winner at whole-file priority " + priority);
+                Check(File.ReadAllBytes(Path.Combine(stage, img)).SequenceEqual(image) &&
+                      File.ReadAllBytes(wholeFile).SequenceEqual(Textures(3, 4)), "stream merge modified its source");
+            } finally { foreach (var handle in handles) handle.Dispose(); }
+        }
+    }
+
     static void Real(string root, string content, string game, Edition clean) {
         File.Copy(Path.Combine(content, @"runtime\bundled-mods.xml"), Path.Combine(root, @"runtime\bundled-mods.xml"));
         string ini = Path.Combine(root, @"profiles\Beta.ini");
@@ -125,6 +226,9 @@ class Probe {
             Directory.CreateDirectory(Path.Combine(root,"profiles"));
             var clean = Collection.CleanEditions.Single(e=>e.Engine=="re3");
             Synthetic(root,clean);
+            foreach (var edition in Collection.Editions.Where(e => e.ContentPreset == "GTA III Beta").Concat(new[] { clean }))
+                CheckTexturePriority(Path.Combine(root, "textures", edition.Name), edition);
+            StreamedTextureOverlays(root,clean);
             if(args.Length==2) Real(root,args[0],args[1],clean);
             return 0;
         } catch(Exception e) { Console.Error.WriteLine(e); return 1; }

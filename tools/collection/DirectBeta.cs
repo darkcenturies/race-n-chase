@@ -413,10 +413,17 @@ namespace GtaCollection
                 bool unique = originals.Keys.Count(k => String.Equals(Path.GetFileName(k), Path.GetFileName(key),
                     StringComparison.OrdinalIgnoreCase)) == 1;
                 var patches = new List<string>();
+                // Match DropInMods.Apply. Resolve the whole dictionary before
+                // applying named textures at its priority or higher.
+                int sourcePriority = 0;
                 foreach (var mod in ordered)
                 {
                     string path = DropInMods.LiveSource(mod, key, unique);
-                    if (path != null) { source = path; patches.Clear(); }
+                    if (path != null) { source = path; sourcePriority = mod.Priority; }
+                }
+                foreach (var mod in ordered)
+                {
+                    if (mod.Priority < sourcePriority) continue;
                     string patch;
                     if (mod.DropInAssets != null && mod.DropInAssets.TryGetValue(@"texture-overlays\" + key, out patch))
                         patches.Add(patch);

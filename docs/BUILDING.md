@@ -131,6 +131,8 @@ Check fresh `verify-result.txt` reports under `.test` for Classic and `.test/.ca
 
 The integrated menu uses the [Mod Loader](https://github.com/thelink2012/modloader) range of 0 through 100. Left and right change priority. Select resets it to 50. Zero disables the mod. Higher priorities load last and win file conflicts. Equal priorities load in case-insensitive folder order. Priority changes apply during play and are saved on normal exit.
 
+Within one priority level the loader resolves the whole texture dictionary first, then applies the named textures in `texture-overlays` in folder order. This applies to loose TXDs and streamed archive members. At the default 50, GTA3D Car Reflections replaces only `reflection01` in the dictionary supplied by Yellow Street Newspaper. A whole dictionary at a higher priority replaces the lower layer, including its patches.
+
 The 53-switch preset shows 50 on 49 rows. Beta Timecycle, Cartel Summer D, Canopy Shadows and Petrol Advertising use 100 to override competing files. A group with mixed priorities displays 50 and keeps its internal file order until the player changes that row. Changing a group sets every member to the chosen value and can change which assets win within the group.
 
 Changes to streamed files, placements and collision data can take time to rebuild. A failed switch should leave the old choice active. Changing the running mission program requires a new game.

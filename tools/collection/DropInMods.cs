@@ -111,8 +111,11 @@ namespace GtaCollection
                     string target = namedImage == null ? ResolveLoose(paths, mounts, registeredByName, byName, relative, name, gta2000) : null;
                     Mod owner;
                     string destination = target ?? relative;
+                    // Resolve a whole TXD first, then its named textures within
+                    // this priority group. A higher-priority owner still wins.
+                    bool texturePatch = asset.Key.StartsWith(@"texture-overlays\", StringComparison.OrdinalIgnoreCase);
                     if (owners != null && destination != null && owners.TryGetValue(destination, out owner) &&
-                        ModPriorities.Wins(owner, mod)) continue;
+                        (texturePatch ? owner.Priority > mod.Priority : ModPriorities.Wins(owner, mod))) continue;
                     if (asset.Key.StartsWith(@"collision-overlays\", StringComparison.OrdinalIgnoreCase))
                     {
                         if (relative == null || !Paths.Equals(target, relative) || !Paths.Equals(extension, ".col"))
@@ -123,7 +126,7 @@ namespace GtaCollection
                         overlays.Add(asset.Value);
                         continue;
                     }
-                    if (asset.Key.StartsWith(@"texture-overlays\", StringComparison.OrdinalIgnoreCase))
+                    if (texturePatch)
                     {
                         if (namedImage != null && Paths.Equals(extension, ".txd"))
                         {
@@ -160,8 +163,6 @@ namespace GtaCollection
                             Dictionary<string, string> members;
                             if (!streams.TryGetValue(archive, out members))
                                 streams.Add(archive, members = new Dictionary<string, string>(Paths));
-                            Dictionary<string, List<string>> priorPatches;
-                            if (streamedOverlays.TryGetValue(archive, out priorPatches)) priorPatches.Remove(name);
                             Add(members, name, asset.Value);
                             continue;
                         }
@@ -183,9 +184,8 @@ namespace GtaCollection
                             command = "CDIMAGE ";
                         if (command != null) datExtras.Add(command + target.Replace('\\', '/'));
                     }
-                    // A later whole file supersedes earlier patches in the same tier.
+                    // Collision patches still follow ordinary folder order.
                     collisionOverlays.Remove(target);
-                    textureOverlays.Remove(target);
                     Add(direct, target, asset.Value);
                     if (edition.Engine == "reVC" && ViceTexturePaths.Contains(target))
                         nativeTextures[target] = Path.Combine("modloader", mod.Id, target);
