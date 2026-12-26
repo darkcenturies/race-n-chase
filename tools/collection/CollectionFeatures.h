@@ -47,6 +47,12 @@ inline bool LegacyMasks()
     return enabled;
 }
 
+inline bool& VehicleDynamicsEnabled()
+{
+    static bool enabled = Enabled("GTA_COLLECTION_VEHICLE_DYNAMICS");
+    return enabled;
+}
+
 inline bool& ManualReload()
 {
     static bool enabled = Enabled("GTA_COLLECTION_MANUAL_RELOAD");

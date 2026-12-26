@@ -123,6 +123,8 @@ def stage(archive, base, root, work, compiled, player, extra):
             ET.SubElement(manifest, "file", path=name, src=dest, sha=sha(data))
     for group in GROUPS:
         ET.SubElement(manifest, "mod", name=group.split(" / ")[-1])
+    dynamics = "modloader/Vehicle Dynamics/VehicleDynamics.ini"
+    save(dynamics, (SOURCE.parent / dynamics).read_bytes())
     save("modloader/Beta HUD/Read Me.txt", HUD_NOTE)
     save("modloader/Manual Reload/Read Me.txt", b"Press R to reload. Toggle Manual Reload in Modifications.\r\n")
     save(DATA + "Beta-defaults.ini", additions.preset(compiled[PRESET].read_bytes()))
@@ -173,7 +175,7 @@ def verify_tree(root, player):
             "Unexpected standalone root")
     require(list(root.rglob("*.exe")) == [root / "re3.exe"], "Unexpected additional executable")
     visible = {p.name for p in (root / "modloader").iterdir() if p.is_dir() and p.name != ".data"}
-    require(visible == {k.split(" / ")[-1] for k in GROUPS}, "Mod folders differ from switches")
+    require(visible == {k.split(" / ")[-1] for k in GROUPS} | {"Vehicle Dynamics"}, "Mod folders differ from switches")
     check_mod_files(f.relative_to(root).as_posix() for f in root.rglob("*") if f.is_file())
     require(digest(root / "re3.exe") == player, "Game changed")
     require(not any(p.name.lower() in OMIT for p in root.rglob("*.dll")), "Unused runtime dependency")
@@ -190,8 +192,10 @@ def verify_tree(root, player):
 
 def check_mod_files(names):
     # The ZIP writer includes files only. Native features can have no external assets.
+    names = set(names)
+    require("modloader/Vehicle Dynamics/VehicleDynamics.ini" in names, "Missing Vehicle Dynamics settings")
     members = {n.split("/")[1] for n in names if n.startswith("modloader/") and n.count("/") >= 2}
-    require(members == {k.split(" / ")[-1] for k in GROUPS} | {".data"}, "Missing or unexpected archived mod folder")
+    require(members == {k.split(" / ")[-1] for k in GROUPS} | {".data", "Vehicle Dynamics"}, "Missing or unexpected archived mod folder")
 
 
 def scan_staging(root, player):

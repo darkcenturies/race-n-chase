@@ -166,6 +166,9 @@ RpAtomic* Dent(RpAtomic* atomic,void* data){
     return atomic;
 }
 }
+// Keep original materials and the imported BinMesh topology for per-car glass.
+RpGeometry* Re3CopyVehicleGeometry(RpGeometry* source) { return Copy(source); }
+
 void Re3VehicleShapeContact(CPhysical* physical,const CVector& point,const CVector& normal,float impulse,CEntity* other) try {
     const auto* api=Service();if(!api || suspended || !api->enabled(api->user) || !physical || !physical->IsVehicle())return;
     auto& car=*static_cast<CVehicle*>(physical);

@@ -112,6 +112,9 @@ class StandaloneTests(unittest.TestCase):
     def test_native_folders_survive_zip_extraction(self):
         names = {"modloader/" + group.split(" / ")[-1] + "/Read Me.txt" for group in GROUPS}
         names.add(DATA + "Flac.dll")
+        with self.assertRaisesRegex(ValueError, "Vehicle Dynamics"):
+            check_mod_files(names)
+        names.add("modloader/Vehicle Dynamics/VehicleDynamics.ini")
         check_mod_files(names)
         names.remove("modloader/Beta HUD/Read Me.txt")
         with self.assertRaises(ValueError):

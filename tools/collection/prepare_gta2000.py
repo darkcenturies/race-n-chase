@@ -312,6 +312,8 @@ def prepare(cache, engine, librw, ancestor, output, *, collection_host=False, in
                 add_verification(engine_root)
                 from tools.collection.beta_live import patch as patch_live
                 patch_live(engine_root)
+                from tools.collection.vehicle_dynamics import patch as patch_dynamics
+                patch_dynamics(engine_root)
                 # The window, taskbar and portable links use the same executable resource.
                 icon = SOURCE.parents[1] / "assets/race-n-chase.ico"
                 (engine_root / "src/skel/win/gta3.ico").write_bytes(icon.read_bytes())

@@ -1,4 +1,4 @@
-"""Exercise the standalone 53-row preset on a disposable, isolated test copy.
+"""Exercise the standalone preset on a disposable, isolated test copy.
 
 The caller supplies the approved launcher. It must start --test ... verify,
 set BETA_LIVE_CHECK=1 for live runs only, enforce desktop isolation and return
@@ -36,7 +36,8 @@ def _session(folder, mode, pid, started):
             _, key, value, _ = line.split("\t")
             require(key not in states and value in ("0", "1"), f"Invalid menu row: {line}")
             states[key] = value == "1"
-    require(len(states) == 53, f"Expected 53 {mode} switches, found {len(states)}")
+    expected = 53 + int("vehicle-dynamics" in states)
+    require(len(states) == expected, f"Expected {expected} {mode} switches, found {len(states)}")
     return states, active
 
 

@@ -4,6 +4,9 @@ bool CollectionTrainerToggle(bool);
 bool CollectionTrainerMatches(bool);
 #endif
 #include "CollectionModMenu.h"
+#ifdef INTEGRATED_BETA
+#include "VehicleDynamics.h"
+#endif
 #include "Frontend.h"
 #include "frontendoption.h"
 #include "Font.h"
@@ -692,6 +695,11 @@ void ApplySwitch(re3mod::CollectionMod& mod)
 #ifdef COLLECTION_EXTERNAL_TRAINER
     if (mod.id == "valkyrie-trainer-settings") {
         if (!::CollectionTrainerToggle(mod.enabled)) return;
+    } else
+#endif
+#ifdef INTEGRATED_BETA
+    if (mod.id == "vehicle-dynamics") {
+        VehicleDynamics::Toggle(mod.enabled);
     } else
 #endif
     if (mod.id == "rc-vehicle-antennas") {
@@ -1383,6 +1391,8 @@ bool CollectionVerifyLiveSwitches(bool frontend)
     }
     flag("fusionfix-re3", FusionFixes());
     flag("extended-manual-reload", ManualReload());
+    if (std::any_of(mods.begin(), mods.end(), [](const auto& m) { return m.id == "vehicle-dynamics"; }))
+        flag("vehicle-dynamics", VehicleDynamicsEnabled());
 #ifdef COLLECTION_EXTERNAL_TRAINER
     cycle("valkyrie-trainer-settings", CollectionTrainerMatches);
 #endif

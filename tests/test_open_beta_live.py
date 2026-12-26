@@ -529,7 +529,8 @@ class LiveProfileTest(unittest.TestCase):
                     from standalone.additions import preset
                     expanded = root / "complete.ini"
                     expanded.write_bytes(preset(defaults.read_bytes()))
-                    inputs = [content, expanded, "53"]
+                    dynamics = content / "modloader/Vehicle Dynamics/VehicleDynamics.ini"
+                    inputs = [content, expanded, "54" if dynamics.is_file() else "53"]
                 else:
                     inputs = [content, defaults, "35"]
             subprocess.run([exe, root, *inputs], check=True, timeout=45, cwd=binary,

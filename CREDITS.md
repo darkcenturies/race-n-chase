@@ -31,6 +31,8 @@ The private [Race'n'Chase Collection](https://github.com/darkcenturies/race-n-ch
 
 ## Standalone additions
 
+Thanks to **Izzy** for [Lively Vehicle Physics for GTA San Andreas](https://www.nexusmods.com/gtasanandreas/mods/3195). Its starter behavior and breakable windows inspired [Vehicle Dynamics](docs/VEHICLE-DYNAMICS.md). The RnC implementation uses the integrated engine and ships no San Andreas plugin or assets.
+
 The combat, movement, lighting, vehicle and prop changes come from [our Collection integration](https://github.com/darkcenturies/race-n-chase-collection/tree/3c7a9792f67939570727e1d81ccf19ae400cb992/tools/collection). The private package uses Alpha weapon geometry and Uzi artwork, Canopy Shadows, Cartel Summer D, Petrol Advertising and the reconstructed magazine title. See the [asset register](standalone/additions.json). Original creators retain their rights. Individual authorship and redistribution terms for the private inputs still need confirmation.
 
 ## Windows icon
