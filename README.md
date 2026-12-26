@@ -12,7 +12,7 @@ Open Beta recreates earlier versions of Liberty City from footage, screenshots a
 
 ## One profile and named presets
 
-Double-click **re3.exe** for your usual Classic setup. The only supplied shortcuts are **GTA III Beta** and **GTA III Beta Demo**. Close the game before editing **race-n-chase.ini** next to the executable. After the first Classic launch, `[Mods]` holds your usual choices. To make a separate mod list, add a section like this one.
+Double-click **re3.exe** for your usual Classic setup. The two supplied shortcuts open the Open Beta modes. Close the game before editing **race-n-chase.ini** next to the executable. After the first Classic launch, `[Mods]` holds your usual choices. To make a separate mod list, add a section like this one.
 
 ```ini
 [Preset.City Lights]
