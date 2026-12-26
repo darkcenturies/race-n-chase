@@ -431,11 +431,13 @@ struct Cover {
 };
 struct Stream {
     pixel_fire::Route path;
-    CVector root,direction,escape;
+    CVector root,direction,escape,along;
     float weight;
 };
 struct Lid {
-    std::array<Stream,pixel_fire::Directions> streams;
+    FireBed bed;
+    std::array<float,pixel_fire::Directions> clearance;
+    std::vector<Stream> streams;
     CVector bay,exit,across,up,motion;
     float exposure,freeEdge;
     bool burning;
@@ -501,7 +503,7 @@ void RecordLid(CVehicle& car,Re3EngineOutlet& result,bool burning,float opening,
     slot->across=car.GetRight();
     slot->motion=car.GetMoveSpeed()*50.f;
     for(int i=0;i<pixel_fire::Directions;++i)
-        slot->streams[i].root=bed?car.GetMatrix()*(*bed)[i]:result.exit;
+        slot->bed[i]=bed?car.GetMatrix()*(*bed)[i]:result.exit;
     slot->freeEdge=freeEdge;
     slot->faces.clear();
     slot->covers.clear();
@@ -625,56 +627,89 @@ const Stream& SmokePath(const Lid& lid,unsigned tick)
     }
     return lid.streams.back();
 }
+// Both stages consume one distribution. Gas rises from the deck, spreads
+// under the projected underside and exits only next to clear air.
 void RouteFire(Lid& lid,Re3EngineOutlet& result,float span)
 {
+    using namespace pixel_fire;
     const auto forward=CrossProduct(lid.up,lid.across);
-    float sum=0,exposure=0;
-    for(int i=0;i<pixel_fire::Directions;++i){
-        const float angle=6.2831853f*(i+.5f)/pixel_fire::Directions;
-        auto& stream=lid.streams[i];
-        stream.direction=lid.across*std::cos(angle)+forward*std::sin(angle);
-        const auto offset=stream.root-lid.exit;
-        auto radial=offset-lid.up*DotProduct(offset,lid.up);
-        if(radial.MagnitudeSqr()>.0025f){
-            radial.Normalise();
-            stream.direction=radial+stream.direction*.39f;
-            stream.direction.Normalise();
+    const auto xy=[&](CVector world){
+        const auto d=world-lid.exit;
+        return CVector(DotProduct(d,lid.across),DotProduct(d,forward),DotProduct(d,lid.up));
+    };
+    float left=span,right=-span,rear=span,front=-span;
+    for(const auto& f:lid.faces){
+        for(const auto& v:{f.a,f.a+f.ab,f.a+f.ac}){
+            const auto p=xy(v);
+            left=std::min(left,p.x);right=std::max(right,p.x);
+            rear=std::min(rear,p.y);front=std::max(front,p.y);
         }
-        if(lid.exposure>0 && !lid.faces.empty()){
-            const auto edge=forward*lid.freeEdge;
-            const float x=DotProduct(offset,lid.across);
-            const float heading=std::atan2(DotProduct(stream.direction,lid.across),DotProduct(stream.direction,edge));
-            const float target=-.32f*x+.08f*std::cos(angle);
-            const float turn=heading+(target-heading)*pixel_fire::Steering(lid.exposure);
-            stream.direction=edge*std::cos(turn)+lid.across*std::sin(turn);
-        }
-        stream.path=pixel_fire::Trace(span,[&](float d,float& height){
-            if(lid.faces.empty())return false;
-            const auto start=stream.root+stream.direction*d-lid.up*.85f;
-            float t=1.001f;
-            CVector hit,normal;
-            PanelHit(lid,start,lid.up*3.25f,t,hit,normal);
-            if(t>1)return false;
-            height=t*3.25f-.85f-.027f;
-            return true;
-        });
-        const auto& path=stream.path;
-        stream.escape=stream.root;
-        stream.weight=1.f;
-        if(path.covered){
-            const auto z=path.ceiling[path.covered-1];
-            const float distance=path.step*(path.covered-.5f);
-            stream.escape+=stream.direction*(distance+.038f)+lid.up*(z+.049f);
-            // Rising gas favours the high side of a tilted panel. Shorter
-            // paths retain more heat and a folded lip can release it early.
-            const float slope=1.4f+2.4f*lid.exposure;
-            stream.weight=std::exp(std::clamp(slope*z-1.35f*distance,-5.f,3.f));
-        }
-        exposure+=path.covered?pixel_fire::Exposure(lid.exposure,path.ceiling[0]):1.f;
-        sum+=stream.weight;
     }
-    for(auto& stream:lid.streams)stream.weight/=sum;
-    lid.exposure=exposure/pixel_fire::Directions;
+    Underhood gas;
+    const float dx=(right-left)/gas.side,dy=(front-rear)/gas.side;
+    const auto centre=[&](int x,int y){
+        return lid.exit+lid.across*(left+(x+.5f)*dx)+forward*(rear+(y+.5f)*dy);
+    };
+    const bool panel=dx>.001f && dy>.001f;
+    if(panel)for(int y=0;y<gas.side;y++)for(int x=0;x<gas.side;x++){
+        float t=1.001f;
+        CVector hit,normal;
+        PanelHit(lid,centre(x,y)-lid.up*.85f,lid.up*3.25f,t,hit,normal);
+        if(t<=1.f)gas.cover(x,y,t*3.25f-.85f);
+    }
+
+    lid.streams.clear();
+    float exposure=0;
+    lid.clearance.fill(-1.f);
+    for(int i=0;i<Directions;i++){
+        const auto& root=lid.bed[i];
+        const auto p=xy(root);
+        if(panel && p.x>=left && p.y>=rear && p.x<right && p.y<front){
+            const int x=int((p.x-left)/dx),y=int((p.y-rear)/dy);
+            if(gas.feed(x,y,1.f/Directions)){
+                lid.clearance[i]=std::max(0.f,gas.cells[gas.at(x,y)].z-p.z);
+                exposure+=Exposure(lid.exposure,lid.clearance[i]);
+                continue;
+            }
+        }
+        const float angle=6.2831853f*(i+.5f)/Directions;
+        auto direction=lid.across*p.x+forward*p.y;
+        if(direction.MagnitudeSqr()<.0025f)direction=lid.across*std::cos(angle)+forward*std::sin(angle);
+        else direction.Normalise();
+        lid.streams.push_back({{},root,direction,root,direction,1.f/Directions});
+        exposure+=1.f;
+    }
+    if(panel)gas.solve(dx,dy,[&](int x,int y,int face,float z,float weight){
+        if(weight<1.e-7f)return;
+        const auto outward=(face<2?lid.across:forward)*(face%2?1.f:-1.f);
+        const auto edge=centre(x,y)+outward*(.5f*(face<2?dx:dy))+lid.up*z;
+        // The visible portion inside a lifted bay connects to the closest
+        // feeding patch. This interpolation does not determine the flow.
+        float best=1.e10f;
+        CVector root=lid.exit;
+        for(int i=0;i<Directions;i++)if(lid.clearance[i]>=0){
+            const float dist=(edge-lid.bed[i]).MagnitudeSqr();
+            if(dist<best){best=dist;root=lid.bed[i];}
+        }
+        const auto delta=edge-root;
+        const auto p=xy(root);
+        auto along=delta-lid.up*DotProduct(delta,lid.up);
+        const float run=along.Magnitude();
+        if(run>.001f)along*=1.f/run;
+        else along=outward;
+        Route route{};
+        route.covered=Route::Steps;
+        route.step=run/Route::Steps;
+        for(int j=0;j<Route::Steps;j++){
+            const float u=float(j)/Route::Steps;
+            const int a=std::clamp(int((p.x-left)/dx*(1-u)+(x+.5f)*u),0,gas.side-1);
+            const int b=std::clamp(int((p.y-rear)/dy*(1-u)+(y+.5f)*u),0,gas.side-1);
+            const auto& c=gas.cells[gas.at(a,b)];
+            route.ceiling[j]=(c.mobility?c.z:z)-p.z-.027f;
+        }
+        lid.streams.push_back({route,root,outward,edge+outward*.016f+lid.up*.036f,along,weight});
+    });
+    lid.exposure=exposure/Directions;
     result.aperture=.22f+.78f*lid.exposure;
     result.smoke=SmokePath(lid,CTimer::GetFrameCounter()).escape;
 }
@@ -1139,7 +1174,7 @@ struct SmokeLine {
     }
 };
 struct VehicleFlow {
-    SmokeLine engine[pixel_fire::Outlets::count],vents[5];
+    SmokeLine engine[pixel_fire::WakeBins],vents[5];
     float roof[4]{};
     int id=-1,model=-1;
     uint32 measured=0;
@@ -1454,44 +1489,68 @@ bool Re3PixelDrawClouds()
             const float burst=pixel_fire::Ignition(now-lid.ignition.start);
             const float time=float(now%64000)*.0081f+float(lid.id%127);
             const auto forward=CrossProduct(lid.up,lid.across);
-            for(int i=0;i<pixel_fire::Directions;++i){
+            for(size_t i=0;i<lid.streams.size();++i){
                 const auto& stream=lid.streams[i];
                 const auto offset=stream.root-lid.exit;
                 const float x=DotProduct(offset,lid.across),y=DotProduct(offset,forward);
                 const auto flame=pixel_fire::DancingFlame(time,i,x,y);
                 const float pulse=.88f+.33f*std::sin(.61f*time+5.f*x+3.f*y);
-                const float flux=std::clamp(std::sqrt(stream.weight*pixel_fire::Directions),.4f,1.3f);
+                const float flux=std::min(stream.weight*pixel_fire::Directions,1.65f);
                 field.add(stream.escape+CVector(0,0,.12f+.14f*flame.height),
                           flux*(pulse*flame.heat+.54f*burst));
             }
         }
-        // Keep every occupied sector connected to its own outlet.
-        // This is a reduced view of the same forty traces as DrawFlame.
-        pixel_fire::Outlets exits;
         const auto forward=CrossProduct(lid.up,lid.across);
-        for(int i=0;i<pixel_fire::Directions;i++){
-            const auto& s=lid.streams[i];
-            auto delta=s.escape-lid.exit;
-            if(delta.MagnitudeSqr()<.005f)delta=s.direction;
-            exits.add(i,DotProduct(delta,lid.across),DotProduct(delta,forward),s.weight);
-        }
         const auto stage=lid.burning?Stage::Burning:lid.stage;
         const auto profile=pixel_fire::Profile(stage);
         CVector wind(0,0,0);
         Re3PixelAirVelocity(&lid.exit,wind);
         const float time=.001f*(now%64000);
         const unsigned before=layer.draws;
-        for(int k=0;k<pixel_fire::Outlets::count;k++){
-            const auto& port=exits.ports[k];
-            const auto& s=lid.streams[port.path];
+        struct Wake {
+            CVector pos{0,0,0},velocity{0,0,0};
+            float mass=0;
+        } wake[pixel_fire::WakeBins];
+        for(const auto& s:lid.streams){
+            const auto delta=s.escape-lid.exit;
+            const auto radial=delta.MagnitudeSqr()<.005f?s.direction:delta;
             const float length=s.path.covered*s.path.step;
+            const auto jet=s.direction*(.12f+.21f*std::min(length,1.f))+
+                           CVector(0,0,.68f+.31f*lid.exposure);
+            // Integrate the sheet where it turns upward. Overlapping
+            // kernels sample a single moving material in world space.
+            const float density=profile.density*s.weight;
+            if(s.path.covered){
+                layer.add(s.escape+jet*.084f,.235f,profile.grey,density*15.f,0,0,pixel_fire::Fuel(stage));
+            }
+            pixel_fire::ScatterWake(DotProduct(radial,lid.across),DotProduct(radial,forward),s.weight,
+                [&](int k,float w){
+                    wake[k].pos+=s.escape*w;
+                    wake[k].velocity+=jet*w;
+                    wake[k].mass+=w;
+                });
+        }
+        // The first part of the rise becomes visible as the lid lifts.
+        // Integrate over the deck itself, including areas far from a lip.
+        for(int i=0;i<pixel_fire::Directions;i++){
+            const float room=lid.clearance[i];
+            if(room<.1f)continue;
+            const float r=std::min(.34f,room*.48f);
+            layer.add(lid.bed[i]+lid.up*r,r,profile.grey,
+                      profile.density*pixel_fire::UnderPanel(room)*.31f,0,0,pixel_fire::Fuel(stage));
+        }
+        for(int k=0;k<pixel_fire::WakeBins;k++){
+            const auto& port=wake[k];
             const float phase=k*2.399963f;
+            if(port.mass<1.e-6f){
+                layer.line(flow.engine[k],{},wind*.68f,AttachedSmoke::Engine,phase);
+                continue;
+            }
             const float curl=.5f*std::sin(time*2.7f+phase)+.5f*std::sin(time*4.5f+phase);
-            const auto across=CrossProduct(lid.up,s.direction);
-            const auto jet=s.direction*(.17f+.32f*std::min(length,1.f))+
-                           across*(.19f*curl)+CVector(0,0,.68f+.31f*lid.exposure);
-            const auto mouth=s.escape+jet*.08f;
-            const float density=profile.density*(.28f*std::sqrt(port.mass)+.82f*port.mass);
+            const auto jet=port.velocity*(1.f/port.mass)+
+                CrossProduct(lid.up,port.velocity)*(.48f*curl/port.mass);
+            const auto mouth=port.pos*(1.f/port.mass)+jet*(.20f-.12f*lid.exposure);
+            const float density=profile.density*1.76f*port.mass;
             layer.line(flow.engine[k],{mouth,lid.motion+jet,density,profile.grey,
                        profile.spread,profile.lift,std::min(2.28f,profile.life),pixel_fire::Fuel(stage)},
                        wind*.68f,AttachedSmoke::Engine,phase);
@@ -2107,7 +2166,7 @@ void DrawFlame(FireBatch& batch,const FlameInput& fire,const Lid* lid=nullptr,co
         const float h=float(std::max(0,row-extra))/(rows-1);
         const float s=extra?std::min(1.f,float(row)/extra):1.f;
         const float lift=std::min(1.f,s*2.f);
-        const float uv=h+clearance*(pixel_fire::TextureHeight(guided,under,lift,s,h)-h);
+        const float uv=pixel_fire::TextureHeight(guided,under,lift,s,h);
         const auto fold=pixel_fire::FlameFold(uv,fire.phase);
         auto centre=start+rise*h+(middle*(2.f*(1.f-h))+tip*h)*(h*std::min(1.f,fire.height));
         const float local=mid.heat*(1.f-h)+high.heat*h;
@@ -2122,7 +2181,7 @@ void DrawFlame(FireBatch& batch,const FlameInput& fire,const Lid* lid=nullptr,co
             const int k=std::min(int(along),path.covered-1);
             const float z=path.ceiling[k];
             const float next=k+1<path.covered?path.ceiling[k+1]:z;
-            centre=fire.root+stream->direction*(along*path.step)
+            centre=fire.root+stream->along*(along*path.step)
                 +lid->up*((z+(next-z)*(along-k))*lift);
             // Only turn parallel to the rim at the actual restriction.
             // Inside an open bay the rising flame keeps its full section
@@ -2193,7 +2252,7 @@ void EmitEngine(FireBatch& batch,const Lid& lid,uint32 now)
     const auto forward=CrossProduct(lid.up,lid.across);
     const float time=float(now%64000)*.0081f+float(lid.id%127);
     const float burst=pixel_fire::Ignition(now-lid.ignition.start);
-    for(int i=0;i<pixel_fire::Directions;++i){
+    for(size_t i=0;i<lid.streams.size();++i){
         const auto& stream=lid.streams[i];
         const auto offset=stream.root-lid.exit;
         const auto flame=pixel_fire::DancingFlame(time,i,DotProduct(offset,lid.across),DotProduct(offset,forward));
@@ -2201,9 +2260,9 @@ void EmitEngine(FireBatch& batch,const Lid& lid,uint32 now)
         const float gap=stream.path.covered?std::max(0.f,stream.path.ceiling[0]):0.f;
         const float exposure=pixel_fire::UnderPanel(gap);
         const float front=std::max(0.f,DotProduct(stream.direction,forward)*lid.freeEdge);
-        const float vent=stream.path.covered?.54f+.46f*std::max(front,exposure):1.f;
+        const float vent=stream.path.covered?.82f+.18f*std::max(front,exposure):1.f;
         const float height=std::max(.22f,(flame.height*1.32f*vent+.42f*burst-gap*.72f)/(1.f+run*1.15f));
-        const float flow=std::clamp(std::sqrt(stream.weight*pixel_fire::Directions),.53f,1.32f);
+        const float flow=std::min(stream.weight*pixel_fire::Directions,1.65f);
         const auto drift=bend*height+stream.direction*(.08f*std::sin(flame.phase)+burst*.36f);
         if(batch.plume){
             const auto momentum=lid.motion+stream.direction*(.5f+.95f*burst);

@@ -23,8 +23,7 @@ inline float Exposure(float opening,float clearance)
     return gap+(1.f-gap)*t*t*(3.f-2.f*t);
 }
 
-// Follow the connected underside away from the ignition point. Stop at
-// the first clear column, even if a second folded section lies beyond it.
+// Quadrature points on the engine deck, independent of the vent count.
 constexpr int Directions=40;
 // Deterministic area samples. The panel state, frame counter and camera
 // never participate in picking a location on the engine material.
@@ -47,13 +46,6 @@ inline Tongue DancingFlame(float time,int index,float x,float y)
     return {.74f+.88f*lick+.23f*gust+.15f*std::sin(1.43f*phase),
             .30f+.123f*surge+.052f*std::sin(phase*1.17f),
             .48f+.43f*surge+.085f*gust,phase};
-}
-// A cracked lid relieves pressure at the free edge. Turn the outflow
-// continuously away from the closed seams rather than swapping emitters.
-inline float Steering(float opening)
-{
-    const float t=std::clamp(opening*5.f,0.f,1.f);
-    return t*t*(3.f-2.f*t);
 }
 // A row across the flame. Height and lateral distance are normalized so
 // the same profile also works on a small jet particle or an engine vent.
@@ -156,22 +148,10 @@ struct Heat {
 };
 struct Route {
     static constexpr int Steps=24;
-    float ceiling[Steps+1]{};
+    float ceiling[Steps]{};
     int covered=0;
     float step=0;
 };
-template<class Sample>
-inline Route Trace(float span,Sample sample)
-{
-    Route path;
-    path.step=span/Route::Steps;
-    for(int i=0;i<=Route::Steps;++i){
-        if(!sample(i*path.step,path.ceiling[i]))break;
-        ++path.covered;
-    }
-    return path;
-}
-
 struct Aerosol {
     float radius,density,heat,tint;
 };
@@ -213,20 +193,87 @@ inline float DoorOpening(float angle,bool missing,bool glass)
     const float gap=std::sin(std::min(std::abs(angle),1.5707963f));
     return glass?gap:.38f+.62f*gap;
 }
-// Reduce the live mesh paths to eight connected outlets. Choose a real
-// traced path per sector. An average of two gaps could lie inside metal.
-struct Outlets {
-    static constexpr int count=8;
-    struct Port { int path=0; float mass=0,best=-1; };
-    Port ports[count]{};
-    void add(int i,float x,float y,float weight){
-        const float angle=std::atan2(y,x);
-        const int sector=(int((angle+3.14159265f)*count/6.2831853f+.5f)+count/2)%count;
-        auto& p=ports[sector];
-        p.mass+=weight;
-        if(weight>p.best){p.best=weight;p.path=i;}
+// Steady, thin-layer approximation of the gas trapped against the panel.
+// A one-cell air border makes a missing triangle and the outer rim the
+// same boundary condition. Only engine samples can add mass.
+struct Underhood {
+    static constexpr int side=16, stride=side+2;
+    struct Cell {
+        float z=0, mobility=0, source=0, pressure=0, inverse=0;
+        float g[4]{};
+    };
+    Cell cells[stride*stride]{};
+    static constexpr int step[4]={-1,1,-stride,stride};
+    static constexpr int at(int x,int y){return (y+1)*stride+x+1;}
+    void cover(int x,int y,float z){
+        auto& c=cells[at(x,y)];
+        c.z=z;
+        // A lifted panel offers less resistance than a narrow gap.
+        c.mobility=1.f+10.f*std::clamp(z,0.f,.85f);
+    }
+    bool feed(int x,int y,float mass){
+        if(x<0 || y<0 || x>=side || y>=side)return false;
+        auto& c=cells[at(x,y)];
+        if(!c.mobility)return false;
+        c.source+=mass;
+        return true;
+    }
+    template<class Emit> void solve(float dx,float dy,Emit emit){
+        float mass=0;
+        for(int y=0;y<side;y++)for(int x=0;x<side;x++){
+            const int i=at(x,y);
+            auto& c=cells[i];
+            if(!c.mobility)continue;
+            mass+=c.source;
+            float total=0;
+            for(int j=0;j<4;j++){
+                const float m=cells[i+step[j]].mobility;
+                // Harmonic mean of the two half-cell conductances.
+                const float k=m?2*c.mobility*m/(c.mobility+m):2*c.mobility;
+                total+=c.g[j]=k*(j<2?dy/dx:dx/dy);
+            }
+            c.inverse=1.f/total;
+        }
+        if(!mass)return;
+        // Fixed cost, with no simulation history tied to the frame rate.
+        for(int pass=0;pass<20;pass++)
+            for(int y=0;y<side;y++)for(int x=0;x<side;x++){
+                const int i=at(x,y);
+                auto& c=cells[i];
+                if(!c.mobility)continue;
+                float sum=c.source;
+                for(int j=0;j<4;j++)sum+=c.g[j]*cells[i+step[j]].pressure;
+                c.pressure=std::max(0.f,c.pressure+1.62f*(sum*c.inverse-c.pressure));
+            }
+        // Normalize the boundary integral after the bounded solve.
+        float flux=0;
+        for(int pass=0;pass<2;pass++){
+            for(int y=0;y<side;y++)for(int x=0;x<side;x++){
+                const int i=at(x,y);
+                const auto& c=cells[i];
+                if(!c.pressure)continue;
+                for(int j=0;j<4;j++){
+                    if(cells[i+step[j]].mobility)continue;
+                    const float f=c.pressure*c.g[j];
+                    if(!pass)flux+=f;
+                    else emit(x,y,j,c.z,mass*f/flux);
+                }
+            }
+            if(!flux)return;
+        }
     }
 };
+
+// Only the free wake is coarsened. Split each outgoing flux between
+// neighbouring azimuths to avoid popping as a fold moves across a bin.
+constexpr int WakeBins=8;
+template<class Add> void ScatterWake(float x,float y,float weight,Add add){
+    const float a=std::atan2(y,x)*(WakeBins/6.2831853f)+WakeBins;
+    const int k=int(a);
+    const float t=a-k;
+    add(k%WakeBins,weight*(1-t));
+    add((k+1)%WakeBins,weight*t);
+}
 // Sample a continuous stream at fixed travel times. The stations stay
 // occupied while density, colour and momentum travel down the line.
 // Neighbouring samples overlap, including when a source shuts off.

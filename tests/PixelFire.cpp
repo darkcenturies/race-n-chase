@@ -75,12 +75,42 @@ int main()
         }
     }
     assert(lo<-.05f && hi>.05f);
-    // Four simultaneous gaps remain fed even if one has a much
-    // shorter escape route. Folded panels may concentrate all paths.
-    Outlets vents;
-    vents.add(0,1,0,.7f);vents.add(1,0,1,.1f);
-    vents.add(2,-1,0,.1f);vents.add(3,0,-1,.1f);
-    for(int i=0;i<4;i++)assert(vents.ports[i*2].mass>0 && vents.ports[i*2].path==i);
+    // A single patch feeds all connected edges. A hole in the sheet
+    // relieves pressure locally. An uncovered deck bypasses the solve.
+    auto checkFlow=[](bool hole){
+        Underhood gas;
+        for(int y=0;y<gas.side;y++)for(int x=0;x<gas.side;x++)
+            if(!hole || x!=9 || y!=8)gas.cover(x,y,.04f);
+        assert(!gas.feed(-1,5,1.f));
+        if(hole)assert(!gas.feed(9,8,1.f));
+        assert(gas.feed(8,8,1.f));
+        float total=0,internal=0;
+        bool edges[4]{};
+        gas.solve(.1f,.1f,[&](int x,int y,int face,float,float mass){
+            assert(mass>0 && std::isfinite(mass));
+            int next=gas.at(x,y)+gas.step[face];
+            assert(!gas.cells[next].mobility);
+            if(next==gas.at(9,8))internal+=mass;
+            else edges[face]=true;
+            total+=mass;
+        });
+        assert(std::abs(total-1)<.00001f);
+        for(bool edge:edges)assert(edge);
+        assert(hole?internal>.3f:internal==0);
+    };
+    checkFlow(false);
+    checkFlow(true);
+    Underhood clear;
+    assert(!clear.feed(3,3,1));
+    clear.solve(.1f,.1f,[](int,int,int,float,float){assert(false);});
+    for(int i=-100;i<100;i++){
+        float sum=0;
+        ScatterWake(std::sin(i),std::cos(i),.38f,[&](int bin,float mass){
+            assert(bin>=0 && bin<WakeBins && mass>=0);
+            sum+=mass;
+        });
+        assert(std::abs(sum-.38f)<1.e-6f);
+    }
     assert(DoorOpening(0,false,true)==0 && DoorOpening(0,true,false)==1);
     assert(DoorOpening(.2f,false,true)>0 && DoorOpening(.2f,false,true)<DoorOpening(.9f,false,true));
     assert(DoorOpening(0,false,false)>DoorOpening(0,false,true));
@@ -142,8 +172,6 @@ int main()
         assert(a.width>0 && a.life>.2f && a.life<=.78f && b.z>a.z);
         assert(a.x==Scatter(seed,0).x && b.z==Scatter(seed,1).z);
     }
-    assert(Steering(0)==0 && Steering(.2f)==1 && Steering(1)==1);
-    for(float a=0;a<1;a+=.01f)assert(Steering(a)<=Steering(a+.01f));
     assert(Exposure(0,0)==0 && Exposure(1,0)==1);
     assert(Exposure(0,.23f)>Exposure(0,.04f));
     for(float a=0;a<1;a+=.01f)assert(Exposure(a,.2f)<=Exposure(a+.01f,.2f));
@@ -170,25 +198,20 @@ int main()
         assert(std::abs(average[j]-1.f/3)<.055f);
         assert(extent[j]>.68f);
     }
-    const auto open=Trace(2.f,[](float,float&){return false;});
-    assert(open.covered==0);
-    for(int i=0;i<Directions;++i){
-        // A rectangular intact bonnet, then a hole before the outer edge.
-        const float a=6.2831853f*(i+.5f)/Directions;
-        const float dx=std::abs(std::cos(a)),dy=std::abs(std::sin(a));
-        const auto closed=Trace(2.f,[&](float d,float& z){
-            z=.1f-.2f*d;
-            return d*dx<.66f && d*dy<.74f;
-        });
-        const float edge=std::min(.66f/dx,.74f/dy);
-        assert(closed.covered*closed.step>=edge);
-        assert((closed.covered-1)*closed.step<edge);
-        const auto tornPath=Trace(2.f,[](float d,float& z){
-            z=.15f+d;
-            return d<.3f || d>.5f;
-        });
-        assert(tornPath.covered==4 && tornPath.ceiling[3]>tornPath.ceiling[0]);
-    }
+    // A tilted panel favours its lifted side. Disconnected metal
+    // receives nothing even when it is close to the source.
+    Underhood tilted;
+    for(int y=0;y<tilted.side;y++)for(int x=0;x<tilted.side;x++)
+        if(x!=12)tilted.cover(x,y,.05f*y);
+    for(int y:{7,8})assert(tilted.feed(5,y,.25f));
+    float high=0,low=0,escaped=0;
+    tilted.solve(.1f,.075f,[&](int x,int,int face,float,float mass){
+        assert(x<12);
+        escaped+=mass;
+        if(face==2)low+=mass;
+        if(face==3)high+=mass;
+    });
+    assert(high>low && std::abs(escaped-.5f)<.00001f);
     for(auto stage:{Stage::Steam,Stage::HeavySteam,Stage::Smoke,Stage::Soot,Stage::Burning,Stage::OpenFlame}){
         const auto profile=Profile(stage);
         const auto fresh=EngineCloud(stage,.5f,1),old=EngineCloud(stage,.8f*profile.life,1);
