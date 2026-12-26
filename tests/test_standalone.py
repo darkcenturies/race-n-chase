@@ -12,6 +12,35 @@ from standalone.recipes import Recipes, spans
 
 
 class StandaloneTests(unittest.TestCase):
+    def test_extra_lights_has_its_own_forever_switch(self):
+        from standalone.forever import add_extra_lights
+        from xml.etree import ElementTree as ET
+        files = {}
+        add_extra_lights(files.__setitem__)
+        root = "GTA III Forever/Extra Lights/"
+        mod = ET.fromstring(files[root + "mod.xml"])
+        self.assertEqual(mod.get("id"), "extra-lights")
+        self.assertEqual(mod.get("defaultEnabled"), "true")
+        self.assertIsNone(mod.get("feature"))
+        fixtures = files[root + "files/data/extra-lights.dat"].decode("ascii").splitlines()
+        ids = set()
+        for row in fixtures:
+            model, name, radius = row.split()
+            self.assertLess(len(name), 32)
+            self.assertTrue(0 < float(radius) <= 24)
+            self.assertNotIn(model, ids)
+            ids.add(model)
+        self.assertEqual(ids, {"836", "1243", "1258", "1404"})
+
+    def test_facade_lookup_order_and_profile_scope(self):
+        header = (SOURCE.parent / "src/source/FacadeWindowLayouts.h").read_text()
+        entries = re.findall(r'^    \{"([^"]+)"(.*)', header, re.M)
+        names = [name.casefold() for name, _ in entries]
+        self.assertEqual(names, sorted(set(names)))
+        self.assertGreater(len(names), 64)  # exercise the second shader page
+        self.assertIn("true", dict(entries)["indmidbrwnten128"])
+        self.assertNotIn("true", dict(entries)["bluewin256"])
+
     def test_forever_interface_is_optional_and_scoped(self):
         from standalone import forever
         from xml.etree import ElementTree as ET
