@@ -111,6 +111,24 @@ def patch_extra(src):
         if (trails) trailCount = trails(trailCount);
     }
     for(i = 0; i < trailCount; i++){''')
+    # The extended pool has 2,000 slots. Keep stable indices and original
+    # first-free allocation, but never scan the empty tail for live lights.
+    edit(unit, "static uint32 lastPositionFrame[NUMCORONAS];",
+         "static uint32 lastPositionFrame[NUMCORONAS];\nstatic int coronaEnd;")
+    edit(unit, "CCoronas::Init(void)\n{", "CCoronas::Init(void)\n{\n\tcoronaEnd = 0;")
+    edit(unit, "aCoronas[i].id = id;", "aCoronas[i].id = id;\n\tif(i >= coronaEnd) coronaEnd = i + 1;")
+    edit(unit, "aCoronas[i].Update();",
+         "aCoronas[i].Update();\n\twhile(coronaEnd && !aCoronas[coronaEnd-1].id) --coronaEnd;")
+    # Keep zero-ID sentinel behavior for both lookup callers.
+    lookup = "for(i = 0; i < NUMCORONAS; i++)\n\t\tif(aCoronas[i].id == id)\n\t\t\tbreak;\n\n\tif(i == NUMCORONAS)"
+    edit(unit, lookup, "const int searchEnd = id ? coronaEnd : NUMCORONAS;\n\t" +
+         lookup.replace("NUMCORONAS", "searchEnd"), 2)
+    for scan in ("for(i = 0; i < NUMCORONAS; i++)\n\t\tif(aCoronas[i].id != 0)",
+                 "for(int i = 0; i < NUMCORONAS; ++i){", "for(j = 0; j < NUMCORONAS; ++j){",
+                 "if(j == NUMCORONAS)", "for(i = 0; i < NUMCORONAS; i++)\n\t\t\taCoronas[i].renderReflection"):
+        edit(unit, scan, scan.replace("NUMCORONAS", "coronaEnd"))
+    edit(unit, "for(i = 0; i < NUMCORONAS; i++){", "for(i = 0; i < coronaEnd; i++){", 2)
+    edit(unit, "i < trailCount;", "i < trailCount && i < coronaEnd;")
     edit(unit, "flareFade = BetaHeadlightFade(totalFade, lamp.someAngle, distance,",
          '''static const auto fade = RncPlugin::resolve<int(*)(int,float,float,float,float)>("HeadlightFlares","Fade");
                     flareFade = !fade ? 0 : fade(totalFade, lamp.someAngle, distance,''')

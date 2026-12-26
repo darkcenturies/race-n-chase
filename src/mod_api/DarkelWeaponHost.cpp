@@ -1,6 +1,7 @@
 #include "common.h"
 #include "DarkelHost.h"
 #include "DarkelWeaponHost.h"
+#include "DarkelRewardHost.h"
 #include "DarkelRewardModelHost.h"
 #include "PlayerPed.h"
 #include "Weapon.h"
@@ -69,7 +70,12 @@ void Re3DarkelLoadWeaponAmmo(int jars,int rockets,uint32_t selection){if(const a
 void Re3DarkelReward(int job){if(const auto*s=Re3DarkelWeapons())s->reward(s->user,&host,job);}
 const Re3DarkelModelFiles* Re3DarkelWeaponFiles(uint32_t kind){const auto*s=Re3DarkelWeapons();return s?s->model_files(s->user,kind):nullptr;}
 bool Re3DarkelCollectReward(CPickup*pickup,CPlayerPed*player){if(!pickup || player!=FindPlayerPed())return false;const auto*s=Re3DarkelWeapons();if(!s)return false;for(int i=0;i<NUMPICKUPS;++i)if(&CPickups::aPickUps[i]==pickup)return s->collect(s->user,&host,int32_t(uint32_t(i)|(uint32_t(CPickups::aPickUps[i].m_nIndex)<<16)))!=0;return false;}
-uint32_t Re3DarkelPickupKind(CEntity*entity){if(!entity)return 0;const auto*s=Re3DarkelWeapons();if(!s)return 0;for(int i=0;i<NUMPICKUPS;++i)if(CPickups::aPickUps[i].m_pObject==entity)return s->pickup_kind(s->user,int32_t(uint32_t(i)|(uint32_t(CPickups::aPickUps[i].m_nIndex)<<16)));return 0;}
+uint32_t Re3DarkelPickupKind(CEntity* entity){
+    int handle;
+    if(!Re3DarkelRenderPickupHandle(entity,handle))return 0;
+    const auto* s=Re3DarkelWeapons();
+    return s?s->pickup_kind(s->user,handle):0;
+}
 void Re3DarkelPickupModel(CEntity*entity){const auto kind=Re3DarkelPickupKind(entity);if(Kind(kind))Re3DarkelRewardEntityModel(entity,int(kind)-1);}
 const char* Re3DarkelWeaponIconFile(){const auto*s=Re3DarkelWeapons();return s?s->icon_file(s->user):nullptr;}
 const char* Re3DarkelWeaponIconName(){const auto*s=Re3DarkelWeapons();return s?s->icon_name(s->user,Re3DarkelSelectedWeapon()):nullptr;}

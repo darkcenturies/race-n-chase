@@ -121,14 +121,17 @@ static bool apply(const std::string& id,bool enabled) try {
         if(enabled && pos==std::string::npos)next+=id+"|";
         if(!enabled && pos!=std::string::npos)next.erase(pos,token.size()-1);
         if(_putenv_s(key,next.c_str()))return false;
+        InvalidateProfile();
         if(id=="e3-ambient-occlusion")BetaAmbientOcclusion()=enabled;
         else if(hookOnly){
             if(!modelChangeMatches(id,enabled) || !BetaStream::refreshHook(modelTarget(id))){
                 _putenv_s(key,before.c_str());
+                InvalidateProfile();
                 return false;
             }
         }else if(!BetaApplyVisual(id.c_str(),enabled)){
             _putenv_s(key,before.c_str());
+            InvalidateProfile();
             BetaApplyVisual(id.c_str(),!enabled);
             return false;
         }
@@ -156,6 +159,7 @@ static bool apply(const std::string& id,bool enabled) try {
         char value[32768]={};
         auto n=GetEnvironmentVariableA(key,value,sizeof(value));
         if(n>=sizeof(value) || _putenv_s(key,value))return false;
+        InvalidateProfile();
     }
     bool playing=!FrontEndMenuManager.m_bGameNotLoaded;
     CFileMgr::SetDir("");

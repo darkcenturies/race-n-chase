@@ -47,7 +47,10 @@ pixel_fire::Source& FireSource(const CParticle& p)
     # The clean environment capability already extended the native table.
     source=once(source,'\t\t\tcase PARTICLE_BLOOD_SPLASH:\n\t\t\tcase PARTICLE_TEST:\n','\t\t\tcase PARTICLE_TEST:\n')
     source=patch_gta3d_behavior('Particle.cpp',source)
-    source=once(source,'return Gta2kParticleDrawBefore(a,b);','return Re3FireDepthSort()?Gta2kParticleDrawBefore(a,b):a.sequence<b.sequence;')
+    # Entries are appended in sequence order. Select the comparison policy
+    # once per batch, never through the service registry inside std::sort.
+    sort='std::sort(drawOrder.begin(),drawOrder.begin()+count,'
+    source=once(source,sort,'if(count>1 && Re3FireDepthSort())'+sort)
     source=source.replace('RwTextureRead(','Gta2kEditionParticleTexture(')
     source=once(source,'void CParticle::ReloadConfig()\n{','void CParticle::ReloadConfig()\n{\n    Re3FireBeforeReload();')
     start=source.index('void CParticle::ReloadConfig()');end=source.index('void CParticle::Initialise()',start)

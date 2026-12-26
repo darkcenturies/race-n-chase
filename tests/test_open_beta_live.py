@@ -653,6 +653,69 @@ class LiveEngineTest(unittest.TestCase):
         self.assertNotIn("Process.Start(", callback)
         self.assertNotIn("ComposeLive(", callback)
 
+    @unittest.skipUnless(os.name == "nt", "Windows integrated player")
+    def test_feature_snapshot_tracks_activation_rollback_and_pending_session(self):
+        live = self.files["BetaLive.inc"]
+        updates = re.findall(r'_putenv_s\(key,[^\n]+\n\s*InvalidateProfile\(\);', live)
+        self.assertEqual(len(updates), 4)
+        self.assertIn("FreeEnvironmentStringsA(block);\n    CollectionFeatures::InvalidateProfile();",
+                      source("direct_beta.py"))
+        vswhere = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
+        if not vswhere.is_file():
+            self.skipTest("Visual Studio discovery unavailable")
+        flags = subprocess.CREATE_NO_WINDOW
+        setup = subprocess.check_output([vswhere, "-latest", "-products", "*", "-requires",
+            "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-find", r"VC\Auxiliary\Build\vcvars64.bat"],
+            text=True, creationflags=flags).strip()
+        if not setup:
+            self.skipTest("C++ tools unavailable")
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "CollectionFeatures.h").write_text(self.files["CollectionFeatures.h"], encoding="latin1")
+            (root / "publish.cpp").write_text(r'''
+#include "CollectionFeatures.h"
+void publish() { CollectionFeatures::InvalidateProfile(); }
+''')
+            (root / "check.cpp").write_text(r'''
+#include "CollectionFeatures.h"
+#include <cassert>
+void publish();
+bool pending = false;
+bool BetaSessionDemo(bool wanted) { return pending ? false : wanted; }
+int main() {
+    using namespace CollectionFeatures;
+    _putenv_s("GTA_COLLECTION_COMPONENTS","0");
+    _putenv_s("GTA_COLLECTION_III_BETA","0");
+    assert(Component("prefix",true) && !IiiBeta());
+    _putenv_s("GTA_COLLECTION_COMPONENTS","1");
+    _putenv_s("GTA_COLLECTION_ACTIVE","|prefix-more|");
+    _putenv_s("GTA_COLLECTION_III_BETA","1");
+    publish();
+    pending = true;
+    assert(!Component("prefix",true) && Component("prefix-more",false) && !IiiBeta());
+    pending = false;
+    assert(IiiBeta() && !IiiDemo());
+    _putenv_s("GTA_COLLECTION_ACTIVE","|e3-startup|beta-vehicle-lighting|");
+    publish();
+    assert(IiiDemo() && BetaVehicleLighting());
+    assert(Component("e3-startup",false) && !Component("startup",true));
+    _putenv_s("GTA_COLLECTION_ACTIVE","||");
+    publish();
+    assert(!Component("e3-startup",true) && !BetaVehicleLighting() && !IiiDemo());
+    _putenv_s("GTA_COLLECTION_ACTIVE","|prefix-more|");
+    publish();
+    assert(!IiiDemo() && !BetaVehicleLighting() && Component("prefix-more",false));
+    _putenv_s("GTA_COLLECTION_ACTIVE","");
+    _putenv_s("GTA_COLLECTION_III_BETA","0");
+    publish();
+    assert(!Component("prefix-more",true) && !IiiBeta());
+}
+''')
+            cmd = (f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /MT /DINTEGRATED_BETA '
+                   'check.cpp publish.cpp /Fe:probe.exe')
+            subprocess.run(cmd, check=True, cwd=root, shell=True, creationflags=flags)
+            subprocess.run([root / "probe.exe"], check=True, cwd=root, timeout=15, creationflags=flags)
+
     def test_refreshes_component_consumers_and_streams(self):
         features = self.files["CollectionFeatures.h"]
         self.assertNotIn("static const char* active =", features)

@@ -25,6 +25,12 @@ def patch(files):
         name=PurePosixPath(path).name
         if name not in native_sites:continue
         source=patch_darkel_missions(name,data.decode('utf8'))
+        if name=='Renderer.cpp':
+            site='CRenderer::ConstructRenderList(void)\n{'
+            source=one(source,site,site+'\n    Re3DarkelPrepareRenderModels();')
+            calls='Gta2kDarkelJarRenderModel(ent);\n        Gta2kDarkelPickupModel(ent);'
+            if source.count(calls)!=4:raise ValueError('Darkel visibility paths changed')
+            source=source.replace(calls,'if(ent->IsObject()){\n            '+calls.replace('\n','\n    ')+'\n        }')
         source=source.replace('Gta2kDarkel','Re3Darkel').replace('DarkelWeapon::Jar','RE3_DW_JAR').replace('DarkelWeapon::Launcher','RE3_DW_LAUNCHER')
         for old,new in headers.items():source=source.replace('#include "'+old+'"','#include "'+new+'"')
         files[path]=source.encode('utf8')

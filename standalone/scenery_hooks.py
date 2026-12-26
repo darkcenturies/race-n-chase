@@ -31,7 +31,8 @@ def install(src):
          ('SceneryHost::select(mi,Gta2kHorizonLodDistance(dist,SceneryHost::limit(mi)))',
           'SceneryHost::shell(mi,dist,ent)'),
          ('bool gbShowPedRoadGroups;', 'bool ScenerySetting(int);\n#include "SceneryHost.inc"\nbool gbShowPedRoadGroups;'),
-         ('CRenderer::ScanWorld(void)\n{', 'CRenderer::ScanWorld(void)\n{\n\tSceneryHost::prepare();\n\tSceneryHost::drawn=0;'),
+         # Bind campaign visibility once, after preparation, for this scan only.
+         ('CRenderer::ScanWorld(void)\n{', 'CRenderer::ScanWorld(void)\n{\n\tSceneryHost::prepare();\n\tSceneryHost::drawn=0;\n\tRe3WorldVisibilityScope visibility;'),
          ('STREAM_DISTANCE < dist && dist < SceneryHost::limit(mi)',
           'STREAM_DISTANCE < dist && !SceneryHost::range(mi) && dist < SceneryHost::limit(mi)'),
          ('ScanBigBuildingList(CWorld::GetBigBuildingList(LEVEL_GENERIC));',

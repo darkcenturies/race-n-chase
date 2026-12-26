@@ -27,6 +27,8 @@
 #include "Streaming.h"
 #include "ModelIndices.h"
 #include <array>
+#include <vector>
+#include "Pickups.h"
 #include <cmath>
 namespace {
 using Token=Re3DarkelToken;using Point=Re3DarkelPoint;
@@ -67,7 +69,75 @@ void Re3DarkelCancelJarThrow(){if(const auto*s=Service())s->cancel_throw(s->user
 bool Re3DarkelJarInHand(){const auto*s=Service();return s && s->jar_in_hand(s->user,Native());}
 bool Re3DarkelFireJar(CEntity*shooter,float power){const auto*s=Service();return shooter==FindPlayerPed() && s && s->fire_jar(s->user,Native(),power);}
 bool Re3DarkelJarBurst(CProjectile*projectile){const auto*s=Service();const auto id=Identity(projectile);if(!s || !id)return false;const auto position=Copy(projectile->GetPosition());return s->jar_burst(s->user,Native(),id,&position)!=0;}
-void Re3DarkelJarRenderModel(CEntity*entity){const auto*s=Service();const auto id=Identity(entity);if(id && s && s->projectile_kind(s->user,id)==RE3_DW_JAR)Re3DarkelRewardEntityModel(entity,0);}
+namespace {
+// The object pool can be expanded. Store slot generations and native handles,
+// never object or provider pointers. Rebuild once per visibility pass, even
+// when paused or constructing a second camera during the same timer tick.
+struct RenderOwner {
+    int reference=-1;
+    int projectile=-1;
+    uint64_t identity=0;
+    int pickup=-1;
+    uint16 pickupGeneration=0;
+};
+std::vector<RenderOwner> renderOwners;
+RenderOwner* Owner(CObject* object,bool insert){
+    auto* pool=CPools::GetObjectPool();
+    if(!pool || !pool->IsValidPointer(object))return nullptr;
+    const auto index=pool->GetJustIndex_NoFreeAssert(object);
+    if(index<0 || size_t(index)>=renderOwners.size())return nullptr;
+    auto& owner=renderOwners[index];
+    const int reference=pool->GetIndex(object);
+    if(insert)owner.reference=reference;
+    return owner.reference==reference?&owner:nullptr;
+}
+}
+void Re3DarkelPrepareRenderModels(){
+    renderOwners.clear();
+    auto* pool=CPools::GetObjectPool();
+    if(!pool || pool->GetSize()<=0)return;
+    const bool jars=Service()!=nullptr;
+    const bool pickups=Re3DarkelWeapons()!=nullptr;
+    if(!jars && !pickups)return;
+    renderOwners.resize(size_t(pool->GetSize()));
+    if(jars)for(int slot=0;slot<NUM_PROJECTILES;++slot){
+        const auto& token=projectileTokens[slot];
+        if(!token.identity || !token.pointer || token.pointer!=CProjectileInfo::ms_apProjectile[slot] ||
+           !CProjectileInfo::GetProjectileInfo(slot)->m_bInUse)continue;
+        if(auto* owner=Owner(token.pointer,true);owner && owner->projectile<0){
+            owner->projectile=slot;
+            owner->identity=token.identity;
+        }
+    }
+    if(pickups)for(int slot=0;slot<NUMPICKUPS;++slot){
+        const auto& pickup=CPickups::aPickUps[slot];
+        if(!pickup.m_pObject)continue;
+        if(auto* owner=Owner(pickup.m_pObject,true);owner && owner->pickup<0){
+            owner->pickup=slot;
+            owner->pickupGeneration=pickup.m_nIndex;
+        }
+    }
+}
+bool Re3DarkelRenderPickupHandle(CEntity* entity,int& handle){
+    if(renderOwners.empty() || !entity || !entity->IsObject())return false;
+    const auto* owner=Owner(static_cast<CObject*>(entity),false);
+    if(!owner || owner->pickup<0)return false;
+    const auto& pickup=CPickups::aPickUps[owner->pickup];
+    if(pickup.m_pObject!=entity || pickup.m_nIndex!=owner->pickupGeneration)return false;
+    handle=int32_t(uint32_t(owner->pickup)|(uint32_t(pickup.m_nIndex)<<16));
+    return true;
+}
+void Re3DarkelJarRenderModel(CEntity* entity){
+    if(renderOwners.empty() || !entity || !entity->IsObject())return;
+    const auto* owner=Owner(static_cast<CObject*>(entity),false);
+    if(!owner || owner->projectile<0)return;
+    const int slot=owner->projectile;
+    const auto& token=projectileTokens[slot];
+    if(token.pointer!=entity || token.identity!=owner->identity ||
+       CProjectileInfo::ms_apProjectile[slot]!=entity || !CProjectileInfo::GetProjectileInfo(slot)->m_bInUse)return;
+    const auto* s=Service();
+    if(s && s->projectile_kind(s->user,token.identity)==RE3_DW_JAR)Re3DarkelRewardEntityModel(entity,0);
+}
 void Re3DarkelClearJarSlot(int slot){if(slot<0 || slot>=NUM_PROJECTILES)return;projectileTokens[slot]={};if(const auto*s=Service())s->projectile_clear(s->user,slot);}
 void Re3DarkelForgetJars(){projectileTokens={};if(const auto*s=Service())s->projectile_forget(s->user);}
 void Re3DarkelProjectileCreated(int slot){if(slot<0 || slot>=NUM_PROJECTILES)return;auto*info=CProjectileInfo::GetProjectileInfo(slot);auto*p=CProjectileInfo::ms_apProjectile[slot];if(!info->m_bInUse || !p)return;if(++nextIdentity==0)++nextIdentity;projectileTokens[slot]={nextIdentity,p};if(const auto*s=Service())s->projectile_created(s->user,slot,nextIdentity,info->m_pSource==FindPlayerPed() && info->m_eWeaponType==WEAPONTYPE_ROCKETLAUNCHER,Re3DarkelSelectedWeapon());}

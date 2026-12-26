@@ -2,7 +2,7 @@
 class CRunningScript;
 class CPlayerPed;
 class CEntity;
-#ifdef RW_D3D11
+#if defined(RW_D3D11) || defined(INTEGRATED_BETA)
 struct Re3CampaignService;
 
 class Re3WorldVisibilityScope {

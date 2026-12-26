@@ -8,6 +8,8 @@ void Re3DarkelCancelJarThrow();
 bool Re3DarkelJarInHand();
 bool Re3DarkelFireJar(CEntity*,float);
 bool Re3DarkelJarBurst(CProjectile*);
+void Re3DarkelPrepareRenderModels();
+bool Re3DarkelRenderPickupHandle(CEntity*,int&);
 void Re3DarkelJarRenderModel(CEntity*);
 void Re3DarkelForgetJars();
 void Re3DarkelClearJarSlot(int);

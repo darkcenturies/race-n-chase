@@ -31,6 +31,7 @@ extern "C" __declspec(dllexport) int WINAPI CollectionPlay(char *args)
     for (const char *entry = block; *entry; entry += strlen(entry) + 1)
         if (!_strnicmp(entry, "GTA_COLLECTION_", 15)) _putenv(entry);
     FreeEnvironmentStringsA(block);
+    CollectionFeatures::InvalidateProfile();
     verifyBeta = strcmp(args, "re3.exe --verify-beta") == 0;
     if (verifyBeta) {
         SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);

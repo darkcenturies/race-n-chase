@@ -13,7 +13,7 @@
 #include <cstring>
 extern "C" const Re3ModApi* Re3GetModApi(uint32_t) noexcept;
 namespace {
-#ifdef RW_D3D11
+#if defined(RW_D3D11) || defined(INTEGRATED_BETA)
 thread_local const Re3CampaignService* worldVisibilityApi = nullptr;
 thread_local bool worldVisibilityBound = false;
 #endif
@@ -24,7 +24,7 @@ const Re3CampaignService* Service(size_t required){
     return api && api->size>=required && api->version==1?api:nullptr;
 }
 }
-#ifdef RW_D3D11
+#if defined(RW_D3D11) || defined(INTEGRATED_BETA)
 Re3WorldVisibilityScope::Re3WorldVisibilityScope()
     : previous(worldVisibilityApi), wasBound(worldVisibilityBound)
 {
@@ -40,6 +40,9 @@ Re3WorldVisibilityScope::~Re3WorldVisibilityScope()
     worldVisibilityBound = wasBound;
 }
 
+#endif
+
+#ifdef RW_D3D11
 bool Re3CampaignOpeningBankActive()
 {
     const auto* api = worldVisibilityBound ? worldVisibilityApi : Service(RE3_CAMPAIGN_BYTES_THROUGH(opening_bank_scene));
@@ -69,7 +72,7 @@ const char* Re3CampaignApplicationName(){const auto* api=Service(RE3_CAMPAIGN_BY
 bool Re3CampaignWorldEntityVisible(CEntity* entity){
     if(!entity || !(entity->IsBuilding() || entity->IsObject() || entity->IsDummy()))return true;
     const auto* api =
-#ifdef RW_D3D11
+#if defined(RW_D3D11) || defined(INTEGRATED_BETA)
         worldVisibilityBound ? worldVisibilityApi :
 #endif
         Service(RE3_CAMPAIGN_BYTES_THROUGH(world_entity_visible));
