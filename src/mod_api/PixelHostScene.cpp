@@ -143,13 +143,38 @@ CVector Re3PixelWindowTint(CEntity* entity){
 }
 
 #if defined(RW_D3D9) || defined(RW_D3D11)
+// A Dodo can be shipped with clipped or full wings. Lamp dummies survive
+// the clipped mesh. Measure the lateral extent near the main spar instead.
+CVector Re3PixelAircraftTip(CVehicle* vehicle){
+    auto* model=static_cast<CVehicleModelInfo*>(CModelInfo::GetModelInfo(vehicle->GetModelIndex()));
+    const auto tip=model->m_positions[PLANE_POS_LIGHT_RIGHT];
+    if(vehicle->GetModelIndex()!=MI_DODO && vehicle->GetModelIndex()!=MI_DEADDODO)return tip;
+    auto* object=vehicle->m_rwObject;
+    if(!object || RwObjectGetType(object)!=rpCLUMP)return tip;
+    struct Skin { CVehicle* vehicle; float span; } skin{vehicle,0};
+    RpClumpForAllAtomics(reinterpret_cast<RpClump*>(object),[](RpAtomic* atomic,void* context){
+        auto& skin=*static_cast<Skin*>(context);
+        auto* geometry=RpAtomicGetGeometry(atomic);
+        if(!geometry || !geometry->numMorphTargets || !RpAtomicGetFlags(atomic))return atomic;
+        auto* vertices=RpMorphTargetGetVertices(RpGeometryGetMorphTarget(geometry,0));
+        if(!vertices)return atomic;
+        const CMatrix local=Invert(skin.vehicle->GetMatrix())*CMatrix(RwFrameGetLTM(RpAtomicGetFrame(atomic)));
+        for(int i=0;i<RpGeometryGetNumVertices(geometry);i++){
+            const CVector v=local*CVector(vertices[i]);
+            if(std::abs(v.y+.48f)<2.f && v.z>0.f && v.z<2.5f)
+                skin.span=std::max(skin.span,std::abs(v.x));
+        }
+        return atomic;
+    },&skin);
+    if(skin.span<=0.f)return tip;
+    if(skin.span<2.f)return CVector(std::min(.79f,skin.span),-.48f,1.04f);
+    return CVector(skin.span,tip.y,tip.z);
+}
 void Re3PixelAircraftLights(CVehicle* vehicle){
     if(!vehicle)return;
-    const bool wingless=vehicle->GetModelIndex()==MI_DODO || vehicle->GetModelIndex()==MI_DEADDODO;
+    const auto right=Re3PixelAircraftTip(vehicle);
+    const bool wingless=std::abs(right.x)<2.f;
     auto* model=static_cast<CVehicleModelInfo*>(CModelInfo::GetModelInfo(vehicle->GetModelIndex()));
-    // Both selected Dodos are wingless. Attach to the measured fuselage skin,
-    // never to the surviving dummy at x=+/-5.376 on deleted geometry.
-    const CVector right=wingless?CVector(.79f,-.48f,1.04f):model->m_positions[PLANE_POS_LIGHT_RIGHT];
     const CVector tail=wingless?CVector(.003f,-6.64f,1.85f):model->m_positions[PLANE_POS_LIGHT_TAIL];
     const auto& matrix=vehicle->GetMatrix();
     const CVector port=matrix*CVector(-right.x,right.y,right.z),starboard=matrix*right,aft=matrix*tail;

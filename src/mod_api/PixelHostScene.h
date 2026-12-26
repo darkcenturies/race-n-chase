@@ -6,6 +6,9 @@ class CEntity;
 class CVector;
 class CMatrix;
 
+class CVehicle;
+CVector Re3PixelAircraftTip(CVehicle*);
+
 namespace gta2k::pixel {
 #ifdef RW_D3D11
 struct WorldEnvironment;

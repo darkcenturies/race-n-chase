@@ -340,16 +340,10 @@ uint32_t NearbyActors(Re3PixelActor* out,uint32_t capacity){
         if(entry.kind==RE3_WAKE_AIRCRAFT){
             auto& a=out[i];
             const int id=entity->GetModelIndex();
-            if(id==MI_AIRTRAIN){
-                auto* model=static_cast<CVehicleModelInfo*>(CModelInfo::GetModelInfo(id));
-                const CVector tip=model->m_positions[PLANE_POS_LIGHT_RIGHT];
-                const CVector centre=entity->GetMatrix()*CVector(0,tip.y,tip.z);
-                a.position[0]=centre.x;a.position[1]=centre.y;a.position[2]=centre.z;
-                if(std::abs(tip.x)>1.f)a.width=2.f*std::abs(tip.x);
-            }else{
-                // Fuselage skin, excluding legacy lamp dummies outside the mesh.
-                a.width=1.58f;
-            }
+            const auto tip=Re3PixelAircraftTip(static_cast<CVehicle*>(entity));
+            const CVector centre=entity->GetMatrix()*CVector(0,tip.y,tip.z);
+            a.position[0]=centre.x;a.position[1]=centre.y;a.position[2]=centre.z;
+            if(std::abs(tip.x)>.1f)a.width=2.f*std::abs(tip.x);
             // Plane.cpp divides path velocity by 60. The flyable car uses game units.
             if(id!=MI_DODO)
                 for(auto& speed:a.velocity)speed*=60.f/GAME_SPEED_TO_METERS_PER_SECOND;
