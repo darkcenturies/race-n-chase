@@ -431,6 +431,7 @@ namespace GtaCollection
             if (test && args[3] == "prepare") profileArgs.Add("--prepare-only");
             else if (test && args[3] == "verify") profileArgs.Add("--verify-beta");
             Environment.SetEnvironmentVariable("GTA_COLLECTION_ORIGINAL", original);
+            Environment.SetEnvironmentVariable("RNC_MOD_PROFILE", profile);
             // Native D3D9 can fail to open an adapter on an unswitched desktop.
             // Permit only the reviewed x64 translator for hidden verification.
             bool dxvk = test && args[3] == "verify" && Environment.GetEnvironmentVariable("RNC_VERIFY_DXVK") == "1";

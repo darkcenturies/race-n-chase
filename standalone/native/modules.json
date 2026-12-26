@@ -1,4 +1,5 @@
 {
+  "SceneryLODs": ["Scenery LODs", "scenery-lods"],
   "SkipStartupVideos": ["Skip Startup Videos", "skip-startup-videos"],
   "DarkelMissions": ["Darkel Missions", "beta-darkel"],
   "LuigisGirls": ["Story Mission Revisions/Luigi's Girls", "beta-luigis-girls"],

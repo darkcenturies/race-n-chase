@@ -30,6 +30,7 @@ GROUPS = json.loads((HERE / "components.json").read_bytes())
 GROUPS.update({label: [item["path"]] for label, item in additions.EXTRA.items()})
 # Native-only folder. The switch lives on the shared Mod Loader page.
 GROUPS["Skip Startup Videos"] = []
+GROUPS["Scenery LODs"] = []
 LAUNCH = {
     "Demo.lnk": "--demo",
     "GTA III Beta.lnk": "--story",
