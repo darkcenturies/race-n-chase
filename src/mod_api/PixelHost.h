@@ -14,6 +14,11 @@ void Re3PixelBeginWorld();
 bool Re3PixelFog();
 bool Re3PixelRain();
 #ifdef RW_D3D11
+inline int Re3PixelParticleKind(int){return 0;}
+#else
+int Re3PixelParticleKind(int type);
+#endif
+#ifdef RW_D3D11
 void Re3PixelAtmosphere(bool lightning);
 void Re3PixelD3D11EndWorldProjection();
 void Re3PixelD3D11CommitFrameLights();

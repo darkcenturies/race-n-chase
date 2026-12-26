@@ -13,12 +13,25 @@ inline bool IsWindowOverlay(const char* name)
 {
     // Separate timed light overlays in the selected campaign IDE. white64
     // elsewhere is ordinary paint, not an emission classification.
-    const char* overlays[]={"comlights01","comlights03","comlights04","comlights05","comlights06","comlights07","comlights08","comlights09",
+    static constexpr const char* overlays[]={"comlights01","comlights03","comlights04","comlights05","comlights06","comlights07","comlights08","comlights09",
         "comlights_top01","comlights_top02","comlights_top04","comlights_top05","block4_scplights","flatironlt","flatironlt01","flatironlt02",
         "sublightsb","inwindows11","indwindows2","indhibuild2_lights","indmd2_lights",
         "gtw_buildlights01","gtw_buildlights02","gtw_buildlights03","gtw_buildlights04",
         "gtw_buildlights05","gtw_buildlights06","gtw_buildlights07","gtw_buildlights08",
         "LOD_buildlights01","LOD_buildlights02","LOD_buildlights05","LOD_buildlights06","LOD_buildlights07"};
+    // Reject ordinary models before running every window-name comparison.
+    // The mask is built from the same list. Collisions still take the exact path.
+    static constexpr auto bit=[](const char* text){
+        unsigned key=0;
+        for(unsigned i=0;i<6 && text[i];++i)key=key*33u+static_cast<unsigned char>(text[i]);
+        return 1ull << (key&63u);
+    };
+    static constexpr auto mask=[](){
+        unsigned long long value=0;
+        for(const auto* overlay:overlays)value|=bit(overlay);
+        return value;
+    }();
+    if(!(bit(name)&mask))return false;
     for(const auto* overlay:overlays)if(!std::strcmp(name,overlay))return true;
     return false;
 }

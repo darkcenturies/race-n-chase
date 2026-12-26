@@ -18,6 +18,10 @@
 #include "Clock.h"
 #include "Timer.h"
 #include "WaterLevel.h"
+#include "WaterCannon.h"
+#include "ParticleObject.h"
+#include "ParticleMgr.h"
+#include "Particle.h"
 #include "PointLights.h"
 #include "EffectsHost.h"
 #include "Camera.h"
@@ -180,24 +184,31 @@ unsigned DrawAtomic(rw::Atomic* atomic){
 bool shadowPass=false;
 unsigned Draw(CEntity* entity,rw::Camera* camera){
     if(!entity || !entity->m_rwObject || !entity->bIsVisible)return 0;
+    // Cull before classifying each candidate for every shadow cascade.
+    // These are the bounds used by CEntity::GetBoundCentre/GetBoundRadius.
+    const int id=entity->GetModelIndex();
+    if(id<0 || id>=MODELINFOSIZE)return 0;
+    auto* model=CModelInfo::GetModelInfo(id);
+    auto* collision=model?model->GetColModel():nullptr;
+    if(!collision)return 0;
+    const auto centre=entity->GetMatrix()*collision->boundingSphere.center;
+    const float radius=collision->boundingSphere.radius;
+    if(!std::isfinite(radius) || radius<=0 || !std::isfinite(centre.x) || !std::isfinite(centre.y) || !std::isfinite(centre.z))return 0;
+    const rw::Sphere bound{{centre.x,centre.y,centre.z},radius};
+    if(camera->frustumTestSphere(&bound)==rw::Camera::SPHEREOUTSIDE)return 0;
     // The campaign's timed window cards are additive decoration, not walls.
     // Replaying their full quads into a shadow depth buffer blocks the actual
     // facade behind them, even where the window texture is transparent.
     if(shadowPass && Re3PixelIsWindowOverlay(entity))return 0;
-    auto* model=CModelInfo::GetModelInfo(entity->GetModelIndex());
-    if(shadowPass && entity->bIsBIGBuilding && model &&
+    if(shadowPass && entity->bIsBIGBuilding &&
        (model->GetModelType()==MITYPE_SIMPLE || model->GetModelType()==MITYPE_TIME)){
         auto* simple=static_cast<CSimpleModelInfo*>(model);
         auto* detail=simple->GetRelatedModel();
         // The resident low-detail shell must not shadow its own loaded detail.
         if(detail && detail->GetRwObject() && detail->m_alpha==255)return 0;
     }
-    if(model && (!std::strcmp(model->GetModelName(),"com_spotbeams") ||
-        !std::strcmp(model->GetModelName(),"com_spotlites")))return 0;
-    const auto centre=entity->GetBoundCentre();const float radius=entity->GetBoundRadius();
-    if(!std::isfinite(radius) || radius<=0 || !std::isfinite(centre.x) || !std::isfinite(centre.y) || !std::isfinite(centre.z))return 0;
-    const rw::Sphere bound{{centre.x,centre.y,centre.z},radius};
-    if(camera->frustumTestSphere(&bound)==rw::Camera::SPHEREOUTSIDE)return 0;
+    if(!std::strcmp(model->GetModelName(),"com_spotbeams") ||
+        !std::strcmp(model->GetModelName(),"com_spotlites"))return 0;
     if(RwObjectGetType(entity->m_rwObject)==rpATOMIC)return DrawAtomic(reinterpret_cast<rw::Atomic*>(entity->m_rwObject));
     if(RwObjectGetType(entity->m_rwObject)!=rpCLUMP)return 0;
     unsigned count=0;
@@ -419,7 +430,43 @@ uint32_t RotatingParts(Re3PixelRotor* out,uint32_t capacity){
     }
     return n;
 }
-const Re3PixelHost host{sizeof(Re3PixelHost),1,nullptr,Flush,SetDepth,ReleaseCameras,PrepareCamera,CaptureCamera,EndCapture,Log,Triangles,ModelSources,PrepareSpot,CaptureEmission,CaptureMaterials,NearbyActors,RotatingParts,Re3PixelTrace,Re3PixelGround};
+uint32_t ParticleSnapshot(uint32_t type,Re3PixelDrop* out,uint32_t capacity){
+    if(!out || type>=MAX_PARTICLES)return 0;
+    uint32_t n=0;
+    for(auto* q=mod_ParticleSystemManager.m_aParticles[type].m_pParticles;q && n<capacity;q=q->m_pNext){
+        const auto& p=q->m_vecPosition;
+        const auto& v=q->m_vecVelocity;
+        out[n++]={{p.x,p.y,p.z},{v.x,v.y,v.z},q->m_fSize,q->m_nAlpha/255.f,
+                  static_cast<uint32_t>(reinterpret_cast<uintptr_t>(q)/sizeof(CParticle))};
+    }
+    return n;
+}
+uint32_t WaterSources(Re3PixelSpray* out,uint32_t capacity){
+    if(!out || !capacity)return 0;
+    uint32_t n=0;
+    for(const auto& gun:CWaterCannons::aCannons){
+        if(!gun.m_nId)continue;
+        int i=gun.m_nCur;
+        // The native update may already have advanced the ring this frame.
+        if(!gun.m_abUsed[i])i=(i+CWaterCannon::NUM_SEGMENTPOINTS-1)%CWaterCannon::NUM_SEGMENTPOINTS;
+        if(!gun.m_abUsed[i])continue;
+        const auto& v=gun.m_avecVelocity[i];
+        const auto p=gun.m_avecPos[i]-v*CTimer::GetTimeStep();
+        out[n++]={RE3_PIXEL_CANNON,{p.x,p.y,p.z},{v.x,v.y,v.z}};
+        if(n==capacity)return n;
+    }
+    for(auto* head:{CParticleObject::pCloseListHead,CParticleObject::pFarListHead}){
+        for(auto* obj=head;obj;obj=obj->m_pNext){
+            if(obj->m_Type!=POBJECT_FIRE_HYDRANT)continue;
+            if(obj->m_nRemoveTimer && CTimer::GetTimeInMilliseconds()>obj->m_nRemoveTimer)continue;
+            const auto& p=obj->GetPosition();
+            out[n++]={RE3_PIXEL_HYDRANT,{p.x,p.y,p.z},{}};
+            if(n==capacity)return n;
+        }
+    }
+    return n;
+}
+const Re3PixelHost host{sizeof(Re3PixelHost),1,nullptr,Flush,SetDepth,ReleaseCameras,PrepareCamera,CaptureCamera,EndCapture,Log,Triangles,ModelSources,PrepareSpot,CaptureEmission,CaptureMaterials,NearbyActors,RotatingParts,Re3PixelTrace,Re3PixelGround,WaterSources,ParticleSnapshot};
 Re3PixelFrame Frame(){
     Re3PixelFrame out{};out.size=sizeof(out);out.version=1;out.native_d3d9=1;out.device=rw::d3d::d3ddevice;out.camera=1;
     if(!Scene.camera || !Scene.camera->getFrame())return out;
@@ -549,6 +596,26 @@ void Re3PixelHostInit(){rw::d3d::re3PixelDepthProvider=Depth;rw::d3d::re3PixelRe
 static bool weatherFog,weatherRain;
 bool Re3PixelFog(){return weatherFog;}
 bool Re3PixelRain(){return weatherRain;}
+// Copy the provider's routing table once for the frame. Never cache a
+// service pointer across a live detach or ask the registry per particle.
+static unsigned char particleKinds[MAX_PARTICLES];
+static void ParticlePolicy(const Re3PixelService* api){
+    const bool routed=api && api->setting(api->user,RE3_PIXEL_PARTICLE_KIND-1)==1;
+    const bool legacy=api && !routed && api->setting(api->user,22)==1;
+    for(int i=0;i<MAX_PARTICLES;i++){
+        int kind=0;
+        if(routed)kind=int(api->setting(api->user,RE3_PIXEL_PARTICLE_KIND+i));
+        else if(legacy){
+            if(i==PARTICLE_FLAME || i==PARTICLE_CARFLAME || i==PARTICLE_FIREBALL)kind=1;
+            if(i>=PARTICLE_EXPLOSION_MEDIUM && i<=PARTICLE_EXPLOSION_LFAST)kind=2;
+            if(kind && Gta2kReferenceFireProfile(tParticleType(i)))kind=0;
+        }
+        particleKinds[i]=kind>=1 && kind<=5?kind:0;
+    }
+}
+int Re3PixelParticleKind(int type){
+    return type>=0 && type<MAX_PARTICLES?particleKinds[type]:0;
+}
 bool Re3PixelWaterEnabled(){const auto* api=Service();return api && api->setting(api->user,0)!=0;}
 bool Re3PixelStormEnabled(){
     const auto* api=Service();
@@ -559,6 +626,7 @@ static void WeatherPass(bool fog,bool rain){
     rw::d3d::setPixelWeatherFog(fog);
 }
 void Re3PixelBeginWorld(){
+    ParticlePolicy(nullptr);
     WeatherPass(false,false);
     submittedMaterials.clear();submittedMaterialSet.clear();collectingMaterials=false;
     rw::d3d::gta2kWorldPrelight=1;
@@ -566,6 +634,7 @@ void Re3PixelBeginWorld(){
         collectingMaterials=Re3PixelUsesSurface();
         if(Gta2kTimecycle==0 && !CWeather::LightningFlash)rw::d3d::gta2kWorldPrelight=api->setting(api->user,17);
         api->begin_world(api->user);
+        ParticlePolicy(api);
         WeatherPass(api->setting(api->user,RE3_PIXEL_HANDLES_FOG)==1,
                     api->setting(api->user,RE3_PIXEL_HANDLES_RAIN)==1);
         // Collect authored fixtures once, independent of model streaming and
@@ -724,10 +793,18 @@ uint32_t CaptureMaterials(void*,const Re3PixelMaterialCapture* request){
     IDirect3DStateBlock9* state=nullptr;IDirect3DSurface9* previous[4]{};
     rw::d3d::flushCache();
     if(FAILED(device->CreateStateBlock(D3DSBT_ALL,&state)))return 0;
-    state->Capture();for(unsigned i=0;i<4;++i)device->GetRenderTarget(i,&previous[i]);
+    if(FAILED(state->Capture())){state->Release();return 0;}
+    const unsigned slots=caps.NumSimultaneousRTs<4?caps.NumSimultaneousRTs:4;
+    for(unsigned i=0;i<slots;++i){
+        const auto hr=device->GetRenderTarget(i,&previous[i]);
+        if(FAILED(hr) && (!i || hr!=D3DERR_NOTFOUND)){
+            for(auto* surface:previous)if(surface)surface->Release();
+            state->Release();return 0;
+        }
+    }
     bool okay=true;
     for(unsigned i=0;i<3;++i)okay=okay && request->targets[i] && SUCCEEDED(device->SetRenderTarget(i,static_cast<IDirect3DSurface9*>(request->targets[i])));
-    device->SetRenderTarget(3,nullptr);
+    if(okay && slots==4)okay=SUCCEEDED(device->SetRenderTarget(3,nullptr));
     if(okay)okay=SUCCEEDED(device->Clear(0,nullptr,D3DCLEAR_TARGET,0,1,0));
     MaterialCapture capture{*request,NightFixtureIntensity()};
     if(okay)rw::d3d::re3PixelMaterialReplay([](void* context){
@@ -748,8 +825,12 @@ uint32_t CaptureMaterials(void*,const Re3PixelMaterialCapture* request){
         device->SetRenderState(D3DRS_COLORWRITEENABLE2,15);
         for(auto* entity:submittedMaterials)capture.Entity(entity);
     },&capture);
-    for(unsigned i=0;i<4;++i){device->SetRenderTarget(i,previous[i]);if(previous[i])previous[i]->Release();}
-    state->Apply();state->Release();return okay && capture.meshes?1:0;
+    for(unsigned i=0;i<slots;++i){
+        if(FAILED(device->SetRenderTarget(i,previous[i])))okay=false;
+        if(previous[i])previous[i]->Release();
+    }
+    if(FAILED(state->Apply()))okay=false;
+    state->Release();return okay && capture.meshes?1:0;
 }
 }
 void Re3PixelSelectWorldEmission(CEntity* entity){
@@ -794,7 +875,13 @@ void Re3PixelLight(unsigned char type,const CVector& position,const CVector& dir
     }
 }
 void Re3PixelRender(){WeatherPass(false,false);if(const auto* api=Bind())api->render(api->user);}
-void Re3PixelSurface(){collectingMaterials=false;if(const auto* api=Bind())if(api->size>=offsetof(Re3PixelService,surface)+sizeof(api->surface) && api->surface)api->surface(api->user);}
+void Re3PixelSurface(){
+    collectingMaterials=false;
+    if(const auto* api=Bind())if(api->size>=offsetof(Re3PixelService,surface)+sizeof(api->surface) && api->surface){
+        api->surface(api->user);
+        ParticlePolicy(api);
+    }
+}
 bool Re3PixelAirVelocity(const CVector* position,CVector& velocity){
     const auto* api=Service();
     if(!api || api->size<offsetof(Re3PixelService,air)+sizeof(api->air) || !api->air)return false;
@@ -816,7 +903,7 @@ void Re3PixelEndCoronas(){if(const auto* api=Service())if(api->size>=offsetof(Re
 bool gta2k::pixel::UsesAuthoredSun(){return Re3PixelSkyBodies();}
 
 void Re3PixelSuspend(bool value){
-    if(value && !pixelSuspended)Release();
+    if(value && !pixelSuspended){ParticlePolicy(nullptr);Release();}
     pixelSuspended=value;
 }
 #else
@@ -853,6 +940,7 @@ void Re3PixelSurface(){}
 void Re3PixelBeginCoronas(){}
 void Re3PixelEndCoronas(){}
 bool Re3PixelUsesSurface(){return false;}
+int Re3PixelParticleKind(int){return 0;}
 
 void Re3PixelSuspend(bool){}
 #endif

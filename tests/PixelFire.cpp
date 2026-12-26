@@ -1,12 +1,20 @@
 // Standalone C++17 regression. No game data or renderer required.
 #include "../src/source/PixelFire.h"
 #include <cassert>
+#include <array>
 #include "../src/source/PixelThermalGrid.h"
 #include "../src/mod_api/SanAndreasWind.h"
 
 int main()
 {
     using namespace pixel_fire;
+    // A native puff belongs to a vehicle instance and its specific outlet.
+    struct Outlet { int id; bool emitted; };
+    const std::array<Outlet,2> outlets{{{43,true},{43,false}}};
+    const SmokeClaim accepted{43,0},budgetedOut{43,1},reused{44,0},invalid{43,2};
+    assert(accepted.replaced(outlets) && !budgetedOut.replaced(outlets));
+    assert(!reused.replaced(outlets) && !invalid.replaced(outlets));
+    assert(!SmokeClaim{}.replaced(outlets));
     const auto core=FireColour(.1f,1),rim=FireColour(.1f,0),tip=FireColour(1,1);
     assert(core.red==255 && core.green==255 && core.blue==255);
     assert(rim.red>rim.green && rim.green>rim.blue && rim.blue>tip.blue);

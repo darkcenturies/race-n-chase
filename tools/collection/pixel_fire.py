@@ -146,7 +146,7 @@ def patch(engine, cache):
         source = (engine/path).read_text(encoding='latin1')
         start = source.index(anchor)
         call = source[start:source.index(';', start)+1]
-        edit(path, call, 'const bool pixelFlame = Re3PixelUsesSurface() && !Gta2kReferenceFireProfile(PARTICLE_CARFLAME);\n'
+        edit(path, call, 'const bool pixelFlame = Re3PixelDeferFlame(PARTICLE_CARFLAME);\n'
              '\t\t\tauto* flame = ' + call + '''
             if (flame && pixelFlame) {
                 Re3PixelFireParticle(flame, true, false);
@@ -198,7 +198,7 @@ def patch(engine, cache):
     path = 'src/renderer/Particle.cpp'
     anchor = 'particle->m_vecPosition = moveStep;'
     edit(path, anchor, '''if ((i==PARTICLE_FLAME || i==PARTICLE_CARFLAME || i==PARTICLE_FIREBALL) &&
-                Re3PixelUsesSurface() && !Gta2kReferenceFireProfile(psystem->m_Type))
+                Re3PixelDeferFlame(i))
                 Re3PixelSlideFlame(*particle,moveStep);
             ''' + anchor)
     # Keep animation bounds owned by the renderer, including replacement rasters.
@@ -207,7 +207,7 @@ def patch(engine, cache):
     anchor = 'CSprite::InitSpriteBuffer2D();'
     edit(path, anchor, anchor + '\n\tconst bool smokeClouds = Re3PixelDrawClouds();\n\tif (!smokeClouds) Re3PixelDrawGas();')
     anchor = 'const auto& system=mod_ParticleSystemManager.m_aParticles[type];'
-    edit(path, anchor, anchor + '\n        if (smokeClouds && Re3PixelSmokeType(type)) continue;\n        if (Re3PixelDeferFlame(type)) continue;')
+    edit(path, anchor, anchor + '\n        if (system.m_pParticles && Re3PixelParticleKind(type)==5) continue;\n        if (smokeClouds && Re3PixelSmokeType(type)) continue;\n        if (Re3PixelDeferFlame(type)) continue;')
 
     # Draw all active flame rasters after weather. The scene depth buffer
     # still clips the fire, but sky fog cannot cut the top off its plume.
@@ -234,8 +234,15 @@ def engine_smoke(engine):
             raise ValueError(f'Unexpected burning smoke sites in {name}')
         if name.endswith('Automobile.cpp'):
             anchor = 'const auto outlet = Re3PixelEngineOutlet(this,damagePos,false);'
-            source = replace_once(source, anchor, """if(fwdSpeed >= 90.f || (engineStatus >= ENGINE_STATUS_ON_FIRE && m_fHealth <= 250.f))
+            # Damage smoke and native sprites share a mount but not a speed limit.
+            # The ignition path already supplies its own burning outlet.
+            source = replace_once(source, anchor, """if(engineStatus >= ENGINE_STATUS_ON_FIRE && m_fHealth <= 250.f)
         return;
+    if(fwdSpeed >= 90.f){
+        if((GetPosition()-TheCamera.GetPosition()).MagnitudeSqr() <= 90.f*90.f && Re3PixelUsesSurface())
+            Re3PixelEngineOutlet(this,damagePos,false);
+        return;
+    }
     """ + anchor)
             source = replace_once(source, 'Gta2kPrepareAlphaEngineSmoke(smoke);',
                                   'Gta2kPrepareAlphaEngineSmoke(Re3PixelEngineSmoke(smoke,outlet));')
@@ -251,6 +258,19 @@ def local_clouds(engine):
     """Feed both exhaust pipes and map-authored mist to the existing smoke pass."""
     path = engine/'src/vehicles/Automobile.cpp'
     source = path.read_text(encoding='latin1')
+    # Refresh the model-space outlets when native traffic particles are
+    # suppressed. Keep the original particle count and random draws intact.
+    # Allow five metres for the mount offset before the exact 55 m test.
+    source = replace_once(source, 'if(bEngineOn && fwdSpeed < 90.0f){', """if(bEngineOn && (fwdSpeed < 90.0f ||
+           ((GetPosition()-TheCamera.GetPosition()).MagnitudeSqr() <= 60.f*60.f && Re3PixelUsesSurface()))){""")
+    anchor = 'n = 4.0f*m_fGasPedal;'
+    source = replace_once(source, anchor, anchor + """
+            if(fwdSpeed >= 90.f || n < 0){
+                if(fwdSpeed >= 90.f || Re3PixelUsesSurface()){
+                    Re3PixelExhaust(nullptr,pos1,*this);
+                    if(dblExhaust)Re3PixelExhaust(nullptr,pos2,*this);
+                }
+            }else""")
     for pipe, count in (('pos1', 2), ('pos2', 1)):
         site = f'CParticle::AddParticle(PARTICLE_EXHAUST_FUMES, {pipe}, dir)'
         if source.count(site) != count:

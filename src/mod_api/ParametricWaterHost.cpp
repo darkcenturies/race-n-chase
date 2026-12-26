@@ -1546,6 +1546,47 @@ void Re3DrawWaterReflectionCoronas(RwCamera* camera,float level,float range){
     flush();
 }
 
+#ifdef RW_D3D9
+namespace {
+struct SwellFrame {
+    uint32 clock;
+    float storm;
+    gta2k::water::Spectrum waves;
+};
+SwellFrame swells{};
+bool swellReady=false;
+
+const SwellFrame& CurrentSwells() {
+    const uint32 now=CTimer::GetTimeInMilliseconds();
+    if(!swellReady || swells.clock!=now) {
+        const auto& profile=Profiles[Settings().profile-1];
+        const float storm=SeaState();
+        swells={now,storm,gta2k::water::BuildSpectrum({float(now)*.001f,storm,WaveRadius(storm),
+            profile.swellHeight,profile.swellFrequency,profile.crestCompression})};
+        swellReady=true;
+    }
+    return swells;
+}
+}
+
+bool Re3WaterBuoyancyLevel(float x,float y,float z,float* level,bool touching) {
+#ifdef INTEGRATED_BETA
+    // Never initialize renderer resources from a physics query. An explicit
+    // graphics override alone does not opt a stock player into mod physics.
+    extern bool Re3PixelWaterEnabled();
+    if(resources.vertex && Settings().mode!=0 && Re3PixelWaterEnabled()) {
+        if(!CWaterLevel::GetWaterLevelNoWaves(x,y,z,level)) return false;
+        const auto& frame=CurrentSwells();
+        const float shallow=ShallowAt(x,y,*level,frame.clock);
+        *level+=gta2k::water::SurfaceRise(frame.waves,x,y,shallow);
+        if(!touching && *level-z>3.f) { *level=0.f; return false; }
+        return true;
+    }
+#endif
+    return CWaterLevel::GetWaterLevel(x,y,z,level,touching);
+}
+#endif
+
 bool Re3WaterPrepareSurface() {
 #ifdef RW_D3D9
     auto* device = rw::d3d::d3ddevice;
@@ -1699,7 +1740,12 @@ Re3WaterSurfaceScope::Re3WaterSurfaceScope(const RwRGBA& tint,float flatOffset) 
     auto lightDirection=sun;
     constexpr float rgb = 1.f/255.f;
     const float rain = std::clamp(CWeather::Rain,0.f,1.f);
+#ifdef RW_D3D9
+    const auto& frame=CurrentSwells();
+    const float storm=frame.storm;
+#else
     const float storm=SeaState();
+#endif
     const float cloud=std::clamp(CWeather::CloudCoverage,0.f,1.f);
     const float daylight=std::clamp((sun.z+.04f)*8.f,0.f,1.f)*(1.f-.7f*cloud)*(1.f-.7f*rain);
     const float moonlight=Re3PixelSkyBodies() ? std::clamp((-sun.z-.04f)*6.f,0.f,1.f)*
@@ -1712,8 +1758,10 @@ Re3WaterSurfaceScope::Re3WaterSurfaceScope(const RwRGBA& tint,float flatOffset) 
     const auto& profile=Profiles[settings.profile-1];
     activeFlatOffset = flatOffset;
     activeWaveRadius=WaveRadius(storm);
+#ifdef RW_D3D11
     const gta2k::water::SpectrumInput spectrum{time, storm, activeWaveRadius,
         profile.swellHeight, profile.swellFrequency, profile.crestCompression};
+#endif
     Float4 probe{};
 #ifdef RW_D3D9
     probe=reflectionProbe;
@@ -1743,7 +1791,7 @@ Re3WaterSurfaceScope::Re3WaterSurfaceScope(const RwRGBA& tint,float flatOffset) 
         {view.right.z,view.up.z,view.at.z,0.f}
     }};
 #ifdef RW_D3D9
-    const auto waves = gta2k::water::BuildSpectrum(spectrum);
+    const auto& waves = frame.waves;
     auto pixelConstants = constants;
     // The sky capture precedes the weather composite. Light the waves from
     // the same channel as the wet road instead of baking it into the probe.
@@ -1949,6 +1997,9 @@ void Re3WaterShutdown() {
     }
     resources = {};
     depthCache = {};
+#ifdef RW_D3D9
+    swellReady=false;
+#endif
     shoreMap = {};
     shoreMapStamp = 0;
 #ifdef RW_D3D9

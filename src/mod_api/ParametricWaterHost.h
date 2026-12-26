@@ -12,6 +12,7 @@ public:
 };
 
 bool Re3WaterPrepareSurface();
+bool Re3WaterBuoyancyLevel(float x, float y, float z, float* level, bool touching);
 float Re3WaterWaveDrawDistance(float original);
 void Re3WaterCaptureEnvironment();
 void Re3WaterCaptureSky();

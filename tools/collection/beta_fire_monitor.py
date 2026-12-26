@@ -68,7 +68,8 @@ def patch(engine):
     water = "renderer/WaterCannon.cpp"
     (engine / "src/renderer/BetaFireJet.inc").write_bytes(Path(__file__).with_name("BetaFireJet.inc").read_bytes())
     signature = "void CWaterCannon::Render(void)"
-    edit(water, signature, '#include "CollectionFeatures.h"\n#include "BetaFireJet.inc"\n\n' + signature)
+    edit(water, signature, '#include "CollectionFeatures.h"\n#include "PixelHost.h"\n#include "ParticleType.h"\n#include "BetaFireJet.inc"\n\n' + signature)
+    edit(water, signature + "\n{", signature + "\n{\n#ifdef RW_D3D9\n    if (Re3PixelParticleKind(PARTICLE_WATER_CANNON)==5) return;\n#endif")
     raster = "RwRenderStateSet(rwRENDERSTATETEXTURERASTER,     (void *)gpWaterRaster);"
     edit(water, raster, """const bool e3Jet = CollectionFeatures::BetaFireTruck();
     RwRenderStateSet(rwRENDERSTATETEXTURERASTER, e3Jet ? NULL : (void *)gpWaterRaster);""")

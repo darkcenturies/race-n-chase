@@ -10,6 +10,29 @@ def replace(source, marker, replacement):
     return source.replace(marker, replacement)
 
 
+def patch_buoyancy(source):
+    # Keep mission, camera, pickup and flat-level queries on native semantics.
+    source = replace(source, b'#include "WaterLevel.h"',
+                     b'#include "WaterLevel.h"\n#include "ParametricWaterHost.h"')
+    source = replace(source, b'if(!CWaterLevel::GetWaterLevel(phys->GetPosition(),',
+                     b'const auto& origin = phys->GetPosition();\n\tif(!Re3WaterBuoyancyLevel(origin.x, origin.y, origin.z,')
+    return replace(source, b'CWaterLevel::GetWaterLevel(xWaterLevel.x',
+                   b'Re3WaterBuoyancyLevel(xWaterLevel.x')
+
+
+def patch_boat(source):
+    source = replace(source, b'#include "WaterLevel.h"',
+                     b'#include "WaterLevel.h"\n#include "ParametricWaterHost.h"')
+    source = replace(source, b'CWaterLevel::GetWaterLevel(propellerWorld, &waterLevel, true);\n'
+                     b'\t\t\tif(propellerWorld.z-0.5f < waterLevel)',
+                     b'if(Re3WaterBuoyancyLevel(propellerWorld.x, propellerWorld.y, propellerWorld.z, &waterLevel, true) &&\n'
+                     b'\t\t\t   propellerWorld.z-0.5f < waterLevel)')
+    spray = b'CWaterLevel::GetWaterLevel(pos, &pos.z, true);'
+    if source.count(spray) != 2:
+        raise ValueError('Pinned port and starboard spray sites changed')
+    return source.replace(spray, b'Re3WaterBuoyancyLevel(pos.x, pos.y, pos.z, &pos.z, true);')
+
+
 def patch(files, native_d3d9):
     for name in ('ParametricWaterHost.h', 'ParametricWaterHost.cpp'):
         files['src/extras/'+name] = (ROOT/'src/mod_api'/name).read_bytes()

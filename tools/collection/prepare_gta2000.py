@@ -311,6 +311,12 @@ def prepare(cache, engine, librw, ancestor, output, *, collection_host=False, in
             patch_save_slots(engine_root)
             if integrated_beta:
                 from tools.collection.direct_beta import defer_profile_settings, integrate
+                # The two vehicle sources must be patched after the reviewed
+                # three-way engine merge so the upstream inputs stay intact.
+                from tools.source_parametric_water import patch_boat, patch_buoyancy
+                for unit, transform in (('Boat', patch_boat), ('Floater', patch_buoyancy)):
+                    vehicle = engine_root / f'src/vehicles/{unit}.cpp'
+                    vehicle.write_bytes(transform(vehicle.read_bytes().replace(b'\r\n', b'\n')))
                 from tools.collection.verify_beta import add_verification
                 integrate(engine_root)
                 defer_profile_settings(engine_root)

@@ -32,7 +32,8 @@ typedef struct Re3PixelFrame {
 enum {
     RE3_WAKE_FOOT = 1, RE3_WAKE_VEHICLE = 2, RE3_WAKE_AIRCRAFT = 3,
     RE3_PIXEL_FOG = 1, RE3_PIXEL_RAIN = 2, RE3_PIXEL_SHELTER = 4,
-    RE3_PIXEL_HANDLES_FOG = 24, RE3_PIXEL_HANDLES_RAIN = 25, RE3_PIXEL_STORM = 26
+    RE3_PIXEL_HANDLES_FOG = 24, RE3_PIXEL_HANDLES_RAIN = 25, RE3_PIXEL_STORM = 26,
+    RE3_PIXEL_PARTICLE_KIND = 128 /* Add native particle ID. Zero preserves legacy behavior. */
 };
 typedef struct Re3PixelShadowRequest {
     uint32_t index,size;
@@ -67,6 +68,15 @@ typedef struct Re3PixelRotor {
      * is signed by side and nonzero only for a spinning contact. */
     float radius,angle,slip;
 } Re3PixelRotor;
+enum { RE3_PIXEL_HYDRANT=1, RE3_PIXEL_CANNON=2 };
+typedef struct Re3PixelSpray {
+    uint32_t type;
+    float position[3],velocity[3]; /* world units per native 20 ms step */
+} Re3PixelSpray;
+typedef struct Re3PixelDrop {
+    float position[3],velocity[3],radius,opacity;
+    uint32_t slot;
+} Re3PixelDrop;
 typedef struct Re3PixelHost {
     uint32_t size,version;
     void* user;
@@ -94,6 +104,9 @@ typedef struct Re3PixelHost {
     uint32_t (*trace)(const float from[3],const float to[3],float result[6]);
     /* Static world only. A passing vehicle must never become part of the road. */
     uint32_t (*ground)(float x,float y,float z,float* height);
+    /* Optional snapshot of active water emitters. Caller owns the buffer. */
+    uint32_t (*sprays)(Re3PixelSpray*,uint32_t capacity);
+    uint32_t (*particles)(uint32_t type,Re3PixelDrop*,uint32_t capacity);
 } Re3PixelHost;
 /* D3D9 COM interfaces obey their native COM ownership contract. The module
  * retains a device reference while bound and releases it before renderer death.

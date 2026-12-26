@@ -6,6 +6,16 @@
 namespace pixel_fire {
 enum class Source : unsigned char { Open, Engine, Pool, Jet, Bay };
 
+// The cloud pass must keep a native puff if its attached stream was
+// culled, lost the bounded draw budget or was reassigned to another car.
+struct SmokeClaim {
+    int id=-1;
+    unsigned index=0;
+    template<class Slots> bool replaced(const Slots& slots)const{
+        return id>=0 && index<slots.size() && slots[index].id==id && slots[index].emitted;
+    }
+};
+
 inline float Exposure(float opening,float clearance)
 {
     const float t=std::clamp(opening,0.f,1.f);
