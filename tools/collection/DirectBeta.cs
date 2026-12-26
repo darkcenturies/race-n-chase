@@ -281,7 +281,11 @@ namespace GtaCollection
         internal static void TestSettings(string file)
         {
             File.WriteAllLines(file, new[] {
-                "[Display]", "GPS=0", "DrawDistance=0.800000", "[VideoMode]",
+                "[Display]", "GPS=0",
+#if !RNC_STANDALONE
+                "DrawDistance=0.800000",
+#endif
+                "[VideoMode]",
                 "Windowed=1", "Width=960", "Height=540", "Depth=32", "MSAA=0",
                 "[Audio]", "MusicVolume=0", "SfxVolume=0"
             });

@@ -155,6 +155,21 @@ namespace GtaCollection
 
         internal static string Header(string name) { return "[Preset." + name + "]"; }
 
+        // Settings follow the mod preset. Save slots still follow the mission variant.
+        internal static string SettingsFile(string edition, string previous)
+        {
+            string classic = BetaAssets.CheckedPath(edition, "classic/re3.ini");
+            string path = Preset == null ? classic :
+                BetaAssets.CheckedPath(edition, "preset-" + Preset + "/re3.ini");
+            if (!File.Exists(path))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                string seed = Preset != null && File.Exists(classic) ? classic : previous;
+                if (File.Exists(seed)) File.Copy(seed, path);
+            }
+            return path;
+        }
+
         internal static string Select(string root, string name)
         {
             CheckName(name);

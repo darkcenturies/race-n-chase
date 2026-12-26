@@ -46,7 +46,7 @@ Mod Loader is included. See [where to put your mod files](https://github.com/the
 2. In File Explorer, open the game folder, type `cmd` in the address bar and press Enter. Run `re3.exe --preset "City Lights"`.
 3. Pick mods under **Options → Mod Loader → Modifications**. An empty preset starts with everything off. Quit normally to save your choices to that preset.
 
-Run the same command to use or change the preset. To remove it, delete its heading and the lines beneath it, stopping before the next heading. Your mod files and saves stay in place.
+Run the same command to use or change the preset. Each named preset starts with a copy of your Classic settings and saves its own changes from then on. Demo and Story each keep their own settings across changes to the enabled mods. To remove a preset, delete its heading and the lines beneath it, stopping before the next heading. Your mod files and saves stay in place.
 
 **Saves are shared across your usual list and all custom presets.** If you change missions or the map, start a new game in an empty slot. Load older saves with the mods you used to create them. [More about priorities and saves](docs/BUILDING.md#mod-presets).
 

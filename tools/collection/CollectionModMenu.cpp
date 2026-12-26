@@ -124,7 +124,7 @@ wchar* CollectionModMenu::NativeCaption(const char* key, wchar* text, bool right
         static wchar graphics[] = {'G','R','A','P','H','I','C','S',' ','S','E','T','U','P',0};
         return graphics;
     }
-    if (!text || !key || std::strncmp(key, "ML_", 3) != 0) return text;
+    if (!text || !key || (std::strncmp(key, "ML_", 3) != 0 && std::strcmp(key, "FEC_FPC") != 0)) return text;
     static std::basic_string<wchar> columns[2];
     auto& caption = columns[rightColumn];
     caption.assign(text);

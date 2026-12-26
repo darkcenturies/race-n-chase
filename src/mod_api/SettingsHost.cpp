@@ -300,7 +300,10 @@ void Re3SettingsPrepare(){
 namespace {
 void ApplySettingsScroll(CMenuManager& menu,int first,int visible,int total){
  menu.m_nFirstVisibleRowOnList=first;
- menu.m_nCurrOption=re3settings::KeepRowVisible(menu.m_nCurrOption,first,visible,total);
+ // Only custom settings pages pin their last action outside the viewport.
+ menu.m_nCurrOption=Re3SettingsPageActive()
+  ? re3settings::KeepRowVisible(menu.m_nCurrOption,first,visible,total)
+  : std::clamp(int(menu.m_nCurrOption),first,std::min(total,first+visible)-1);
  menu.m_nSelectedListRow=menu.m_nCurrOption;
  menu.m_nScrollbarTopMargin=total>0?int(re3settings::ScrollBarHeight/float(total)*float(first)):0;
 }
@@ -326,7 +329,7 @@ bool Re3SettingsScrollInput(CMenuManager& menu){
  const bool settings=Re3SettingsPageActive();
  if(menu.m_nCurrScreen==MENUPAGE_MOD_SETTINGS_9 || (!settings && NativeListScreen(menu.m_nCurrScreen))){dragging=false;return false;}
  auto* pad=CPad::GetPad(0);if(!pad)return false;
- const int visible=std::max(1,settings?Re3SettingsVisibleRows(12):(menu.m_nCurrScreen==MENUPAGE_DISPLAY_SETTINGS?14:12));
+ const int visible=std::max(1,Re3SettingsVisibleRows(12));
  const int total=GetOptionCount(menu.m_nCurrScreen);
  menu.m_nTotalListRow=total;
  const int maximum=re3settings::ScrollMaximum(total,visible);

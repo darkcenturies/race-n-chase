@@ -137,7 +137,7 @@ int CollectionModMenu::VisibleRows(int screen, int fallback)
     if (screen != MENUPAGE_NONE && screen == PixelOptions::screen) return GetNumberOfMenuOptions(screen);
 #endif
     if (screen == modifications && screen != MENUPAGE_NONE) return NUM_MENUROWS;
-    return screen == MENUPAGE_DISPLAY_SETTINGS && fallback == 12 ? 14 : fallback;
+    return fallback;
 }
 
 int CollectionModMenu::PreviousRow(int screen)

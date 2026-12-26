@@ -294,6 +294,9 @@ static void VerifyBetaFrame()
                 { MENUPAGE_CONTROLLER_PC, "verify-input.ppm" },
 #ifdef EX_CONTROL
                 { MENUPAGE_GAMEPAD_SETTINGS, "verify-gamepad.ppm" },
+                { MENUPAGE_KEYBOARD_CONTROLS, "verify-redefine.ppm" },
+                { MENUPAGE_PC_FOOT_CONTROLS, "verify-foot.ppm" },
+                { MENUPAGE_PC_VEHICLE_CONTROLS, "verify-vehicle.ppm" },
 #endif
 #ifdef EX_FIRST_PERSON
                 { MENUPAGE_FIRST_PERSON, "verify-firstperson.ppm" },

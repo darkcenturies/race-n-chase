@@ -2349,14 +2349,8 @@ namespace GtaCollection
                     string ini = edition.Engine + ".ini";
                     string oldIni = Path.Combine(profile, ini);
 #if RNC_STANDALONE
-                    // Mission and map variants must not fork a preset's controls or display settings.
-                    if (edition.IsClean && !DirectBeta.Verify)
-                    {
-                        string shared = Path.Combine(editionProfile, "classic", ini);
-                        Directory.CreateDirectory(Path.GetDirectoryName(shared));
-                        if (!File.Exists(shared) && File.Exists(oldIni)) File.Copy(oldIni, shared);
-                        oldIni = shared;
-                    }
+                    if (!DirectBeta.Verify)
+                        oldIni = RaceControl.SettingsFile(editionProfile, oldIni);
 #endif
                     string sessionIni = Path.Combine(scratch, ini);
 #if INTEGRATED_BETA

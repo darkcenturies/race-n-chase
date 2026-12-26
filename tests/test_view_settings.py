@@ -5,6 +5,8 @@ import subprocess
 import tempfile
 import unittest
 
+from standalone.view_settings import display_defaults
+
 
 class ViewSettingsTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("cl"), "Requires Visual C++")
@@ -16,8 +18,19 @@ class ViewSettingsTest(unittest.TestCase):
 #include "Re3ModApi.h"
 #include <cassert>
 #include <limits>
+#define NOMINMAX
+#include <windows.h>
 extern "C" const Re3ModApi* Re3GetModApi(uint32_t) noexcept { return nullptr; }
+""" + display_defaults() + r"""
 int main() {
+    SetEnvironmentVariableA("RNC_MOD_PROFILE", "GTA III Beta");
+    Re3View = {2.f, 3.f, 0};
+    assert(Re3ResetDisplayRanges()==0.8f);
+    assert(Re3View.vehicleRange==1 && Re3View.pedRange==1 && Re3View.fullMapLod);
+    SetEnvironmentVariableA("RNC_MOD_PROFILE", "GTA III Beta Story");
+    assert(Re3ResetDisplayRanges()==0.8f);
+    SetEnvironmentVariableA("RNC_MOD_PROFILE", "Clean re3");
+    assert(Re3ResetDisplayRanges()==1.8f);
     Re3SpatialSync();
     assert(Re3View.fullMapLod && Gta2kVehicleDistance(40)==40 && Gta2kPedDistance(40)==40);
     Re3View = {2.5f, 1.5f, 0};

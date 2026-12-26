@@ -218,6 +218,11 @@ class ProfileProbe {
                     !warning.Contains("Test City") || !warning.Contains("Your existing saves") ||
                     !warning.Contains("empty slot") || File.ReadAllText(slot) != "keep") return 19;
                 File.Delete(slot);
+                File.WriteAllText("legacy.ini", RaceControl.Preset == null ? "Classic" : "Unrelated variant");
+                var settings = RaceControl.SettingsFile(Path.GetFullPath("display"), "legacy.ini");
+                if (!File.Exists(settings)) return 22;
+                if (File.Exists("edit.txt")) File.WriteAllText(settings, RaceControl.Preset);
+                File.WriteAllText("display.txt", File.ReadAllText(settings));
                 File.WriteAllText("choice.txt", (RaceControl.Preset ?? "base") + "|" +
                     chosen.Mods.Contains(sunset.Id) + "|" + sunset.Priority);
                 if (File.Exists("edit.txt")) {
@@ -309,9 +314,13 @@ ConvertTo-Json -InputObject $links -Compress"""
             (root / "edit.txt").touch()
             self.assertEqual(launch("--preset", "City Lights"), "City Lights|True|72")
             (root / "edit.txt").unlink()
+            self.assertEqual((root / "display.txt").read_text(), "City Lights")
             self.assertEqual(launch("--preset", "city lights"), "city lights|False|83")
+            self.assertEqual((root / "display.txt").read_text(), "City Lights")
             self.assertEqual(launch("--preset", "Day"), "Day|False|0")
+            self.assertEqual((root / "display.txt").read_text(), "Classic")
             self.assertEqual(launch(), "base|True|61")
+            self.assertEqual((root / "display.txt").read_text(), "Classic")
             for text in ("; preserve this", "Absent mod=59", "My Sunset=off,83", "[Mods]", "My Sunset=61"):
                 self.assertIn(text, control.read_text())
             self.assertNotIn("Active=", control.read_text())
