@@ -1,8 +1,8 @@
 # Vehicle Dynamics
 
-Enable **Vehicle Dynamics** in **Options в†’ Mod Loader в†’ Modifications**. It starts off. Quit normally to save the selection. Edit [VehicleDynamics.ini](../modloader/Vehicle%20Dynamics/VehicleDynamics.ini) and restart to change individual effects or override a model by its IDE name. Use `off` to leave a car on its original behavior.
+Enable **Vehicle Dynamics** in **Options → Mod Loader → Modifications**. It starts off. Quit normally to save the selection. Edit [VehicleDynamics.ini](../modloader/Vehicle%20Dynamics/VehicleDynamics.ini) and restart to change individual effects or override a model by its IDE name. Use `off` to leave a car on its original behavior.
 
-- **EngineCrank** delays power when the player enters a car with its engine off. A healthy sports car takes 675вЂ“975 ms, an ordinary sedan 825вЂ“1,245 ms and a vehicle of mass 3,000 or more 1,650вЂ“2,730 ms. Damage can extend the wait to 3,800 ms.
+- **EngineCrank** delays power when the player enters a car with its engine off. A healthy sports car takes 675–975 ms, an ordinary sedan 825–1,245 ms and a vehicle of mass 3,000 or more 1,650–2,730 ms. Damage can extend the wait to 3,800 ms.
 - **ProgressiveLaunch** eases forward throttle at low speed. The initial fraction depends on the class. Brake and handbrake input bypass this ramp.
 - **EngineStalls** can stop a badly damaged car on a severe impact. Press the accelerator to restart.
 - **BreakableGlass** traces shot paths against the visible vehicle. On a stock Kuruma, one frontal hit cracks the windshield and another breaks it. Fragments come from the windshield geometry even when the collision model has no glass triangles. Side and rear panes can break independently. Repair restores the windows. Custom cars need recognizable window materials and separate meshes for independent panes.
@@ -31,4 +31,4 @@ Set individual **On/Off** switches to 0 to disable the added behavior. OpenDiff 
 
 **Handling** gates launch, spin, airborne control, suspension changes, puncture rollovers and impact physics. **DriverJolt** is independent. **SAMP** provides a local player-only compatibility preset that suppresses handling and damage changes. Race'n'Chase has no SA-MP integration. The older **Effects** switches remain readable, including CrashStalls as a fallback for EngineStalls.
 
-This is a native adaptation of the car features in [IzzyвЂ™s Lively Vehicle Physics 2.0 for San Andreas](https://www.nexusmods.com/gtasanandreas/mods/3195). The starter uses the observed timing curve. Class mapping, forces, impact thresholds, contact volumes and the climb animation are specific to Race'n'Chase and its [re3](https://github.com/Hezkore/re3) and [GTA Extended](https://github.com/x87/gta-extended-2025) integration. Motorcycle features are excluded. The mod contains no SA plugin or assets.
+This is a native adaptation of the car features in [Izzy’s Lively Vehicle Physics 2.0 for San Andreas](https://www.nexusmods.com/gtasanandreas/mods/3195). The starter uses the observed timing curve. Class mapping, forces, impact thresholds, contact volumes and the climb animation are specific to Race'n'Chase and its [re3](https://github.com/Hezkore/re3) and [GTA Extended](https://github.com/x87/gta-extended-2025) integration. Motorcycle features are excluded. The mod contains no SA plugin or assets.
