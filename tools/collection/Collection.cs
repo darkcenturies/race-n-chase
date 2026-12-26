@@ -1591,6 +1591,7 @@ namespace GtaCollection
             var pixelSettings = PixelGfx.Settings(availablePixel, pixelPath);
             bool useModMenu = !stock;
 #if RNC_STANDALONE
+            DirectBeta.Loading(DirectBeta.Step.Mods);
             // Catalog labels and membership depend on the resolved profile,
             // not the mounted files. Defer all output until the mount is ready.
             BetaMount mount;
@@ -1952,10 +1953,13 @@ namespace GtaCollection
                             ? enabled.SingleOrDefault(m => m.Id == StoryLoading.Id) : null;
                         var loading = blue == null ? null : new StoryLoading(blue.AssetRoot, baseline);
 #endif
+#if RNC_STANDALONE
+                        int stagedFiles = 0;
+#endif
                         foreach (var file in files)
                         {
 #if RNC_STANDALONE
-                            DirectBeta.PumpStartup();
+                            DirectBeta.Loading(DirectBeta.Step.Mods, stagedFiles++, files.Count);
 #endif
                             if (reusedDirectories.Contains(file.Key)) continue;
                             string target = Path.Combine(scratch, file.Key);
@@ -2302,6 +2306,9 @@ namespace GtaCollection
                     start.EnvironmentVariables["GTA_COLLECTION_III_ALPHA"] = useAlpha ? "1" : "0";
                     if (prepareOnly) return 0;
                     if (direct) mount.PrepareLaunch(savedLoaderConfig);
+#if RNC_STANDALONE
+                    DirectBeta.Loading(DirectBeta.Step.Settings);
+#endif
                     string gta2000Settings = Path.Combine(profile, NativeGta2000.Settings);
                     if (nativeGta2000)
                     {
@@ -2424,6 +2431,7 @@ namespace GtaCollection
                         return root;
                     };
 #if RNC_STANDALONE
+                    DirectBeta.Loading(DirectBeta.Step.Scripts);
                     exitCode = DirectBeta.EnterGame(start, useModMenu && !configure ? refresh : null);
 #else
                     if (direct) exitCode = DirectBeta.EnterGame(start, refresh);

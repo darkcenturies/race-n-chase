@@ -1,6 +1,7 @@
 """Install the upstream re3 x64 runtime with the exact player's private symbols."""
 from hashlib import sha256
 import json
+from pathlib import Path
 from urllib.request import urlopen
 from zipfile import ZipFile
 
@@ -256,7 +257,9 @@ def early_window(code):
     # Avoid dispatching input, device or shutdown events into uninitialised
     # engine services. Only the game thread owns this HWND, including on error.
     proc = "LRESULT CALLBACK\nMainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)\n{"
-    replace(proc, r'''static bool startingWindow, startupCancelled;
+    progress = Path(__file__).with_name("StartupProgress.inc").read_text(encoding="ascii")
+    replace(proc, progress + r'''
+static bool startingWindow, startupCancelled;
 
 static bool ServiceStartupWindow()
 {
@@ -275,19 +278,22 @@ static bool ServiceStartupWindow()
             startupCancelled = true;
             return 0;
         }
+        if (message == WM_ERASEBKGND) return 1;
         if (message == WM_PAINT && !CollectionVerifying()) {
             PAINTSTRUCT paint;
             HDC dc = BeginPaint(window, &paint);
             RECT area;
             GetClientRect(window, &area);
-            FillRect(dc, &area, (HBRUSH)GetStockObject(BLACK_BRUSH));
-            const int size = area.bottom >= 720 ? 256 : 128;
-            HICON logo = (HICON)LoadImage(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_MAIN_ICON),
-                                         IMAGE_ICON, size, size, LR_DEFAULTCOLOR);
-            if (logo) {
-                DrawIconEx(dc, (area.right-size)/2, (area.bottom-size)/2, logo, size, size, 0, nullptr, DI_NORMAL);
-                DestroyIcon(logo);
-            }
+            HDC buffer = CreateCompatibleDC(dc);
+            HBITMAP image = buffer ? CreateCompatibleBitmap(dc, area.right, area.bottom) : nullptr;
+            if (image) {
+                HGDIOBJ previous = SelectObject(buffer, image);
+                PaintStartup(buffer, area.right, area.bottom);
+                BitBlt(dc, 0, 0, area.right, area.bottom, buffer, 0, 0, SRCCOPY);
+                SelectObject(buffer, previous);
+                DeleteObject(image);
+            } else PaintStartup(dc, area.right, area.bottom);
+            if (buffer) DeleteDC(buffer);
             EndPaint(window, &paint);
             return 0;
         }
@@ -305,6 +311,10 @@ extern "C" __declspec(dllexport) int WINAPI CollectionStartupWindow(int action)
         startingWindow = false;
         return 0;
     }
+    if (action >= 10000 && action < 17000 && startingWindow) {
+        UpdateStartupProgress(action - 10000);
+        return !ServiceStartupWindow();
+    }
     if (action == 2) return startingWindow && !ServiceStartupWindow();
     if (startingWindow || runningProfile) return 1;
     verifyBeta = action == 1;
@@ -315,6 +325,7 @@ extern "C" __declspec(dllexport) int WINAPI CollectionStartupWindow(int action)
     RsGlobal.maximumHeight = DEFAULT_SCREEN_HEIGHT;
     if (!InitApplication(instance)) return 1;
     startupCancelled = false;
+    startupProgress = verifyBeta ? -1 : 0;
     startingWindow = true;
     PSGLOBAL(window) = InitInstance(instance);
     if (!PSGLOBAL(window)) return 1;
@@ -351,6 +362,7 @@ extern "C" __declspec(dllexport) int WINAPI CollectionStartupWindow(int action)
     replace("    runningProfile = true;", """    if (!ServiceStartupWindow()) return 1;
     runningProfile = true;""")
     replace("} modloader_ctx;", """} modloader_ctx;
+    if (startingWindow) UpdateStartupProgress(6000);
     if (startingWindow && !ServiceStartupWindow()) return 1;""")
     # Preserve the non-profile WinMain fallback with its original ordering.
     replace("if( !InitApplication(instance) )", "if( !startingWindow && !InitApplication(instance) )")
@@ -358,6 +370,7 @@ extern "C" __declspec(dllexport) int WINAPI CollectionStartupWindow(int action)
     end = code.index("\tPSGLOBAL(instance) = instance;", begin) + len("\tPSGLOBAL(instance) = instance;")
     fallback = "\n".join("\t" + line for line in code[begin:end].splitlines())
     code = code[:begin] + """    if (startingWindow) {
+        UpdateStartupProgress(7000);
         SetWindowText(PSGLOBAL(window), RsGlobal.appName);
         if (!ServiceStartupWindow()) { free(argv); return 1; }
         startingWindow = false;

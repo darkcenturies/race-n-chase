@@ -218,12 +218,34 @@ namespace GtaCollection
         delegate int WindowCommand(int action);
         static WindowCommand window;
         static int lastPump;
+        // Keep this order in sync with standalone/StartupProgress.inc.
+        internal enum Step { Library, Assets, Profile, Mods, Settings, Scripts, Graphics }
+        static int lastStatus = -1;
 
         internal static void StartupWindow(int action)
         {
             if (window == null) window = (WindowCommand)HostExport("CollectionStartupWindow", typeof(WindowCommand));
             if (window(action) != 0) throw new OperationCanceledException("Game startup was cancelled.");
-            if (action == 3) window = null;
+            if (action == 3) { window = null; lastStatus = -1; }
+        }
+
+        // Only the profile STA sends window commands. Measurements count
+        // completed items within a step, never wall time or remaining seconds.
+        internal static void Loading(Step step, int done = 0, int count = 0)
+        {
+            if (window == null) return;
+            int fraction = count > 0 ? (int)Math.Min(999L, 1000L * done / count) : 0;
+            int status = (int)step * 1000 + fraction;
+            int now = Environment.TickCount;
+            if (status <= lastStatus || (lastStatus >= 0 && lastStatus / 1000 == (int)step &&
+                unchecked((uint)(now - lastPump)) < 50))
+            {
+                PumpStartup();
+                return;
+            }
+            lastPump = now;
+            lastStatus = status;
+            StartupWindow(10000 + status);
         }
 
         internal static void PumpStartup()

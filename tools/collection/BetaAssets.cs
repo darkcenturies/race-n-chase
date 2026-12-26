@@ -463,10 +463,13 @@ namespace GtaCollection
                 var outputs = new LayoutFiles(root);
 #endif
                 byte[] changes = null;
+#if RNC_STANDALONE
+                int assetCount = xml.Elements("file").Count(), assetIndex = 0;
+#endif
                 foreach (var file in xml.Elements("file"))
                 {
 #if RNC_STANDALONE
-                    DirectBeta.PumpStartup();
+                    DirectBeta.Loading(DirectBeta.Step.Assets, assetIndex++, assetCount);
 #endif
 #if STANDALONE
                     var target = outputs.Resolve((string)file.Attribute("path"));

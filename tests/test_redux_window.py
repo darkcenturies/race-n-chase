@@ -62,6 +62,23 @@ class ReduxWindowTests(unittest.TestCase):
         self.assertIn("startingWindow = false;\n    } else {\n\t\tPSGLOBAL(window) = InitInstance(instance);", self.code)
         self.assertIn("startingWindow && IsWindow(PSGLOBAL(window))", self.code)
 
+    def test_black_logo_reports_progress_until_renderer_handoff(self):
+        labels = self.code.split("startupLabels[] = {", 1)[1].split("};", 1)[0]
+        self.assertEqual(labels.count('L"'), 7)
+        for token in ("\\", "/", "%", "."):
+            self.assertNotIn(token, labels)
+        progress = self.code.split("static void UpdateStartupProgress", 1)[1].split("static bool startingWindow", 1)[0]
+        self.assertIn("value < startupProgress", progress)
+        self.assertIn("if (CollectionVerifying())", progress)
+        self.assertIn("CaptureStartupStep", progress)
+        self.assertIn("else if (value != previous)", progress)
+        self.assertIn("InvalidateRect", progress)
+        self.assertNotIn("Sleep(", progress)
+        steps = ("ModLoader_Init();", "UpdateStartupProgress(6000);", "UpdateStartupProgress(7000);",
+                 "SetWindowText(PSGLOBAL(window), RsGlobal.appName);", "rsRWINITIALIZE")
+        offsets = [self.code.index(marker) for marker in steps]
+        self.assertEqual(offsets, sorted(offsets))
+
     def test_both_gameplay_paths_enter_redux_before_scripts(self):
         frontend, new_game = self.code.split("case GS_INIT_PLAYING_GAME:")
         for path in (frontend.split("case GS_FRONTEND:")[1], new_game):

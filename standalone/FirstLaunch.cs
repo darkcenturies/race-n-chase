@@ -179,7 +179,7 @@ namespace GtaCollection
             BetaAssets.SaveReceipt(registrations, previous, current);
         }
 
-        internal static void Stage(string cache, XElement map)
+        internal static void Stage(string cache, XElement map, Action<int> completed = null)
         {
             // Optional code stays with the mod in the installed library. Never
             // let stale cache contents reactivate a removed provider.
@@ -247,6 +247,7 @@ namespace GtaCollection
                     () => Tuple.Create(new BetaAssets.LayoutFiles(Root, true), new BetaAssets.LayoutFiles(cache, true)),
                     (batch, state, worker) => {
                         applyBatch(batch, worker.Item1, worker.Item2);
+                        if (completed != null) completed(batch.Count);
                         return worker;
                     }, worker => {});
             }
@@ -429,7 +430,9 @@ namespace GtaCollection
                     bool open = false;
                     string symbols = (string)map.Attribute("symbols");
                     var runtime = Task.Run(() => CheckedRuntime(symbols));
-                    var staged = Task.Run(() => Stage(cache, map));
+                    int mounted = 0;
+                    var staged = Task.Run(() => Stage(cache, map,
+                        count => System.Threading.Interlocked.Add(ref mounted, count)));
                     try
                     {
                         var recipes = BetaAssets.LoadRecipes();
@@ -444,12 +447,20 @@ namespace GtaCollection
                         open = window != null && !install && !(test && args[3] == "prepare");
                         if (open) window(test && args[3] == "verify" ? 1 : 0);
 #if RNC_STANDALONE
+                        int mountCount = map.Elements("file").Count();
+                        DirectBeta.Loading(DirectBeta.Step.Library, System.Threading.Volatile.Read(ref mounted), mountCount);
                         while (!staged.IsCompleted && !((IAsyncResult)staged).AsyncWaitHandle.WaitOne(15))
-                            DirectBeta.PumpStartup();
+                            DirectBeta.Loading(DirectBeta.Step.Library, System.Threading.Volatile.Read(ref mounted), mountCount);
 #endif
                         staged.GetAwaiter().GetResult();
                         Environment.SetEnvironmentVariable("GTA_COLLECTION_CLEO", runtime.GetAwaiter().GetResult());
+#if RNC_STANDALONE
+                        DirectBeta.Loading(DirectBeta.Step.Assets);
+#endif
                         var profileArgs = PrepareProfile(args, mode, test, cache, map, profiles, original, recipes);
+#if RNC_STANDALONE
+                        DirectBeta.Loading(DirectBeta.Step.Profile);
+#endif
                         // Only start discovery after all generated files are ready.
                         // It reads the mod library while we acquire the launch locks.
                         var reading = discover == null ? null : discover(profileArgs);
