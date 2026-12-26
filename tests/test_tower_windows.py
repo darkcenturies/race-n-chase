@@ -20,10 +20,14 @@ class TowerWindows(unittest.TestCase):
                 self.assertEqual(layout(name), layout(lod))
                 panes = set()
                 for grid in re.findall(r'\{([^{}]+)\}', layout(name)):
-                    x, y, dx, dy, w, h, cols, rows, *_ = map(int, grid.split(','))
+                    x, y, dx, dy, w, h, cols, rows, *options = map(int, grid.split(','))
                     for col in range(cols):
                         for row in range(rows):
-                            left, top = x + dx * col, y + dy * row
+                            tenths = options[1] if len(options) > 1 else 0
+                            left = x + dx * col + (tenths * col + 5) // 10
+                            top = y + dy * row
+                            if name == "darkersky256":
+                                self.assertLessEqual(abs(left + w / 2 - (posts[col] + posts[col + 1]) / 2), 0.5)
                             self.assertTrue(set(posts).isdisjoint(range(left, left + w)))
                             self.assertTrue(set(rails).isdisjoint(range(top, top + h)))
                             panes.add((left, top))

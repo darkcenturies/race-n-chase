@@ -10,12 +10,16 @@ namespace gta2k_pixel {
 struct PaneGrid {
     std::uint8_t x, y, stepX, stepY, width, height, columns, rows;
     std::uint8_t omittedRepeatV = 0; // one-based V repeat, zero keeps every repeat
+    std::uint8_t stepXTenths = 0;
+    constexpr unsigned left(unsigned column) const {
+        return x + column * stepX + (column * stepXTenths + 5) / 10;
+    }
 };
 struct FacadeLayout {
     const char* texture;
     std::uint16_t width, height;
     std::uint8_t warmPercent;
-    PaneGrid groups[8];
+    PaneGrid groups[12];
     int replacementModel = -1;
     int casinoModel = -1, casinoLodModel = -1;
     std::uint8_t horizontalRoomPeriod = 0;
@@ -30,9 +34,9 @@ inline constexpr FacadeLayout FacadeLayouts[] = {
                                 {22, 97, 36, 0, 19, 28, 3, 1}}, -1, -1, -1, 3},
     {"comsky128", 128, 128, 52, {{2, 13, 11, 0, 7, 17, 5, 1}, {65, 13, 11, 0, 7, 17, 6, 1}, {2, 50, 11, 0, 7, 16, 5, 1}, {65, 50, 11, 0, 7, 16, 6, 1}, {2, 90, 11, 0, 7, 17, 5, 1}, {65, 90, 11, 0, 7, 17, 6, 1}}, 1442},
     {"comsky64", 64, 64, 52, {{2, 13, 11, 0, 7, 17, 5, 1}, {65, 13, 11, 0, 7, 17, 6, 1}, {2, 50, 11, 0, 7, 16, 5, 1}, {65, 50, 11, 0, 7, 16, 6, 1}, {2, 90, 11, 0, 7, 17, 5, 1}, {65, 90, 11, 0, 7, 17, 6, 1}}, 1543},
-    // The tower has ten bays split at the central post. The setback clips the last row.
-    {"darkersky256", 128, 128, 82, {{4, 14, 13, 0, 8, 18, 4, 1}, {54, 14, 13, 0, 8, 18, 6, 1}, {4, 48, 13, 0, 8, 10, 4, 1}, {54, 48, 13, 0, 8, 10, 6, 1}, {4, 75, 13, 0, 8, 10, 4, 1}, {54, 75, 13, 0, 8, 10, 6, 1}, {4, 102, 13, 0, 8, 10, 4, 1, 5}, {54, 102, 13, 0, 8, 10, 6, 1, 5}}, 1461},
-    {"darkersky64", 64, 64, 82, {{4, 14, 13, 0, 8, 18, 4, 1}, {54, 14, 13, 0, 8, 18, 6, 1}, {4, 48, 13, 0, 8, 10, 4, 1}, {54, 48, 13, 0, 8, 10, 6, 1}, {4, 75, 13, 0, 8, 10, 4, 1}, {54, 75, 13, 0, 8, 10, 6, 1}, {4, 102, 13, 0, 8, 10, 4, 1, 5}, {54, 102, 13, 0, 8, 10, 6, 1, 5}}, 1501},
+    // Ten bays at 12.6 texels per pane. Round each origin once to avoid drift at the corner.
+    {"darkersky256", 128, 128, 82, {{4, 13, 12, 0, 8, 19, 10, 1, 0, 6}, {4, 47, 12, 0, 8, 12, 10, 1, 0, 6}, {4, 74, 12, 0, 8, 12, 10, 1, 0, 6}, {4, 101, 12, 0, 8, 12, 10, 1, 5, 6}}, 1461},
+    {"darkersky64", 64, 64, 82, {{4, 13, 12, 0, 8, 19, 10, 1, 0, 6}, {4, 47, 12, 0, 8, 12, 10, 1, 0, 6}, {4, 74, 12, 0, 8, 12, 10, 1, 0, 6}, {4, 101, 12, 0, 8, 12, 10, 1, 5, 6}}, 1501},
     {"hilo4_1", 64, 64, 78, {{22, 7, 34, 65, 20, 31, 3, 2}}, 1515},
     {"hilo4_2", 64, 64, 78, {{19, 53, 36, 0, 22, 36, 3, 1}}, 1515},
     {"hilo4_3", 64, 64, 78, {{22, 29, 18, 60, 12, 27, 5, 2}}, 1515},
@@ -63,7 +67,7 @@ constexpr bool FacadePanesFitAtlasTiles() {
         for(const auto& grid:layout.groups){
             if(!grid.columns || !grid.rows)continue;
             if(!grid.width || !grid.height || grid.omittedRepeatV>=16 ||
-               grid.x+(grid.columns-1)*grid.stepX+grid.width>128 ||
+               grid.stepXTenths>9 || grid.left(grid.columns-1)+grid.width>128 ||
                grid.y+(grid.rows-1)*grid.stepY+grid.height>128 ||
                (grid.columns>1 && grid.stepX<grid.width) ||
                (grid.rows>1 && grid.stepY<grid.height))return false;
@@ -91,7 +95,7 @@ void WriteFacadePaneRows(WriteRow writeRow)
         for (const auto& grid : FacadeLayouts[i].groups)
             for (unsigned y = 0; y < grid.rows; ++y)
                 for (unsigned x = 0; x < grid.columns; ++x) {
-                    const unsigned startX = left + grid.x + x * grid.stepX;
+                    const unsigned startX = left + grid.left(x);
                     const unsigned startY = top + grid.y + y * grid.stepY;
                     ++pane;
                     for (unsigned v = 0; v < grid.height; ++v)
