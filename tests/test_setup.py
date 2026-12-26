@@ -381,7 +381,7 @@ class MountProbe {
         using (abandoned.BeginInventory()) {}
         foreach (var name in names) using (File.OpenWrite(name)) {}
         var prepared = new BetaMount(folder, root);
-        using (prepared.BeginInventory())
+        using (prepared.BeginInventory(mods))
             if (!open(prepared) || handles.Count != names.Length) return 4;
         foreach (var name in names) {
             try { using (File.OpenWrite(name)) return 5; }

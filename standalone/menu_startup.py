@@ -226,3 +226,5 @@ DWORD dwDXVersion;"""),
           "// PrepareBackend already required the real Direct3DCreate9 export.\n\tdwDXVersion = 0x900;"),
          ("_GetVideoMemInfo(&_dwMemTotalVideo, &_dwMemAvailVideo);",
           "StartupVideoMemory(&_dwMemTotalVideo, &_dwMemAvailVideo);"))
+    from . import menu_keys
+    menu_keys.patch(src)

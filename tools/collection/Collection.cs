@@ -178,8 +178,13 @@ namespace GtaCollection
             if (args.Length == 0) args = new[] { "-modprof", "GTA III Beta Story" };
 #endif
 #if RNC_STANDALONE
-            var thread = new Thread(() => result = FirstLaunch.Run(args, profile => Run(profile, engine),
-                                                                   DirectBeta.StartupWindow));
+            System.Threading.Tasks.Task<List<Mod>> discovery = null;
+            var thread = new Thread(() => result = FirstLaunch.Run(args, profile => Run(profile, engine, discovery),
+                DirectBeta.StartupWindow, profile => {
+                    var launch = Editions.Concat(CleanEditions).Single(item => Paths.Equals(item.Name, profile[1]));
+                    var content = ContentEdition(launch);
+                    return discovery = System.Threading.Tasks.Task.Run(() => Discover(content));
+                }));
 #else
             var thread = new Thread(() => result = Run(args, engine));
 #endif
@@ -225,7 +230,7 @@ namespace GtaCollection
             return launch;
         }
 
-        static int Run(string[] args, string engineName)
+        static int Run(string[] args, string engineName, System.Threading.Tasks.Task<List<Mod>> discovery = null)
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -321,7 +326,8 @@ namespace GtaCollection
                 var original = (edition.ContentPreset == "GTA III Beta" || (edition.IsClean && edition.Engine == "re3")) && source == null
                     ? BetaOriginal.CheckSaved() : null;
 #endif
-                var mods = stock ? new List<Mod>() : Discover(edition);
+                var mods = stock ? new List<Mod>() :
+                    discovery == null ? Discover(edition) : discovery.GetAwaiter().GetResult();
                 List<Mod> enabled;
                 var selected = PrepareSelection(edition, mods, configure, stock, reviewed, Root, out enabled);
                 var originals = OriginalPayloads.Read(Root);
@@ -1596,7 +1602,7 @@ namespace GtaCollection
 #endif
             using (File.Open(Path.Combine(modProfile, "session.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
 #if RNC_STANDALONE
-            using (var pending = BeginMount(scratch, editionProfile, direct, out mount))
+            using (var pending = BeginMount(scratch, editionProfile, direct, available, out mount))
 #endif
             {
 #if PORTABLE_BETA
@@ -2937,10 +2943,10 @@ namespace GtaCollection
         }
 
 #if RNC_STANDALONE
-        static IDisposable BeginMount(string scratch, string editionProfile, bool direct, out BetaMount mount)
+        static IDisposable BeginMount(string scratch, string editionProfile, bool direct, List<Mod> available, out BetaMount mount)
         {
             mount = direct ? new BetaMount(scratch, editionProfile) : null;
-            return direct ? mount.BeginInventory() : null;
+            return direct ? mount.BeginInventory(available) : null;
         }
 
         internal static bool MatchesStagedFile(string source, string destination)

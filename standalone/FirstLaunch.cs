@@ -132,32 +132,8 @@ namespace GtaCollection
                 .Contains(name, StringComparer.OrdinalIgnoreCase);
         }
 
-        internal static void Stage(string cache, XElement map)
+        static void Register(string cache, XElement map)
         {
-            // Optional code stays with the mod in the installed library. Never
-            // let stale cache contents reactivate a removed provider.
-            MissingPlugins.Clear();
-            var nativeFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var options = new ParallelOptions { MaxDegreeOfParallelism = 4 };
-            var binaries = new List<KeyValuePair<string,string>>();
-            const string pixel = "modloader/PixelGFX/PixelGFX.asi";
-            if (map.Elements("file").Any(row => (string)row.Attribute("src") == pixel) &&
-                !File.Exists(BetaAssets.CheckedPath(Root, pixel))) MissingPlugins.Add("pixelgfx");
-            foreach (var plugin in map.Elements("native"))
-            {
-                string path = BetaAssets.CheckedPath(Root, (string)plugin.Attribute("path"));
-                nativeFiles.Add(path);
-                if (!File.Exists(path)) MissingPlugins.Add((string)plugin.Attribute("id"));
-                else binaries.Add(new KeyValuePair<string,string>(path, (string)plugin.Attribute("sha")));
-            }
-            try
-            {
-                Parallel.ForEach(binaries, options, provider => {
-                    if (!String.Equals(Hash(provider.Key), provider.Value, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException("Unverified program file " + provider.Key);
-                });
-            }
-            catch (AggregateException error) { throw error.Flatten().InnerExceptions[0]; }
             var cacheFiles = new BetaAssets.LayoutFiles(cache, true);
             foreach (XElement dir in map.Elements("directory"))
                 cacheFiles.EnsureDirectory((string)dir.Attribute("path"));
@@ -201,6 +177,37 @@ namespace GtaCollection
                 }
             }
             BetaAssets.SaveReceipt(registrations, previous, current);
+        }
+
+        internal static void Stage(string cache, XElement map)
+        {
+            // Optional code stays with the mod in the installed library. Never
+            // let stale cache contents reactivate a removed provider.
+            MissingPlugins.Clear();
+            var nativeFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var options = new ParallelOptions { MaxDegreeOfParallelism = 4 };
+            var binaries = new List<KeyValuePair<string,string>>();
+            const string pixel = "modloader/PixelGFX/PixelGFX.asi";
+            if (map.Elements("file").Any(row => (string)row.Attribute("src") == pixel) &&
+                !File.Exists(BetaAssets.CheckedPath(Root, pixel))) MissingPlugins.Add("pixelgfx");
+            foreach (var plugin in map.Elements("native"))
+            {
+                string path = BetaAssets.CheckedPath(Root, (string)plugin.Attribute("path"));
+                nativeFiles.Add(path);
+                if (!File.Exists(path)) MissingPlugins.Add((string)plugin.Attribute("id"));
+                else binaries.Add(new KeyValuePair<string,string>(path, (string)plugin.Attribute("sha")));
+            }
+            // Validate providers while the directory and registration pass
+            // checks its own files. Neither task may schedule a mount yet.
+            try
+            {
+                Parallel.Invoke(options, () => Register(cache, map), () =>
+                    Parallel.ForEach(binaries, options, provider => {
+                        if (!String.Equals(Hash(provider.Key), provider.Value, StringComparison.OrdinalIgnoreCase))
+                            throw new InvalidDataException("Unverified program file " + provider.Key);
+                    }));
+            }
+            catch (AggregateException error) { throw error.Flatten().InnerExceptions[0]; }
             // Each destination folder stays on one worker. This preserves
             // declaration order for repeated targets and keeps batched folder
             // listings private. Mount still verifies both copies of binaries.
@@ -213,10 +220,9 @@ namespace GtaCollection
                 if (!folders.TryGetValue(parent, out batch)) folders.Add(parent, batch = new List<XElement>());
                 batch.Add(file);
             }
-            Action<List<XElement>> apply = batch =>
+            Action<List<XElement>,BetaAssets.LayoutFiles,BetaAssets.LayoutFiles> applyBatch =
+                (batch, packageFiles, targets) =>
         {
-            var packageFiles = new BetaAssets.LayoutFiles(Root, true);
-            var targets = new BetaAssets.LayoutFiles(cache, true);
             foreach (var file in batch)
             {
                 string relative = (string)file.Attribute("src");
@@ -233,7 +239,17 @@ namespace GtaCollection
                 Mount(source, targets.Resolve((string)file.Attribute("path")), expected);
             }
         };
-            try { Parallel.ForEach(folders.Values, options, apply); }
+            // One set of checked parent paths per worker. Leaf entries are
+            // consumed on lookup so a repeated target sees the latest write.
+            try
+            {
+                Parallel.ForEach(folders.Values, options,
+                    () => Tuple.Create(new BetaAssets.LayoutFiles(Root, true), new BetaAssets.LayoutFiles(cache, true)),
+                    (batch, state, worker) => {
+                        applyBatch(batch, worker.Item1, worker.Item2);
+                        return worker;
+                    }, worker => {});
+            }
             catch (AggregateException error) { throw error.Flatten().InnerExceptions[0]; }
 
             var reserved = new HashSet<string>(map.Elements("mod").Select(m => (string)m.Attribute("name")),
@@ -346,7 +362,8 @@ namespace GtaCollection
                                        "Race-n-Chase/Open Beta");
         }
 
-        public static int Run(string[] args, Func<string[], int> play, Action<int> window = null)
+        public static int Run(string[] args, Func<string[], int> play, Action<int> window = null,
+                              Func<string[], Task> discover = null)
         {
             Directory.SetCurrentDirectory(Root);
             bool test = TestMode(args);
@@ -410,6 +427,8 @@ namespace GtaCollection
                     // Only the STA touches the window. File staging is independent
                     // of the original game path, and must finish under the session lock.
                     bool open = false;
+                    string symbols = (string)map.Attribute("symbols");
+                    var runtime = Task.Run(() => CheckedRuntime(symbols));
                     var staged = Task.Run(() => Stage(cache, map));
                     try
                     {
@@ -429,13 +448,31 @@ namespace GtaCollection
                             DirectBeta.PumpStartup();
 #endif
                         staged.GetAwaiter().GetResult();
-                        return PlaySession(args, play, mode, test, cache, map, profiles, original, recipes);
+                        Environment.SetEnvironmentVariable("GTA_COLLECTION_CLEO", runtime.GetAwaiter().GetResult());
+                        var profileArgs = PrepareProfile(args, mode, test, cache, map, profiles, original, recipes);
+                        // Only start discovery after all generated files are ready.
+                        // It reads the mod library while we acquire the launch locks.
+                        var reading = discover == null ? null : discover(profileArgs);
+                        try
+                        {
+                            using (BetaAssets.TrackMounts(cache, original, recipes))
+                                return play(profileArgs);
+                        }
+                        finally
+                        {
+                            if (reading != null && !reading.IsCompleted)
+                                try { reading.Wait(); } catch (AggregateException) { }
+                        }
                     }
                     catch (OperationCanceledException) { return 1; }
                     finally
                     {
                         try { if (open) window(3); }
-                        finally { if (!staged.IsCompleted) staged.GetAwaiter().GetResult(); }
+                        finally
+                        {
+                            try { if (!staged.IsCompleted) staged.GetAwaiter().GetResult(); }
+                            finally { if (!runtime.IsCompleted) runtime.GetAwaiter().GetResult(); }
+                        }
                     }
                 }
             }
@@ -464,26 +501,6 @@ namespace GtaCollection
                 Hash(BetaAssets.CheckedPath(Root, "re3.pdb")) != symbols)
                 throw new InvalidDataException("CLEO Redux needs the matching x64 runtime and re3.pdb.");
             return redux;
-        }
-
-        static int PlaySession(string[] args, Func<string[], int> play, string mode, bool test,
-                               string cache, XElement map, string profiles, string original, XElement recipes)
-        {
-            // These install files do not depend on the stage. Hash the runtime
-            // and its symbols concurrently, joining before handing off to native code.
-            string symbols = (string)map.Attribute("symbols");
-            var runtime = Task.Run(() => CheckedRuntime(symbols));
-            string[] profileArgs;
-            try
-            {
-                profileArgs = PrepareProfile(args, mode, test, cache, map, profiles, original, recipes);
-            }
-            finally
-            {
-                Environment.SetEnvironmentVariable("GTA_COLLECTION_CLEO", runtime.GetAwaiter().GetResult());
-            }
-            using (BetaAssets.TrackMounts(cache, original, recipes))
-                return play(profileArgs);
         }
 
         static string[] PrepareProfile(string[] args, string mode, bool test, string cache,

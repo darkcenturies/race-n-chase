@@ -170,6 +170,23 @@ namespace GtaCollection
         }
 
 #if RNC_STANDALONE
+        static string[] ReadInputs(List<Mod> available)
+        {
+            // Read all sources afresh, then compose the exact discovery order.
+            var stamps = new string[available.Count];
+            try
+            {
+                var options = new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 };
+                System.Threading.Tasks.Parallel.For(0, available.Count, options, i => {
+                    var stamp = new StringBuilder();
+                    ModInputs(stamp, available[i]);
+                    stamps[i] = stamp.ToString();
+                });
+            }
+            catch (AggregateException error) { throw error.GetBaseException(); }
+            return stamps;
+        }
+
         // Start the expensive inventory and read locks while the profile
         // builds the list of expected files. No session can use these locks
         // until its input key and the full ordered file list both agree.
@@ -178,10 +195,21 @@ namespace GtaCollection
             readonly List<FileStream> locks = new List<FileStream>();
             readonly System.Threading.Tasks.Task<string[]> scan;
 
-            internal PendingInventory(BetaMount mount)
+            readonly System.Threading.Tasks.Task<string[]> inputs;
+
+            internal string[] Inputs(List<Mod> available)
+            {
+                return inputs == null ? ReadInputs(available) : inputs.GetAwaiter().GetResult();
+            }
+
+            internal PendingInventory(BetaMount mount, List<Mod> available)
             {
                 if (!File.Exists(Path.Combine(mount.root, Receipt))) return;
                 mount.ClearLiveOutputs();
+                // Selection and restoration are complete. Read the mod folders
+                // while the owner builds the overlay, before it writes any files.
+                if (available != null)
+                    inputs = System.Threading.Tasks.Task.Run(() => ReadInputs(available));
                 scan = System.Threading.Tasks.Task.Run(() => {
                     var files = new List<FileInfo>();
                     var lines = mount.Inventory(files).ToArray();
@@ -203,6 +231,8 @@ namespace GtaCollection
 
             public void Dispose()
             {
+                if (inputs != null && !inputs.IsCompleted)
+                    try { inputs.Wait(); } catch (AggregateException) { }
                 if (scan != null && !scan.IsCompleted)
                     try { scan.Wait(); } catch (AggregateException) { }
                 foreach (var stream in locks) stream.Dispose();
@@ -211,9 +241,9 @@ namespace GtaCollection
         }
 
         PendingInventory prepared;
-        internal PendingInventory BeginInventory()
+        internal PendingInventory BeginInventory(List<Mod> available = null)
         {
-            return prepared = new PendingInventory(this);
+            return prepared = new PendingInventory(this, available);
         }
 #endif
 
@@ -225,18 +255,7 @@ namespace GtaCollection
             data.AppendLine(typeof(BetaMount).Module.ModuleVersionId.ToString());
             data.AppendLine(liveInterface);
 #if RNC_STANDALONE
-            // Read all sources afresh, then compose the exact discovery order.
-            var stamps = new string[available.Count];
-            try
-            {
-                var options = new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 };
-                System.Threading.Tasks.Parallel.For(0, available.Count, options, i => {
-                    var stamp = new StringBuilder();
-                    ModInputs(stamp, available[i]);
-                    stamps[i] = stamp.ToString();
-                });
-            }
-            catch (AggregateException error) { throw error.GetBaseException(); }
+            var stamps = prepared == null ? ReadInputs(available) : prepared.Inputs(available);
             foreach (var stamp in stamps) data.Append(stamp);
 #else
             foreach (var mod in available) ModInputs(data, mod);
