@@ -212,6 +212,31 @@ class UpdateEngineTests(unittest.TestCase):
         self.pack()
         self.assertIn("Review this CLEO file", self.probe())
 
+    def test_forever_motion_keeps_user_library_only_with_verified_registration(self):
+        prefix = "modloader/Player Motion/"
+        target = "modloader/GTA III Forever/Player Motion/"
+        library = prefix + "player.hpm"
+        notes = prefix + "Read Me.txt"
+        (self.old / library).parent.mkdir()
+        (self.old / library).write_bytes(b"personal")
+        self.files[notes] = b"Instructions"
+        self.pack()
+        self.probe(failure="Missing mod implementation")
+        layout = ET.fromstring(gzip.decompress(self.files["modloader/.data/layout.gz"]))
+        registration = (b'<mod schema="1" id="harbor-player-motion" name="Player Motion" engines="re3" '
+                        b'category="Gameplay" feature="harbor-player-motion" defaultEnabled="false" />')
+        ET.SubElement(layout, "metadata", path=target + "mod.xml",
+                      sha=digest(registration)).text = base64.b64encode(registration).decode()
+        ET.SubElement(layout, "file", path=target + "Read Me.txt", src=notes, sha=digest(self.files[notes]))
+        self.files["modloader/.data/layout.gz"] = xml(layout)
+        self.files[library] = b"replacement"
+        self.pack()
+        self.probe(failure="must be supplied by the player")
+        del self.files[library]
+        self.pack()
+        self.probe("install")
+        self.assertEqual((self.new / library).read_bytes(), b"personal")
+
     def test_incoming_release_requires_mod_payloads(self):
         for name, data, message in (
             ("modloader/Lighting/mod.XML", b"<mod />", "obsolete loose XML"),

@@ -207,6 +207,8 @@ namespace RaceNChase.Updater
         }
 
         static readonly string EmptyHash = Hash(Stream.Null);
+        const string MotionLibrary = "modloader/Player Motion/player.hpm";
+        const string MotionNotes = "modloader/Player Motion/Read Me.txt";
         static readonly HashSet<string> SettingsAndNotes = new HashSet<string>(
             ".ini .txt .md .json .log .toml .yaml .yml .nfo .url .html .pdf".Split(' '), Names);
 
@@ -222,6 +224,14 @@ namespace RaceNChase.Updater
                     "Invalid or duplicate release mod folder: " + name);
             }
             var implemented = new HashSet<string>(Names);
+            // Forever implements this optional feature in the player. Its motion data belongs to the user.
+            Check(!files.ContainsKey(MotionLibrary), "Player Motion data must be supplied by the player.");
+            const string motion = "modloader/GTA III Forever/Player Motion/";
+            if (map.Elements("metadata").Any(e => (string)e.Attribute("path") == motion + "mod.xml" &&
+                    (string)e.Attribute("sha") == "c5a55111d4ca87e1b000f01fb54f7f55a7219e6b4c90461d5ca43051b32948e0") &&
+                map.Elements("file").Any(e => (string)e.Attribute("path") == motion + "Read Me.txt" &&
+                    (string)e.Attribute("src") == MotionNotes && (string)e.Attribute("sha") != EmptyHash))
+                implemented.Add("Player Motion");
             foreach (var file in files)
             {
                 string path = file.Key;
@@ -473,6 +483,9 @@ namespace RaceNChase.Updater
                 Plain(dir);
                 string name = Path.GetFileName(dir);
                 if (name.StartsWith(".")) continue;
+                if (Names.Equals(name, "Player Motion") && files.ContainsKey(MotionNotes))
+                    foreach (var key in Paths(root, "modloader/" + name))
+                        if (Names.Equals(key, MotionLibrary)) keep(key);
                 if (oldFolders.Contains(name))
                 {
                     if (!reserved.Contains(name)) warnings.Add("The new release retired or moved " + name + ".");
