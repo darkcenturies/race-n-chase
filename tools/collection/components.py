@@ -162,9 +162,8 @@ def split(root, catalog):
             payload = dst if native else dst / "files"
             attrs = dict(schema="1", id=key, name=name, engines=parent.get("engines"), scope=parent.get("scope"),
                          folder=relative, componentOf=pid, needs=needs, defaultEnabled="true")
-            if key == "e3-hud":
-                # SelectShared records the first offer so later opt-outs stick.
-                attrs["defaultIn"] = "GTA III Beta"
+            if key in ("e3-hud", "e3-fonts"):
+                attrs["defaultEnabled"] = "false"
             if native:
                 attrs.update(mountAs=native, layout="loose")
             if parent.get("category"):
@@ -182,8 +181,9 @@ def split(root, catalog):
             if current is not None:
                 if key == "e3-fonts" and current.get("name") == "Beta HUD Fonts":
                     current.set("name", name)
-                if key == "e3-hud":
-                    current.set("defaultIn", attrs["defaultIn"])
+                if key in ("e3-hud", "e3-fonts"):
+                    current.set("defaultEnabled", "false")
+                    current.attrib.pop("defaultIn", None)
             directories.append(payload)
             if key == "vc-beta-missions" and (source / "audio/int_m2.wav").is_file():
                 patterns += " audio/int_m2.wav"
@@ -236,15 +236,6 @@ def split(root, catalog):
 
     if world is not None:
         supply_hud_numbers(root, entries)
-
-    linked = root / "profiles/Beta.ini"
-    if "e3-hud" in started and linked.is_file():
-        before = linked.read_bytes()
-        after = linked_hud_default(before)
-        if before != after:
-            temporary = linked.with_suffix(".ini.pending")
-            temporary.write_bytes(after)
-            temporary.replace(linked)
 
 
 def supply_hud_numbers(root, entries):

@@ -15,10 +15,23 @@ class ClassicPlayTests(unittest.TestCase):
 
     def test_classic_hud_and_fonts_follow_the_mod_switch(self):
         features = (ROOT / "tools/collection/CollectionFeatures.h").read_text(encoding="utf-8")
-        self.assertIn('Component("e3-hud", IiiBeta() || BetaStory())', features)
-        self.assertIn('Component("e3-fonts", IiiBeta())', features)
+        self.assertIn('Component("e3-hud", false)', features)
+        self.assertIn('Component("e3-fonts", false)', features)
         self.assertNotIn('(IiiBeta() || BetaStory()) && Component("e3-hud"', features)
         self.assertNotIn('(IiiBeta() || BetaStory()) && Component("e3-fonts"', features)
+
+    def test_interface_mods_are_opt_in(self):
+        preset = (ROOT / "profiles/Beta.ini").read_text().splitlines()
+        for key in ("e3-hud", "e3-fonts"):
+            self.assertNotIn(key, preset)
+
+    def test_radio_fallback_and_camera_probe(self):
+        verify = (ROOT / "tools/collection/BetaVerification.inc").read_text()
+        self.assertIn("RwFrameGetMatrix(RwCameraGetFrame(Scene.camera))", verify)
+        self.assertIn("radios == 9", verify)
+        prepare = (ROOT / "tools/collection/prepare_gta2000.py").read_text()
+        self.assertIn("FE_RADIO1, FE_RADIO2, FE_RADIO5, FE_RADIO7, FE_RADIO8", prepare)
+        self.assertIn("RwTextureAddRef(logo)", prepare)
 
     def test_missing_radio_art_falls_back_on_every_profile(self):
         prepare = (ROOT / "tools/collection/prepare_gta2000.py").read_text(encoding="utf-8")

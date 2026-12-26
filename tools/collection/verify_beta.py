@@ -86,6 +86,11 @@ static int BetaVerificationHeight()
         GetPad(0)->NewState.Clear();
         GetPad(1)->NewState.Clear();
         if (BetaWalk()) GetPad(0)->NewState.LeftStickY = -128;
+        extern bool VerifyPhotoForward();
+        if (VerifyPhotoForward()) {
+            IsAffectedByController = false;
+            NewKeyState.VK_KEYS['W'] = 1;
+        }
         if (BetaSkipIntro()) GetPad(0)->NewState.Cross = 255;
         return;
     }""")])

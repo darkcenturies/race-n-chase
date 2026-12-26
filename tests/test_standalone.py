@@ -12,6 +12,23 @@ from standalone.recipes import Recipes, spans
 
 
 class StandaloneTests(unittest.TestCase):
+    def test_forever_interface_is_optional_and_scoped(self):
+        from standalone import forever
+        from xml.etree import ElementTree as ET
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            for key in ("harbor-menu", "harbor-hud"):
+                (folder / (key + ".val")).write_bytes(key.encode())
+            manifest = ET.Element("layout")
+            forever.add_interface(folder, manifest, folder)
+            self.assertEqual(len(manifest), 4)
+            for entry in manifest:
+                self.assertTrue(entry.get("path").startswith("modloader/GTA III Forever/"))
+                staged = folder / entry.get("src")
+                self.assertEqual(digest(staged), entry.get("sha"))
+                if staged.name == "mod.xml":
+                    self.assertEqual(ET.parse(staged).getroot().get("defaultEnabled"), "false")
+
     def test_forever_module_override_still_requires_pin(self):
         from standalone import forever
         from xml.etree import ElementTree as ET

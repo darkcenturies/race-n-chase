@@ -343,6 +343,12 @@ namespace GtaCollection
             return packs;
         }
 
+        static bool OptionalUi(System.Xml.Linq.XElement row)
+        {
+            string id = (string)row.Attribute("id");
+            return id == "e3-fonts" || id == "e3-hud";
+        }
+
         internal static void Stage(string scratch, Edition edition, List<Mod> mods, LaunchProfile selected)
         {
             var catalog = new List<string>();
@@ -350,13 +356,13 @@ namespace GtaCollection
             // Look up sibling defaults without scanning, importing, or validating their game assets.
             var bundled = ReleaseData.Read(Collection.Root, "bundled-mods.xml");
             var known = bundled != null ? bundled.Elements("mod").Select(row => new Mod {
-                Previous = row.Elements("previous").ToArray(), DefaultIn = (string)row.Attribute("defaultIn"),
+                Previous = row.Elements("previous").ToArray(), DefaultIn = OptionalUi(row) ? null : (string)row.Attribute("defaultIn"),
                 Id = (string)row.Attribute("id"), Scope = (string)row.Attribute("scope"),
                 AutoEnableDropIn = (bool?)row.Attribute("autoEnableDropIn") == true,
                 NativeFolder = (string)row.Attribute("nativeFolder") ?? "",
                 NativeFeature = (string)row.Attribute("feature") ?? "",
                 ComponentOf = (string)row.Attribute("componentOf") ?? "",
-                DefaultEnabled = (bool?)row.Attribute("defaultEnabled") ?? false,
+                DefaultEnabled = !OptionalUi(row) && ((bool?)row.Attribute("defaultEnabled") ?? false),
                 ReplacesModernCatalina = (bool?)row.Attribute("replacesModernCatalina") ?? false,
             }).ToList() : new List<Mod>();
             foreach (Mod mod in mods)

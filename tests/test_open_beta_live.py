@@ -294,6 +294,9 @@ class Probe {
                       "timecycle or script conflict");
                 Check(menu.Contains("mod\tbeta-menu-colours\t0\tBeta Menu Colours") &&
                       !enabled.Contains(Collection.BetaMenuColours), "coloured menu should start off");
+                foreach (var id in new[] {"e3-hud", "e3-fonts"})
+                    Check(!enabled.Contains(id) && menu.Any(row => row.StartsWith("mod\t" + id + "\t0\t")),
+                          id + " must remain available and disabled by default");
                 var current = menu.Concat(enabled).ToArray();
                 Check(previous == null || previous.SequenceEqual(current), "different enabled mods or menus");
                 previous = current;

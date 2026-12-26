@@ -33,3 +33,19 @@ def add(root, manifest, collection, pixel_module=None):
         for file in sorted(harbor.rglob("*")):
             if file.is_file():
                 put("GTA III Forever/" + file.relative_to(harbor).as_posix(), file.read_bytes())
+
+
+def add_interface(root, manifest, binaries):
+    """Package the two optional native replacements only for GTA III Forever."""
+    for part, label in (("hud", "HUD"), ("menu", "Menus")):
+        key = "harbor-" + part
+        row = ET.Element("mod", schema="1", id=key, name="Harbor Night " + label,
+                         engines="re3", category="Interface", feature=key, defaultEnabled="false")
+        for path, data in (("mod.xml", ET.tostring(row, encoding="utf-8")),
+                           ("native/" + key + ".val", (binaries / (key + ".val")).read_bytes())):
+            relative = "GTA III Forever/Harbor Night " + label + "/" + path
+            src = "modloader/.data/forever/" + relative
+            target = root / src
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            ET.SubElement(manifest, "file", path="modloader/" + relative, src=src, sha=digest(target))

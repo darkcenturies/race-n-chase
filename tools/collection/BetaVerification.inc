@@ -183,6 +183,9 @@ static void VerifyCredits()
     } else ++step;
 }
 
+static bool verifyPhotoForward;
+bool VerifyPhotoForward(){ return verifyPhotoForward; }
+
 static void VerifyBetaFrame()
 {
     static unsigned menuFrames, totalFrames;
@@ -265,6 +268,29 @@ static void VerifyBetaFrame()
     }
     if (betaPlayFrames && CollectionFeatures::Enabled("BETA_CREDITS_CHECK")) {
         VerifyCredits();
+        return;
+    }
+    if (verifyPhotoForward) {
+        static unsigned samples;
+        static CVector origin;
+        const CVector eye = RwFrameGetMatrix(RwCameraGetFrame(Scene.camera))->pos;
+        if (++samples == 5) origin = eye;
+        if (samples < 45) return;
+        const float travel = (eye-origin).Magnitude();
+        int radios = 0;
+        for (int i=0; i<9; ++i) {
+            auto* texture = FrontEndMenuManager.m_aFrontEndRadioSprites[i].m_pTexture;
+            if (texture && RwTextureGetRaster(texture)) ++radios;
+        }
+        if (FILE* f = fopen("verify-photo-radio.txt","w")) {
+            fprintf(f,"photo=%d travel=%.3f radios=%d\n", CPhotoMode::IsPhotoModeEnabled(),travel,radios);
+            fclose(f);
+        }
+        betaComplete = betaComplete && CPhotoMode::IsPhotoModeEnabled() && travel > .05f && radios == 9;
+        verifyPhotoForward = false;
+        CPad::NewKeyState.VK_KEYS['W'] = 0;
+        CPhotoMode::DisablePhotoMode();
+        RsGlobal.quit = true;
         return;
     }
     // With E3 startup enabled the normal engine enters gameplay directly.
@@ -355,7 +381,7 @@ static void VerifyBetaFrame()
             const bool valid = story == CollectionFeatures::Enabled("GTA_COLLECTION_BETA_STORY") &&
                 demo == CollectionFeatures::Enabled("GTA_COLLECTION_III_BETA") &&
                 selected && font == (std::strstr(selected, "|e3-fonts|") != nullptr) &&
-                hud == ((story || demo) && std::strstr(selected, "|e3-hud|") != nullptr) &&
+                hud == (std::strstr(selected, "|e3-hud|") != nullptr) &&
                 outfit == ((story || demo) && std::strstr(selected, "|beta-keep-outfit|") != nullptr);
             fprintf(f, "story=%d beta=%d keep_outfit=%d fonts=%d settings_match=%d direct_start=%d\n",
                     story, demo, outfit, font, valid, CollectionFeatures::IiiDemo());
@@ -377,6 +403,11 @@ static void VerifyBetaFrame()
                 fclose(status);
             }
             betaComplete = valid && frame && ready && moved > 0.5f && (!wantsPixel || pixelReady) && toggled;
+        }
+        if (CollectionFeatures::Enabled("RNC_VERIFY_PHOTO_RADIO")) {
+            CPhotoMode::EnablePhotoMode();
+            verifyPhotoForward = true;
+            return;
         }
         RsGlobal.quit = true;
     }
