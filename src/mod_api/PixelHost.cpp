@@ -21,6 +21,7 @@
 #include "ModelInfo.h"
 #include "ModelIndices.h"
 #include "Vehicle.h"
+#include "CarCtrl.h"
 #include "TimecycleChoice.h"
 #include "VisibilityPlugins.h"
 #include "RwHelper.h"
@@ -40,6 +41,7 @@
 #include "PixelSignVertexShader.h"
 #endif
 extern "C" const Re3ModApi* Re3GetModApi(uint32_t) noexcept;
+extern RwRGBAReal AmbientLightColourForFrame,AmbientLightColourForFrame_PedsCarsAndObjects;
 using gta2k::pixel::NightFixtureIntensity;
 using gta2k::pixel::StadiumModel;
 using gta2k::pixel::SubmitStadiumFloodlights;
@@ -278,7 +280,57 @@ uint32_t PrepareSpot(void*,uint32_t index,uint32_t size,const float* source,cons
 }
 uint32_t CaptureEmission(void*,void*);
 uint32_t CaptureMaterials(void*,const Re3PixelMaterialCapture*);
-const Re3PixelHost host{sizeof(Re3PixelHost),1,nullptr,Flush,SetDepth,ReleaseCameras,PrepareCamera,CaptureCamera,EndCapture,Log,Triangles,ModelSources,PrepareSpot,CaptureEmission,CaptureMaterials};
+uint32_t NearbyActors(Re3PixelActor* out,uint32_t capacity){
+    if(!out || !capacity || !Scene.camera || !Scene.camera->getFrame())return 0;
+    const CVector eye=Scene.camera->getFrame()->getLTM()->pos;
+    // Keep only nearby entries. No allocation, sorting of the entire pool or
+    // references to engine objects outside this synchronous query.
+    struct Candidate { CPhysical* entity; uint32_t id,kind; float distance2; };
+    Candidate nearest[64];
+    capacity=(std::min)(capacity,uint32_t(64));
+    uint32_t count=0;
+    auto consider=[&](CPhysical* entity,uint32_t ref,uint32_t kind){
+        const float d=(entity->GetPosition()-eye).MagnitudeSqr();
+        if(!(d<=80.f*80.f) || (count==capacity && d>=nearest[count-1].distance2))return;
+        if(count<capacity)++count;
+        uint32_t i=count-1;
+        while(i && d<nearest[i-1].distance2){nearest[i]=nearest[i-1];--i;}
+        nearest[i]={entity,(ref<<2)|kind,kind,d};
+    };
+    if(auto* pool=CPools::GetVehiclePool()){
+        for(int i=0;i<pool->GetSize();++i){
+            auto* car=pool->GetSlot(i);
+            if(car)
+                consider(car,pool->GetIndex(car),RE3_WAKE_VEHICLE);
+        }
+    }
+    if(auto* pool=CPools::GetPedPool()){
+        for(int i=0;i<pool->GetSize();++i){
+            auto* ped=pool->GetSlot(i);
+            if(ped && !ped->InVehicle())
+                consider(ped,pool->GetIndex(ped),RE3_WAKE_FOOT);
+        }
+    }
+    for(uint32_t i=0;i<count;++i){
+        const auto& entry=nearest[i];
+        auto* entity=entry.entity;
+        const auto& p=entity->GetPosition();
+        const auto& right=entity->GetRight();
+        const auto& forward=entity->GetForward();
+        const auto v=entity->GetMoveSpeed()*GAME_SPEED_TO_METERS_PER_SECOND;
+        CVector size=entry.kind==RE3_WAKE_FOOT?CVector(.6f,.5f,1.8f):CVector(1.9f,4.2f,1.5f);
+        if(entity->GetModelIndex()>=0){
+            if(auto* model=entity->GetColModel()){
+                const auto bounds=model->boundingBox.max-model->boundingBox.min;
+                if(bounds.x>0 && bounds.y>0 && bounds.z>0)size=bounds;
+            }
+        }
+        out[i]={entry.id,entry.kind,{p.x,p.y,p.z},{v.x,v.y,v.z},
+                {right.x,right.y,right.z},{forward.x,forward.y,forward.z},size.x,size.y,size.z};
+    }
+    return count;
+}
+const Re3PixelHost host{sizeof(Re3PixelHost),1,nullptr,Flush,SetDepth,ReleaseCameras,PrepareCamera,CaptureCamera,EndCapture,Log,Triangles,ModelSources,PrepareSpot,CaptureEmission,CaptureMaterials,NearbyActors};
 Re3PixelFrame Frame(){
     Re3PixelFrame out{};out.size=sizeof(out);out.version=1;out.native_d3d9=1;out.device=rw::d3d::d3ddevice;out.camera=1;
     if(!Scene.camera || !Scene.camera->getFrame())return out;
@@ -307,6 +359,31 @@ void SampleFogMotion(Re3PixelFrame& frame){
     frame.wake_source=FindPlayerVehicle()?RE3_WAKE_VEHICLE:RE3_WAKE_FOOT;
     frame.wake_position[0]=p.x;frame.wake_position[1]=p.y;frame.wake_position[2]=p.z;
 }
+// Native FogReduction also suppresses outdoor cutscenes and downward views.
+// Measure shelter at the actual render camera, independent of the player and
+// the once-per-several-frames game camera flags. Use simulation time so a
+// paused frame or a different render rate does not change exposure.
+struct CameraExposure {
+    bool valid=false;
+    uint64_t time=0;
+    float visibility=1;
+    CVector eye{};
+    void sample(Re3PixelFrame& frame){
+        const CVector next(frame.eye[0],frame.eye[1],frame.eye[2]);
+        const bool inside=(CCullZones::FindAttributesForCoors(next,nullptr)&ATTRZONE_NORAIN)!=0;
+        const float target=inside?0.f:1.f;
+        const auto now=frame.simulation_ms;
+        if(!valid || now<time || now-time>500 || (next-eye).MagnitudeSqr()>35.f*35.f)
+            visibility=target;
+        else{
+            const float step=float(now-time)/500.f;
+            visibility+=std::clamp(target-visibility,-step,step);
+        }
+        frame.outdoor_visibility=visibility;
+        if(inside)frame.weather_flags|=RE3_PIXEL_SHELTER;
+        valid=true;time=now;eye=next;
+    }
+} cameraExposure;
 const Re3PixelService* Bind(bool begin=false){
     const auto* api=Service();
     if(api){
@@ -314,8 +391,7 @@ const Re3PixelService* Bind(bool begin=false){
         if(begin && frame.valid){
             SampleFogMotion(frame);
             frame.weather_flags=RE3_PIXEL_FOG|RE3_PIXEL_RAIN;
-            frame.outdoor_visibility=(64.f-CTimeCycle::GetFogReduction())/64.f;
-            if(CCullZones::CamNoRain() || CCullZones::PlayerNoRain())frame.weather_flags|=RE3_PIXEL_SHELTER;
+            cameraExposure.sample(frame);
 #ifdef EX_FIRST_PERSON
             if(TheCamera.Cams[TheCamera.ActiveCam].Mode==CCam::MODE_REAL_1ST_PERSON &&
                FindPlayerVehicle() && FindPlayerVehicle()->CarHasRoof())frame.weather_flags|=RE3_PIXEL_SHELTER;
@@ -330,7 +406,7 @@ void* Depth(rw::Camera* camera,void* native){
     for(unsigned i=0;i<cameras.size();++i)if(camera==cameras[i])id=i+2;
     return api->depth(api->user,id,native);
 }
-void Release(){if(const auto* api=Service())api->release(api->user);ReleaseCameras(nullptr);if(signShader){signShader->Release();signShader=nullptr;}if(signVertexShader){signVertexShader->Release();signVertexShader=nullptr;}if(facadeAtlas){facadeAtlas->Release();facadeAtlas=nullptr;}}
+void Release(){if(const auto* api=Service())api->release(api->user);cameraExposure.valid=false;ReleaseCameras(nullptr);if(signShader){signShader->Release();signShader=nullptr;}if(signVertexShader){signVertexShader->Release();signVertexShader=nullptr;}if(facadeAtlas){facadeAtlas->Release();facadeAtlas=nullptr;}}
 }
 Re3PixelFacadeAtlasScope::Re3PixelFacadeAtlasScope(bool enable):active(enable && BindFacadeAtlas()){}
 Re3PixelFacadeAtlasScope::~Re3PixelFacadeAtlasScope(){
@@ -450,9 +526,8 @@ struct MaterialCapture {
     bool facadeAtlasActive=false;
     bool vehicle=false, wreck=false;
     int model=-1;
-    bool ambientKnown=false;
+    bool actor=false;
     int ambientState=-1;
-    rw::RGBAf ambientLight{};
     void Atomic(rw::Atomic* atomic){
         if(!atomic || !(atomic->getFlags()&rw::Atomic::RENDER) || !atomic->geometry || !atomic->getFrame())return;
         auto* pipeline=atomic->getPipeline();if(!pipeline)return;
@@ -463,17 +538,15 @@ struct MaterialCapture {
         auto* device=rw::d3d::d3ddevice;
         rw::d3d::setStreamSource(0,header->vertexStream[0].vertexBuffer,0,header->vertexStream[0].stride);
         rw::d3d::setIndices(header->indexBuffer);rw::d3d::setVertexDeclaration(header->vertexDeclaration);
-        // The material shader only reads global ambient, which is shared by
-        // every lit atomic. Skip the native forward directionals and point lights.
+        // Native SetupLighting can leave the last drawn ped or vehicle's
+        // boosted ambient on the world. Match its category per receiver
+        // without relying on draw order or changing the native light.
         const bool lit=(geometry->flags&rw::Geometry::LIGHT)!=0;
-        if(lit && !ambientKnown){
-            rw::WorldLights lights{};
-            Scene.world->enumerateLights(atomic,&lights);
-            ambientLight=lights.ambient;ambientKnown=true;
-        }
-        if(ambientState!=int(lit)){
-            const float ambient[]={lit?ambientLight.red:0.f,lit?ambientLight.green:0.f,lit?ambientLight.blue:0.f,0};
-            device->SetVertexShaderConstantF(15,ambient,1);ambientState=int(lit);
+        const int state=lit?(actor?2:1):0;
+        if(ambientState!=state){
+            const auto& light=actor?AmbientLightColourForFrame_PedsCarsAndObjects:AmbientLightColourForFrame;
+            const float ambient[]={lit?light.red:0.f,lit?light.green:0.f,lit?light.blue:0.f,0};
+            device->SetVertexShaderConstantF(15,ambient,1);ambientState=state;
         }
         rw::d3d::uploadMatrices(atomic->getFrame()->getLTM());
         const bool skin=rw::Skin::get(geometry)!=nullptr;
@@ -518,6 +591,7 @@ struct MaterialCapture {
         if(emission)windowTint=Re3PixelWindowTint(entity);
         facade=emission?nullptr:entity;
         vehicle=entity->IsVehicle();
+        actor=vehicle || entity->IsPed();
         wreck=vehicle && (entity->bRenderScorched || entity->GetStatus()==STATUS_WRECKED);
         model=entity->GetModelIndex();
         if(RwObjectGetType(entity->m_rwObject)==rpATOMIC)Atomic(reinterpret_cast<rw::Atomic*>(entity->m_rwObject));

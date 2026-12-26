@@ -42,6 +42,12 @@ typedef struct Re3PixelMaterialCapture {
     float prelight_gain;
     float ambient_gain;
 } Re3PixelMaterialCapture;
+/* World-space snapshot. id includes the pool generation and kind (RE3_WAKE_*).
+ * Axes are model right and forward. Dimensions are full metres, velocity m/s. */
+typedef struct Re3PixelActor {
+    uint32_t id,kind;
+    float position[3],velocity[3],right[3],forward[3],width,length,height;
+} Re3PixelActor;
 typedef struct Re3PixelHost {
     uint32_t size,version;
     void* user;
@@ -61,6 +67,9 @@ typedef struct Re3PixelHost {
     /* Borrowed D3D9 target; draws only authored visible window-light overlays. */
     uint32_t (*capture_emission)(void*,void* target);
     uint32_t (*capture_materials)(void*,const Re3PixelMaterialCapture*);
+    /* Optional engine-thread query. Nearest first, up to 64 within 80 m.
+     * Includes the player on equal terms. Seated peds share their vehicle. Caller owns output. */
+    uint32_t (*actors)(Re3PixelActor*,uint32_t capacity);
 } Re3PixelHost;
 /* D3D9 COM interfaces obey their native COM ownership contract. The module
  * retains a device reference while bound and releases it before renderer death.
