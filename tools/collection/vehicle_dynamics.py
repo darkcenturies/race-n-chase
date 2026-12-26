@@ -14,7 +14,7 @@ def patch(engine):
             if text.count(before) != 1:
                 raise ValueError(f"{file}: expected one {before!r}")
             text = text.replace(before, after)
-        path.write_text('#include "VehicleDynamics.h"\n' + text, encoding="latin-1")
+        path.write_text('#include "VehicleDynamics.h"\n' + text, encoding="latin-1", newline="\n")
 
     edit("vehicles/Vehicle.cpp",
          ("CVehicle::~CVehicle()\n{", "CVehicle::~CVehicle()\n{\n\tVehicleDynamics::Reset(this);"),
