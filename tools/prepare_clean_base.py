@@ -300,7 +300,7 @@ def sources(cache,renderer='d3d9'):
     engine['vendor/librw/src/PixelBuildingSurface.h'] = (ROOT/'src/mod_api/PixelBuildingSurface.h').read_bytes()
     for name in ('PixelHost.h','PixelHostScene.h','PixelHostScene.cpp','PixelWorldProjection.h',pixel_backend,
                  'PixelShadowHost.h','PixelLocalLightHost.h',
-                 'PixelService.h','TextureMipmapHost.h','TextureMipmapHost.cpp'):
+                 'PixelService.h','SanAndreasWind.h','TextureMipmapHost.h','TextureMipmapHost.cpp'):
         engine['src/extras/' + name]=(ROOT/'src/mod_api'/name).read_bytes()
     from tools.source_val_pixel import patch as patch_pixel
     patch_pixel(engine,native_d3d9=renderer=='d3d9')

@@ -21,6 +21,10 @@ typedef struct Re3PixelFrame {
     /* Optional main-view movement in world metres. Zero means no sample. */
     uint32_t wake_source;
     float wake_position[3];
+    /* Optional SA wind. World axes in metres per simulation second. */
+#define RE3_PIXEL_WIND_VECTOR 1
+    uint32_t wind_enabled;
+    float wind_velocity[3];
 } Re3PixelFrame;
 enum {
     RE3_WAKE_FOOT = 1, RE3_WAKE_VEHICLE = 2, RE3_WAKE_AIRCRAFT = 3,
@@ -52,6 +56,14 @@ typedef struct Re3PixelActor {
     uint32_t sphere_count;
     float spheres[32][4];
 } Re3PixelActor;
+enum { RE3_AIR_WHEEL=1, RE3_AIR_ROTOR=2, RE3_PIXEL_PARTICLES=1000, RE3_PIXEL_VAPOUR=96 };
+typedef struct Re3PixelRotor {
+    uint32_t id,kind;
+    float centre[3],axis[3],forward[3];
+    /* Wheel axis is road up, rotor axis is the wash direction. Slip
+     * is signed by side and nonzero only for a spinning contact. */
+    float radius,angle,slip;
+} Re3PixelRotor;
 typedef struct Re3PixelHost {
     uint32_t size,version;
     void* user;
@@ -74,11 +86,21 @@ typedef struct Re3PixelHost {
     /* Optional engine-thread query. Nearest first, up to 64 within 80 m (420 m for airliners).
      * Includes the player on equal terms. Seated peds share their vehicle. Caller owns output. */
     uint32_t (*actors)(Re3PixelActor*,uint32_t capacity);
+    uint32_t (*rotating_parts)(Re3PixelRotor*,uint32_t capacity);
+    /* Optional world sweep for smoke. Returns contact point and outward normal. */
+    uint32_t (*trace)(const float from[3],const float to[3],float result[6]);
 } Re3PixelHost;
 /* D3D9 COM interfaces obey their native COM ownership contract. The module
  * retains a device reference while bound and releases it before renderer death.
  * Camera identifiers are tokens, not dereferenceable engine pointers.
  */
+/* Short-lived world-space volumes borrowed for a single camera pass. */
+typedef struct Re3PixelPuff {
+    float centre[3],radius;
+    float colour[3],density;
+    float age_seconds,heat;
+    uint32_t slot,born_ms;
+} Re3PixelPuff;
 typedef struct Re3PixelService {
     uint32_t size,version;
     void* user;
@@ -103,5 +125,10 @@ typedef struct Re3PixelService {
      * Position is world-space, visibility is sun/moon occlusion [0,1]. Returns
      * display-space RGB modulation [0,1], or zero to retain native rendering. */
     uint32_t (*sample_litter)(void*,const float position[3],float visibility,float colour[3]);
+    void (*rain_after_blur)(void*);
+    /* Optional. Zero leaves the host's sprite fallback enabled. */
+    uint32_t (*smoke)(void*,const Re3PixelPuff*,uint32_t count);
+    /* Null position requests prevailing wind, otherwise include local wakes. */
+    uint32_t (*air)(void*,const float* position,float velocity[3]);
 } Re3PixelService;
 #endif

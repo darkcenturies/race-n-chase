@@ -9,6 +9,10 @@
 #include "main.h"
 #include "Timecycle.h"
 #include "Weather.h"
+#include "SanAndreasWind.h"
+#ifdef INTEGRATED_BETA
+#include "CollectionFeatures.h"
+#endif
 #include "ZoneCull.h"
 #include "Clock.h"
 #include "Timer.h"
@@ -21,6 +25,9 @@
 #include "ModelInfo.h"
 #include "ModelIndices.h"
 #include "Vehicle.h"
+#include "Automobile.h"
+#include "Heli.h"
+#include "FireHost.h"
 #include "CarCtrl.h"
 #include "TimecycleChoice.h"
 #include "VisibilityPlugins.h"
@@ -361,7 +368,57 @@ uint32_t NearbyActors(Re3PixelActor* out,uint32_t capacity){
     }
     return count;
 }
-const Re3PixelHost host{sizeof(Re3PixelHost),1,nullptr,Flush,SetDepth,ReleaseCameras,PrepareCamera,CaptureCamera,EndCapture,Log,Triangles,ModelSources,PrepareSpot,CaptureEmission,CaptureMaterials,NearbyActors};
+uint32_t RotatingParts(Re3PixelRotor* out,uint32_t capacity){
+    auto* pool=CPools::GetVehiclePool();
+    if(!pool || !out || !capacity || !Scene.camera || !Scene.camera->getFrame())return 0;
+    const CVector eye=Scene.camera->getFrame()->getLTM()->pos;
+    uint32_t n=0;
+    for(int i=0;i<pool->GetSize();++i){
+        auto* v=pool->GetSlot(i);
+        if(!v || !v->m_rwObject || v->GetStatus()==STATUS_WRECKED)continue;
+        const float d2=(v->GetPosition()-eye).MagnitudeSqr();
+        if(d2>65*65)continue;
+        const uint32_t id=uint32_t(pool->GetIndex(v))<<3;
+        const auto append=[&](unsigned part,unsigned kind,CVector centre,CVector axis,CVector forward,
+                              float radius,float phase,float slip){
+            if(n>=capacity || !(radius>.05f && radius<15.f) || !std::isfinite(phase))return;
+            out[n++]={id+part,kind,{centre.x,centre.y,centre.z},{axis.x,axis.y,axis.z},
+                {forward.x,forward.y,forward.z},radius,phase,slip};
+        };
+        const auto rotor=[&](unsigned part,RwFrame* node,CVector axis,float angle,float radius){
+            if(!node || !GetFirstObject(node))return;
+            const auto* a=reinterpret_cast<RpAtomic*>(GetFirstObject(node));
+            if(!(RpAtomicGetFlags(a)&rpATOMICRENDER))return;
+            const auto p=RwFrameGetMatrix(node)->pos;
+            append(part,RE3_AIR_ROTOR,v->GetMatrix()*CVector(p.x,p.y,p.z),axis,v->GetForward(),radius,angle,0.f);
+        };
+        if(v->IsHeli()){
+            auto* h=static_cast<CHeli*>(v);
+            rotor(4,h->m_aHeliNodes[HELI_TOPROTOR],-v->GetUp(),h->m_fRotorRotation,5.6f);
+            rotor(5,h->m_aHeliNodes[HELI_BACKROTOR],v->GetRight(),h->m_fRotorRotation,1.05f);
+        }else if(v->IsCar()){
+            auto* car=static_cast<CAutomobile*>(v);
+            if(v->GetModelIndex()==MI_DODO)
+                rotor(6,car->m_aCarNodes[CAR_WINDSCREEN],-v->GetForward(),car->m_fPropellerRotation,1.1f);
+            if(d2>26*26)continue;
+            const auto* model=static_cast<CVehicleModelInfo*>(CModelInfo::GetModelInfo(v->GetModelIndex()));
+            if(!model)continue;
+            const float radius=.5f*model->m_wheelScale;
+            for(unsigned k=0;k<4;++k){
+                if(car->m_aWheelTimer[k]<=0 || car->Damage.GetWheelStatus(k)==WHEEL_STATUS_MISSING)continue;
+                const bool slip=car->m_aWheelState[k]==WHEEL_STATE_SPINNING;
+                if(!slip && v->GetMoveSpeed().MagnitudeSqr()<.0001f)continue;
+                const float steer=(k==CARWHEEL_FRONT_LEFT || k==CARWHEEL_FRONT_RIGHT)?car->m_fSteerAngle:0.f;
+                const auto forward=v->GetForward()*std::cos(steer)-v->GetRight()*std::sin(steer);
+                const auto centre=car->m_aWheelColPoints[k].point+v->GetUp()*radius;
+                const float side=k==CARWHEEL_FRONT_LEFT || k==CARWHEEL_REAR_LEFT?-1.f:1.f;
+                append(k,RE3_AIR_WHEEL,centre,v->GetUp(),forward,radius,car->m_aWheelRotation[k],slip?side:0.f);
+            }
+        }
+    }
+    return n;
+}
+const Re3PixelHost host{sizeof(Re3PixelHost),1,nullptr,Flush,SetDepth,ReleaseCameras,PrepareCamera,CaptureCamera,EndCapture,Log,Triangles,ModelSources,PrepareSpot,CaptureEmission,CaptureMaterials,NearbyActors,RotatingParts,Re3PixelTrace};
 Re3PixelFrame Frame(){
     Re3PixelFrame out{};out.size=sizeof(out);out.version=1;out.native_d3d9=1;out.device=rw::d3d::d3ddevice;out.camera=1;
     if(!Scene.camera || !Scene.camera->getFrame())return out;
@@ -375,6 +432,14 @@ Re3PixelFrame Frame(){
     out.weather_mix=CWeather::InterpolationValue;out.old_weather=CWeather::OldWeatherType;out.new_weather=CWeather::NewWeatherType;
     out.hour=CClock::GetHours();out.minute=CClock::GetMinutes();out.second=CClock::GetSeconds();
     out.simulation_ms=CTimer::GetTimeInMilliseconds();
+#ifdef INTEGRATED_BETA
+    static const bool useWind = CollectionFeatures::Component("sa-wind", false);
+    if (useWind) {
+        const auto v = sa_wind::Sample(out.wind, uint32_t(out.simulation_ms));
+        out.wind_enabled = 1;
+        out.wind_velocity[0]=v.x;out.wind_velocity[1]=v.y;out.wind_velocity[2]=v.z;
+    }
+#endif
     out.directional[0]=CTimeCycle::GetDirectionalRed();out.directional[1]=CTimeCycle::GetDirectionalGreen();out.directional[2]=CTimeCycle::GetDirectionalBlue();
     out.water_found=CWaterLevel::WaterLevelAccordingToRectangles(eye.x,eye.y,&out.water)?1u:0u;
 #define RE3_PIXEL_COLOUR(field,prefix) out.field[0]=float(CTimeCycle::Get##prefix##Red());out.field[1]=float(CTimeCycle::Get##prefix##Green());out.field[2]=float(CTimeCycle::Get##prefix##Blue());
@@ -709,6 +774,20 @@ void Re3PixelLight(unsigned char type,const CVector& position,const CVector& dir
 }
 void Re3PixelRender(){WeatherPass(false,false);if(const auto* api=Bind())api->render(api->user);}
 void Re3PixelSurface(){collectingMaterials=false;if(const auto* api=Bind())if(api->size>=offsetof(Re3PixelService,surface)+sizeof(api->surface) && api->surface)api->surface(api->user);}
+bool Re3PixelAirVelocity(const CVector* position,CVector& velocity){
+    const auto* api=Service();
+    if(!api || api->size<offsetof(Re3PixelService,air)+sizeof(api->air) || !api->air)return false;
+    float point[3]{},v[3]{};
+    if(position){point[0]=position->x;point[1]=position->y;point[2]=position->z;}
+    if(!api->air(api->user,position?point:nullptr,v))return false;
+    velocity=CVector(v[0],v[1],v[2]);
+    return true;
+}
+bool Re3PixelSmoke(const Re3PixelPuff* p,unsigned count){
+    const auto* api=Service();
+    return api && api->size>=offsetof(Re3PixelService,smoke)+sizeof(api->smoke) &&
+           api->smoke && api->smoke(api->user,p,count)!=0;
+}
 bool Re3PixelUsesSurface(){const auto* api=Service();return api && api->size>=offsetof(Re3PixelService,surface)+sizeof(api->surface) && api->surface && api->setting(api->user,22)==1;}
 void Re3PixelBeginCoronas(){if(const auto* api=Service())if(api->size>=offsetof(Re3PixelService,sample_litter) && api->begin_coronas && api->end_coronas){rw::d3d::flushCache();api->begin_coronas(api->user);}}
 void Re3PixelEndCoronas(){if(const auto* api=Service())if(api->size>=offsetof(Re3PixelService,sample_litter) && api->begin_coronas && api->end_coronas){rw::d3d::flushCache();api->end_coronas(api->user);}}

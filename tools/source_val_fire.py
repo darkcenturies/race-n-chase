@@ -29,6 +29,14 @@ def patch(files):
     anchor = 'CParticle gParticleArray[MAX_PARTICLES_ON_SCREEN];'
     source=once(source, anchor, anchor + '''
 #include "PixelFire.h"
+#include "PixelService.h"
+static_assert(MAX_PARTICLES_ON_SCREEN == RE3_PIXEL_PARTICLES, "Smoke slot count mismatch");
+unsigned FireSlot(const CParticle& p) { return unsigned(&p-gParticleArray); }
+uint32& FireBirth(const CParticle& p)
+{
+    static uint32 times[MAX_PARTICLES_ON_SCREEN]{};
+    return times[FireSlot(p)];
+}
 pixel_fire::Source& FireSource(const CParticle& p)
 {
     static pixel_fire::Source sources[MAX_PARTICLES_ON_SCREEN]{};

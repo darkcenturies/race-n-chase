@@ -1,10 +1,20 @@
 // Standalone C++17 regression. No game data or renderer required.
 #include "../src/source/PixelFire.h"
 #include <cassert>
+#include "../src/mod_api/SanAndreasWind.h"
 
 int main()
 {
     using namespace pixel_fire;
+    const auto first = sa_wind::Sample(1,0);
+    assert(std::abs(first.x-5.f)<.0001f && std::abs(first.y-3.5f)<.0001f && std::abs(first.z-.6f)<.0001f);
+    assert(sa_wind::Sample(.5f,0).x==2.25f);
+    for (unsigned ms=0;ms<32768;++ms) {
+        const auto a=sa_wind::Sample(1,ms), b=sa_wind::Sample(1.5f,ms+32768);
+        assert(a.x==b.x && a.y==b.y && a.z==b.z);
+        const auto calm=sa_wind::Sample(0,ms);
+        assert(!calm.x && !calm.y && !calm.z);
+    }
     for (unsigned ms = 0; ms < 60000; ms += 5) {
         const auto fire = Illuminate(.85f, ms, 7);
         const auto small = Illuminate(.4f, ms, 7);

@@ -11,6 +11,7 @@
 | [aap’s librw](https://github.com/aap/librw/tree/5501c4fdc7425ff926be59369a13593bb6c81b54) and [Hezkore’s librw](https://github.com/Hezkore/librw/tree/e5e485b345b34557d5a4ae6020eaf848503edea4) | Rendering and the Direct3D backend. |
 | [LINK/2012’s Mod Loader](https://github.com/thelink2012/modloader) and [Cowboy-69’s port](https://github.com/Cowboy-69/modloader/tree/76c127e983069bcb1308b198c11ce8b81147b0bc) | Loader, plugins and the foundation for the in-game menu. |
 | [GTA III FusionFix](https://github.com/ThirteenAG/WidescreenFixesPack/tree/35ba25ecf47c81332fdbd2c60e3facf5a7cb2c08/source/GTA3.FusionFix) | ThirteenAG and contributors’ fixes informed the native re3 adaptation. |
+| [gta-reversed contributors](https://github.com/gta-reversed/gta-reversed/blob/master/source/game_sa/Weather.cpp) | San Andreas weather research and wind interpolation adapted to the local weather cycle. |
 | [OpenAL Soft](https://github.com/kcat/openal-soft), [mpg123](https://www.mpg123.de/) and [Microsoft’s .NET hosting interfaces](https://github.com/dotnet/runtime/tree/v8.0.0/src/coreclr/pal/prebuilt/inc) | Audio playback, decoding and the managed profile host. |
 
 The private [Race'n'Chase Collection](https://github.com/darkcenturies/race-n-chase-collection/tree/979c4bb5a9087632580b8af40d0e903d92be00c3) is the source of this integration. The [GTA Workshop mapping work](https://github.com/darkcenturies/gta-workshop/pull/204) documents our measurement and comparison methods.

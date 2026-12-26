@@ -18,20 +18,37 @@ def patch(engine):
     attachment = ''.join(line[1:] if line.startswith('\t') else line
                          for line in source[pos:end].splitlines(True))
     edit(path, source[start:end], attachment + source[start:pos])
+    anchor = 'firePos.z = ModelInfo.z + 0.15f;\n\t}'
+    edit(path, anchor, anchor + """
+    const auto outlet = Re3PixelEngineOutlet(veh && veh->IsVehicle() ? veh : nullptr,firePos);
+    firePos = outlet.exit;""")
     # The unparented non-script overload is the native Molotov ground fire.
     anchor = 'CParticle::AddParticle(PARTICLE_CARFLAME, firePos,'
     edit(path, anchor, 'auto* flame = ' + anchor)
     anchor = '0, m_fStrength, 0, 0, 0, 0);'
     edit(path, anchor, anchor + '''
         if (Re3PixelFireParticle(flame, veh && veh->IsVehicle(), !m_pEntity && !m_bIsScriptFire))
-            flame->m_vecPrevPosition = flame->m_vecPosition;''')
+            flame->m_vecPrevPosition = flame->m_vecPosition;
+        if (flame && outlet.panel) flame->m_fSize *= outlet.aperture;''')
     guard = 'if(!Gta2kReferenceFireLight(m_vecPos,m_fStrength,nRandNumber/127.f))'
-    edit(path, guard, '\t\tif (!Re3PixelFireLight(firePos, m_fStrength, this) &&\n'
+    edit(path, guard, '\t\tif (!Re3PixelFireLight(outlet.light, m_fStrength*(.55f+.45f*outlet.aperture), this) &&\n'
          '\t\t    !Gta2kReferenceFireLight(m_vecPos,m_fStrength,nRandNumber/127.f))')
 
+    path = 'src/vehicles/Automobile.cpp'
+    anchor = '// Car is on fire\n\n\t\tif(ExtendedTick(FrEffects)){'
+    edit(path, anchor, """// Car is on fire
+        const auto outlet = Re3PixelEngineOutlet(this,damagePos);
+        damagePos = outlet.exit;
+        if(ExtendedTick(FrEffects)){""")
+    # Keep the original damage status and steam/smoke cadence.
+    anchor = 'if(engineStatus < ENGINE_STATUS_STEAM2){'
+    edit(path, anchor, """const auto outlet = Re3PixelEngineOutlet(this,damagePos);
+    damagePos = outlet.exit;
+    if(outlet.panel)direction.z += .068f;
+    """ + anchor)
     # If CFire is already attached it owns the light, including on vehicles.
     edit('src/vehicles/Automobile.cpp', 'Re3FireVehicleLight(damagePos);',
-         'if (m_pCarFire || !Re3PixelFireLight(damagePos, .9f, this))\n'
+         'if (m_pCarFire || !Re3PixelFireLight(outlet.light, .48f+.42f*outlet.aperture, this))\n'
          '\t\t\tRe3FireVehicleLight(damagePos);')
     # Damage flames emit at 30 Hz, three times the CFire cadence. Reduce
     # the additive overlap without changing emission, removal or RNG.
@@ -49,13 +66,15 @@ def patch(engine):
                 flame->m_nColorIntensity = flame->m_nColorIntensity * 3 / 5;
                 flame->m_vecVelocity += GetRight() * (.048f * Sin(CTimer::GetTimeInMilliseconds() * .039f));
             }''')
+    edit('src/vehicles/Automobile.cpp', 'flame->m_fSize *= .76f;',
+         'flame->m_fSize *= .76f * outlet.aperture;')
     # Lift the burning engine's smoke out of the hot core. Ordinary damage
     # smoke and exhaust use separate emission sites.
     edit('src/vehicles/Automobile.cpp',
          'Gta2kPrepareAlphaEngineSmoke(CParticle::AddParticle(PARTICLE_ENGINE_SMOKE2, damagePos, CVector(0.0f, 0.0f, 0.0f), nil, 0.5f));',
          '''auto* smoke = CParticle::AddParticle(PARTICLE_ENGINE_SMOKE2,
-            damagePos + CVector(0,0,pixelFlame ? 1.38f : 0.f),
-            CVector(0,0,pixelFlame ? .1f : 0.f), nil, .5f);
+            damagePos + CVector(0,0,pixelFlame ? .1f : 0.f),
+            CVector(0,0,pixelFlame ? .14f : 0.f), nil, pixelFlame ? .33f*outlet.aperture : .5f);
         Gta2kPrepareAlphaEngineSmoke(smoke);
         if (pixelFlame && smoke) smoke->m_nAlpha /= 2;''')
     for path in ('src/vehicles/Boat.cpp', 'src/objects/ParticleObject.cpp'):
@@ -63,10 +82,12 @@ def patch(engine):
     anchor = '\t\tif(m_fHealth < 150.0f){'
     edit('src/vehicles/Boat.cpp', anchor, anchor +
          '\n\t\t\tif (!m_pCarFire) Re3PixelFireLight(smokePos, .9f, this);')
+    # Zero chooses the native FLAME preset on scripted wrecks. Give the
+    # light a matching default without altering script data or emission.
     anchor = '\tif ( ExtendedTick(FrEffects) && ++this->m_nFrameCounter >= this->m_nSkipFrames )'
     edit('src/objects/ParticleObject.cpp', anchor,
          '\tif (m_Type == POBJECT_SMALL_FIRE || m_Type == POBJECT_BIG_FIRE)\n'
-         '\t\tRe3PixelFireLight(GetPosition(), m_fSize, this);\n\n' + anchor)
+         '\t\tRe3PixelFireLight(GetPosition(), m_fSize == 0.f ? (m_Type == POBJECT_BIG_FIRE ? 1.25f : .9f) : m_fSize, this);\n\n' + anchor)
 
     path = 'src/weapons/Explosion.cpp'
     anchor = 'if (explosion.m_ExplosionType!=EXPLOSION_MOLOTOV && BetaPress::Blast())'
@@ -81,10 +102,15 @@ def patch(engine):
     (engine/path).write_bytes(source.replace(anchor, anchor.replace('if(!Gta2k', 'if(!pixelBlast && !Gta2k')).encode('latin1'))
 
     path = 'src/renderer/Particle.cpp'
+    anchor = 'particle->m_vecPosition = moveStep;'
+    edit(path, anchor, '''if ((i==PARTICLE_FLAME || i==PARTICLE_CARFLAME || i==PARTICLE_FIREBALL) &&
+                Re3PixelUsesSurface() && !Gta2kReferenceFireProfile(psystem->m_Type))
+                Re3PixelSlideFlame(*particle,moveStep);
+            ''' + anchor)
     anchor = 'CSprite::InitSpriteBuffer2D();'
-    edit(path, anchor, anchor + '\n\tRe3PixelDrawGas();')
+    edit(path, anchor, anchor + '\n\tconst bool smokeClouds = Re3PixelDrawClouds();\n\tif (!smokeClouds) Re3PixelDrawGas();')
     anchor = 'const auto& system=mod_ParticleSystemManager.m_aParticles[type];'
-    edit(path, anchor, anchor + '\n        if (type == PARTICLE_FIREBALL && Re3PixelDeferJet()) continue;')
+    edit(path, anchor, anchor + '\n        if (smokeClouds && Re3PixelSmokeType(type)) continue;\n        if (type == PARTICLE_FIREBALL && Re3PixelDeferJet()) continue;')
     anchor = '\t\t\t\t\t\tif ( particle->m_nRotation != 0 )'
     edit(path, anchor, '''                        if ((i == PARTICLE_FLAME || i == PARTICLE_CARFLAME) &&
                             !previousReferenceSolid && !(flags & (DRAW_OPAQUE | DRAW_DARK)) &&

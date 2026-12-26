@@ -54,6 +54,9 @@ void Re3PixelSurface();
 void Re3PixelBeginCoronas();
 void Re3PixelEndCoronas();
 bool Re3PixelUsesSurface();
+#ifdef RW_D3D9
+bool Re3PixelAirVelocity(const CVector* position,CVector& velocity);
+#endif
 class CEntity;
 bool Re3PixelReplaceBeam(CEntity*);
 bool Re3PixelIsWindowOverlay(CEntity*);

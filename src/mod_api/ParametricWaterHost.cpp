@@ -353,7 +353,23 @@ const WaterSettings& Settings() {
 }
 
 float SeaState() {
-    const float wind=std::clamp(CWeather::Wind,0.f,1.f);
+    float wind=std::clamp(CWeather::Wind,0.f,1.f);
+#ifdef RW_D3D9
+    // A broad water surface responds to sustained wind. Smooth the gusts
+    // over several seconds and keep vehicle wakes out of the sea state.
+    CVector v;
+    if(Re3PixelAirVelocity(nullptr,v)){
+        static uint32 previous;
+        static float filtered;
+        const uint32 now=CTimer::GetTimeInMilliseconds();
+        const uint32 dt=now-previous;
+        if(!previous || dt>1000)filtered=wind;
+        else if(dt)filtered+=(std::clamp(std::sqrt(v.x*v.x+v.y*v.y)/5.f,0.f,1.f)-filtered)*
+                            (1.f-std::exp(-float(dt)*.00025f));
+        previous=now;
+        wind=.7f*wind+.3f*filtered;
+    }
+#endif
     const float rain=std::clamp(CWeather::Rain,0.f,1.f);
     const float weather=std::clamp(wind*.88f+rain*.26f,0.f,1.f);
     return weather*weather*(3.f-2.f*weather);

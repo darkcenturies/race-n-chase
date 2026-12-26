@@ -3,7 +3,7 @@ from xml.etree import ElementTree as ET
 
 from verify import digest, require
 
-PIXEL = "1ce30ec44278fd226eb7fc8346d4de00456f6a646706decc9d9e56ced7600540"
+PIXEL = "157ca87feff99446a0acad47a6ebdee6f3eee59344f009ecbae4be8f63ffa8b1"
 SETTINGS = "4ae0c259a2f02f32bf6b6cd885087e08f15b0dca317e9d9a2e24f37e895934dc"
 
 
