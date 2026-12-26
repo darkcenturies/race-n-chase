@@ -1741,15 +1741,17 @@ struct FireBatch {
             RwIm3DVertexSetRGBA(v,uint8(p.colour.x),uint8(p.colour.y),uint8(p.colour.z),255);
         }
     }
-    void cut(const Cover& cover,const FireTriangle& triangle){
-        for(int i=0;i<Cover::planes;++i){
+    static bool separated(const Cover& cover,const FireTriangle& triangle){
+        // Most raised flames are entirely above the bonnet. Test its
+        // upper plane first and retain the original split order below.
+        for(int i=Cover::planes-1;i>=0;--i){
             if(cover.inside(i,triangle.p[0].position)<=0 &&
                cover.inside(i,triangle.p[1].position)<=0 &&
-               cover.inside(i,triangle.p[2].position)<=0){
-                next.push_back(triangle);
-                return;
-            }
+               cover.inside(i,triangle.p[2].position)<=0)return true;
         }
+        return false;
+    }
+    void cut(const Cover& cover,const FireTriangle& triangle){
         // Each split of a convex polygon adds at most one vertex.
         constexpr int capacity=3+Cover::planes;
         FireVertex polygon[capacity],keep[capacity],outside[capacity];
@@ -1790,8 +1792,17 @@ struct FireBatch {
             // Clip near zero to preserve narrow seams at large world coordinates.
             for(auto& p:pending.back().p)p.position-=origin;
             for(const auto& cover:covers){
-                next.clear();
-                for(const auto& triangle:pending)cut(cover,triangle);
+                // Keep a disjoint batch in place. Copy a prefix only if this
+                // cover can actually split at least one pending triangle.
+                size_t first=0;
+                while(first<pending.size() && separated(cover,pending[first]))++first;
+                if(first==pending.size())continue;
+                next.assign(pending.begin(),pending.begin()+first);
+                cut(cover,pending[first]);
+                for(size_t j=first+1;j<pending.size();++j){
+                    if(separated(cover,pending[j]))next.push_back(pending[j]);
+                    else cut(cover,pending[j]);
+                }
                 pending.swap(next);
                 if(pending.empty())break;
             }
@@ -1829,7 +1840,14 @@ struct HeatHaze {
     }
 
     void render(uint32 now){
-        if(!count || !Scene.camera)return;
+        // Keep a full-size refraction target across short gaps between
+        // bursts, then retire it when heat has left the screen.
+        static uint32 lastHeat=0;
+        if(!count || !Scene.camera){
+            if(heatScene && now-lastHeat>=5000)ReleaseHeatScene();
+            return;
+        }
+        lastHeat=now;
         auto* src=RwCameraGetRaster(Scene.camera);
         if(!src)return;
         const int width=RwRasterGetWidth(src),height=RwRasterGetHeight(src);
@@ -1899,23 +1917,25 @@ struct FirePlume {
         int vehicle;
     };
     std::array<Parcel,1536> particles{};
-    unsigned head=0;
+    unsigned head=0,used=0;
     uint32 clock=0,tick=0;
     bool emit=false;
     void advance(uint32 now){
         const uint32 elapsed=now-clock;
         if(elapsed>350){
-            for(auto& p:particles)p.life=0;
-            head=0;
+            for(unsigned i=0;i<used;++i)particles[i].life=0;
+            head=used=0;
         }
         clock=now;
         // Keep the emission budget independent of display refresh.
         constexpr uint32 cadence=50;
         emit=now-tick>=cadence;
         if(emit)tick=now-(now-tick)%cadence;
-        if(!elapsed || elapsed>350)return;
+        if(!elapsed || !used)return;
         const float dt=.001f*elapsed;
-        for(auto& p:particles){
+        const float momentum=1.f-std::exp(-dt*9.f),trail=1.f-std::exp(-dt*12.f);
+        for(unsigned i=0;i<used;++i){
+            auto& p=particles[i];
             if(p.life<=0)continue;
             p.age+=dt;
             if(p.age>=p.life){p.life=0;continue;}
@@ -1924,7 +1944,7 @@ struct FirePlume {
             // trails the eddy at its base instead of pivoting as a unit.
             const float heat=1.f-p.age/p.life;
             const auto target=p.wind+CVector(2.3f*v.x,2.3f*v.y,1.37f+1.06f*heat+.46f*v.z);
-            p.velocity+=(target-p.velocity)*(1.f-std::exp(-dt*9.f));
+            p.velocity+=(target-p.velocity)*momentum;
             const auto step=p.velocity*dt;
             auto next=p.pos+step;
             // Keep sliding along a folding bonnet. Native particles
@@ -1942,9 +1962,11 @@ struct FirePlume {
                     break;
                 }
             }
-            p.tail+=(p.pos-p.tail)*(1.f-std::exp(-dt*12.f));
+            p.tail+=(p.pos-p.tail)*trail;
             p.pos=next;
         }
+        // Preserve ring order across idle periods, but skip inactive tails.
+        while(used && particles[used-1].life<=0)--used;
     }
 
     void inject(const CVector& root,const CVector& wind,const CVector& motion,
@@ -1954,7 +1976,9 @@ struct FirePlume {
         const auto drift=wind*(.49f/(1.f+.08f*wind.Magnitude()));
         const float strength=std::clamp(.65f+.45f*v.heat+.14f*v.z,.65f,1.32f);
         const float life=std::clamp(.095f+.36f*height*strength,.18f,.76f);
-        auto& p=particles[head++%particles.size()];
+        const unsigned slot=head++%unsigned(particles.size());
+        used=std::max(used,slot+1);
+        auto& p=particles[slot];
         p={root+CVector(0,0,.075f),motion+drift+CVector(v.x,v.y,1.68f+.6f*v.z),drift,
            root,0,life,radius,energy,vehicle};
     }
@@ -1962,7 +1986,8 @@ struct FirePlume {
     void draw(FireBatch& batch){
         batch.origin=TheCamera.GetPosition();
         const auto right=TheCamera.GetRight(),up=TheCamera.GetUp();
-        for(const auto& p:particles){
+        for(unsigned i=0;i<used;++i){
+            const auto& p=particles[i];
             if(p.life<=0)continue;
             const float t=p.age/p.life;
             const float temp=std::min(1.f,thermalAir.sample(p.pos).heat);
@@ -2319,12 +2344,18 @@ void Crackle(uint32 now)
         batch.submit({{a,b,c}});
         batch.submit({{c,b,d}});
     }
-    batch.flush();
+    // Each spark contributes at most six vertices, so this batch never
+    // needs a mid-loop flush. Leave render state untouched when idle.
+    static_assert(6*sparks.size()<=std::size(batch.vertices));
+    if(batch.count)WithFlareState(nullptr,[&]{batch.flush();});
 }
 }
 void Re3PixelRenderFlames()
 {
-    if(!Re3PixelUsesSurface())return;
+    if(!Re3PixelUsesSurface()){
+        ReleaseHeatScene();
+        return;
+    }
     const auto now=CTimer::GetTimeInMilliseconds();
     HeatHaze haze;
     static std::array<FirePlume,3> plumes;
@@ -2358,7 +2389,13 @@ void Re3PixelRenderFlames()
         plume.advance(now);
         if(!Re3PixelDeferFlame(type))continue;
         const auto& system=mod_ParticleSystemManager.m_aParticles[type];
-        if(!system.m_pParticles && type!=PARTICLE_CARFLAME && !plume.head)continue;
+        if(!system.m_pParticles && !plume.used){
+            if(type!=PARTICLE_CARFLAME)continue;
+            bool burning=false;
+            for(const auto& lid:lids)
+                if(lid.valid && lid.burning && CTimer::GetFrameCounter()-lid.frame<=1){burning=true;break;}
+            if(!burning)continue;
+        }
         WithFlareState(*system.m_ppRaster,[&]{
             FireBatch batch;
             batch.haze=&haze;
@@ -2381,5 +2418,5 @@ void Re3PixelRenderFlames()
         });
     }
     haze.render(now);
-    WithFlareState(nullptr,[&]{ Crackle(now); });
+    Crackle(now);
 }

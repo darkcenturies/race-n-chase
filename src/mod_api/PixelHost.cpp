@@ -579,7 +579,10 @@ void Re3PixelBeginWorld(){
             auto gather=[night](auto* pool){
                 for(int i=0;i<pool->GetSize();++i){
                     if(auto* entity=pool->GetSlot(i)){
-                        entity->ProcessPixelLights();
+                        // Most entities have no fixtures. Avoid classifying their
+                        // model name and entering a scoped light context.
+                        auto* model=CModelInfo::GetModelInfo(entity->GetModelIndex());
+                        if(model && model->GetNum2dEffects())entity->ProcessPixelLights();
                         if(night>0.f && entity->IsBuilding() &&
                            entity->GetModelIndex()==StadiumModel)
                             SubmitStadiumFloodlights(entity,night);
