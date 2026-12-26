@@ -1,5 +1,33 @@
 # Race'n'Chase with Open Beta 1.0
 
+## Standalone release audit, 26 December 2026
+
+**Hold public distribution.** The private desktop playtest and the three-shortcut source package have different contents. None of the four local standalone ZIP manifests checked identified the desktop player. The [release checklist](../PUBLISHING.md), including the asset review in [credits](../CREDITS.md), remains open.
+
+The source suite passed 47/47 at `d3b22a7` with both the 35-row and 53-row fixtures, and 47/47 at `fb9e395` with 53 rows. Keep the empty directories from the locked archive. Omitting them caused the Beta Fireman discovery check to fail. The complete fixture used all 148 hash-checked additions. The later revision changed graphics sources. The runtime evidence below applies to the specific players listed here.
+
+### Desktop playtest
+
+The Windows x64 Release player had SHA-256 `139a93c134d8465c4e75119e3ab035f2d382095c1cb4e85283e97c49d8aead9b`. All 1,853 mapped hashes, the decoder, player identity and four shortcut targets and arguments matched. Isolated copies used a fresh test cache, separate userfiles, silent audio and hidden windows on unswitched desktops. Direct3D 9 through DXVK 3.1.1 Vulkan at 1280 by 720 reached gameplay in Classic, Story, Demo and Forever. Classic reported an empty active list. Match each report to the renderer PID. The reload flag records Manual Reload, not loading a save. Staging scans found no threats. The older quarantine remains a separate review.
+
+Both Beta runs with `BETA_LIVE_CHECK=1` ended in **FAIL**. Each catalog contained 53 rows. The live verifier exercised 37 through immediate checks and logged 16 distinct rows as saved, pending and restored. It treats this restart path as a failure while the integrated composer is active. Count by catalog ID because some rows repeat. The 16 were Beta Cast, City & Roads, Beta Vehicles, Pedestrians, Radar, Story Mission Revisions, Vehicle Finish, Big Ass Bagels, Canopy Shadows, Donkey Does Dallas, Gold Bullion, Liberty City Plates, E3 Space Paint, Yakuza Stinger Trim, Cartel Summer D and Petrol Advertising.
+
+A separate managed selection disabled the 16 together. Demo and Story both entered gameplay with those rows off, then again with the original preset restored. Each reported 40 active components with the group off and 132 after restoration. Individual effects across restarts remain unverified.
+
+### Disposable save slots
+
+A diagnostic build from `d3b22a7` added a controller to the generated verification code. Its SHA-256 was `692fabbc3681d6d7f4db2df23d2fe12562b5ed742f20432b7217e0e3bc4678b3`. The PC slot source matched the [direct-write revision](https://github.com/darkcenturies/race-n-chase-collection/pull/683). The controller checked refusal during streamed mission execution, advanced the opening job to its completion logic, set a cash marker and called the native save routine. Two new processes loaded through the native loading screen. The first changed the marker and overwrote slot 1. The second verified the new value. The menu rejected a 16-byte-truncated control in slot 2 throughout both loads. Other profiles' slot hashes stayed unchanged.
+
+| Profile | First load | Second load | Final bytes |
+| --- | ---: | ---: | ---: |
+| Classic | 54,601 | 54,602 | 201,820 |
+| Story | 13,501 | 13,502 | 201,820 |
+| Demo | 22,301 | 22,302 | 201,824 |
+
+All three checksums, aligned payload totals and five fixed record sizes per file passed. The one-job script required an extra padding record. The original reporter's slot, manual save UI, uninterrupted campaign progression, native D3D9, Forever saves and the final extracted player still need independent evidence.
+
+**Failed overwrites can destroy an existing slot.** An adapted Windows harness from the same direct-write revision exercised the generated PC file routines with synthetic state, including eight slots, replay, legacy padding, malformed files, locked slots, close failure and 45 short writes. Every short write reported failure. When the first write returned three bytes, a valid 201,820-byte destination was already truncated to three bytes. Check preservation separately from error reporting. This does not identify the cause of the original tester's report.
+
 ## Standalone build on hold
 
 On December 23, Windows Defender quarantined the December 23 tester engine during first launch from the standalone package. Windows reported Trojan:Win32/Bearfoos.A!ml on **modloader/.data/engine/gta3.exe**. The earlier packaging scan and gameplay checks predate this event. The classification is unresolved. Leave the file quarantined and do not install or distribute this candidate.
