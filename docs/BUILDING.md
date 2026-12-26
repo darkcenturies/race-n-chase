@@ -62,8 +62,8 @@ The root **re3.exe** is the source-built game. **modloader.asi**, **OpenAL32.dll
 | Open | Argument | Mode |
 | --- | --- | --- |
 | `re3.exe` | None | Base game |
-| `re3.exe` | `--preset "City Lights"` | Base game with a [custom preset](../README.md#create-switch-or-remove-a-preset) |
-| GTA III Beta Demo | `--demo` | E3 demo |
+| `re3.exe` | `--preset "City Lights"` | Base game with a [custom preset](../README.md#mod-presets) |
+| Demo | `--demo` | E3 demo |
 | GTA III Beta | `--story` | Story |
 
 Following [FulGer's first-launch convention](https://github.com/FulGerNet/III-beta/blob/v0.2.0/README.md), choose the classic GTA III root once. Keep the installation available. The engine saves `DataPath` under `[Game]` in `race-n-chase.ini` beside the executable and asks again for missing or incompatible data. Canceling leaves the saved selection intact. That file is the global control: the banner, Extended features and cutscene blur or stop-motion. Classic reads the original game files in place.
@@ -78,7 +78,11 @@ The standalone build stores mod choices beside the player in **race-n-chase.ini*
 
 Normal exit updates only the selected list. Launching directly uses `[Mods]` again. There is no saved preset selector. The previous Classic list and priorities migrate when first opened. An explicitly empty `[Mods]` stays empty. The shared Beta settings migrate from the prior Beta.ini or start from the packaged defaults under **modloader/.data**. The resulting `[OpenBeta.*]` sections preserve the two mission choices. Use the game menu to edit them. Do not edit the generated cache.
 
-Custom presets share [base game saves](../README.md#find-and-protect-your-saves) and controls. When base game slots already exist, loose script, map definition or world list replacements can trigger a warning before startup. Choose **No** to leave the game closed. Use a new game and an empty slot if you continue. This check cannot prove save compatibility. Keep Story and Demo in their respective save folders.
+### Saves and mod changes
+
+Your usual list and every custom preset share controls and the eight slots in `userfiles\classic` beside `re3.exe`. Story uses `userfiles\story` and Demo uses `userfiles\demo`. If you change the map or missions, even within the same preset, start a new game and use an empty slot. Choose **No** at the warning to close the launcher. The check cannot detect every incompatibility.
+
+Close the game before moving saves. To back up, copy the mode folder and `race-n-chase.ini` somewhere safe. Slot 1 is `GTA3sf1.b`. Keep `GTA3sf1.b.darkel` with it if present for Darkel progress. To free a slot, move its files out of the folder. To restore it, preserve any newer progress first and copy the matching files back to the same mode folder.
 
 ### Interface checks
 
@@ -102,11 +106,11 @@ Check fresh `verify-result.txt` reports under `.test` for Classic and `.test/.ca
 
 ### Mod priorities
 
-The integrated menu uses the [Mod Loader](https://github.com/thelink2012/modloader) range of 0 through 100. Left and right change priority. Select resets it to 50. Zero disables the mod. Higher priorities load last and win file conflicts. Equal priorities load in case-insensitive folder order. Settings persist when the game closes normally and take effect on restart.
+The integrated menu uses the [Mod Loader](https://github.com/thelink2012/modloader) range of 0 through 100. Left and right change priority. Select resets it to 50. Zero disables the mod. Higher priorities load last and win file conflicts. Equal priorities load in case-insensitive folder order. Priority changes are saved on normal exit and take effect on restart.
 
 The 53-switch preset shows 50 on 49 rows. Beta Timecycle, Cartel Summer D, Canopy Shadows and Petrol Advertising use 100 to override competing files. A group with mixed priorities displays 50 and keeps its internal file order until the player changes that row. Changing a group sets every member to the chosen value and can change which assets win within the group.
 
-Live changes reuse the running session. File readers resolve their own data from the enabled mods and original files. The complete standalone preset has 16 settings that take effect on restart. The other 37 have in-session checks, including a mission selection that applies on New Game.
+Live changes reuse the running session. File readers resolve their own data from the enabled mods and original files. The [restart list](../tools/collection/BetaLive.inc) contains 16 switches, including Beta Vehicles and Radar. The menu shows **Restart to apply** for these changes and **Restart to apply priority** for a priority edit. A deferred mission switch shows **Applies on New Game**. See the [tested build](QA.md#standalone-presets-26-december-2026) for the in-session checks.
 
 On a disposable copy call [verify_restarts](../standalone/verify_switches.py) with the extracted root and an isolated launcher callback. Keep the same test cache. The callback takes the mode and a live-test flag, sets **BETA_LIVE_CHECK=1** only for the two live runs, waits for successful exit and returns the observed game PID. The helper validates the native checks, disables the 16 settings together, restarts each mode, restores the preset and repeats both launches. Compare the exact active components on every run. A pending setting alone cannot confirm the effect on restart. Check individual visuals separately.
 

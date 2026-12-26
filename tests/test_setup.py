@@ -173,7 +173,7 @@ class ProfileProbe {
                 map.DropInAssets.Add("data/main.scm", "fixture");
                 string warning = "";
                 if (!ModPresets.ConfirmSaves(saves, new[] { map }, msg => { warning=msg; return true; }) ||
-                    !warning.Contains("Test City") || !warning.Contains("existing base game saves") ||
+                    !warning.Contains("Test City") || !warning.Contains("Your existing saves") ||
                     !warning.Contains("empty slot") || File.ReadAllText(slot) != "keep") return 19;
                 File.Delete(slot);
                 File.WriteAllText("choice.txt", (RaceControl.Preset ?? "base") + "|" +

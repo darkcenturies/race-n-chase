@@ -64,10 +64,15 @@ class PackageTests(unittest.TestCase):
     def test_player_guides_cover_shared_slots_and_presets(self):
         for path in ("README.md", "standalone/Read Me.txt"):
             guide = (HERE.parent / path).read_text(encoding="utf-8")
-            for term in ("[Mods]", "[Preset.City Lights]", "My Sunset=70", '--preset "City Lights"',
-                         r"userfiles\classic", r"userfiles\story", r"userfiles\demo",
-                         "GTA3sf1.b", ".darkel", "empty slot"):
+            for term in ("[Mods]", "[Preset.City Lights]", 're3.exe --preset "City Lights"',
+                         "race-n-chase.ini", "empty slot",
+                         "https://github.com/thelink2012/modloader/blob/master/doc/readme/Readme.md#installing-modifications"):
                 self.assertIn(term, guide, path)
+            self.assertNotIn("Beta Demo", guide, path)
+        details = (HERE.parent / "docs/BUILDING.md").read_text(encoding="utf-8")
+        for term in (r"userfiles\classic", r"userfiles\story", r"userfiles\demo",
+                     "GTA3sf1.b", ".darkel", "My Sunset=70"):
+            self.assertIn(term, details)
 
     def test_development_features(self):
         guide = self.feature_table()

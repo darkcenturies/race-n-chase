@@ -72,7 +72,7 @@ foreach ($hit in Get-MpThreatDetection) {
 
 
 PROFILE_LIBRARY = "GTA Forever Collection.dll"
-SHORTCUT_NAMES = {"GTA III Beta": "GTA III Beta Demo", "GTA III Beta Story": "GTA III Beta"}
+SHORTCUT_NAMES = {"GTA III Beta": "Demo", "GTA III Beta Story": "GTA III Beta"}
 BETA_HOST = "runtime/re3/gta3.exe"
 
 

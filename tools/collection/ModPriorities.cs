@@ -128,7 +128,7 @@ namespace GtaCollection
         static string Title(Edition edition)
         {
             if (edition.IsBetaStory) return "GTA III Beta (Story)";
-            return edition.Name == "GTA III Beta" ? "GTA III Beta Demo" : edition.Name;
+            return edition.Name == "GTA III Beta" ? "Demo" : edition.Name;
         }
 
         internal static Form Editor(Edition initial)

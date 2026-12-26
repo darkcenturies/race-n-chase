@@ -26,7 +26,7 @@ OMIT = {"concrt140.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll",
 GROUPS = json.loads((HERE / "components.json").read_bytes())
 GROUPS.update({label: [item["path"]] for label, item in additions.EXTRA.items()})
 LAUNCH = {
-    "GTA III Beta Demo.lnk": "--demo",
+    "Demo.lnk": "--demo",
     "GTA III Beta.lnk": "--story",
 }
 DATA = "modloader/.data/"

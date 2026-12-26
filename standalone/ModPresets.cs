@@ -98,9 +98,9 @@ namespace GtaCollection
                 (m.AssetRoot != null && File.Exists(Path.Combine(m.AssetRoot, "data", "main.scm"))))
                 .Select(m => m.Name).Distinct(Names).ToArray();
             if (affected.Length == 0) return true;
-            return confirm("Your existing base game saves may not work with these mods.\n\n" +
+            return confirm("Your existing saves may not work with these mods.\n\n" +
                 String.Join(", ", affected.Take(6)) + (affected.Length > 6 ? " and more" : "") +
-                "\n\nThey can change missions or the map. If you continue, start a new game and save in an empty slot. " +
+                "\n\nThese mods can change missions or the map. If you continue, start a new game and save in an empty slot. " +
                 "Choose No to close without starting the game.\n\nStart the game with these mods?");
         }
 

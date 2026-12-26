@@ -34,7 +34,7 @@ class StandaloneTests(unittest.TestCase):
 
     def test_profile_names_match_icon_setup(self):
         self.assertEqual(LAUNCH, {
-            "GTA III Beta Demo.lnk": "--demo",
+            "Demo.lnk": "--demo",
             "GTA III Beta.lnk": "--story",
         })
         launcher = (SOURCE / "FirstLaunch.cs").read_text(encoding="utf-8")
