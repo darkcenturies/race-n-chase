@@ -27,7 +27,7 @@ def patch(engine):
     edit(path, anchor, 'auto* flame = ' + anchor)
     anchor = '0, m_fStrength, 0, 0, 0, 0);'
     edit(path, anchor, anchor + '''
-        if (Re3PixelFireParticle(flame, veh && veh->IsVehicle(), !m_pEntity && !m_bIsScriptFire))
+        if (Re3PixelFireParticle(flame, veh && veh->IsVehicle(), !m_pEntity && !m_bIsScriptFire,outlet.guided))
             flame->m_vecPrevPosition = flame->m_vecPosition;
         if (flame && outlet.panel) flame->m_fSize *= outlet.aperture;''')
     guard = 'if(!Gta2kReferenceFireLight(m_vecPos,m_fStrength,nRandNumber/127.f))'
@@ -42,7 +42,7 @@ def patch(engine):
         if(ExtendedTick(FrEffects)){""")
     # Keep the original damage status and steam/smoke cadence.
     anchor = 'if(engineStatus < ENGINE_STATUS_STEAM2){'
-    edit(path, anchor, """const auto outlet = Re3PixelEngineOutlet(this,damagePos);
+    edit(path, anchor, """const auto outlet = Re3PixelEngineOutlet(this,damagePos,false);
     damagePos = outlet.exit;
     if(outlet.panel)direction.z += .068f;
     """ + anchor)
@@ -66,6 +66,12 @@ def patch(engine):
                 flame->m_nColorIntensity = flame->m_nColorIntensity * 3 / 5;
                 flame->m_vecVelocity += GetRight() * (.048f * Sin(CTimer::GetTimeInMilliseconds() * .039f));
             }''')
+    edit('src/vehicles/Automobile.cpp', 'Re3PixelFireParticle(flame, true, false);',
+         'Re3PixelFireParticle(flame, true, false, outlet.guided);')
+    # Preserve the three native random draws. Feed the puff from the hot
+    # outlet instead of a point randomly selected up to 2.25 m above it.
+    edit('src/vehicles/Automobile.cpp', 'CParticle::AddParticle(PARTICLE_CARFLAME_SMOKE, coors,',
+         'CParticle::AddParticle(PARTICLE_CARFLAME_SMOKE, outlet.guided ? damagePos : coors,')
     edit('src/vehicles/Automobile.cpp', 'flame->m_fSize *= .76f;',
          'flame->m_fSize *= .76f * outlet.aperture;')
     # Lift the burning engine's smoke out of the hot core. Ordinary damage

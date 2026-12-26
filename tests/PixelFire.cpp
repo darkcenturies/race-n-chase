@@ -6,6 +6,21 @@
 int main()
 {
     using namespace pixel_fire;
+    // A crumpled front edge can translate with little hinge rotation.
+    assert(Gap(-.05f,-.2f)==0.f);
+    const auto bent=Gap(.18f,.12f);
+    const auto shut=VentFlow(0,0), torn=VentFlow(0,bent);
+    assert(shut.height<torn.height && torn.exposure<1.f);
+    assert(VentFlow(1,bent).height==VentFlow(1,0).height);
+    for(float opening=0;opening<1;opening+=.01f){
+        const auto v=VentFlow(opening,bent);
+        assert(v.exposure>=0 && v.exposure<=1 && v.height<=VentFlow(opening+.01f,bent).height);
+    }
+    const auto fuel=Cool(.15f,true,1),soot=Cool(1.65f,true,1);
+    assert(fuel.green>fuel.blue*3 && fuel.red>fuel.green);
+    assert(soot.radius>fuel.radius && soot.heat==0 && soot.density<fuel.density);
+    assert(Cool(2.f,true,1).density==0 && Cool(2.f,false,1).density>0);
+    assert(Cool(2.56f,false,1).density==0);
     const auto first = sa_wind::Sample(1,0);
     assert(std::abs(first.x-5.f)<.0001f && std::abs(first.y-3.5f)<.0001f && std::abs(first.z-.6f)<.0001f);
     assert(sa_wind::Sample(.5f,0).x==2.25f);
