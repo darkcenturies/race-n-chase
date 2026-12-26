@@ -28,7 +28,7 @@ namespace GtaCollection
             DefaultMod = defaultMod;
         }
 
-        internal bool Harbor { get { return Name == "GTA III Forever"; } }
+
         internal bool IsBetaStory { get { return Name == "GTA III Beta Story"; } }
         internal string ContentPreset { get { return IsBetaStory ? "GTA III Beta" : Name; } }
         internal bool IsClean { get { return DefaultMod == null; } }
@@ -133,9 +133,6 @@ namespace GtaCollection
             new Edition("GTA III Beta", "re3", "iii-beta-demo"),
             new Edition("GTA Vice City Beta", "reVC", "vc-beta-demo"),
             new Edition("GTA III Beta Story", "re3", "e3-player"),
-#if RNC_STANDALONE
-            new Edition("GTA III Forever", "re3", null),
-#endif
         };
         internal static readonly Edition[] CleanEditions = {
             new Edition("Clean re3", "re3", null),
@@ -714,7 +711,6 @@ namespace GtaCollection
             var scopes = new[] { "shared" }.Concat(origins.Select(item => item.Name));
             foreach (string scope in scopes)
             {
-                if (scope == "GTA III Forever" && !edition.Harbor) continue;
                 Edition owner = origins.FirstOrDefault(item => item.Name == scope);
                 string directory = Path.Combine(contentRoot, "modloader", scope);
                 foreach (var entry in CollectionModProfile.Folders(directory, bundled))
@@ -787,8 +783,7 @@ namespace GtaCollection
                         throw new InvalidDataException("No files folder for " + name);
                     if (id == PixelGfx.ModId && edition.ContentPreset == "GTA III Beta") continue;
                     bool sharedPixel = feature == PixelGfx.ModId && id == feature && scope == "shared";
-                    bool harborInterface = edition.Harbor && scope == edition.Name && feature == id &&
-                        (id == "harbor-hud" || id == "harbor-menu") && engines.SequenceEqual(new[] { "re3" });
+
                     bool sharedAntennas = feature == "rc-vehicle-antennas" && id == feature && scope == "shared";
                     bool betaNative = (id == "beta-dark-glass" || id == "beta-vehicle-lighting" ||
                         id == "beta-gang-sprint" || id == "beta-no-light-streaks" ||
@@ -800,7 +795,7 @@ namespace GtaCollection
                         id == "e3-light-glows" || id == "e3-colour-filter" || id == "e3-lit-tiles" ||
                         id == "e3-gray-radar-rim" || id == "e3-ambient-occlusion") &&
                         id == feature && scope == "GTA III Beta" && engines.SequenceEqual(new[] { "re3" });
-                    if (feature.Length != 0 && !harborInterface && !betaNative && feature != "manual-reload" && !sharedPixel && !sharedAntennas &&
+                    if (feature.Length != 0 && !betaNative && feature != "manual-reload" && !sharedPixel && !sharedAntennas &&
                         !(feature == "fusionfix-re3" && id == feature && scope == "shared" && engines.SequenceEqual(new[] { "re3" })) &&
                         !(feature == "trainer" && id == TrainerId && scope == "shared") &&
                         (owner == null || feature != owner.DefaultMod || id != feature || variant.Length == 0 ||
@@ -829,7 +824,7 @@ namespace GtaCollection
             string library = Path.Combine(contentRoot, "modloader");
             if ((edition.ContentPreset == "GTA III Beta" || edition.IsClean) && Directory.Exists(library))
             {
-                var skip = new HashSet<string>(scopes, Paths) { "GTA III Forever", "valkyrie-pixelgfx" };
+                var skip = new HashSet<string>(scopes, Paths) { "valkyrie-pixelgfx" };
                 // The launcher records user folders separately from bundled root overlays.
                 var additions = Path.Combine(contentRoot, "add-ons.txt");
                 var userMods = edition.IsClean && File.Exists(additions)
@@ -866,6 +861,12 @@ namespace GtaCollection
         static Mod DiscoverDropIn(string folder, string scope)
         {
             if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) return null;
+            // An older installation can retain libraries from other editions.
+            // Treat a group of packaged mods as a library, never one loose mod.
+            if (scope == "root" && !File.Exists(Path.Combine(folder, "mod.xml")) &&
+                Directory.EnumerateDirectories(folder).Any(child =>
+                    (File.GetAttributes(child) & FileAttributes.ReparsePoint) == 0 &&
+                    File.Exists(Path.Combine(child, "mod.xml")))) return null;
             var assets = new Dictionary<string, string>(Paths);
             AddTree(assets, folder, folder, DropInMods.IsAsset);
             if (assets.Count == 0) return null;
@@ -1092,12 +1093,6 @@ namespace GtaCollection
             {
                 var rows = File.ReadAllLines(file);
                 var saved = ParseProfile(rows, edition);
-                if (edition.Harbor && !rows.Contains(SharedSeen + "extra-lights") &&
-                    home.Any(m => m.Id == "extra-lights" && m.DefaultEnabled))
-                {
-                    saved.Mods.Add("extra-lights");
-                    saved.HasNewDropIns = true;
-                }
                 if (!edition.IsClean)
                 {
                     if (!rows.Contains(TrainerMarker) && available.Any(mod => mod.NativeFeature == "trainer"))
@@ -1161,9 +1156,6 @@ namespace GtaCollection
             var firstLaunch = new LaunchProfile(new HashSet<string>());
             if (edition.IsClean)
             {
-                if (edition.Harbor)
-                    firstLaunch.Mods.UnionWith(home.Where(m => m.Id == PixelGfx.ModId ||
-                        (m.Scope == edition.Name && m.DefaultEnabled)).Select(m => m.Id));
                 // Classic keeps empty defaults.
                 return firstLaunch;
             }
@@ -1246,8 +1238,6 @@ namespace GtaCollection
             {
                 var lines = selected.Mods.OrderBy(id => id, StringComparer.Ordinal).ToList();
                 if (mods.Any(mod => !string.IsNullOrEmpty(mod.ComponentOf))) lines.Add("# components-v1");
-                if (edition.Harbor && mods.Any(m => m.Id == "extra-lights" && m.Scope == edition.Name))
-                    lines.Add(SharedSeen + "extra-lights");
                 if (mods.Any(WorldParts.IsPart)) lines.Add(WorldParts.Marker);
                 if (mods.Any(mod => mod.Id == "valkyrie-buskers" && mod.Scope == "shared"))
                     lines.Add(StreetMusiciansMarker);
@@ -1435,7 +1425,7 @@ namespace GtaCollection
                 throw new InvalidOperationException("Preparing a Beta requires the streaming plugin and a normal profile.");
             if (direct) scratch = Path.Combine(Root, ".cache", "Beta", edition.IsBetaStory && !delivery ? "Story" : "Demo");
 #if RNC_STANDALONE
-            if (!direct) scratch = edition.Harbor ? Path.Combine(Root, ".cache", "Forever") : Root;
+            if (!direct) scratch = Root;
 #endif
             // Both upstream Windows builds reserve 128 bytes for the working directory.
             if (System.Text.Encoding.Default.GetByteCount(scratch) >= 126)
@@ -1773,8 +1763,7 @@ namespace GtaCollection
 #endif
                 string sessionSaves = Path.Combine(scratch, "userfiles");
 #if RNC_STANDALONE
-                sessionSaves = Path.Combine(package, "userfiles",
-                    Environment.GetEnvironmentVariable("GTA_COLLECTION_MILSIM") == "1" ? "milsim" : edition.Harbor ? "forever" : stock || edition.IsClean ? "classic" :
+                sessionSaves = Path.Combine(package, "userfiles", stock || edition.IsClean ? "classic" :
                     delivery ? "demo" : "story");
                 Directory.CreateDirectory(Path.GetDirectoryName(sessionSaves));
                 if (!Directory.Exists(sessionSaves) && Directory.Exists(saves))
@@ -1820,19 +1809,7 @@ namespace GtaCollection
                                 Directory.CreateDirectory(Path.GetDirectoryName(target));
                                 ReplaceFile(item.Value, target);
                             }
-                            if (edition.Harbor)
-                            {
-                                foreach (string name in new[] { "timecyc.dat", "particle.cfg", "colourfilter.dat", "pixelgfx.dat", "extra-lights.dat" })
-                                {
-                                    string target = BetaAssets.CheckedPath(scratch, "data/" + name);
-                                    Directory.CreateDirectory(Path.GetDirectoryName(target));
-                                    string source = dropIns.SelectMany(m => m.DropInAssets)
-                                        .Where(f => Paths.Equals(f.Key, Path.Combine("data", name))).Select(f => f.Value).FirstOrDefault();
-                                    if (source == null) File.Delete(target);
-                                    else File.Copy(source, target, true);
-                                }
-                            }
-                            StageInPlaceLoader(scratch, enabled, availablePixel != null, edition.Harbor);
+                            StageInPlaceLoader(scratch, enabled, availablePixel != null);
                         }
                         else
                         {
@@ -2136,10 +2113,7 @@ namespace GtaCollection
                             }
                         }
                     }
-                    start.EnvironmentVariables["GTA_COLLECTION_EXTRA_LIGHTS"] =
-                        edition.Harbor && active.Contains("extra-lights") ? Path.Combine(scratch, "data", "extra-lights.dat") : "";
-                    start.EnvironmentVariables["GTA_COLLECTION_HARBOR_WINDOWS"] =
-                        edition.Harbor && active.Contains("harbor-night-pixel") && pixelModule != null ? "1" : "0";
+
                     start.EnvironmentVariables["GTA_COLLECTION_PIXEL"] = pixelModule != null ? "1" : "0";
                     start.EnvironmentVariables["GTA_COLLECTION_WORLD_MATERIALS"] =
                         nativeGta2000 && File.Exists(Path.Combine(scratch, "neo", "neo.txd")) &&
@@ -2783,7 +2757,7 @@ namespace GtaCollection
             File.WriteAllText(Path.Combine(root, "parts"), (weapons != null ? "1" : "0") + (pager ? "1" : "0"));
         }
 
-        static void StageInPlaceLoader(string scratch, List<Mod> enabled, bool pixelAvailable, bool harbor)
+        static void StageInPlaceLoader(string scratch, List<Mod> enabled, bool pixelAvailable)
         {
             string library = Path.Combine(scratch, "modloader");
             Directory.CreateDirectory(library);
@@ -2795,21 +2769,6 @@ namespace GtaCollection
             // Load the provider in standby so Classic can toggle it at runtime.
             // Re3PixelHostInit suspends rendering until the player enables it.
             if (pixelAvailable) include.Add("valkyrie-pixelgfx");
-#if RNC_STANDALONE
-            if (harbor)
-            {
-                foreach (string id in new[] { "harbor-menu", "harbor-hud" })
-                {
-                    var mod = enabled.SingleOrDefault(m => m.NativeFeature == id);
-                    string target = BetaAssets.CheckedPath(library, id + "/" + id + ".val");
-                    if (mod == null) { if (File.Exists(target)) File.Delete(target); continue; }
-                    string source = BetaAssets.CheckedPath(Path.GetDirectoryName(mod.AssetRoot), "native/" + id + ".val");
-                    Directory.CreateDirectory(Path.GetDirectoryName(target));
-                    ReplaceFile(source, target);
-                    include.Add(id);
-                }
-            }
-#endif
             foreach (Mod mod in enabled)
             {
                 if (mod.Id == PixelGfx.ModId) continue;

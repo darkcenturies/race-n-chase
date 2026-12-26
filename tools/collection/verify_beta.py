@@ -112,6 +112,13 @@ static int BetaVerificationHeight()
     change("extras/RuntimeStartup.cpp", [("MessageBoxA(nullptr,", "if (!CollectionVerifying()) MessageBoxA(nullptr,")])
     change("extras/MenuHost.cpp", [("std::filesystem::path(path).parent_path()", "std::filesystem::current_path()")])
     change("extras/TrainerHost.cpp", [("void Re3TrainerClose(){", "void Re3TrainerClose(){if(CollectionVerifying())return;")])
+    change("extras/GraphicsBackend.cpp", [
+        ("const bool vulkan=_wcsicmp(", """wchar_t option[2]{};
+    const bool testVulkan = CollectionVerifying() &&
+        GetEnvironmentVariableW(L"GTA_COLLECTION_VERIFY_DXVK", option, 2) == 1 && option[0] == L'1';
+    const bool vulkan=testVulkan || _wcsicmp("""),
+        ('library=root/L"renderers/vulkan/d3d9.dll";',
+         'library=(testVulkan ? std::filesystem::path(executable).parent_path() : root)/L"renderers/vulkan/d3d9.dll";')])
     gfx = engine / "vendor/librw/src/d3d/d3ddevice.cpp"
     gpu = gfx.read_text(encoding="latin-1")
     target = "d3d9Globals.present.Windowed                   = windowed;"

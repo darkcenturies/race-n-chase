@@ -204,6 +204,17 @@ class Probe {
         {
             var cleanGame = Collection.CleanEditions.Single(e => e.Engine == "re3");
             var beta = Collection.Editions.Single(e => e.IsBetaStory);
+            // Older packs can leave a sibling library in the cache after an upgrade.
+            var old = Path.Combine(Collection.Root, "old-cache");
+            var child = Directory.CreateDirectory(Path.Combine(old, "modloader", "Old pack", "Child")).FullName;
+            File.WriteAllText(Path.Combine(child, "mod.xml"), "<mod/>");
+            File.WriteAllText(Path.Combine(child, "model.dff"), "fixture");
+            var loose = Directory.CreateDirectory(Path.Combine(old, "modloader", "My model")).FullName;
+            File.WriteAllText(Path.Combine(loose, "model.dff"), "fixture");
+            foreach (var owner in new[] {cleanGame, beta}) {
+                var discoveredRoots = Collection.Discover(owner, old).Where(m => m.RootFolder).Select(m => m.Name);
+                Check(discoveredRoots.SequenceEqual(new[]{"My model"}), "stale mod library or lost loose mod");
+            }
             var custom = Directory.CreateDirectory(Path.Combine(Collection.Root, "defaults")).FullName;
             var session = Directory.CreateDirectory(Path.Combine(Collection.Root, "session")).FullName;
             var profileIni = Path.Combine(custom, "features.ini");

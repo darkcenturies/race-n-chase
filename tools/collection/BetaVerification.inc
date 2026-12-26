@@ -398,8 +398,7 @@ static void VerifyBetaFrame()
             const bool toggled = !CollectionFeatures::Enabled("RNC_VERIFY_SCROLL") || CollectionVerifyPixelSwitch();
             if (FILE* status = fopen("verify-pixel.txt","w")) {
                 fprintf(status,"switch_check=%d\n",toggled);
-                fprintf(status,"requested=%d ready=%d harbor=%d\n",wantsPixel,pixelReady,
-                    CollectionFeatures::Enabled("GTA_COLLECTION_HARBOR_WINDOWS"));
+                fprintf(status,"requested=%d ready=%d\n",wantsPixel,pixelReady);
                 fclose(status);
             }
             betaComplete = valid && frame && ready && moved > 0.5f && (!wantsPixel || pixelReady) && toggled;

@@ -2,59 +2,6 @@
 from pathlib import Path
 
 
-def harbor_windows(edit):
-    pixel = "extras/PixelHost.cpp"
-    # The shared DX9 route normally selects unqualified apartment panes only.
-    # Harbor also has the original GTA III office model IDs and their LODs.
-    edit(pixel, '#include "FacadeWindowLayouts.h"',
-         '#include "FacadeWindowLayouts.h"\n#include "../../vendor/librw/src/PixelBuildingSurface.h"')
-    edit(pixel, "void Re3PixelFacadeMaterial(", """static bool harborWindows=false;
-bool CollectionReplacesWindow(CEntity* entity){
-    if(!harborWindows || !entity || !entity->IsBuilding())return false;
-    auto* model=CModelInfo::GetModelInfo(entity->GetModelIndex());
-    return model && gta2k::pixel::HasMeasuredWindowReplacement(model->GetModelName());
-}
-void Re3PixelFacadeMaterial(""")
-    edit(pixel, "collectingMaterials=Re3PixelUsesSurface();", """collectingMaterials=Re3PixelUsesSurface();
-        static const bool offices=CollectionFeatures::Enabled("GTA_COLLECTION_HARBOR_WINDOWS");
-        harborWindows=offices && collectingMaterials && NightFixtureIntensity()>0.f &&
-            rw::d3d::d3ddevice && MakeFacadeAtlas(rw::d3d::d3ddevice);""")
-    edit(pixel, "submittedMaterials.clear();submittedMaterialSet.clear();collectingMaterials=false;",
-         "submittedMaterials.clear();submittedMaterialSet.clear();collectingMaterials=false;harborWindows=false;")
-    edit(pixel, "SelectFacadeWindow(texture->name,texture->raster->width,texture->raster->height,",
-         """const auto tile=FindFacadeTile(texture->name,texture->raster->width,texture->raster->height,harborWindows);
-        if(tile && boundFacadePage!=(tile-1)/TilesPerPage){
-            boundFacadePage=(tile-1)/TilesPerPage;
-            rw::d3d::d3ddevice->SetTexture(FacadeAtlasSlot,facadePages[boundFacadePage]);
-        }
-        if(tile)ApplyFacadeTile(tile,FacadeLayouts[tile-1].warmPercent*.01f,""")
-    edit(pixel, "night,gta2k::pixel::FacadeSeed(entity->GetPosition()),layout);",
-         """night,gta2k::pixel::FacadeSeed(entity->GetPosition()),layout,harborWindows?entity->GetModelIndex():-1);
-        if(harborWindows && layout[2]>0.f){
-            const auto& p=entity->GetPosition();
-            const float hour=CClock::GetHours()+CClock::GetMinutes()/60.f;
-            const float late=hour>=18.f?hour-22.f:hour+2.f;
-            room[0]=.43f-.29f*std::clamp(late/5.f,0.f,1.f);
-            // Only two placed Hepburn Heights blocks, on their brick glass.
-            if(entity->GetModelIndex()==334 && !_stricmp(texture->name,"indmidbrwnten128")){
-                if(std::abs(p.x-872.909f)<.1f && std::abs(p.y+225.791f)<.1f)room[1]=1.f;
-                if(std::abs(p.x-949.731f)<.1f && std::abs(p.y+138.980f)<.1f)room[1]=-1.f;
-            }
-            room[2]=(CTimer::GetTimeInMilliseconds()%8000)*.001f;
-            room[3]=2001.f;
-        }""")
-    # Skip the original geometry before depth, fading, material and bloom passes.
-    edit("extras/PixelHost.h", "bool Re3PixelReplaceBeam(CEntity*);",
-         "bool Re3PixelReplaceBeam(CEntity*);\nbool CollectionReplacesWindow(CEntity*);")
-    for path, arg in (("entities/Entity.cpp", "this"), ("renderer/Renderer.cpp", "ent"),
-                      ("rw/VisibilityPlugins.cpp", "e"), (pixel, "entity")):
-        old = f"Re3PixelReplaceBeam({arg})"
-        edit(path, old, f"{old} || CollectionReplacesWindow({arg})")
-    edit(pixel, "if(Re3PixelIsWindowOverlay(e))Draw", "if(Re3PixelIsWindowOverlay(e) && !CollectionReplacesWindow(e))Draw")
-    edit("extras/PipelineD3D9.h", "waterWindowOverlay=Re3PixelIsWindowOverlay(entity);",
-         "if(CollectionReplacesWindow(entity))continue;\n            waterWindowOverlay=Re3PixelIsWindowOverlay(entity);")
-
-
 def beta_ao(source, edit):
     pixel = "extras/PixelHost.cpp"
     for part in ("BetaAO.h", "BetaAO.inc"):
@@ -1111,13 +1058,6 @@ public:
         edit("extras/DialogueHost.cpp", "const Re3DialogueService* Service(){", "const Re3DialogueService* Service(){if(!CollectionFeatures::Portraits())return nullptr;")
 
 
-        harbor_windows(edit)
-        loader = "core/FileLoader.cpp"
-        (source / "src/core/ExtraLights.h").write_bytes(Path(__file__).with_name("ExtraLights.h").read_bytes())
-        edit(loader, "void\nCFileLoader::Load2dEffect", '#include "ExtraLights.h"\n\nvoid\nCFileLoader::Load2dEffect')
-        edit(loader, "effect->light.flags = flags;", """effect->light.flags = flags;
-        if(effect->light.range==0.f && effect->light.size>0.f && !(flags & LIGHTFLAG_FOG_ALWAYS))
-            effect->light.range=ExtraLights::Range(id,mi->GetModelName());""")
         beta_ao(source, edit)
         beta_live_sources(edit)
         pixel = "extras/PixelHost.cpp"

@@ -12,54 +12,8 @@ from standalone.recipes import Recipes, spans
 
 
 class StandaloneTests(unittest.TestCase):
-    def test_extra_lights_has_its_own_forever_switch(self):
-        from standalone.forever import add_extra_lights
-        from xml.etree import ElementTree as ET
-        files = {}
-        add_extra_lights(files.__setitem__)
-        root = "GTA III Forever/Extra Lights/"
-        mod = ET.fromstring(files[root + "mod.xml"])
-        self.assertEqual(mod.get("id"), "extra-lights")
-        self.assertEqual(mod.get("defaultEnabled"), "true")
-        self.assertIsNone(mod.get("feature"))
-        fixtures = files[root + "files/data/extra-lights.dat"].decode("ascii").splitlines()
-        ids = set()
-        for row in fixtures:
-            model, name, radius = row.split()
-            self.assertLess(len(name), 32)
-            self.assertTrue(0 < float(radius) <= 24)
-            self.assertNotIn(model, ids)
-            ids.add(model)
-        self.assertEqual(ids, {"836", "1243", "1258", "1404"})
-
-    def test_facade_lookup_order_and_profile_scope(self):
-        header = (SOURCE.parent / "src/source/FacadeWindowLayouts.h").read_text()
-        entries = re.findall(r'^    \{"([^"]+)"(.*)', header, re.M)
-        names = [name.casefold() for name, _ in entries]
-        self.assertEqual(names, sorted(set(names)))
-        self.assertGreater(len(names), 64)  # exercise the second shader page
-        self.assertIn("true", dict(entries)["indmidbrwnten128"])
-        self.assertNotIn("true", dict(entries)["bluewin256"])
-
-    def test_forever_interface_is_optional_and_scoped(self):
-        from standalone import forever
-        from xml.etree import ElementTree as ET
-        with tempfile.TemporaryDirectory() as work:
-            folder = Path(work)
-            for key in ("harbor-menu", "harbor-hud"):
-                (folder / (key + ".val")).write_bytes(key.encode())
-            manifest = ET.Element("layout")
-            forever.add_interface(folder, manifest, folder)
-            self.assertEqual(len(manifest), 4)
-            for entry in manifest:
-                self.assertTrue(entry.get("path").startswith("modloader/GTA III Forever/"))
-                staged = folder / entry.get("src")
-                self.assertEqual(digest(staged), entry.get("sha"))
-                if staged.name == "mod.xml":
-                    self.assertEqual(ET.parse(staged).getroot().get("defaultEnabled"), "false")
-
-    def test_forever_module_override_still_requires_pin(self):
-        from standalone import forever
+    def test_pixel_module_override_still_requires_pin(self):
+        from standalone import pixel
         from xml.etree import ElementTree as ET
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
@@ -69,21 +23,20 @@ class StandaloneTests(unittest.TestCase):
             ini.write_bytes(b"settings")
             module = folder / "candidate.val"
             module.write_bytes(b"reviewed")
-            with patch.object(forever, "PIXEL", digest(module)), patch.object(
-                    forever, "SETTINGS", digest(ini)), patch.object(forever, "stage"):
+            with patch.object(pixel, "PIXEL", digest(module)), patch.object(
+                    pixel, "SETTINGS", digest(ini)):
                 manifest = ET.Element("layout")
-                forever.add(folder, manifest, folder, module)
+                pixel.add(folder, manifest, folder, module)
                 self.assertEqual(digest(folder / manifest[0].get("src")), digest(module))
                 module.write_bytes(b"changed")
                 with self.assertRaises(ValueError):
-                    forever.add(folder, manifest, folder, module)
+                    pixel.add(folder, manifest, folder, module)
 
     def test_profile_names_match_icon_setup(self):
         self.assertEqual(LAUNCH, {
             "Race'n'Chase.lnk": "--stock",
             "GTA III Beta Demo.lnk": "--demo",
             "GTA III Beta.lnk": "--story",
-            "GTA III Forever.lnk": "--forever",
         })
         launcher = (SOURCE / "FirstLaunch.cs").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r'"([^"]+\.lnk)"', launcher), list(LAUNCH))
