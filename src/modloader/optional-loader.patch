@@ -1,0 +1,90 @@
+diff --git a/engine/src/extras/modloader.cpp b/engine/src/extras/modloader.cpp
+index d1ecf77..17c590d 100644
+--- a/engine/src/extras/modloader.cpp
++++ b/engine/src/extras/modloader.cpp
+@@ -71,27 +71,12 @@ static modloader_fInitFromRE3 modloader_InitFromRE3;
+ static modloader_re3_t modloader_re3_share;
+ static modloader_re3_addr_table_t re3_addr_table;
+ 
+-void ModLoader_Init()
++// Hooks are called even without modloader.asi. A null hook selects the
++// engine implementation, so the two dispatch tables must always exist.
++static void BindNativeCallbacks()
+ {
+-    if(!SetEnvironmentVariableA("MODLOADER_RE3", "1")) {
+-		fprintf(stderr, "Failed to set MODLOADER_RE3=1 (error %d)\n", GetLastError());
+-		return;
+-    }
+-
+-    ::hModLoader = LoadLibraryA("modloader.asi");
+-    if(hModLoader == NULL) {
+-        fprintf(stderr, "Failed to load modloader.asi (error %d)\n", GetLastError());
+-        return;
+-    }
+-
+-    modloader_InitFromRE3 = (modloader_fInitFromRE3) GetProcAddress(::hModLoader, "modloader_InitFromRE3");
+-    if(modloader_InitFromRE3 == NULL) {
+-        fprintf(stderr, "modloader_InitFromRE3 not found in modloader.asi\n");
+-        FreeLibrary(::hModLoader);
+-        hModLoader = NULL;
+-        return;
+-    }
+-
++    static modloader_re3_callback_table_t nativeCallbacks{};
++    nativeCallbacks.size = sizeof(nativeCallbacks);
+     memset(&modloader_re3_share, 0, sizeof(modloader_re3_share));
+     modloader_re3_share.size = sizeof(modloader_re3_share);
+     modloader_re3_share.re3_version = 0;
+@@ -131,8 +116,34 @@ void ModLoader_Init()
+     re3_addr_table.CStreaming__FlushChannels = &CStreaming::FlushChannels;
+     re3_addr_table.CStreaming__RemoveAllUnusedModels = &CStreaming::RemoveAllUnusedModels;
+     re3_addr_table.CStreaming__RemoveLeastUsedModel = &CStreaming::RemoveLeastUsedModel;
++    modloader_re3_share.callback_table = &nativeCallbacks;
++}
+ 
+-    if(!modloader_InitFromRE3(&modloader_re3_share)) {
++void ModLoader_Init()
++{
++    BindNativeCallbacks();
++    if(!SetEnvironmentVariableA("MODLOADER_RE3", "1")) {
++		fprintf(stderr, "Failed to set MODLOADER_RE3=1 (error %d)\n", GetLastError());
++		return;
++    }
++
++    ::hModLoader = LoadLibraryA("modloader.asi");
++    if(hModLoader == NULL) {
++        fprintf(stderr, "Failed to load modloader.asi (error %d)\n", GetLastError());
++        return;
++    }
++
++    modloader_InitFromRE3 = (modloader_fInitFromRE3) GetProcAddress(::hModLoader, "modloader_InitFromRE3");
++    if(modloader_InitFromRE3 == NULL) {
++        fprintf(stderr, "modloader_InitFromRE3 not found in modloader.asi\n");
++        FreeLibrary(::hModLoader);
++        hModLoader = NULL;
++        return;
++    }
++
++    if(!modloader_InitFromRE3(&modloader_re3_share) || !modloader_re3_share.callback_table ||
++       !modloader_re3_share.Tick || !modloader_re3_share.Shutdown) {
++        BindNativeCallbacks();
+         FreeLibrary(::hModLoader);
+         hModLoader = NULL;
+         return;
+@@ -145,6 +156,7 @@ void ModLoader_Shutdown()
+         return;
+ 
+     modloader_re3_share.Shutdown(&modloader_re3_share);
++    BindNativeCallbacks();
+ 
+     FreeLibrary(::hModLoader);
+     ::hModLoader = NULL;
+@@ -161,8 +173,6 @@ void ModLoader_Tick()
+ void
+ ModLoader_PlayMovieInWindow_Logo(int cmdshow, const char *filename)
+ {
+-	if(hModLoader == NULL) return;
+-
+ 	if(!modloader_re3_share.callback_table->PlayMovieInWindow_Logo) return modloader_re3_share.re3_addr_table->PlayMovieInWindow(cmdshow, filename);
+ 
+ 	return modloader_re3_share.callback_table->PlayMovieInWindow_Logo(cmdshow, filename);

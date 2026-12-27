@@ -7,7 +7,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "standalone"
+SOURCE = ROOT / "mods/open_beta"
 MODES = {"classic": "Clean re3", "demo": "GTA III Beta", "story": "GTA III Beta Story",
          "forever": "GTA III Forever", "milsim": "Clean re3"}
 

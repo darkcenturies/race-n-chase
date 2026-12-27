@@ -1,37 +1,42 @@
 # Building Race'n'Chase
 
-The engine comes from [Hezkore’s re3](https://github.com/Hezkore/hez-gta-re3), [x87’s GTA Extended](https://github.com/x87/gta-extended-2025), two librw revisions and [Cowboy-69’s Mod Loader](https://github.com/Cowboy-69/modloader). The [credits](../CREDITS.md) identify the contributors. We keep the integration code and patches in Git. Preparation downloads the [pinned sources](../config/dependencies.json), checks their SHA-256 values, merges the two engine branches and creates the Visual Studio projects through CMake.
+The engine comes from [Hezkore’s re3](https://github.com/Hezkore/hez-gta-re3), [x87’s GTA Extended](https://github.com/x87/gta-extended-2025), two librw revisions and [Cowboy-69’s Mod Loader](https://github.com/Cowboy-69/modloader). The [credits](../CREDITS.md) identify the contributors. We keep the integration code and patches in Git. CMake downloads the [pinned sources](../config/dependencies.json), verifies their SHA-256 values and applies the integration patches in the build directory.
 
-## Windows x64
+## Native engine on Windows x64
 
-Use a short checkout path, Windows Git, Python 3.11 or newer, Visual Studio with MSVC x64 and a Windows SDK, CMake on PATH and .NET Framework 4 with the 64-bit C# compiler. Tested with Visual Studio 2026 Build Tools, CMake 4.3 and Python 3.11. The source build does not need a Collection checkout or game data.
-
-From the repository root in PowerShell, run
+Install Visual Studio with Desktop development with C++, a Windows SDK, Windows Git and CMake 3.21 or later. Run the following in a Developer PowerShell with CMake and Git on PATH, from a short checkout path.
 
 ```powershell
-python -B prepare.py --compile
-python -B missions.py
-python -B -m unittest discover -s tests
+cmake -S . -B build -A x64
+cmake --build build --config Release --parallel 4
 ```
 
-- **prepare.py** generates the editable engine and loader under **build/source** and compiles **build/engine/src/Release/re3.exe** and the loader under **build/modloader/bin/Release**. The menu tables are linked into the executable. Omit **--compile** for source preparation only. To select a toolchain, add **--generator "Visual Studio 18 2026"**. Preparation requires a fresh output directory to avoid overwriting your edits. Use **--work build2** to start a new one.
-- **missions.py** compiles the E3 mission from the pinned freeroam template. Add **--game "C:\Games\GTA III"** to generate Marty’s payphone and Paramedic changes from a supported original PC script. The tool writes to **build/modloader** and checks every output against the 1.0 manifest. Pass the same **--work** used in preparation.
-- **tests** runs the native and managed profile checks. Set **OPEN_BETA_ROOT** to an extracted 1.0 package for the Claude model test. The asset-dependent test reports a skip when its inputs are absent.
+This builds the D3D9 player with OpenAL. It fetches the two engine branches, librw and two pinned CC0 thunder clips. No game installation, Python, C# compiler, profile manager or Open Beta content is needed. The first configure requires internet access unless you supply a populated cache with `-DRNC_CACHE_DIR=C:/path/to/cache`. A changed cache file fails validation.
 
-For incremental builds of generated sources use
+For a local test, use a disposable copy of your own supported GTA III PC game folder. Copy **re3.exe**, **OpenAL32.dll** and **libmpg123-0.dll** from **build/engine/src/Release** beside the game's data folders. Launch **re3.exe**. Keep retail files and personal saves intact. A build folder on its own contains no game data.
+
+Configure a separate output directory for each combination of switches. To add just the loader, use `cmake -S . -B build/loader -A x64 -DRNC_BUILD_MODLOADER=ON`, then build that directory. Its DLLs and ASI go to **build/loader/modloader/bin/Release**. Enabling **RNC_BUILD_MODS** compiles the optional ASI providers. **RNC_WITH_LAUNCHER** embeds the .NET Framework 4 profile launcher. **RNC_QA** requires the launcher and adds the automated test controller.
+
+## Open Beta targets
 
 ```powershell
-cmake --build build/engine --config Release --parallel 4
-cmake --build build/modloader --config Release --parallel 4
+cmake --preset open-beta
+cmake --build --preset open-beta
 ```
 
-Edit [native services](../src), [profile code and engine patches](../tools/collection), [mission generators](../tools/editions), [mod registrations](../modloader) and the [preset](../profiles/Beta.ini) here for changes that should survive regeneration. The shader sources accompany the checked-in shader arrays. Editing HLSL alone does not regenerate those arrays. Shared engine hooks for other Collection titles remain in the source. Those games are outside this package.
+The **open-beta** preset builds the managed player, loader, eight loader plugins and 40 native mods. The **open-beta-qa** preset builds an isolated test variant in another directory. Both use the same CMake targets. The preset builds binaries only. For a verified pack with its private content, use the [packaging workflow](OPEN-BETA-BUILD.md) and its fresh work directories. Python 3.11+ is used for packaging, mission generation and regression tests.
+
+## Editing the source
+
+Edit tracked files in [src](../src) and [mods/open_beta](../mods/open_beta). Each subsystem's **sources.txt** maps a pinned archive or repository file to its build path. Changes to upstream files are in the adjacent **upstream.patch**. The loader fallback applies even to the plain engine. Generated **source**, **overlay** and **deps** trees under the build directory can be regenerated. Keep edits out of them. Rebuild with the same `cmake --build` command.
+
+The [profile code](../tools/collection), [mission generators](../tools/editions), [mod registrations](../mods/open_beta/modloader) and [preset](../mods/open_beta/profiles/Beta.ini) support the packaged release. Changes to HLSL require regenerating the associated arrays. Run `python -B -m unittest discover -s tests` for regression tests. The original source-assembly tools remain available for earlier revisions and integration comparisons.
 
 ## Shared mod selection in the source build
 
 Both Open Beta shortcuts resolve the same Story mod list, loader priorities, trainer settings and outfit folders. Existing installations use Story’s previous choices, including Manual Reload. The next edit writes Manual Reload to the shared parent. The shortcut determines which mission script to stage and keeps a separate save directory. Campaign jobs require the campaign script.
 
-The [source preset](../profiles/Beta.ini) requires the updated host. Keep it out of older installations. Set **OPEN_BETA_ROOT** to a clean extracted package to exercise both menu paths, the 35 switches in both directions and the mission overlay with real assets in a temporary test profile. For the 53-row standalone preset point **OPEN_BETA_ROOT** at the expanded test data inside **.test** and set **OPEN_BETA_COMPLETE=1**. The managed tests do not launch the game. See [current verification limits](QA.md).
+The [source preset](../mods/open_beta/profiles/Beta.ini) requires the updated host. Keep it out of older installations. Set **OPEN_BETA_ROOT** to a clean extracted package to exercise both menu paths, the 35 switches in both directions and the mission overlay with real assets in a temporary test profile. For the 53-row standalone preset point **OPEN_BETA_ROOT** at the expanded test data inside **.test** and set **OPEN_BETA_COMPLETE=1**. The managed tests do not launch the game. See [current verification limits](QA.md).
 
 ## Windows icon and menu defaults
 
@@ -40,8 +45,8 @@ Source preparation copies [the game icon](../assets/race-n-chase.ico) into the i
 ## Standalone Windows package
 
 The default target is the player. For disposable automation, use a separate
-fresh work directory, pass `--qa` to both `standalone.source` and
-`standalone.build`, and name the scratch archive `qa.zip`. Only this target
+fresh work directory, pass `--qa` to both `mods.open_beta.source` and
+`mods.open_beta.build`, and name the scratch archive `qa.zip`. Only this target
 accepts the campaign smoke test below. Keep the matching player PDB for CLEO
 Redux. See [the two-target workflow](OPEN-BETA-BUILD.md#acceptance-and-distribution).
 
@@ -50,23 +55,23 @@ The December 23 tester [remains on hold](QA.md#standalone-build-on-hold). Its ZI
 ```powershell
 New-Item -ItemType Directory -Path "$work/cache" -Force
 Copy-Item -LiteralPath $title -Destination "$work/cache/title.ppm"
-python -B -m standalone.source --work $work
-python -B missions.py --work $work --game $game
-python -B -m standalone.build $assets $game $header $folder $zip --source-work $work --collection $collection
+python -B -m mods.open_beta.source --work $work
+python -B -m tools.open_beta.missions --work $work --game $game
+python -B -m mods.open_beta.build $assets $game $header $folder $zip --source-work $work --collection $collection
 ```
 
 If the local Collection predates the airflow update, append `--pixel-module $pixel` to the build command. Set `$pixel` to the reviewed `PixelGFX.val`. Both input paths require the same pinned SHA-256.
 
-Use the private Collection installation for **$collection** and the [pinned title artwork](https://github.com/darkcenturies/race-n-chase-collection/blob/3c7a9792f67939570727e1d81ccf19ae400cb992/assets/editions/iii-beta/magazine/title.ppm) for **$title**. The private builder requires the generated magazine title. Ordinary source builds without the artwork omit that replacement. The [supplement](../standalone/additions.json) names the 148 permitted model and texture inputs and pins each hash. [PixelGFX staging](../standalone/pixel.py) checks the module and settings against pinned hashes. The Collection executable and profiles are excluded.
+Use the private Collection installation for **$collection** and the [pinned title artwork](https://github.com/darkcenturies/race-n-chase-collection/blob/3c7a9792f67939570727e1d81ccf19ae400cb992/assets/editions/iii-beta/magazine/title.ppm) for **$title**. The private builder requires the generated magazine title. Ordinary source builds without the artwork omit that replacement. The [supplement](../mods/open_beta/additions.json) names the 148 permitted model and texture inputs and pins each hash. [PixelGFX staging](../mods/open_beta/pixel.py) checks the module and settings against pinned hashes. The Collection executable and profiles are excluded.
 
-[Source preparation](../standalone/source.py) compiles the game, Mod Loader and eight plugins and records their hashes and source revision in **compiled.json**. Keep this local record with the ZIP, SHA-256 sidecar and per-file manifest. The [packager](../standalone/build.py) requires all ten outputs. It uses the repository preset and reads mod assets, the trainer and required runtime libraries from the locked archive. It checks Defender Antivirus and real-time protection before and after each scan, scans the complete staging folder and compares its contents before ZIP creation. A passing build is only a private candidate. Follow the [release checklist](../PUBLISHING.md) and stop on any detection.
+[Source preparation](../mods/open_beta/source.py) compiles the game, Mod Loader and eight plugins and records their hashes and source revision in **compiled.json**. Keep this local record with the ZIP, SHA-256 sidecar and per-file manifest. The [packager](../mods/open_beta/build.py) requires the host, the loader and its eight plugins, and all 40 ASIs. It uses the repository preset and reads mod assets, the trainer and required runtime libraries from the locked archive. It checks Defender Antivirus and real-time protection before and after each scan, scans the complete staging folder and compares its contents before ZIP creation. A passing build is only a private candidate. Follow the [release checklist](../PUBLISHING.md) and stop on any detection.
 
 ### Windows updater
 
 Build the separate Windows x64 app from the repository root with the .NET Framework compiler.
 
 ~~~powershell
-.\standalone\updater\build.ps1 -OutputDirectory "$env:TEMP\Race-n-Chase-Updater"
+.\updater\build.ps1 -OutputDirectory "$env:TEMP\Race-n-Chase-Updater"
 python -B -m unittest discover -s tests -p "test*update*.py"
 ~~~
 
@@ -148,11 +153,11 @@ The 53-switch preset shows 50 on 49 rows. Beta Timecycle, Cartel Summer D, Canop
 
 Changes to streamed files, placements and collision data can take time to rebuild. A failed switch should leave the old choice active. Changing the running mission program requires a new game.
 
-Run [verify_switches](../standalone/verify_switches.py) on a disposable copy with an isolated launcher callback. Keep the same test cache. The callback takes the mode and a live-test flag, sets **BETA_LIVE_CHECK=1** for live runs, waits for successful exit and returns the observed game PID. Check the exact restored component set, each catalog row and its ownership in both modes. Check visuals separately.
+Run [verify_switches](../mods/open_beta/verify_switches.py) on a disposable copy with an isolated launcher callback. Keep the same test cache. The callback takes the mode and a live-test flag, sets **BETA_LIVE_CHECK=1** for live runs, waits for successful exit and returns the observed game PID. Check the exact restored component set, each catalog row and its ownership in both modes. Check visuals separately.
 
 ### Standalone plugins
 
-[Native modules](../standalone/native) build as x64 ASIs in the associated mod folders. The player checks their hashes and loads registered providers. The manifest also carries internal registration data for the loader. Do not copy private cache files into a mod folder. The package checks reject loose XML files and groups that contain only documentation or settings.
+[Native modules](../mods/open_beta/native) build as x64 ASIs in the associated mod folders. The player checks their hashes and loads registered providers. The manifest also carries internal registration data for the loader. Do not copy private cache files into a mod folder. The package checks reject loose XML files and groups that contain only documentation or settings.
 
 The private build uses the [CLEO Redux 1.6.0 portable x64 release](https://github.com/cleolibrary/CLEO-Redux/releases/tag/1.6.0). Keep the matching private **re3.pdb** with the player. The gameplay process initializes Redux from the player directory so **cleo** is shared across profiles. Use trusted JavaScript or TypeScript scripts there. Compiled CLEO **.cs** scripts are unsupported on this target. See the [upstream instructions](https://re.cleo.li/docs/en/installation.html).
 
@@ -167,8 +172,8 @@ The private candidate keeps the original executable and its two profile sections
 A compiled engine alone does not supply game data, runtime resources, the trainer or all Open Beta art and audio. The private candidate uses the exact previously tested player. With the verified original two-shortcut package, run
 
 ```powershell
-python -B package.py original-pair.zip Race-n-Chase-Open-Beta-1.0-win64.zip
-python -B verify.py --candidate Race-n-Chase-Open-Beta-1.0-win64.zip
+python -B -m tools.open_beta.package original-pair.zip Race-n-Chase-Open-Beta-1.0-win64.zip
+python -B -m tools.open_beta.verify --candidate Race-n-Chase-Open-Beta-1.0-win64.zip
 ```
 
 The packager verifies the input, scans the staged executable with Microsoft Defender, builds three relative links, replaces the player notes, checks the output and writes a SHA-256 sidecar. The verifier checks the candidate preset hash, bundled icon, setup script, shortcut fields and remaining payload against the reviewed inputs.
@@ -177,10 +182,10 @@ After extraction, run **Set up shortcuts.cmd** once. Windows Explorer needs an a
 
 The base shortcut uses the embedded Story entry point with **--stock**, selects no mods and writes saves under **profiles/Clean re3/classic/userfiles**. Modifications still lists every installed mod. The clean profile runs the engine in a separate session. Do not select the desktop Collection’s Clean re3 profile directly in this standalone package.
 
-Maintainers with private inputs can instead run [build.ps1](../build.ps1) with the locked Collection worktree, Workshop revision, reviewed installation, approved player, x64 VC runtime and notices. This route first validates the two-profile source inventory. The [private build guide](https://github.com/darkcenturies/race-n-chase-collection/blob/979c4bb5a9087632580b8af40d0e903d92be00c3/docs/OPEN-BETA.md) documents the verification environment. A new compilation needs its own review before replacing the pinned executable.
+Maintainers with private inputs can instead run [build.ps1](../tools/open_beta/build.ps1) with the locked Collection worktree, Workshop revision, reviewed installation, approved player, x64 VC runtime and notices. This route first validates the two-profile source inventory. The [private build guide](https://github.com/darkcenturies/race-n-chase-collection/blob/979c4bb5a9087632580b8af40d0e903d92be00c3/docs/OPEN-BETA.md) documents the verification environment. A new compilation needs its own review before replacing the pinned executable.
 
 ```powershell
-./build.ps1 -Source $source -Collection $install -Player $player -OutputZip $zip -Runtime $crt -Notices $notices -CheckOnly
+./tools/open_beta/build.ps1 -Source $source -Collection $install -Player $player -OutputZip $zip -Runtime $crt -Notices $notices -CheckOnly
 ```
 
-Omit **-CheckOnly** to package. For the original locked pair, run **python -B verify.py original-pair.zip**. Use **--session** only with an isolated extraction exercised by the full live verifier and the reviewed base data. See [QA](QA.md) and [release requirements](../PUBLISHING.md).
+Omit **-CheckOnly** to package. For the original locked pair, run **python -B -m tools.open_beta.verify original-pair.zip**. Use **--session** only with an isolated extraction exercised by the full live verifier and the reviewed base data. See [QA](QA.md) and [release requirements](../PUBLISHING.md).

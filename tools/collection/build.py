@@ -130,8 +130,8 @@ def build_profile_library(destination, metadata=None, *, portable=False, integra
         if player:
             setup.append("/define:RNC_PLAYER")
         repo = SOURCE.parents[1]
-        setup_sources = [str(repo / "standalone/FirstLaunch.cs"), str(repo / "standalone/SetupGuard.cs"),
-                         str(repo / "standalone/RaceControl.cs"), str(repo / "standalone/ModPresets.cs"),
+        setup_sources = [str(repo / "mods/open_beta/FirstLaunch.cs"), str(repo / "mods/open_beta/SetupGuard.cs"),
+                         str(repo / "mods/open_beta/RaceControl.cs"), str(repo / "mods/open_beta/ModPresets.cs"),
                          str(SOURCE / "BetaAssets.cs")]
     launch = destination / ("BetaProfiles.dll" if portable else PROFILE_LIBRARY)
     if integrated:

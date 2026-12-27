@@ -4,8 +4,8 @@
 *.cmd text eol=crlf
 # Preserve the exact bytes recorded in the 1.0 payload.
 "release/Read Me.txt" -text whitespace=cr-at-eol
-modloader/**/*.xml -text whitespace=cr-at-eol
-profiles/Beta.ini -text whitespace=cr-at-eol,-blank-at-eof
+mods/open_beta/modloader/**/*.xml -text whitespace=cr-at-eol
+mods/open_beta/profiles/Beta.ini -text whitespace=cr-at-eol,-blank-at-eof
 docs/credits.txt -text whitespace=cr-at-eol,-blank-at-eol
 # Patch context whitespace is significant.
 *.patch -text whitespace=-blank-at-eol,-space-before-tab,-blank-at-eof

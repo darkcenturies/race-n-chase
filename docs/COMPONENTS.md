@@ -1,6 +1,6 @@
 # Open Beta components
 
-The original shared preset’s 35 switches cover 128 components, including alternative versions. Both shortcuts read the same [preset](../profiles/Beta.ini). The base shortcut selects none. Some changes, such as the revised Luigi missions, need the corresponding campaign scripts.
+The original shared preset’s 35 switches cover 128 components, including alternative versions. Both shortcuts read the same [preset](../mods/open_beta/profiles/Beta.ini). The base shortcut selects none. Some changes, such as the revised Luigi missions, need the corresponding campaign scripts.
 
 | In-game entry | Components and variants |
 | --- | --- |

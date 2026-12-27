@@ -3,7 +3,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from standalone.verify_switches import verify_switches
+from mods.open_beta.verify_switches import verify_switches
 
 
 class LiveSwitchTest(unittest.TestCase):
@@ -66,17 +66,17 @@ class LiveSwitchTest(unittest.TestCase):
         self.assertEqual(self.calls, [("story", True), ("demo", True)])
         self.assertEqual(self.ini.read_bytes(), self.preset)
 
-    @patch("standalone.verify_switches.time.time_ns", return_value=0)
+    @patch("mods.open_beta.verify_switches.time.time_ns", return_value=0)
     def test_live_switches(self, _):
         self.check_live_profiles()
 
-    @patch("standalone.verify_switches.time.time_ns", return_value=0)
+    @patch("mods.open_beta.verify_switches.time.time_ns", return_value=0)
     def test_disabled_optional_switch(self, _):
         self.keys.append("vehicle-dynamics")
         self.members["vehicle-dynamics"] = "vehicle-dynamics"
         self.check_live_profiles()
 
-    @patch("standalone.verify_switches.time.time_ns", return_value=0)
+    @patch("mods.open_beta.verify_switches.time.time_ns", return_value=0)
     def test_reject_incomplete_evidence_and_restore_preset(self, _):
         for self.fault, message in (("partial", "Wrong demo components"), ("duplicate", "repeated"),
                                     ("wrong renderer", "Wrong renderer"), ("pending", "Incomplete live"),

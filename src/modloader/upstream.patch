@@ -1,0 +1,275 @@
+diff --git a/modloader/src/core/folder.cpp b/modloader/src/core/folder.cpp
+index 7ffe286..e6156a7 100644
+--- a/modloader/src/core/folder.cpp
++++ b/modloader/src/core/folder.cpp
+@@ -14,7 +14,8 @@ using namespace modloader;
+ void Loader::FolderInformation::Clear()
+ {
+     mods.clear();
+-    profiles.clear();
++    // Unlink each profile before its destructor visits the remaining profiles.
++    RemoveProfiles();
+     current_profile = nullptr;
+ }
+ 
+diff --git a/modloader/src/core/loader.cpp b/modloader/src/core/loader.cpp
+index 0c0df10..610475d 100644
+--- a/modloader/src/core/loader.cpp
++++ b/modloader/src/core/loader.cpp
+@@ -1,3 +1,4 @@
++#include "ProcessLifetime.h"
+ /*
+  * Copyright (C) 2013-2014  LINK/2012 <dma_2012@hotmail.com>
+  * Licensed under the MIT License, see LICENSE at top level directory.
+@@ -20,7 +21,8 @@ extern int InstallExceptionCatcher(void (*cb)(const char* buffer));
+ REGISTER_ML_NULL();
+ 
+ // Mod Loader object
+-Loader loader;
++static re3mod::ProcessLifetime<Loader> loaderLifetime;
++Loader& loader=loaderLifetime.Get();
+ 
+ /*
+  * DllMain
+@@ -29,6 +31,7 @@ Loader loader;
+ extern "C"
+ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
+ {
++    if(fdwReason == DLL_PROCESS_DETACH && lpvReserved)loaderLifetime.AbandonAtProcessExit();
+     if(fdwReason == DLL_PROCESS_ATTACH)
+     {
+         char szEnvVarBuffer[8];
+diff --git a/modloader/src/core/loader.hpp b/modloader/src/core/loader.hpp
+index 2ed37d9..23b5ee3 100644
+--- a/modloader/src/core/loader.hpp
++++ b/modloader/src/core/loader.hpp
+@@ -19,7 +19,7 @@
+ #include <map>
+ #include <set>
+ 
+-extern class Loader loader;
++extern class Loader& loader;
+ 
+ using modloader::ref_list;
+ using modloader::NormalizePath;
+@@ -464,6 +464,7 @@ class Loader : public modloader_t
+         friend struct Updating;
+         friend struct scoped_gdir;
+         friend class  TheMenu;
++        friend class Re3ModMenuBridge;
+ 
+         uint32_t       mUpdateRefCount = 0;
+ 
+diff --git a/modloader/src/core/modinfo.cpp b/modloader/src/core/modinfo.cpp
+index c5b223a..190445e 100644
+--- a/modloader/src/core/modinfo.cpp
++++ b/modloader/src/core/modinfo.cpp
+@@ -58,6 +58,17 @@ void Loader::ModInformation::Scan()
+         auto filedir  = NormalizePath(file.filebuf);
+         auto filepath = this->path + filedir;
+ 
++        if(loader.game_id == MODLOADER_GAME_RE3 && file.is_dir)
++        {
++            // Scan runs with the selected mod as its current directory.
++            const auto marker = filedir + "\\.val-assets";
++            const auto attributes = GetFileAttributesA(marker.c_str());
++            if(attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY))
++            {
++                file.recursive = false;
++                return true;
++            }
++        }
+         // Nested Mod Loader folder...
+         if(!parent.Profile().IsFilePathIgnored(filedir))
+         {
+@@ -233,7 +244,12 @@ void Loader::ModInformation::InstallNecessaryFiles()
+  */
+ Loader::ModInformation& Loader::ModInformation::UpdateIgnoreStatus()
+ {
+-    this->ignored = parent.Profile().IsIgnored(this->GetName());
++    extern int Re3ModAssetPriority(const char*,int);
++    const auto& profile = parent.Profile();
++    const auto& name = this->GetName();
++    this->ignored = profile.IsIgnored(name);
++    if (loader.game_id == MODLOADER_GAME_RE3)
++        this->ignored = Re3ModAssetPriority(name.c_str(),this->ignored ? 0 : profile.GetPriority(name)) == 0;
+     return *this;
+ }
+ 
+@@ -245,6 +261,9 @@ Loader::ModInformation& Loader::ModInformation::UpdateIgnoreStatus()
+ bool Loader::ModInformation::UpdatePriority()
+ {
+     auto priority = parent.Profile().GetPriority(this->name);
++    extern int Re3ModAssetPriority(const char*,int);
++    if (loader.game_id == MODLOADER_GAME_RE3)
++        priority = Re3ModAssetPriority(this->name.c_str(),priority);
+     if(this->priority != priority)
+     {
+         this->priority = priority;
+diff --git a/modloader/src/plugins/gta3/std.stream/backend.cpp b/modloader/src/plugins/gta3/std.stream/backend.cpp
+index 0f23aef..d209f23 100644
+--- a/modloader/src/plugins/gta3/std.stream/backend.cpp
++++ b/modloader/src/plugins/gta3/std.stream/backend.cpp
+@@ -271,6 +271,49 @@ int __stdcall CdStreamThread()
+  *      Gets the actual file path for the specified filepath
+  *      For example it may find a new gta3.img path for "MODELS/GTA3.IMG"
+  */
++
++// Classic keeps empty models/anim folders beside the player. Mod Loader opens
++// gta3.dir with a relative name, so a missing local archive must fall back to
++// DataPath from race-n-chase.ini.
++static bool Re3CdFileExists(const char* path)
++{
++    if(!path || !path[0]) return false;
++    const DWORD attributes = GetFileAttributesA(path);
++    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
++}
++
++static const char* Re3ResolveCdPath(const char* path)
++{
++    if(Re3CdFileExists(path)) return path;
++    char exe[MAX_PATH]{};
++    if(!GetModuleFileNameA(nullptr, exe, MAX_PATH)) return path;
++    char* slash = strrchr(exe, '\\');
++    if(!slash) return path;
++    *slash = 0;
++    char ini[MAX_PATH]{};
++    char data[MAX_PATH]{};
++    std::snprintf(ini, MAX_PATH, "%s\\race-n-chase.ini", exe);
++    const DWORD length = GetEnvironmentVariableA("GTA_COLLECTION_ORIGINAL", data, MAX_PATH);
++    if(!length || length >= MAX_PATH)
++        GetPrivateProfileStringA("Game", "DataPath", "", data, MAX_PATH, ini);
++    if(!data[0]) return path;
++    const char* relative = path;
++    if(path[1] == ':' || path[0] == '\\' || path[0] == '/'){
++        char cwd[MAX_PATH]{};
++        GetCurrentDirectoryA(MAX_PATH, cwd);
++        const size_t root = std::strlen(cwd);
++        if(_strnicmp(path, cwd, root) == 0 && (path[root] == '\\' || path[root] == '/'))
++            relative = path + root + 1;
++        else
++            return path;
++    }
++    static thread_local char resolved[MAX_PATH]{};
++    std::snprintf(resolved, MAX_PATH, "%s\\%s", data, relative);
++    for(char* cursor = resolved; *cursor; ++cursor)
++        if(*cursor == '/') *cursor = '\\';
++    return Re3CdFileExists(resolved) ? resolved : path;
++}
++
+ const char* CAbstractStreaming::GetCdStreamPath(const char* filepath_)
+ {
+     if(filepath_)   // If null it's our abstract cd
+@@ -298,7 +341,7 @@ const char* CAbstractStreaming::GetCdStreamPath(const char* filepath_)
+             }
+         }
+ 
+-        return filepath_;
++        return Re3ResolveCdPath(filepath_);
+     }
+ 
+     // It's abstract, ignore name but actually have a valid openable name
+diff --git a/modloader/src/plugins/gta3/std.stream/main.cpp b/modloader/src/plugins/gta3/std.stream/main.cpp
+index 02064e9..f1f6d29 100644
+--- a/modloader/src/plugins/gta3/std.stream/main.cpp
++++ b/modloader/src/plugins/gta3/std.stream/main.cpp
+@@ -263,6 +263,13 @@ int ThePlugin::GetBehaviour(modloader::file& file)
+         if(type == ResType::None)  // None of the supported types by this plugin
+             return MODLOADER_BEHAVIOUR_NO;
+         
++        // A loose basename must fit the native IMG directory entry, including NUL.
++        if (strlen(file.filename()) >= sizeof(DirectoryInfo{}.m_szFileName))
++        {
++            Log("Skipping world streaming for \"%s\": filename exceeds the 23-character IMG limit.", file.filedir());
++            return MODLOADER_BEHAVIOUR_NO;
++        }
++
+         // Check for forced player clothing items
+         auto inFolder = GetPathComponentBack<char>(file.filedir(), 2);             // the folder the file is inside
+         bool isPlayer = false;
+diff --git a/modloader/src/plugins/gta3/std.text/text.cpp b/modloader/src/plugins/gta3/std.text/text.cpp
+index 897e764..eddf9c5 100644
+--- a/modloader/src/plugins/gta3/std.text/text.cpp
++++ b/modloader/src/plugins/gta3/std.text/text.cpp
+@@ -9,6 +9,7 @@
+ #include <stdinc.hpp>
+ #include <modloader/gta3/fxt.hpp>
+ using namespace modloader;
++#include "NativeTextBridge.h"
+ 
+ static const uint64_t hash_mask   = 0x00000000FFFFFFFF;     // Mask for the hash on the behaviour
+ static const uint64_t is_fxt_mask = 0x0000000100000000;     // Mask for is_fxt on the behaviour
+@@ -22,6 +23,7 @@ class TextPlugin : public modloader::basic_plugin
+         modloader_re3_t* modloader_re3{};
+         modloader_reVC_t* modloader_reVC{};
+ 
++        Re3NativeTextBridge nativeText;
+         modloader::fxt_manager fxt;                     // FXT Files Manager
+ 
+         LoadFileDetour<0x6A0228> gxt_d1_gta3;           // CText::Load detour for GTA III
+@@ -84,6 +86,7 @@ bool TextPlugin::OnStartup()
+ {
+     if (loader->game_id == MODLOADER_GAME_RE3)
+     {
++        if(!nativeText.Start())return false;
+         text_plugin.modloader_re3 = (modloader_re3_t*)plugin_ptr->loader->FindSharedData("MODLOADER_RE3")->p;
+         text_plugin.modloader_re3->callback_table->RegisterAndGetGxtFile_Unsafe = +[](const char* filepath) {
+             return RegisterAndGetGxtFilePathRE(filepath);
+@@ -134,6 +137,7 @@ bool TextPlugin::OnStartup()
+  */
+ bool TextPlugin::OnShutdown()
+ {
++    if(modloader_re3 && !nativeText.Stop())return false;
+     return true;
+ }
+ 
+@@ -169,6 +173,7 @@ bool TextPlugin::InstallFile(const modloader::file& file)
+ {
+     if(file.behaviour & is_fxt_mask)    // Is FXT
+     {
++        if(modloader_re3)return nativeText.Install(file);
+         auto table = (uint32_t)(file.behaviour & hash_mask);
+ 
+         // Remove the previous table related to this FXT then load it again
+@@ -204,6 +209,7 @@ bool TextPlugin::UninstallFile(const modloader::file& file)
+ {
+     if(file.behaviour & is_fxt_mask)
+     {
++        if(modloader_re3)return nativeText.Uninstall(file);
+         // Simply remove it from the fxt manager table
+         this->fxt.remove_table(file.hash);
+         return true;
+@@ -211,8 +217,12 @@ bool TextPlugin::UninstallFile(const modloader::file& file)
+     else
+     {
+         //  Erase from our gxt map and reload the current gxt
+-        this->gxt.erase(file.hash);
+-        this->ReloadGXT();
++        auto current = this->gxt.find(file.hash);
++        if (current != this->gxt.end() && current->second == &file)
++        {
++            this->gxt.erase(current);
++            this->ReloadGXT();
++        }
+         return true;
+     }
+     return false;
+@@ -224,6 +234,18 @@ bool TextPlugin::UninstallFile(const modloader::file& file)
+  */
+ void TextPlugin::ReloadGXT()
+ {
++    // Native re3 uses callbacks; retail x86 addresses are invalid here.
++    if (modloader_re3 || modloader_reVC)
++    {
++        if (loader->has_game_started)
++        {
++            using Reload = void (*)();
++            auto reload = reinterpret_cast<Reload>(GetProcAddress(GetModuleHandleW(nullptr), "Re3ExtendedReloadText"));
++            if (reload) reload();
++            else Log("Native host does not expose text reload; restart to apply changed GXT.");
++        }
++        return;
++    }
+     if(loader->has_game_started)    // Only if game has started up...
+     {
+         injector::scoped_nop<10> nop_check;

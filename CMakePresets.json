@@ -1,0 +1,49 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "engine",
+      "displayName": "Native engine",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "architecture": "x64"
+    },
+    {
+      "name": "open-beta",
+      "displayName": "Open Beta player, loader and ASIs",
+      "inherits": "engine",
+      "cacheVariables": {
+        "RNC_WITH_LAUNCHER": "ON",
+        "RNC_BUILD_MODLOADER": "ON",
+        "RNC_BUILD_MODS": "ON"
+      }
+    },
+    {
+      "name": "open-beta-qa",
+      "displayName": "Open Beta with gameplay automation",
+      "inherits": "open-beta",
+      "cacheVariables": {
+        "RNC_QA": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "engine",
+      "configurePreset": "engine",
+      "configuration": "Release",
+      "jobs": 4
+    },
+    {
+      "name": "open-beta",
+      "configurePreset": "open-beta",
+      "configuration": "Release",
+      "jobs": 4
+    },
+    {
+      "name": "open-beta-qa",
+      "configurePreset": "open-beta-qa",
+      "configuration": "Release",
+      "jobs": 4
+    }
+  ]
+}

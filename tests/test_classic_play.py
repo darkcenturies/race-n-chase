@@ -21,7 +21,7 @@ class ClassicPlayTests(unittest.TestCase):
         self.assertNotIn('(IiiBeta() || BetaStory()) && Component("e3-fonts"', features)
 
     def test_only_the_shared_beta_preset_enables_the_hud(self):
-        preset = (ROOT / "profiles/Beta.ini").read_text()
+        preset = (ROOT / "mods/open_beta/profiles/Beta.ini").read_text()
         shared = preset.split("[Profiles.Beta.IncludeMods]")[1].split("[")[0].splitlines()
         self.assertIn("e3-hud", shared)
         self.assertEqual(preset.splitlines().count("e3-hud"), 1)
@@ -59,7 +59,7 @@ class ClassicPlayTests(unittest.TestCase):
         self.assertIn("!edition.IsClean && id == \"beta-pager\"", launcher)
 
     def test_beta_enables_longer_loading_and_cutscene_settings(self):
-        preset = (ROOT / "profiles/Beta.ini").read_text(encoding="utf-8")
+        preset = (ROOT / "mods/open_beta/profiles/Beta.ini").read_text(encoding="utf-8")
         self.assertIn("e3-loading-hold", preset.split("[Profiles.Beta.IncludeMods]")[1].split("[")[0])
         portable = (ROOT / "tools/collection/PortableBeta.cs").read_text(encoding="utf-8")
         self.assertIn("# loading-hold-v1", portable)

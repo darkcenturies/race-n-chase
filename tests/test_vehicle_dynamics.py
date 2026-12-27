@@ -33,7 +33,7 @@ class DynamicsTest(unittest.TestCase):
         from configparser import ConfigParser
         ini = ConfigParser()
         ini.optionxform = str
-        ini.read(ROOT / "modloader/Vehicle Dynamics/VehicleDynamics.ini")
+        ini.read(ROOT / "mods/open_beta/modloader/Vehicle Dynamics/VehicleDynamics.ini")
         settings = (ROOT / "tools/collection/VehicleSettings.inc").read_text()
         expected = {
             "Compatibility": "Handling DriverJolt SAMP",

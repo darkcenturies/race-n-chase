@@ -7,15 +7,15 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from standalone.build import LAUNCH, SOURCE, build, scan_staging, write_links
+from mods.open_beta.build import LAUNCH, SOURCE, build, scan_staging, write_links
 from tools.collection.build import scan_defender, verify_re3_release
-from verify import digest
+from tools.open_beta.verify import digest
 
 
 class SetupTests(unittest.TestCase):
     def test_package_reserve(self):
-        from standalone.build import check_space
-        with patch("standalone.build.shutil.disk_usage") as usage:
+        from mods.open_beta.build import check_space
+        with patch("mods.open_beta.build.shutil.disk_usage") as usage:
             usage.return_value.free = 50_000_000_000
             with self.assertRaisesRegex(ValueError, "Keep 100 GB"):
                 check_space(Path.cwd())
@@ -33,7 +33,7 @@ class SetupTests(unittest.TestCase):
             plugin = root / "modloader/Trainer/trainer-re3.dll"
             plugin.parent.mkdir(parents=True)
             plugin.write_bytes(b"fixture plugin")
-            with patch("standalone.build.scan_defender") as scan:
+            with patch("mods.open_beta.build.scan_defender") as scan:
                 snapshots = scan_staging(root, digest(player))
                 scan.assert_called_once_with(root)
                 self.assertEqual(snapshots["modloader/Trainer/trainer-re3.dll"], digest(plugin))
@@ -169,12 +169,12 @@ class StageTest {
                             "/reference:System.Xml.Linq.dll", "/reference:Microsoft.CSharp.dll",
                             "/reference:System.Windows.Forms.dll", "/reference:System.IO.Compression.dll",
                             "/main:StageTest", probe, SOURCE / "FirstLaunch.cs", SOURCE / "SetupGuard.cs",
-                            SOURCE / "RaceControl.cs", SOURCE.parent / "tools/collection/BetaAssets.cs"], cwd=root, check=True)
+                            SOURCE / "RaceControl.cs", SOURCE.parents[1] / "tools/collection/BetaAssets.cs"], cwd=root, check=True)
             subprocess.run([probe.with_suffix(".exe")], cwd=root, check=True, timeout=15)
 
     @unittest.skipUnless(os.name == "nt", "Windows shell and .NET profile host")
     def test_moved_links_and_game_process(self):
-        from standalone.additions import preset
+        from mods.open_beta.additions import preset
         from tools.collection.build import build_profile_library
         compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
         with tempfile.TemporaryDirectory() as temp:
@@ -267,7 +267,7 @@ class ProfileProbe {
             mods = root / "modloader"
             mods.mkdir()
             (root / "engine").mkdir(parents=True)
-            (root / "engine/Beta-defaults.ini").write_bytes(preset((SOURCE.parent / "profiles/Beta.ini").read_bytes()))
+            (root / "engine/Beta-defaults.ini").write_bytes(preset((SOURCE / "profiles/Beta.ini").read_bytes()))
             decoder = root / "engine/Flac.dll"
             decoder.write_bytes(b"inert")
             asi = root / "modloader.asi"

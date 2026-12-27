@@ -1,0 +1,354 @@
+"""Build the standalone private package from compiled Race'n'Chase and locked assets."""
+import argparse
+import base64
+import gzip
+import json
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+from tempfile import TemporaryDirectory
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile, ZIP_DEFLATED
+
+from .source import binaries, inputs
+from .plugins import PAYLOADS
+from . import additions, chinatown, pixel
+from tools.collection.build import check_player_hold, scan_defender, verify_re3_release, write_profile_shortcuts
+from tools.open_beta.verify import HERE, HOST, PRESET, digest, require
+from .recipes import Recipes, digest as sha
+
+SOURCE = Path(__file__).parent.resolve()
+HELD_TESTER = "7c11b4f279aeba6b7aa6d2ade5625a04d90ac3bb6322f37087cf8008892d65ca"
+HEADER = "bd569c910a7c465e481fd50af84e2871e81e2154e30ac510d98f953cc0d5a546"
+OMIT = {"concrt140.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll",
+        "msvcp140_atomic_wait.dll", "msvcp140_codecvt_ids.dll", "vccorlib140.dll",
+        "vcruntime140.dll", "vcruntime140_1.dll", "vcruntime140_threads.dll",
+        "ModLoaderMenu.dll"}
+GROUPS = json.loads((HERE / "components.json").read_bytes())
+GROUPS.update({label: [item["path"]] for label, item in additions.EXTRA.items()})
+# Native-only folder. The switch lives on the shared Mod Loader page.
+GROUPS["Skip Startup Videos"] = []
+GROUPS["Scenery LODs"] = []
+LAUNCH = {
+    "Demo.lnk": "--demo",
+    "GTA III Beta.lnk": "--story",
+}
+DATA = "engine/"
+
+
+def layout():
+    """Each menu switch owns one folder. Preserve subcomponents within that folder."""
+    routes = {}
+    for menu, parts in GROUPS.items():
+        name = menu.split(" / ")[-1]
+        for part in parts:
+            child = part.split("/")[-1] if len(parts) > 1 else ""
+            if "/Portland Final/" in part:
+                child = "Portland/" + child
+            if child == "GTA 2000 Mask Statue":
+                child = "Mask Statue"
+            routes[part + "/"] = "modloader/" + name + "/" + (child + "/" if child else "")
+    routes["profiles/GTA III Beta Story/claude/"] = "modloader/Beta Claude/Outfits/"
+    require(len(routes) == len(set(routes.values())), "Duplicate mod destination")
+    return routes
+
+
+def destination(name, routes):
+    if name == HOST:
+        return "re3.exe"
+    if name.startswith("runtime/"):
+        relative = name.removeprefix("runtime/").removeprefix("re3/")
+        if relative.startswith("modloader/.data/"):
+            return DATA + relative.removeprefix("modloader/.data/")
+        if relative.startswith("modloader/"):
+            return DATA + "defaults/" + Path(relative).name
+        if relative.endswith((".dll", ".exe", ".asi")):
+            require("/" not in relative and not relative.endswith(".exe"), "Unexpected program " + name)
+            return relative
+        return DATA + "resources/" + relative
+    if name.endswith("/collection-pack.xml"):
+        return DATA + "packs/" + name.split("/")[-2] + ".xml"
+    for origin, target in routes.items():
+        if name.startswith(origin):
+            rel = name[len(origin):].removeprefix("files/").replace("collection-live/", "live/")
+            rel = rel.replace("variants/GTA III Beta/", "variants/Beta/")
+            return target + rel
+    raise ValueError("Unassigned mod file " + name)
+
+
+def _registration(node, data):
+    """Keep declarations and validated mission operations in the engine layout."""
+    source, target = node.get("src"), node.get("path")
+    require(sha(data) == node.get("sha"), "Modified registration " + source)
+    if target.endswith("/story.xml"):
+        story = ET.fromstring(data)
+        require(story.tag == "story" and len(story) > 0, "Invalid mission changes")
+        payload = bytearray(b"SCM1")
+        for block in story:
+            require(block.tag == "block", "Unknown mission operation")
+            raw = base64.b64decode(block.text, validate=True)
+            expected = bytes.fromhex(block.get("sha256"))
+            require(raw and len(expected) == 32, "Invalid mission block")
+            payload.extend(struct.pack("<II", int(block.get("offset")), len(raw)))
+            payload.extend(expected)
+            payload.extend(raw)
+        node.tag = "metadata"
+        del node.attrib["src"]
+        node.text = base64.b64encode(payload).decode("ascii")
+        node.set("path", target[:-4] + ".scmpatch")
+        node.set("sha", sha(payload))
+        return
+    require(Path(target).name in {"mod.xml", "collection-pack.xml", "bundled-mods.xml", "original-files.xml"},
+            "Unclassified XML input " + source)
+    node.tag = "metadata"
+    del node.attrib["src"]
+    node.text = base64.b64encode(data).decode("ascii")
+
+
+def embed_registrations(root, manifest):
+    """Convert a previous layout in staging. Callers retire originals after publishing the new layout."""
+    converted = []
+    root = root.resolve()
+    for node in manifest.findall("file"):
+        if not node.get("src").lower().endswith(".xml"):
+            continue
+        path = (root / node.get("src")).resolve()
+        require(path.is_relative_to(root), "Registration outside package")
+        _registration(node, path.read_bytes())
+        converted.append(path)
+    return converted
+
+
+def stage(archive, base, root, work, compiled, player, extra, *, qa=False):
+    check_player_hold(player)
+    require(set(compiled) == set(binaries(Path())) | {PRESET}, "Incomplete source build")
+    require(set(compiled) - PAYLOADS.keys() <= set(archive.namelist()), "Source components missing from layout")
+    routes = layout()
+    recipes = Recipes(base, archive)
+    manifest = ET.Element("layout", player=player, target="qa" if qa else "player")
+    used = set()
+
+    def save(name, data):
+        require(name.casefold() not in used, "Duplicate file " + name)
+        used.add(name.casefold())
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+    for folder in routes.values():
+        (root / folder).mkdir(parents=True, exist_ok=True)
+    require(not set(extra).intersection(archive.namelist()), "Overlapping mod inputs")
+    for name in sorted([*archive.namelist(), *extra], key=lambda n: not n.startswith("runtime/")):
+        if name.endswith("/"):
+            if name.startswith("modloader/"):
+                ET.SubElement(manifest, "directory", path=name.rstrip("/"))
+            continue
+        if "/" not in name or name == PRESET or name.removeprefix("runtime/re3/") in OMIT:
+            continue
+        dest = destination(name, routes)
+        if name in compiled:
+            data = compiled[name].read_bytes()
+        elif name in extra:
+            data = extra[name]
+        else:
+            data = archive.read(name)
+        if not name.endswith((".exe", ".dll", ".asi", ".ini", ".xml")) and recipes.encode(name, name, data):
+            node = recipes.xml[-1]
+            recipes.publish(node, dest, save)
+            for track in node.iter("flac"):
+                audio = recipes.audio.pop(track.get("path"))
+                track.set("path", dest[:-3] + "flac")
+                save(track.get("path"), audio)
+            continue
+        if name != HOST:  # Never copy the running executable into the user cache.
+            node = ET.SubElement(manifest, "file", path=name, src=dest, sha=sha(data))
+            if dest.lower().endswith(".xml"):
+                _registration(node, data)
+                continue
+        save(dest, data)
+    for group in GROUPS:
+        ET.SubElement(manifest, "mod", name=group.split(" / ")[-1])
+    dynamics = "modloader/Vehicle Dynamics/VehicleDynamics.ini"
+    save(dynamics, (SOURCE / dynamics).read_bytes())
+    for path, component in PAYLOADS.items():
+        payload = compiled[path].read_bytes()
+        save(path, payload)
+        ET.SubElement(manifest, "native", path=path, id=component, sha=sha(payload))
+    save(DATA + "Beta-defaults.ini", additions.preset(compiled[PRESET].read_bytes()))
+    save("Read Me.txt", (SOURCE / "Read Me.txt").read_bytes())
+    save("race-n-chase.ini", (SOURCE / "race-n-chase.ini").read_bytes())
+    chinatown.restore(root, manifest)
+    chinatown.add_classic_recipes(recipes.xml, recipes.source)
+    recipes.write(work, save)
+    (work / "layout.gz").write_bytes(gzip.compress(ET.tostring(manifest, encoding="utf-8"), mtime=0))
+    print(len(recipes.xml.findall("file")), "reconstructed files", dict(recipes.counts), flush=True)
+
+
+def compile_support(root, work, header, notices):
+    require(digest(header) == HEADER, "Use the pinned dr_flac.h")
+    notice = header.read_text(encoding="utf-8").split("ALTERNATIVE 2 - MIT No Attribution")[-1].split("*/")[0]
+    require("Permission is hereby granted" in notice and len(notice) < 3000, "Missing dr_flac notice")
+    notices += (SOURCE / "additions-notices.txt").read_bytes()
+    (root / "credits.txt").write_bytes(notices + ("\r\n\r\ndr_flac (MIT No Attribution)\r\n" + notice).encode())
+    vswhere = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
+    vs = subprocess.check_output([vswhere, "-latest", "-products", "*", "-property", "installationPath"],
+                                 text=True).strip()
+    vc = Path(vs) / "VC/Auxiliary/Build/vcvars64.bat"
+    shutil.copyfile(SOURCE / "BetaFlac.cpp", work / "BetaFlac.cpp")
+    shutil.copyfile(header, work / "dr_flac.h")
+    subprocess.run('call "' + str(vc) + '" >nul && cl /nologo /O2 /MT /LD BetaFlac.cpp /Fe:Flac.dll',
+                   cwd=work, shell=True, check=True)
+    shutil.copyfile(work / "Flac.dll", root / DATA / "Flac.dll")
+    layout_file = work / "layout.gz"
+    metadata = ET.fromstring(gzip.decompress(layout_file.read_bytes()))
+    metadata.set("decoder", digest(root / DATA / "Flac.dll"))
+    layout_file.write_bytes(gzip.compress(ET.tostring(metadata, encoding="utf-8"), mtime=0))
+    shutil.copyfile(layout_file, root / DATA / "layout.gz")
+    shutil.copyfile(work / "recipes.gz", root / DATA / "recipes.gz")
+    write_links(root)
+
+
+def write_links(root):
+    with TemporaryDirectory(dir=root.anchor, prefix=".rnc-") as directory:
+        folder = Path(directory)
+        write_profile_shortcuts(folder, LAUNCH, portable_target="re3.exe")
+        for name in LAUNCH:
+            shutil.move(folder / name, root / name)
+
+
+def verify_tree(root, player):
+    check_player_hold(player)
+    require({p.name for p in root.iterdir()} == set(LAUNCH) | {
+                "Read Me.txt", "credits.txt", "re3.exe", "engine", "modloader", "modloader.asi",
+                "OpenAL32.dll", "libmpg123-0.dll", "race-n-chase.ini",
+                "cleo_redux64.asi", "cleo", "bass64.dll", "re3.pdb"},
+            "Unexpected standalone root")
+    require(list(root.rglob("*.exe")) == [root / "re3.exe"], "Unexpected additional executable")
+    visible = {p.name for p in (root / "modloader").iterdir() if p.is_dir()}
+    require(visible == {k.split(" / ")[-1] for k in GROUPS} | {"Vehicle Dynamics", "PixelGFX"}, "Mod folders differ from switches")
+    check_mod_files(f.relative_to(root).as_posix() for f in root.rglob("*") if f.is_file())
+    require(digest(root / "re3.exe") == player, "Game changed")
+    require(not any(p.name.lower() in OMIT for p in root.rglob("*.dll")), "Unused runtime dependency")
+    for name, args in LAUNCH.items():
+        raw = (root / name).read_bytes()
+        require(int.from_bytes(raw[20:24], "little") == 0xA9, name)
+        offset = 78 + int.from_bytes(raw[76:78], "little")
+        for value in (r".\re3.exe", args):
+            field = len(value).to_bytes(2, "little") + value.encode("utf-16le")
+            require(raw.startswith(field, offset), name)
+            offset += len(field)
+        require(raw[offset:] == bytes(4), name)
+
+
+def check_mod_files(names):
+    # A registration or README by itself is never an implementation.
+    names = set(names)
+    require(not any(n.lower().endswith((".patch", ".scmpatch")) or
+                    n.lower().startswith("modloader/.data/") for n in names), "Legacy package file")
+    require(not any(n.lower().endswith(".xml") for n in names), "Unexpected standalone XML file")
+    require("modloader/Vehicle Dynamics/VehicleDynamics.ini" in names, "Missing Vehicle Dynamics settings")
+    for path in PAYLOADS:
+        require(path in names, "Missing native mod " + path)
+    content = {n.split("/")[1] for n in names if n.startswith("modloader/") and n.count("/") >= 2
+               and Path(n).suffix.lower() not in {".xml", ".txt", ".md", ".ini"}}
+    for group in GROUPS:
+        require(group.split(" / ")[-1] in content, "Missing mod implementation " + group)
+    members = {n.split("/")[1] for n in names if n.startswith("modloader/") and n.count("/") >= 2}
+    require(members == {k.split(" / ")[-1] for k in GROUPS} | {"Vehicle Dynamics", "PixelGFX"}, "Missing or unexpected archived mod folder")
+
+
+def scan_staging(root, player):
+    """Bind the entire staged tree to the bytes checked before creating the ZIP."""
+    check_player_hold(player)
+
+    def snapshot():
+        return {f.relative_to(root).as_posix(): digest(f) for f in root.rglob("*") if f.is_file()}
+
+    files = snapshot()
+    require(files.get("re3.exe") == player, "Staged engine changed")
+    for name, value in files.items():
+        if name.lower().endswith((".exe", ".dll", ".asi", ".cleo", ".val")):
+            check_player_hold(value)
+    scan_defender(root)
+    require(snapshot() == files, "Staged files changed during Defender scan")
+    return files
+
+
+def check_space(parent, reserve_gb=100):
+    require(type(reserve_gb) is int and reserve_gb >= 20, "Reserve at least 20 GB")
+    require(shutil.disk_usage(parent).free > (reserve_gb + 4) * 1_000_000_000,
+            f"Keep {reserve_gb} GB free plus 4 GB for staging")
+
+
+def build(pair, base, header, root, output, source_work=None, collection=None, pixel_module=None,
+          *, reserve_gb=100, qa=False):
+    if source_work is None:
+        # Legacy tester-only invocations remain blocked before any file access.
+        check_player_hold(HELD_TESTER)
+        raise ValueError("A fresh source build is required")
+    require(not output.with_suffix(".zip.sha256").exists() and not output.with_suffix(".manifest.json").exists(),
+            "Choose a fresh manifest and checksum name")
+    require(collection is not None, "Supply the local Collection assets")
+    from . import redux
+    require(not qa or output.name == "qa.zip", "QA builds require the scratch name qa.zip")
+    compiled, player = inputs(source_work, pair, target="qa" if qa else "player")
+    redux.fetch(source_work / "cache")
+    require(digest(source_work / "source/engine/src/modelinfo/BetaTitle.inc") ==
+            "1bca639edf8cec4a77fde3d30d3514324c9f04c2d003fa47f782a2bb57643b77",
+            "Rebuild with the locked magazine artwork")
+    extra = additions.files(collection)
+    require(not root.exists() and not output.exists() and output.suffix == ".zip", "Use new output paths")
+    require(not output.is_relative_to(root) and not root.is_relative_to(base) and not output.is_relative_to(base),
+            "Keep builds outside game data")
+    check_space(root.parent, reserve_gb)
+    root.mkdir()
+    with TemporaryDirectory(dir=root.parent) as temp, ZipFile(pair) as archive:
+        work = Path(temp)
+        stage(archive, base, root, work, compiled, player, extra, qa=qa)
+        layout_file = work / "layout.gz"
+        manifest = ET.fromstring(gzip.decompress(layout_file.read_bytes()))
+        pixel.add(root, manifest, collection, pixel_module)
+        runtime = redux.stage(root, source_work)
+        manifest.set("symbols", runtime["re3.pdb"])
+        layout_file.write_bytes(gzip.compress(ET.tostring(manifest, encoding="utf-8"), mtime=0))
+        compile_support(root, work, header, archive.read("credits.txt"))
+    verify_tree(root, player)
+    verify_re3_release(root / "re3.exe", player)
+    verify_re3_release(root / DATA / "Flac.dll", digest(root / DATA / "Flac.dll"))
+    # The download carries its own per-file inventory. Its digest is published
+    # with the release notes, so update checks need no extra download.
+    inventory = {f.relative_to(root).as_posix(): digest(f) for f in root.rglob("*") if f.is_file()}
+    with (root / DATA / "manifest.json").open("x", encoding="utf-8", newline="\n") as f:
+        json.dump(inventory, f, sort_keys=True, indent=2)
+    files = scan_staging(root, player)
+    require(inventory == {k:v for k,v in files.items() if k != DATA + "manifest.json"},
+            "Staging changed after writing the package inventory")
+    with ZipFile(output, "x", ZIP_DEFLATED, compresslevel=5) as z:
+        for name in sorted(files):
+            z.write(root / name, name)
+    with ZipFile(output) as z:
+        check_mod_files(z.namelist())
+        require(len(files) == len(z.infolist()) and all(sha(z.read(k)) == v for k,v in files.items()), "ZIP mismatch")
+    with output.with_suffix(".zip.sha256").open("x", encoding="ascii") as f:
+        f.write(digest(output) + "  " + output.name + "\n")
+    with output.with_suffix(".manifest.json").open("x", encoding="utf8") as f:
+        json.dump(files, f, indent=2, sort_keys=True)
+    print(len(files), "files", output.stat().st_size, "bytes", digest(output))
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    for key in ("pair", "base", "header", "root", "output"):
+        cli.add_argument(key, type=Path)
+    cli.add_argument("--source-work", type=Path)
+    cli.add_argument("--collection", type=Path)
+    cli.add_argument("--pixel-module", type=Path)
+    cli.add_argument("--reserve-gb", type=int, default=100,
+                     help="Free space to retain beyond 4 GB staging space (default 100, minimum 20)")
+    cli.add_argument("--qa", action="store_true")
+    args = vars(cli.parse_args())
+    qa = args.pop("qa")
+    reserve = args.pop("reserve_gb")
+    build(**{k: p.resolve() if p else None for k, p in args.items()}, reserve_gb=reserve, qa=qa)

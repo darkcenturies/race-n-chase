@@ -13,7 +13,7 @@ outside the checkout. Use a short path. With both repositories on clean fetched 
 run the following in PowerShell with a GitHub account that administers this private repository.
 
 ```powershell
-./standalone/run_candidate.ps1 -Config $config -Runner $runner
+./mods/open_beta/run_candidate.ps1 -Config $config -Runner $runner
 ```
 
 This provisions a [just-in-time runner](https://docs.github.com/en/rest/actions/self-hosted-runners),
@@ -36,7 +36,6 @@ Keep it private. Do not add saves, personal settings or game files to GitHub.
 | cache | Dedicated source cache including title.ppm and pinned dependencies |
 | zip | Locked 1.0 asset archive |
 | header | Pinned dr_flac.h |
-| effects | Reviewed effects.txd |
 | collection | Collection input root with the approved mod assets and shared PixelGFX configuration |
 | pixel | Paired PixelGFX module |
 | dxvk | Reviewed DXVK 3.1.1 x64 d3d9.dll for verification only |
@@ -50,7 +49,7 @@ cache files and records their hashes before gameplay.
 Run the identical builder locally with a fresh external output path if needed.
 
 ```powershell
-python -B -m standalone.candidate --config $config --output $output
+python -B -m mods.open_beta.candidate --config $config --output $output
 ```
 
 ## Acceptance and distribution

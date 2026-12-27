@@ -1,6 +1,23 @@
 # Race'n'Chase
 
-**Race'n'Chase** is a Windows x64 modding framework for classic *Grand Theft Auto III*. It combines [Hezkore’s re3][hez] and [x87’s GTA Extended][extended]. Double-click **re3.exe** to play the base game. A fresh install starts with all mods off. To try PixelGFX, turn MSAA off first, then enable PixelGFX under **Options → Mod Loader → Modifications**.
+**Race'n'Chase** is a Windows x64 modding framework for classic *Grand Theft Auto III*. It combines [Hezkore’s re3][hez] and [x87’s GTA Extended][extended].
+
+## Build the engine
+
+On Windows with Visual Studio C++ x64, a Windows SDK, CMake 3.21+ and Git on PATH, run
+
+```powershell
+cmake -S . -B build -A x64
+cmake --build build --config Release --parallel 4
+```
+
+The native player and its two audio DLLs are in **build/engine/src/Release**. Compilation needs no Python, .NET launcher, mods or game files. To play, use a separate copy of your own supported GTA III PC installation. See [building and running](docs/BUILDING.md) for dependencies and the optional Mod Loader.
+
+[Open Beta](mods/open_beta) is a separate pack. Its player, profiles and optional ASIs have their own [build preset](CMakePresets.json). The [updater](updater) and [packaging tools](tools/open_beta) are independent of the engine build.
+
+## Playing the packaged release
+
+Double-click **re3.exe** to play the base game. A fresh install starts with all mods off. To try PixelGFX, turn MSAA off first, then enable PixelGFX under **Options → Mod Loader → Modifications**.
 
 The first phase of our rollout pairs Race'n'Chase with the **Open Beta** modpack. We plan to follow it with **Open Alpha** and **expansions for GTA III**, all built on the same framework.
 
@@ -54,7 +71,7 @@ Run the same command to use or change the preset. Each named preset starts with 
 
 ## Changes from retail GTA III
 
-The **Engine** rows cover Race'n'Chase. The remaining rows cover **Open Beta**, with **53 switches** in the standalone build. These include the [original 35 switches and their 128 components and variants](docs/COMPONENTS.md) and [18 additional mods](standalone/additions.json).
+The **Engine** rows cover Race'n'Chase. The remaining rows cover **Open Beta**, with **53 switches** in the standalone build. These include the [original 35 switches and their 128 components and variants](docs/COMPONENTS.md) and [18 additional mods](mods/open_beta/additions.json).
 
 **†** marks further changes in the [Collection source][collection] outside this standalone build.
 

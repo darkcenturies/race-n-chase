@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo
 
-from standalone import patch as builder
+from mods.open_beta import patch as builder
 
 
 BUILDING = "modloader/City & Roads/Chinatown Brick Corner/chinabuilds07.dff"

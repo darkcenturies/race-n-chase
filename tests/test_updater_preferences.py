@@ -46,7 +46,7 @@ class UpdaterPreferencesTests(unittest.TestCase):
         cls.folder = Path(temp.name)
         cls.app = cls.folder / "preferences-probe.exe"
         (cls.folder / "Probe.cs").write_text(CLI, encoding="utf-8")
-        src = ROOT / "standalone/updater"
+        src = ROOT / "updater"
         subprocess.run([CSC, "/nologo", "/target:exe", "/platform:x64", "/langversion:5",
                         "/r:System.IO.Compression.dll", "/r:System.IO.Compression.FileSystem.dll",
                         "/r:System.Web.Extensions.dll", "/r:System.Xml.Linq.dll",

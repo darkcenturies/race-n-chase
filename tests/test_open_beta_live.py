@@ -525,9 +525,9 @@ class LiveProfileTest(unittest.TestCase):
             inputs = []
             if os.environ.get("OPEN_BETA_ROOT"):
                 content = Path(os.environ["OPEN_BETA_ROOT"]).resolve()
-                defaults = SOURCE.parents[1] / "profiles/Beta.ini"
+                defaults = SOURCE.parents[1] / "mods/open_beta/profiles/Beta.ini"
                 if os.environ.get("OPEN_BETA_COMPLETE"):
-                    from standalone.additions import preset
+                    from mods.open_beta.additions import preset
                     expanded = root / "complete.ini"
                     expanded.write_bytes(preset(defaults.read_bytes()))
                     dynamics = content / "modloader/Vehicle Dynamics/VehicleDynamics.ini"

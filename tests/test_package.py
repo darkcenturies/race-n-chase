@@ -9,16 +9,16 @@ from pathlib import Path
 import unittest
 from xml.etree import ElementTree
 
-from package import candidate_preset
-from shortcuts import BASE, ICON, LINKS, SETUP, create_links
-from verify import HERE, HOST, ICON_SOURCE, verify_link
+from tools.open_beta.package import candidate_preset
+from tools.open_beta.shortcuts import BASE, ICON, LINKS, SETUP, create_links
+from tools.open_beta.verify import HERE, HOST, ICON_SOURCE, verify_link
 
 
 class PackageTests(unittest.TestCase):
     def test_registered_mods_and_credits(self):
         manifest = json.loads((HERE / "manifest.json").read_bytes())
-        root = HERE.parent
-        for path in [*root.glob("modloader/**/*.xml"), root / "docs/credits.txt"]:
+        root = HERE.parent / "mods/open_beta"
+        for path in [*root.glob("modloader/**/*.xml"), HERE.parent / "docs/credits.txt"]:
             key = path.relative_to(root).as_posix() if path.name != "credits.txt" else path.name
             self.assertEqual(sha256(path.read_bytes()).hexdigest(), manifest[key], key)
             if path.suffix == ".xml":
@@ -62,7 +62,7 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(listed, 128)
 
     def test_player_guides_cover_shared_slots_and_presets(self):
-        for path in ("README.md", "standalone/Read Me.txt"):
+        for path in ("README.md", "mods/open_beta/Read Me.txt"):
             guide = (HERE.parent / path).read_text(encoding="utf-8")
             for term in ("[Mods]", "[Preset.City Lights]", 're3.exe --preset "City Lights"',
                          "race-n-chase.ini", "empty slot",
@@ -106,7 +106,7 @@ class PackageTests(unittest.TestCase):
             candidate_preset(start + rest)
 
     def test_shared_preset(self):
-        preset = (HERE.parent / "profiles/Beta.ini").read_text()
+        preset = (HERE.parent / "mods/open_beta/profiles/Beta.ini").read_text()
         self.assertNotIn("[Profiles.Demo.", preset)
         self.assertNotIn("iii-beta-demo", preset)
         self.assertEqual(preset.count("extended-manual-reload"), 1)

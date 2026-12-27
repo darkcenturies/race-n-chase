@@ -1,0 +1,66 @@
+#pragma once
+#include <cmath>
+#include "CollectionFeatures.h"
+#include "RncPlugin.h"
+
+// No permanent world or save state. The live menu publishes the active IDs.
+namespace BetaPress {
+inline bool Enabled(const char *id)
+{
+#ifdef INTEGRATED_BETA
+    return CollectionFeatures::LinkedBeta() && CollectionFeatures::Component(id, false) && RncPlugin::available(id);
+#else
+    return (CollectionFeatures::IiiBeta() || CollectionFeatures::BetaStory()) &&
+        CollectionFeatures::Component(id, false);
+#endif
+}
+inline bool Doors() { return Enabled("beta-door-cover"); }
+inline bool Heads() { return Enabled("beta-detached-heads"); }
+inline bool Blood() { return Enabled("beta-impact-blood"); }
+inline bool Blast() { return Enabled("beta-blast-light"); }
+inline bool Walk() { return Enabled("beta-player-walk"); }
+// SetRealMoveAnim classifies exactly 1.0 as a run. Keep analogue
+// deflections below the walk threshold and the existing acceleration.
+inline float WalkTarget(float speed, bool held)
+{
+    if(!held)return speed;
+    static auto walk=RncPlugin::resolve<float(*)(float,bool)>("PlayerWalk","WalkTarget");
+    return walk ? walk(speed,held) : speed;
+}
+inline bool Recoil() { return Enabled("beta-shot-kick"); }
+
+inline bool Eligible(float speed2, float forward, float distance2)
+{
+    static auto eligible=RncPlugin::resolve<bool(*)(float,float,float)>("PoliceDoorCover","Eligible");
+    return eligible && eligible(speed2,forward,distance2);
+}
+
+struct Kick {
+    unsigned when = 0;
+    bool active = false;
+    float sample(unsigned now) const {
+        static auto sample=RncPlugin::resolve<float(*)(unsigned)>("WeaponRecoil","Sample");
+        return active && sample ? sample(now-when) : 0.f;
+    }
+    void fire(unsigned now) { when = now; active = true; }
+};
+inline Kick kick;
+struct Flash {
+    float x,y,z,strength;
+};
+inline Flash flashes[4];
+inline unsigned count;
+inline void submit(float x,float y,float z,float strength)
+{
+    if(strength <= 0) return;
+    unsigned i = count;
+    if(count < 4) ++count;
+    else {
+        i=0;
+        for(unsigned j=1;j<4;++j)
+            if(flashes[j].strength < flashes[i].strength) i=j;
+        if(strength <= flashes[i].strength) return;
+    }
+    flashes[i]={x,y,z,strength};
+}
+}

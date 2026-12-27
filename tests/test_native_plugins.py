@@ -6,7 +6,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 
-from standalone.plugins import MODULES, PAYLOADS, SOURCE
+from mods.open_beta.plugins import MODULES, PAYLOADS, SOURCE
 from tools.collection.build import scan_defender
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,6 +19,13 @@ class NativePlugins(unittest.TestCase):
             self.assertRegex(stem, r"^[A-Za-z][A-Za-z0-9]+$")
             self.assertEqual(PAYLOADS[f"modloader/{folder}/{stem}.asi"], component)
             self.assertTrue((SOURCE / (stem + ".cpp")).is_file())
+
+    def test_native_registry_matches_the_pack(self):
+        # The bare engine must compile without reading the pack manifests.
+        expected = [f'    {{"{stem}", "{component}", L"modloader/{folder}/{stem}.asi"}},'
+                    for stem, (folder, component) in MODULES.items()]
+        registry = ROOT / "src/engine/RncPlugins.inc"
+        self.assertEqual(registry.read_text(encoding="utf-8").splitlines(), expected)
 
     @unittest.skipUnless(os.name == "nt", "MSVC x64")
     def test_modules_are_the_providers(self):
@@ -36,7 +43,7 @@ class NativePlugins(unittest.TestCase):
             paths = {}
             rows = []
             build = [f'call "{setup}" >nul']
-            compile_flags = f'cl /nologo /std:c++17 /EHsc /MT /I"{SOURCE}" /I"{ROOT}/tools/collection"'
+            compile_flags = f'cl /nologo /std:c++17 /EHsc /MT /I"{SOURCE}" /I"{ROOT}/src/modloader/api" /I"{ROOT}/tools/collection"'
             build.append(compile_flags + f' "{ROOT}/tests/SceneryRoof.cpp" /Fe:roofs.exe')
             for module in ("ManualReload", "BetaHud", "SkipStartupVideos"):
                 label, component = MODULES[module]
@@ -47,7 +54,7 @@ class NativePlugins(unittest.TestCase):
                 build.append(compile_flags + f' /LD /DRNC_PLUGIN_NAME=\\"{module}\\" '
                              f'"{SOURCE}/{module}.cpp" /Fe:"{dest}"')
             (folder / "RncPlugins.inc").write_text("\n".join(rows))
-            shutil.copyfile(SOURCE / "RncPlugin.cpp", folder / "RncPlugin.cpp")
+            shutil.copyfile(ROOT / "src/modloader/api/RncPlugin.cpp", folder / "RncPlugin.cpp")
             build.append(compile_flags + f' RncPlugin.cpp "{ROOT}/tests/NativePlugins.cpp" /Fe:probe.exe')
             subprocess.run(" && ".join(build), cwd=work, shell=True, check=True, creationflags=flags)
             scan_defender(folder)

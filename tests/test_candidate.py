@@ -2,12 +2,12 @@ import os
 import json
 from pathlib import Path
 import subprocess
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
 
-import prepare
-from standalone import candidate
+from mods.open_beta import candidate
 from tools.collection.build import check_player_hold
 
 
@@ -74,6 +74,7 @@ class Probe {
                 with self.assertRaisesRegex(ValueError, "Unverified cache input"):
                     candidate.stage_cache(source, source / "retry")
 
+    @unittest.skipUnless(shutil.which("cmake"), "CMake required for SDK validation")
     def test_compiler_include_directory_contains_only_verified_headers(self):
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp)
@@ -82,17 +83,25 @@ class Probe {
             for name in ("metahost.h", "mscoree.h"):
                 path = source / name
                 path.write_bytes(name.encode())
-                pins[name] = {"sha256": candidate.digest(path)}
+                pins[name] = {"sha256": candidate.digest(path), "url": "file:///unused"}
             (source / "unrelated.h").write_bytes(b"unexpected")
-            with patch.object(prepare.json, "loads", return_value=pins):
-                prepare.stage_netfx(source, target)
-                self.assertEqual({p.name: {"sha256": candidate.digest(p)}
-                                  for p in target.iterdir()}, pins)
-                with self.assertRaises(FileExistsError):
-                    prepare.stage_netfx(source, target)
-                (source / "mscoree.h").write_bytes(b"changed")
-                with self.assertRaisesRegex(ValueError, "Unexpected SDK header"):
-                    prepare.stage_netfx(source, source / "retry")
+            script = source / "headers.cmake"
+            script.write_text(
+                'cmake_minimum_required(VERSION 3.21)\n'
+                f'include("{candidate.ROOT.as_posix()}/dependencies/Fetch.cmake")\n'
+                f'set(pins [=[{json.dumps(pins)}]=])\n'
+                f'set(RNC_CACHE_DIR "{source.as_posix()}")\n'
+                f'rnc_stage_netfx("{target.as_posix()}")\n', encoding="utf-8")
+            cmd = ["cmake", "-P", script]
+            subprocess.run(cmd, check=True)
+            subprocess.run(cmd, check=True)  # Incremental configure.
+            self.assertEqual({p.name: candidate.digest(p) for p in target.iterdir()},
+                             {name: pin["sha256"] for name, pin in pins.items()})
+            (target / "unrelated.h").touch()
+            self.assertIn(b"Unexpected files", subprocess.run(cmd, capture_output=True).stderr)
+            (target / "unrelated.h").unlink()
+            (source / "mscoree.h").write_bytes(b"changed")
+            self.assertIn(b"SHA-256 mismatch", subprocess.run(cmd, capture_output=True).stderr)
 
     def test_evidence_survives_scratch_cleanup_without_binaries(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, LOCALAPPDATA=temp):

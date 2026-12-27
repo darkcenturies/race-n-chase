@@ -218,7 +218,7 @@ namespace GtaCollection
         delegate int WindowCommand(int action);
         static WindowCommand window;
         static int lastPump;
-        // Keep this order in sync with standalone/StartupProgress.inc.
+        // Keep this order in sync with mods/open_beta/StartupProgress.inc.
         internal enum Step { Library, Assets, Profile, Mods, Settings, Scripts, Graphics }
         static int lastStatus = -1;
 

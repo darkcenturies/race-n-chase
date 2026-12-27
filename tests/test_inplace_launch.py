@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class InPlaceLaunchTests(unittest.TestCase):
     def test_global_control_ini_has_banner_features_and_cutscenes(self):
-        text = (ROOT / "standalone/race-n-chase.ini").read_text(encoding="utf-8")
+        text = (ROOT / "mods/open_beta/race-n-chase.ini").read_text(encoding="utf-8")
         self.assertIn("Race'n'Chase", text)
         self.assertIn("[Game]", text)
         self.assertIn("DataPath=", text)
@@ -88,7 +88,7 @@ class InPlaceLaunchTests(unittest.TestCase):
         title = (ROOT / "src/mod_api/CampaignGameplayHost.cpp").read_text(encoding="utf-8")
         self.assertIn("Race'n'Chase", title)
         self.assertNotIn("re3 Extended", title)
-        launch = (ROOT / "standalone/FirstLaunch.cs").read_text(encoding="utf-8")
+        launch = (ROOT / "mods/open_beta/FirstLaunch.cs").read_text(encoding="utf-8")
         self.assertIn('RaceControl.Write(Root, "Game", "DataPath", original)', launch)
         self.assertNotIn("re3betamod.ini", launch)
 

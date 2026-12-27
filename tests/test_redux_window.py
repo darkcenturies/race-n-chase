@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from standalone import redux
+from mods.open_beta import redux
 
 
 WIN_CPP = """LRESULT CALLBACK

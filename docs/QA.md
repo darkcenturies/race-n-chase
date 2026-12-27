@@ -5,7 +5,7 @@
 Use the private x64 QA target on Windows with Python 3.11+, pywin32 and psutil. Run from the matching source tree on a disposable extraction with a separate original PC game directory. Keep the same cache and mod selections across rounds.
 
 ```powershell
-python -B -m standalone.verify_startup --root $folder --game $game --runs 3 --diagnostic --report $report
+python -B -m mods.open_beta.verify_startup --root $folder --game $game --runs 3 --diagnostic --report $report
 if ($LASTEXITCODE -ne 0) { throw "Startup gate failed" }
 ```
 
@@ -15,7 +15,7 @@ Time from immediately before process creation through presentation of the first 
 
 Test direct launch and every packaged shortcut. Keep one initial setup pass per profile and at least three measured rounds in rotation. All runs must reach the interactive menu and verified gameplay. Archive every sample. The optional FulGer and one-second comparisons are diagnostic only.
 
-The private build uses a fresh extraction. After startup testing it runs `python -B -m standalone.verify_slots --root $folder --game $game --report $slots` with the reviewed DXVK translator in the test copy. Use empty Story slots only. The hidden controller skips objectives by running the first three Luigi success routines in the PC script. It checks refusal during the opening streamed mission, saves outside the mission, exits, then loads each slot in another process through the load screen. It compares money, last mission, completed count and slot hashes. This covers early Story persistence. Manual interaction, full campaign progression, other profiles and legacy saves need separate coverage.
+The private build uses a fresh extraction. After startup testing it runs `python -B -m mods.open_beta.verify_slots --root $folder --game $game --report $slots` with the reviewed DXVK translator in the test copy. Use empty Story slots only. The hidden controller skips objectives by running the first three Luigi success routines in the PC script. It checks refusal during the opening streamed mission, saves outside the mission, exits, then loads each slot in another process through the load screen. It compares money, last mission, completed count and slot hashes. This covers early Story persistence. Manual interaction, full campaign progression, other profiles and legacy saves need separate coverage.
 
 On install or first import the launcher verifies the original files and generated data. During repeat launches it checks file identity, size, timestamps and recipe identity. Replacing a file or changing its contents must force validation, even when its size and written time are restored. An unchanged hard link made by the game must not force another content read. Test these cases with `python -B -m unittest discover -s tests -p test_asset_receipts.py`. Executable providers still undergo independent integrity checks.
 
@@ -39,7 +39,7 @@ Use the [isolated verification procedure](BUILDING.md#campaign-smoke-test) in St
 1. **Early press** — Set `RNC_VERIFY_EARLY_CROSS=1`, `STORY_SKIP_CHECK=1` and `STORY_SKIP_EARLY=1`. The hidden controller taps Cross once during flyby setup and Space once at the first script lock. The old code missed both. The fixed player finished the native scene on tick 4 and returned control in 245 ms after Space.
 2. **Disabled** — Repeat with Scene Skip off. Native skip still works. The scripted scene played through in 9,787 ms, without acceleration.
 3. **Late press** — Enable Scene Skip and keep only `STORY_SKIP_CHECK=1` from the three flags. The delayed Cross press returned control in 144 ms. These timings describe one PC. The input harness does not test physical devices.
-4. **Transition** — Clear all three flags. Set `BETA_BORDER_CHECK=1` and `RNC_VERIFY_SCENES=1`. The first allows a longer view before the ordinary intro skip. The second records up to 300 pre-present samples as a concatenated PPM stream and a CSV of times, camera positions and game state. Allow 1 GB per run at 720p. Run `python -B standalone/verify_scenes.py early disabled late transition` with the four report directories in that order. Inspect the returned frame pair and the following camera movement.
+4. **Transition** — Clear all three flags. Set `BETA_BORDER_CHECK=1` and `RNC_VERIFY_SCENES=1`. The first allows a longer view before the ordinary intro skip. The second records up to 300 pre-present samples as a concatenated PPM stream and a CSV of times, camera positions and game state. Allow 1 GB per run at 720p. Run `python -B mods/open_beta/verify_scenes.py early disabled late transition` with the four report directories in that order. Inspect the returned frame pair and the following camera movement.
 
 At the same camera position on frames 156 and 157, the centre 640 × 230 pixels changed by a mean absolute 24.49 levels per RGB channel before the fix and 2.97 after it. The same measurement was 3.15 with cutscene blur off and 2.92 with stop motion on. Measurements used decoded 10 fps verification clips and an 8-bit scale. Moving props and compression affect the result. Inspect the actual camera pan for trails as well. The comparison build used the earlier engine with the same recording and input probes. Other fire changes landed between builds.
 

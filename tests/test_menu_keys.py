@@ -3,7 +3,7 @@ import re
 import tempfile
 import unittest
 
-from standalone import menu_keys
+from mods.open_beta import menu_keys
 
 
 FONT = """#include "CollectionControllerArt.h"

@@ -1,6 +1,6 @@
 # Vehicle Dynamics
 
-Enable **Vehicle Dynamics** in **Options → Mod Loader → Modifications**. It starts off. Quit normally to save the selection. Edit [VehicleDynamics.ini](../modloader/Vehicle%20Dynamics/VehicleDynamics.ini) and restart to change individual effects or override a model by its IDE name. Use `off` to leave a car on its original behavior.
+Enable **Vehicle Dynamics** in **Options → Mod Loader → Modifications**. It starts off. Quit normally to save the selection. Edit [VehicleDynamics.ini](../mods/open_beta/modloader/Vehicle%20Dynamics/VehicleDynamics.ini) and restart to change individual effects or override a model by its IDE name. Use `off` to leave a car on its original behavior.
 
 - **EngineCrank** delays power when the player enters a car with its engine off. A healthy sports car takes 675–975 ms, an ordinary sedan 825–1,245 ms and a vehicle of mass 3,000 or more 1,650–2,730 ms. Damage can extend the wait to 3,800 ms.
 - **ProgressiveLaunch** eases forward throttle at low speed. The initial fraction depends on the class. Brake and handbrake input bypass this ramp.

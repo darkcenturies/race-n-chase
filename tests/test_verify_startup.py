@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from standalone.verify_startup import LIMIT_NS, Window, _args, shipped_profiles, verify_startup
+from mods.open_beta.verify_startup import LIMIT_NS, Window, _args, shipped_profiles, verify_startup
 
 
 class StartupTest(unittest.TestCase):
@@ -72,7 +72,7 @@ class StartupTest(unittest.TestCase):
                       ticks + 12 * self.frequency, self.frequency)
 
     def verify(self, profiles=None, runs=2):
-        with patch("standalone.verify_startup.time.time_ns", return_value=1) as self.clock, redirect_stdout(StringIO()):
+        with patch("mods.open_beta.verify_startup.time.time_ns", return_value=1) as self.clock, redirect_stdout(StringIO()):
             return verify_startup(self.root, self.profiles if profiles is None else profiles, runs, self.launch,
                                   fulger_ns=self.fulger_ns)
 
@@ -158,5 +158,5 @@ class StartupTest(unittest.TestCase):
         self.assertTrue(self.verify(("preset:Story", "preset:Demo"))["passed"])
 
     def test_gate_includes_direct_and_all_packaged_profiles(self):
-        from standalone.build import LAUNCH
+        from mods.open_beta.build import LAUNCH
         self.assertEqual([_args(p) for p in shipped_profiles()], [[], *[[arg] for arg in LAUNCH.values()]])

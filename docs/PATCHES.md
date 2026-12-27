@@ -18,7 +18,7 @@ Use an NTFS output directory outside the game and repository.
 From the repository root, run the following PowerShell command with your paths.
 
 ```powershell
-python -B -m standalone.patch `
+python -B -m mods.open_beta.patch `
   "D:\Releases\1.0\Race-n-Chase-Open-Beta-Win64.zip" `
   "D:\Releases\1.0.1\Race-n-Chase-Open-Beta-Win64.zip" `
   "D:\Candidates\1.0.1" `
@@ -89,7 +89,7 @@ If the computer loses power or rollback itself fails, keep the sibling
 `.rnc-rollback-*` directory for manual recovery. Do not start a second
 update while recovery is pending.
 
-For the Chinatown fix, run `python -B -m standalone.chinatown <staging-folder>`
+For the Chinatown fix, run `python -B -m mods.open_beta.chinatown <staging-folder>`
 on a fresh, verified extraction of the public 1.0 player to prepare a
 mods-only candidate. It rejects personal files and inputs that differ
 from 1.0. Package the contents at the ZIP root and verify against the new

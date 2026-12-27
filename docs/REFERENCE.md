@@ -8,7 +8,7 @@ From this repository, set `$source` to a clean local reference checkout with its
 
 ```powershell
 $env:BETA_VERIFY_HEIGHT = '1080'
-python -B -m standalone.verify_fulger instrument --source $source --overlay $overlay
+python -B -m mods.open_beta.verify_fulger instrument --source $source --overlay $overlay
 Copy-Item -Path "$overlay\*" -Destination $source -Recurse -Force
 cmake -S $source -B $build -A x64 -DLIBRW_PLATFORM=D3D9 -DRE3_AUDIO=OAL -DRE3_VENDORED_LIBRW=ON
 cmake --build $build --config Release --target re3
@@ -24,7 +24,7 @@ With pywin32, psutil and Microsoft Defender active, choose a fresh `$referenceRe
 
 ```powershell
 $sha = (Get-FileHash "$build\src\Release\re3.exe" -Algorithm SHA256).Hash
-python -B -m standalone.verify_fulger benchmark --root $stage --game $data --player-sha256 $sha --runs 10 --report $referenceReport
+python -B -m mods.open_beta.verify_fulger benchmark --root $stage --game $data --player-sha256 $sha --runs 10 --report $referenceReport
 ```
 
 Each launch uses an unswitched desktop, a hidden nonactivating window and silent OpenAL. The shared probe sends Down through the menu handler. Windows performance-counter timing begins immediately before process creation and ends after the first presentation that reflects a changed selection on the same page. The first launch remains in the report. The median of the next ten supplies `fulger_ns`.

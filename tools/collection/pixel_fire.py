@@ -9,7 +9,7 @@ def haze(engine):
     # Only the owned Alpha Edition pack supplies the Luigi's alley sprite.
     # Convert its D3D8 ARGB4444 pointlight locally, without overriding map fog.
     root = Path(__file__).resolve().parents[2]
-    link = root / 'standalone/.harbor-effects'
+    link = root / 'mods/open_beta/.harbor-effects'
     source = root / 'game/modloader/gta-2k-alpha-edition/effects.txd'
     if link.is_file():
         source = Path(link.read_text(encoding='utf-8'))

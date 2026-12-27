@@ -1,0 +1,2983 @@
+diff --git a/engine/src/audio/AudioCollision.cpp b/engine/src/audio/AudioCollision.cpp
+index d7f2f5a..1d62efe 100644
+--- a/engine/src/audio/AudioCollision.cpp
++++ b/engine/src/audio/AudioCollision.cpp
+@@ -1,3 +1,4 @@
++#include "VehicleDynamics.h"
+ #include "common.h"
+ 
+ #include "DMAudio.h"
+@@ -35,7 +36,7 @@ cAudioManager::ReportCollision(CEntity *entity1, CEntity *entity2, uint8 surface
+ 		m_sCollisionManager.m_sQueue.m_pEntity2 = entity2;
+ 		m_sCollisionManager.m_sQueue.m_bSurface1 = surface1;
+ 		m_sCollisionManager.m_sQueue.m_bSurface2 = surface2;
+-		m_sCollisionManager.m_sQueue.m_fIntensity1 = collisionPower;
++		m_sCollisionManager.m_sQueue.m_fIntensity1 = VehicleDynamics::Sound(entity1,entity2,collisionPower);
+ 		m_sCollisionManager.m_sQueue.m_fIntensity2 = velocity;
+ 		m_sCollisionManager.m_sQueue.m_vecPosition = pos;
+ 		m_sCollisionManager.m_sQueue.m_fDistance = distSquared;
+diff --git a/engine/src/audio/AudioLogic.cpp b/engine/src/audio/AudioLogic.cpp
+index b3bc8b0..801027b 100644
+--- a/engine/src/audio/AudioLogic.cpp
++++ b/engine/src/audio/AudioLogic.cpp
+@@ -1,4 +1,8 @@
++#include "VehicleDynamics.h"
++#include "Gta3dBehavior.h"
+ #include "common.h"
++#include "BetaPress.h"
++#include "FrameRate.h"
+ 
+ #include "AudioManager.h"
+ #include "audio_enums.h"
+@@ -136,7 +140,7 @@ struct tVehicleSampleData {
+ 	uint8 m_bDoorType;
+ };
+ 
+-Const static tVehicleSampleData aVehicleSettings[MAX_CARS] = {
++static tVehicleSampleData aVehicleSettings[MAX_CARS] = {
+     {SFX_CAR_REV_2, SFX_BANK_PATHFINDER, SFX_CAR_HORN_JEEP, 26513, SFX_CAR_ALARM_1, 9935, NEW_DOOR},
+     {SFX_CAR_REV_1, SFX_BANK_PACARD, SFX_CAR_HORN_56CHEV, 11487, SFX_CAR_ALARM_1, 9935, OLD_DOOR},
+     {SFX_CAR_REV_8, SFX_BANK_COBRA, SFX_CAR_HORN_PORSCHE, 11025, SFX_CAR_ALARM_1, 10928, NEW_DOOR},
+@@ -179,14 +183,14 @@ Const static tVehicleSampleData aVehicleSettings[MAX_CARS] = {
+     {SFX_CAR_REV_1, SFX_BANK_PACARD, SFX_CAR_HORN_56CHEV, 10233, SFX_CAR_ALARM_1, 8935, OLD_DOOR},
+     {SFX_CAR_REV_4, SFX_BANK_SPIDER, SFX_CAR_HORN_PICKUP, 8670, SFX_CAR_ALARM_1, 8935, OLD_DOOR},
+     {SFX_CAR_REV_1, SFX_BANK_0, SFX_CAR_HORN_PICKUP, 2000, SFX_CAR_ALARM_1, 17000, OLD_DOOR},
++    {SFX_CAR_REV_4, SFX_BANK_SPIDER, SFX_CAR_HORN_BUS, 18286, SFX_CAR_ALARM_1, 9935, TRUCK_DOOR},
+     {SFX_CAR_REV_4, SFX_BANK_SPIDER, SFX_CAR_HORN_JEEP, 21043, SFX_CAR_ALARM_1, 9935, OLD_DOOR},
+-    {SFX_CAR_REV_4, SFX_BANK_SPIDER, SFX_CAR_HORN_JEEP, 21043, SFX_CAR_ALARM_1, 9935, OLD_DOOR},
+-    {SFX_CAR_REV_5, SFX_BANK_MERC, SFX_CAR_HORN_BMW328, 9003, SFX_CAR_ALARM_1, 9935, NEW_DOOR},
+-    {SFX_CAR_REV_2, SFX_BANK_PATHFINDER, SFX_CAR_HORN_PORSCHE, 12375, SFX_CAR_ALARM_1, 9935, NEW_DOOR},
+-    {SFX_CAR_REV_5, SFX_BANK_MERC, SFX_CAR_HORN_BUS2, 15554, SFX_CAR_ALARM_1, 9935, NEW_DOOR},
+-    {SFX_CAR_REV_7, SFX_BANK_HOTROD, SFX_CAR_HORN_BUS2, 13857, SFX_CAR_ALARM_1, 9935, OLD_DOOR},
+-    {SFX_CAR_REV_7, SFX_BANK_HOTROD, SFX_CAR_HORN_PICKUP, 10924, SFX_CAR_ALARM_1, 9935, OLD_DOOR},
+-    {SFX_CAR_REV_4, SFX_BANK_SPIDER, SFX_CAR_HORN_JEEP, 21043, SFX_CAR_ALARM_1, 9935, TRUCK_DOOR},
++    {SFX_CAR_REV_5, SFX_BANK_MERC, SFX_CAR_HORN_BMW328, 10706, SFX_CAR_ALARM_1, 11922, NEW_DOOR},
++    {SFX_CAR_REV_1, SFX_BANK_PACARD, SFX_CAR_HORN_BUS2, 12345, SFX_CAR_ALARM_1, 9935, OLD_DOOR},
++    {SFX_CAR_REV_8, SFX_BANK_COBRA, SFX_CAR_HORN_PORSCHE, 11025, SFX_CAR_ALARM_1, 10928, NEW_DOOR},
++    {SFX_CAR_REV_3, SFX_BANK_PORSCHE, SFX_CAR_HORN_BMW328, 12017, SFX_CAR_ALARM_1, 9935, NEW_DOOR},
++    {SFX_CAR_REV_2, SFX_BANK_PATHFINDER, SFX_CAR_HORN_PICKUP, 10924, SFX_CAR_ALARM_1, 9935, NEW_DOOR},
++    {SFX_CAR_REV_4, SFX_BANK_SPIDER, SFX_CAR_HORN_PICKUP, 8670, SFX_CAR_ALARM_1, 8935, OLD_DOOR},
+     {SFX_CAR_REV_1, SFX_BANK_0, SFX_CAR_HORN_JEEP, 20143, SFX_CAR_ALARM_1, 9935, OLD_DOOR},
+     {SFX_CAR_REV_1, SFX_BANK_0, SFX_CAR_HORN_JEEP, 21043, SFX_CAR_ALARM_1, 9935, OLD_DOOR},
+     {SFX_CAR_REV_1, SFX_BANK_PACARD, SFX_CAR_HORN_JEEP, 21043, SFX_CAR_ALARM_1, 9935, OLD_DOOR},
+@@ -222,6 +226,19 @@ uint32 gNextCryTime;
+ void
+ cAudioManager::PreInitialiseGameSpecificSetup()
+ {
++    static tVehicleSampleData retail[MAX_CARS];
++    static bool saved=false;
++    if(!saved){memcpy(retail,aVehicleSettings,sizeof(retail));saved=true;}
++    memcpy(aVehicleSettings,retail,sizeof(retail));
++    for(int i=0;i<MAX_CARS;++i){
++        std::array<int,7> values{};
++        if(!Gta2kGta3dVehicleSound(i+90,values))continue;
++        auto& entry=aVehicleSettings[i];
++        entry.m_nAccelerationSampleIndex=eSfxSample(values[0]);entry.m_nBank=uint8(values[1]);
++        entry.m_nHornSample=eSfxSample(values[2]);entry.m_nHornFrequency=values[3];
++        entry.m_nSirenOrAlarmSample=uint8(values[4]);entry.m_nSirenOrAlarmFrequency=values[5];
++        entry.m_bDoorType=uint8(values[6]);
++    }
+ 	BankStartOffset[SFX_BANK_0] = SAMPLEBANK_START;
+ #ifdef GTA_PS2
+ 	BankStartOffset[SFX_BANK_PACARD] = SFX_CAR_ACCEL_1;
+@@ -919,6 +936,7 @@ cAudioManager::ProcessVehicle(CVehicle *veh)
+ 		params.m_fVelocityChange = DotProduct(params.m_pVehicle->m_vecMoveSpeed, params.m_pVehicle->GetForward());
+ 	switch (params.m_pVehicle->m_vehType) {
+ 	case VEHICLE_TYPE_CAR:
++		#include "VehicleVoices.inc"
+ 		UpdateGasPedalAudio((CAutomobile *)veh);
+ 		if (params.m_nIndex == RCBANDIT) {
+ 			ProcessModelCarEngine(params);
+@@ -945,7 +963,7 @@ cAudioManager::ProcessVehicle(CVehicle *veh)
+ 			// if (ProcessVehicleRoadNoise == true)
+ 			else
+ 			{
+-				ProcessVehicleFlatTyre(params);
++				if(!VehicleDynamics::FlatAudio(veh)) ProcessVehicleFlatTyre(params);
+ 			}
+ #endif
+ 			ProcessReverseGear(params);
+@@ -1041,7 +1059,7 @@ cAudioManager::ProcessReverseGear(cVehicleParams& params)
+ 				modificator = params.m_fVelocityChange / params.m_pTransmission->fMaxReverseVelocity;
+ 			else {
+ 				if (automobile->m_nDriveWheelsOnGround > 0)
+-					automobile->m_fGasPedalAudio *= 0.4f;
++					automobile->m_fGasPedalAudio *= ExtendedDecay(FrAudio, 0.4f);
+ 				modificator = automobile->m_fGasPedalAudio;
+ 			}
+ 			modificator = ABS(modificator);
+@@ -1091,7 +1109,7 @@ cAudioManager::ProcessModelCarEngine(cVehicleParams& params)
+ 				velocityChange = Abs(params.m_fVelocityChange);
+ 			else {
+ 				if (automobile->m_nDriveWheelsOnGround > 0)
+-					automobile->m_fGasPedalAudio *= 0.4f;
++					automobile->m_fGasPedalAudio *= ExtendedDecay(FrAudio, 0.4f);
+ 				velocityChange = automobile->m_fGasPedalAudio * params.m_pTransmission->fMaxVelocity;
+ 			}
+ 			if (velocityChange > 0.001f) {
+@@ -1353,7 +1371,7 @@ cAudioManager::ProcessVehicleEngine(cVehicleParams& params)
+ 							modificator = 0.0f;
+ 					} else {
+ 						if (automobile->m_nDriveWheelsOnGround > 0)
+-							automobile->m_fGasPedalAudio *= 0.4f;
++							automobile->m_fGasPedalAudio *= ExtendedDecay(FrAudio, 0.4f);
+ 						modificator = automobile->m_fGasPedalAudio;
+ 					}
+ 					if (currentGear == 0 && automobile->m_nWheelsOnGround > 0)
+@@ -1519,10 +1537,10 @@ cAudioManager::ProcessCesna(cVehicleParams& params)
+ 	if (FindPlayerVehicle() == params.m_pVehicle) {
+ 		if (params.m_nIndex == DODO) {
+ 			if (Pads[0].GetAccelerate() > 0) {
+-				if (nAccel < 60)
++				if (nAccel < 60 && ExtendedTick(FrAudio))
+ 					nAccel++;
+ 			} else
+-				if (nAccel > 0)
++				if (nAccel > 0 && ExtendedTick(FrAudio))
+ 					nAccel--;
+ 			AddPlayerCarSample(PLAYER_VEHICLE_ENGINE_VOLUME * (60 - nAccel) / 60 + 20, 8500 * nAccel / 60 + 17000, SFX_CESNA_IDLE, SFX_BANK_0, 52, TRUE);
+ 			AddPlayerCarSample(PLAYER_VEHICLE_ENGINE_VOLUME * nAccel / 60 + 20, 8500 * nAccel / 60 + 17000, SFX_CESNA_REV, SFX_BANK_0, 2, TRUE);
+@@ -1686,11 +1704,11 @@ PlayCruising:
+ 				currentGear < params.m_pTransmission->nNumberOfGears - 1) {
+ 				nCruising = 0;
+ 			} else {
+-				if (accelerateState < 220 || params.m_fVelocityChange + 0.001f < automobile->m_fVelocityChangeForAudio) {
+-					if (nCruising > 3)
++				if (accelerateState < 220 || params.m_fVelocityChange + 0.001f*ExtendedFrames(FrAudio) < automobile->m_fVelocityChangeForAudio) {
++					if (nCruising > 3 && ExtendedTick(FrAudio))
+ 						nCruising--;
+ 				} else
+-					if (nCruising < 800)
++					if (nCruising < 800 && ExtendedTick(FrAudio))
+ 						nCruising++;
+ 				freq = 27 * nCruising + freqModifier + 22050;
+ 				if (engineSoundType == SFX_BANK_TRUCK)
+@@ -1699,11 +1717,11 @@ PlayCruising:
+ 			}
+ 		} else {
+ 			if (accelerateState < 150 || automobile->m_nWheelsOnGround == 0 || automobile->bIsHandbrakeOn || lostTraction ||
+-				currentGear < 2 && params.m_fVelocityChange - automobile->m_fVelocityChangeForAudio < 0.01f) { // here could be used abs
++				currentGear < 2 && params.m_fVelocityChange - automobile->m_fVelocityChangeForAudio < 0.01f*ExtendedFrames(FrAudio)) { // here could be used abs
+ 				if (automobile->m_nWheelsOnGround == 0 || automobile->bIsHandbrakeOn || lostTraction) {
+ 					if (automobile->m_nWheelsOnGround == 0 && automobile->m_nDriveWheelsOnGround > 0 ||
+ 						(automobile->bIsHandbrakeOn && !bHandbrakeOnLastFrame || lostTraction && !bLostTractionLastFrame) && automobile->m_nWheelsOnGround > 0)
+-						automobile->m_fGasPedalAudio *= 0.6f;
++						automobile->m_fGasPedalAudio *= ExtendedDecay(FrAudio, 0.6f);
+ 					freqModifier = 0;
+ 					baseFreq = (15000 * automobile->m_fGasPedalAudio) + 14000;
+ 					vol = (25 * automobile->m_fGasPedalAudio) + 60;
+@@ -1802,7 +1820,7 @@ PlayCruising:
+ 			nCruising = 0;
+ 			if (automobile->m_nWheelsOnGround == 0 || automobile->bIsHandbrakeOn || lostTraction ||
+ 			    params.m_fVelocityChange < 0.01f && automobile->m_fGasPedalAudio > 0.2f) {
+-				automobile->m_fGasPedalAudio *= 0.6f;
++				automobile->m_fGasPedalAudio *= ExtendedDecay(FrAudio, 0.6f);
+ 				gasPedalAudio = automobile->m_fGasPedalAudio;
+ 			}
+ 			if (gasPedalAudio > 0.05f) {
+@@ -1984,13 +2002,18 @@ cAudioManager::ProcessVehicleHorn(cVehicleParams& params)
+ 			CalculateDistance(params.m_bDistanceCalculated, params.m_fDistance);
+ 			m_sQueueSample.m_nVolume = ComputeVolume(VEHICLE_HORN_VOLUME, VEHICLE_HORN_MAX_DIST, m_sQueueSample.m_fDistance);
+ 			if (m_sQueueSample.m_nVolume > 0) {
+-				m_sQueueSample.m_nCounter = 4;
++				auto hornIndex = params.m_nIndex;
++                if(BetaPress::Enabled("beta-manana-horn")) {
++                    static auto horn=RncPlugin::resolve<int(*)(int,int,int)>("MananaHorn","HornIndex");
++                    if(horn)hornIndex=horn(hornIndex,MI_MANANA-MI_FIRST_VEHICLE,MI_CORPSE-MI_FIRST_VEHICLE);
++                }
++                m_sQueueSample.m_nCounter = 4;
+ #ifdef EX_VEHICLE_LOADER
+ 				if (params.m_pVehicle->GetModelIndex() >= MI_FIRST_NEW_VEHICLE)
+ 					m_sQueueSample.m_nSampleIndex = params.m_pVehicle->pVehicleSample->m_nHornSample;
+ 				else
+ #endif
+-				m_sQueueSample.m_nSampleIndex = aVehicleSettings[params.m_nIndex].m_nHornSample;
++				m_sQueueSample.m_nSampleIndex = aVehicleSettings[hornIndex].m_nHornSample;
+ 				m_sQueueSample.m_nBankIndex = SFX_BANK_0;
+ 				m_sQueueSample.m_bIs2D = FALSE;
+ 				m_sQueueSample.m_nPriority = 2;
+@@ -1999,7 +2022,7 @@ cAudioManager::ProcessVehicleHorn(cVehicleParams& params)
+ 					m_sQueueSample.m_nFrequency = params.m_pVehicle->pVehicleSample->m_nHornFrequency;
+ 				else
+ #endif
+-				m_sQueueSample.m_nFrequency = aVehicleSettings[params.m_nIndex].m_nHornFrequency;
++				m_sQueueSample.m_nFrequency = aVehicleSettings[hornIndex].m_nHornFrequency;
+ 				m_sQueueSample.m_nLoopCount = 0;
+ 				SET_EMITTING_VOLUME(VEHICLE_HORN_VOLUME);
+ 				SET_LOOP_OFFSETS(m_sQueueSample.m_nSampleIndex)
+@@ -2496,7 +2519,8 @@ cAudioManager::ProcessVehicleOneShots(cVehicleParams& params)
+ 			m_sQueueSample.m_MaxDistance = VEHICLE_ONE_SHOT_DOOR_MAX_DIST;
+ 			SET_SOUND_REFLECTION(TRUE);
+ 			break;
+-		case SOUND_CAR_ENGINE_START: 
++		case SOUND_CAR_ENGINE_START:
++			if(VehicleDynamics::Starting(params.m_pVehicle)) continue; 
+ 			Vol = VEHICLE_ONE_SHOT_CAR_ENGINE_START_VOLUME;
+ 			maxDist = SQR(VEHICLE_ONE_SHOT_CAR_ENGINE_START_MAX_DIST);
+ 			m_sQueueSample.m_nSampleIndex = SFX_CAR_STARTER;
+@@ -2662,7 +2686,7 @@ cAudioManager::ProcessVehicleOneShots(cVehicleParams& params)
+ #ifdef EX_BURST_TYRES // SFX_TYRE_BURST_B
+ 			maxDist = SQR(VEHICLE_ONE_SHOT_CAR_JUMP_MAX_DIST);
+ 			if (event == SOUND_CAR_JUMP_2) {
+-				m_sQueueSample.m_nSampleIndex = SFX_TYRE_BURST_B;
++				m_sQueueSample.m_nSampleIndex = VehicleDynamics::FlatAudio(params.m_pVehicle) ? SFX_DYNAMICS+VehicleAudio::Bump : SFX_TYRE_BURST_B;
+ 				Vol = Max(50, 2 * (60 * m_asAudioEntities[m_sQueueSample.m_nEntityIndex].m_afVolume[i]));
+ 			} else {
+ 				m_sQueueSample.m_nSampleIndex = SFX_TYRE_BUMP;
+@@ -2677,7 +2701,7 @@ cAudioManager::ProcessVehicleOneShots(cVehicleParams& params)
+ 			m_sQueueSample.m_nCounter = iWheelIndex++;
+ 			if (iWheelIndex > 85)
+ 				iWheelIndex = 82;
+-			m_sQueueSample.m_nFrequency = SampleManager.GetSampleBaseFrequency(SFX_TYRE_BUMP);
++			m_sQueueSample.m_nFrequency = SampleManager.GetSampleBaseFrequency(m_sQueueSample.m_nSampleIndex);
+ 			m_sQueueSample.m_nFrequency += RandomDisplacement(m_sQueueSample.m_nFrequency >> 4);
+ 			if (params.m_nIndex == RCBANDIT) {
+ 				m_sQueueSample.m_nFrequency <<= 1;
+@@ -2783,12 +2807,12 @@ cAudioManager::ProcessVehicleOneShots(cVehicleParams& params)
+ 		case SOUND_CAR_TYRE_POP:
+ 		{
+ 			static uint8 WheelIndex = 91;
+-			m_sQueueSample.m_nSampleIndex = SFX_TYRE_BURST;
++			m_sQueueSample.m_nSampleIndex = VehicleDynamics::FlatAudio(params.m_pVehicle) ? SFX_DYNAMICS+VehicleAudio::Pop : SFX_TYRE_BURST;
+ 			m_sQueueSample.m_nBankIndex = SFX_BANK_0;
+ 			m_sQueueSample.m_nCounter = WheelIndex++;
+ 			if (WheelIndex > 94)
+ 				WheelIndex = 91;
+-			m_sQueueSample.m_nFrequency = SampleManager.GetSampleBaseFrequency(SFX_TYRE_BURST);
++			m_sQueueSample.m_nFrequency = SampleManager.GetSampleBaseFrequency(m_sQueueSample.m_nSampleIndex);
+ 			m_sQueueSample.m_nFrequency += RandomDisplacement(2000);
+ 			m_sQueueSample.m_nPriority = 2;
+ 			m_sQueueSample.m_fSpeedMultiplier = 0.0f;
+@@ -3652,8 +3676,42 @@ cAudioManager::ProcessPedOneShots(cPedParams &params)
+ 			m_sQueueSample.m_bStatic = TRUE;
+ 			break;
+ 		case SOUND_WEAPON_SHOT_FIRED:
+-			weapon = ped->GetWeapon();
+-			switch (weapon->m_eWeaponType) {
++            weapon = ped->GetWeapon();
++            switch (weapon->m_eWeaponType) {
++            case WEAPONTYPE_SILENCEDPISTOL:
++            case WEAPONTYPE_SILENCEDUZI:
++            case WEAPONTYPE_MINIGUN: {
++                const bool minigun = weapon->m_eWeaponType == WEAPONTYPE_MINIGUN;
++                const bool uzi = weapon->m_eWeaponType == WEAPONTYPE_SILENCEDUZI;
++                const int sample = minigun ? SFX_ALPHA_MINIGUN :
++                    (uzi ? SFX_UZI_LEFT : SFX_ALPHA_SILENCED_PISTOL);
++                if (!SampleManager.GetSampleLength(sample))
++                    continue;
++                m_sQueueSample.m_nSampleIndex = sample;
++                m_sQueueSample.m_nBankIndex = SFX_BANK_0;
++                m_sQueueSample.m_nCounter = minigun ? 68 : iSound++;
++                m_sQueueSample.m_nFrequency = SampleManager.GetSampleBaseFrequency(sample);
++                if (uzi)
++                    m_sQueueSample.m_nFrequency = m_sQueueSample.m_nFrequency * 115 / 100;
++                m_sQueueSample.m_nPriority = 3;
++                m_sQueueSample.m_fSpeedMultiplier = 0.0f;
++                m_sQueueSample.m_MaxDistance = minigun ? 100.f : 24.f;
++                maxDist = SQR(m_sQueueSample.m_MaxDistance);
++                m_sQueueSample.m_nLoopCount = minigun ? 0 : 1;
++                RESET_LOOP_OFFSETS
++                if (minigun) {
++                    m_sQueueSample.m_nLoopStart = SampleManager.GetSampleLoopStartOffset(sample);
++                    m_sQueueSample.m_nLoopEnd = SampleManager.GetSampleLoopEndOffset(sample);
++                    m_sQueueSample.m_nFramesToPlay = 6;
++                }
++                narrowSoundRange = !minigun;
++                Vol = minigun ? 100 : (weapon->m_eWeaponType == WEAPONTYPE_SILENCEDUZI ? 55 : 46);
++                SET_EMITTING_VOLUME(Vol);
++                m_sQueueSample.m_bIs2D = FALSE;
++                m_sQueueSample.m_bStatic = !minigun;
++                break;
++            }
++			case WEAPONTYPE_MAGNUM:
+ 			case WEAPONTYPE_COLT45:
+ 				m_sQueueSample.m_nSampleIndex = SFX_COLT45_LEFT;
+ 				m_sQueueSample.m_nBankIndex = SFX_BANK_0;
+@@ -3834,7 +3892,9 @@ cAudioManager::ProcessPedOneShots(cPedParams &params)
+ 			break;
+ 		case SOUND_WEAPON_RELOAD:
+ 			weapon = &ped->m_weapons[ped->m_currentWeapon];
+-			switch (weapon->m_eWeaponType) {
++			switch (weapon->m_eWeaponType == WEAPONTYPE_SILENCEDPISTOL ? WEAPONTYPE_COLT45 :
++			        weapon->m_eWeaponType == WEAPONTYPE_SILENCEDUZI ? WEAPONTYPE_UZI : weapon->m_eWeaponType) {
++			case WEAPONTYPE_MAGNUM:
+ 			case WEAPONTYPE_COLT45:
+ 				m_sQueueSample.m_nSampleIndex = SFX_PISTOL_RELOAD;
+ 				m_sQueueSample.m_nFrequency = SampleManager.GetSampleBaseFrequency(SFX_PISTOL_RELOAD) + RandomDisplacement(300);
+@@ -6696,7 +6756,7 @@ cPedComments::Process()
+ 	}
+ 	for (uint8 i = 0; i < m_nPedCommentCount[queue]; i++) {
+ 		if (m_aPedCommentQueue[queue][m_aPedCommentOrderList[queue][i]].m_nLoadingTimeout > 0) {
+-			m_aPedCommentQueue[queue][m_aPedCommentOrderList[queue][i]].m_nLoadingTimeout--;
++			if (ExtendedTick(FrAudio)) m_aPedCommentQueue[queue][m_aPedCommentOrderList[queue][i]].m_nLoadingTimeout--;
+ 			Add(&m_aPedCommentQueue[queue][m_aPedCommentOrderList[queue][i]]);
+ 		}
+ 	}
+@@ -7012,11 +7072,12 @@ cAudioManager::ProcessOneShotScriptObject(uint8 sound)
+ 		m_sQueueSample.m_bIs2D = FALSE;
+ 		Vol = m_anRandomTable[2] % 20 + SCRIPT_OBJECT_GUNSHELL_VOLUME;
+ 		break;
++	case SCRIPT_SOUND_BETA_HEAD_HIT:
+ 	case SCRIPT_SOUND_BULLET_HIT_GROUND_1:
+ 	case SCRIPT_SOUND_BULLET_HIT_GROUND_2:
+ 	case SCRIPT_SOUND_BULLET_HIT_GROUND_3:
+ 		m_sQueueSample.m_MaxDistance = SCRIPT_OBJECT_BULLET_HIT_GROUND_MAX_DIST;
+-		m_sQueueSample.m_nSampleIndex = m_anRandomTable[iSound % 5] % 3 + SFX_BULLET_WALL_1;
++		m_sQueueSample.m_nSampleIndex = sound == SCRIPT_SOUND_BETA_HEAD_HIT ? SFX_BULLET_PED : m_anRandomTable[iSound % 5] % 3 + SFX_BULLET_WALL_1;
+ 		m_sQueueSample.m_nBankIndex = SFX_BANK_0;
+ 		m_sQueueSample.m_nFrequency = SampleManager.GetSampleBaseFrequency(m_sQueueSample.m_nSampleIndex);
+ 		m_sQueueSample.m_nFrequency += RandomDisplacement(m_sQueueSample.m_nFrequency >> 5);
+@@ -9114,9 +9175,26 @@ cAudioManager::ClearMissionAudio()
+ 	}
+ }
+ 
++namespace StorySceneSkip {
++    extern bool active;
++    bool MissionSpeechPlaying() { return AudioManager.IsMissionAudioSamplePlaying(); }
++}
++
+ void
+ cAudioManager::ProcessMissionAudio()
+ {
++    if (StorySceneSkip::active && m_bIsInitialised && m_nMissionAudioSampleIndex != NO_SAMPLE &&
++        m_bIsMissionAudioAllowedToPlay && m_nMissionAudioPlayStatus != PLAY_STATUS_FINISHED) {
++#ifdef GTA_PS2
++        SampleManager.StopChannel(CHANNEL_MISSION_AUDIO);
++#else
++        SampleManager.StopStreamedFile(1);
++#endif
++        m_bIsMissionAudioPlaying = FALSE;
++        m_bIsMissionAudioAllowedToPlay = FALSE;
++        m_nMissionAudioPlayStatus = PLAY_STATUS_FINISHED;
++        return;
++    }
+ 	float dist;
+ 	uint8 Vol;
+ 	uint8 pan;
+@@ -9146,7 +9224,7 @@ cAudioManager::ProcessMissionAudio()
+ 				// fallthrough
+ 			else
+ #endif
+-			if (++nFramesUntilFailedLoad >= 90) {
++			if (ExtendedTick(FrAudio) && ++nFramesUntilFailedLoad >= 90) {
+ 				nFramesForPretendPlaying = 0;
+ 				g_bMissionAudioLoadFailed = TRUE;
+ 				nFramesUntilFailedLoad = 0;
+@@ -9176,7 +9254,7 @@ cAudioManager::ProcessMissionAudio()
+ 					nCheckPlayingDelay = 0;
+ 					nFramesUntilFailedLoad = 0;
+ 				} else if (!m_bIsPaused) {
+-					if (++nFramesForPretendPlaying >= 120) {
++					if (ExtendedTick(FrAudio) && ++nFramesForPretendPlaying >= 120) {
+ 						m_nMissionAudioPlayStatus = PLAY_STATUS_FINISHED;
+ 						m_nMissionAudioSampleIndex = NO_SAMPLE;
+ 					} else
+@@ -9249,8 +9327,8 @@ cAudioManager::ProcessMissionAudio()
+ 				if (MissionScriptAudioUsesPoliceChannel(m_nMissionAudioSampleIndex)) {
+ 					if (!m_bIsPaused) {
+ 						if (nCheckPlayingDelay > 0) {
+-							nCheckPlayingDelay--;
+-						} else if (GetMissionScriptPoliceAudioPlayingStatus() == PLAY_STATUS_FINISHED || m_nMissionAudioFramesToPlay-- == 0) {
++							if (ExtendedTick(FrAudio)) nCheckPlayingDelay--;
++						} else if (GetMissionScriptPoliceAudioPlayingStatus() == PLAY_STATUS_FINISHED || ExtendedTick(FrAudio) && m_nMissionAudioFramesToPlay-- == 0) {
+ 							m_nMissionAudioPlayStatus = PLAY_STATUS_FINISHED;
+ 							m_nMissionAudioSampleIndex = NO_SAMPLE;
+ #ifdef GTA_PS2
+@@ -9313,3 +9391,11 @@ cAudioManager::ProcessMissionAudio()
+ 	}
+ }
+ #pragma endregion All the mission audio stuff
++
++#ifdef GTA2K_SOURCE_TESTING
++std::array<int,7> Gta2kGta3dActualVehicleSound(int model){
++    const auto& e=aVehicleSettings[model-90];
++    return {int(e.m_nAccelerationSampleIndex),e.m_nBank,int(e.m_nHornSample),e.m_nHornFrequency,
++        e.m_nSirenOrAlarmSample,e.m_nSirenOrAlarmFrequency,e.m_bDoorType};
++}
++#endif
+diff --git a/engine/src/audio/AudioSamples.h b/engine/src/audio/AudioSamples.h
+index c176f97..a20edff 100644
+--- a/engine/src/audio/AudioSamples.h
++++ b/engine/src/audio/AudioSamples.h
+@@ -1,3 +1,4 @@
++#include "VehicleAudio.h"
+ #pragma once
+ 
+ #include "common.h"
+@@ -3259,10 +3260,14 @@ enum eSfxSample
+ 	SFX_TYRE_BURST,    // 1
+ 	SFX_TYRE_BURST_L,  // 2
+ 
++	SFX_ALPHA_MINIGUN,
++	SFX_ALPHA_SILENCED_PISTOL,
++
+ 	// NOTE: If you change the number of samples, don't forget to change the limits below!
+ #endif
+ 
+-	TOTAL_AUDIO_SAMPLES,
++	SFX_DYNAMICS,
++	TOTAL_AUDIO_SAMPLES = SFX_DYNAMICS + VehicleAudio::Count,
+ 	NO_SAMPLE,
+ 
+ 	// shorthands
+@@ -3285,6 +3290,6 @@ enum eSfxSample
+ 
+ #ifdef EX_SECOND_SAMPLE_BANK // Limits
+ 	NEW_SAMPLEBANK_START = SFX_TYRE_BURST_B,
+-	TOTAL_NEW_AUDIO_SAMPLES = SFX_TYRE_BURST_L - SAMPLEBANK_PED_END,
++	TOTAL_NEW_AUDIO_SAMPLES = TOTAL_AUDIO_SAMPLES - NEW_SAMPLEBANK_START,
+ #endif
+ };
+diff --git a/engine/src/audio/AudioScriptObject.cpp b/engine/src/audio/AudioScriptObject.cpp
+index 03efdea..145c267 100644
+--- a/engine/src/audio/AudioScriptObject.cpp
++++ b/engine/src/audio/AudioScriptObject.cpp
+@@ -94,6 +94,7 @@ void
+ PlayOneShotScriptObject(uint8 id, CVector const &pos)
+ {
+ 	cAudioScriptObject *audioScriptObject = new cAudioScriptObject();
++	if (!audioScriptObject) return;
+ 	audioScriptObject->Posn = pos;
+ 	audioScriptObject->AudioId = id;
+ 	audioScriptObject->AudioEntity = AEHANDLE_NONE;
+diff --git a/engine/src/audio/DMAudio.cpp b/engine/src/audio/DMAudio.cpp
+index d88bfdd..be06fd7 100644
+--- a/engine/src/audio/DMAudio.cpp
++++ b/engine/src/audio/DMAudio.cpp
+@@ -210,13 +210,22 @@ cDMAudio::DestroyLoopingScriptObject(int32 audioEntity)
+ void
+ cDMAudio::CreateOneShotScriptObject(cAudioScriptObject *scriptObject)
+ {
++	if (!scriptObject) return;
+ 	int32 audioEntity = AudioManager.CreateEntity(AUDIOTYPE_SCRIPTOBJECT, scriptObject);
+ 
+ 	if ( AEHANDLE_IS_OK(audioEntity) )
+ 	{
++		const int32 queuedBefore = AudioManager.m_sAudioScriptObjectManager.m_nScriptObjectEntityTotal;
+ 		AudioManager.SetEntityStatus(audioEntity, TRUE);
+ 		AudioManager.PlayOneShot(audioEntity, scriptObject->AudioId, 0.0f);
++		// Only queued one-shots are owned and reclaimed by ServiceSoundEffects.
++		if (AudioManager.m_sAudioScriptObjectManager.m_nScriptObjectEntityTotal != queuedBefore)
++			return;
++		AudioManager.m_asAudioEntities[audioEntity].m_pEntity = nil;
++		AudioManager.DestroyEntity(audioEntity);
+ 	}
++	// Entity creation or enqueue failed: ownership never reached the service.
++	delete scriptObject;
+ }
+ 
+ void
+diff --git a/engine/src/audio/MusicManager.cpp b/engine/src/audio/MusicManager.cpp
+index 3029570..166116b 100644
+--- a/engine/src/audio/MusicManager.cpp
++++ b/engine/src/audio/MusicManager.cpp
+@@ -1,4 +1,21 @@
++#include "CollectionFeatures.h"
++#include "RadioHost.h"
++#include "HudHost.h"
+ #include "common.h"
++#include "Pools.h"
++#include "audio_enums.h"
++
++// Keep a station ID, not a stream index. A pool reference also distinguishes
++// a new car reusing an old car's slot. Script tuning takes precedence.
++static int rememberedStation = -1, tunedVehicle = -1;
++static bool CanRemember(int station)
++{
++	return (station >= 0 && station < POLICE_RADIO) || station == RADIO_OFF || station == MOD_RADIO0;
++}
++#include "PauseBackdrop.h"
++#include "MenuMusic.h"
++#include "Frontend.h"
++#include "FrameRate.h"
+ #include <time.h>
+ #include "soundlist.h"
+ #include "MusicManager.h"
+@@ -6,6 +23,7 @@
+ #include "ControllerConfig.h"
+ #include "Camera.h"
+ #include "Font.h"
++#include "BetaHeading.h"
+ #include "Hud.h"
+ #include "ModelIndices.h"
+ #include "Replay.h"
+@@ -86,9 +104,7 @@ cMusicManager::DisplayRadioStationName()
+ 		return;
+ #endif
+ 
+-	int8 pRetune;
+-	int8 gStreamedSound;
+-	int8 gRetuneCounter;
++	int pRetune;
+ 	static wchar *pCurrentStation = nil;
+ 	static uint8 cDisplay = 0;
+ 
+@@ -103,75 +119,16 @@ cMusicManager::DisplayRadioStationName()
+ 		const int curRadio = m_nNextTrack;
+ #endif
+ 
+-#ifdef RADIO_SCROLL_TO_PREV_STATION
+-		if(gNumRetunePresses < 0) {
+-			gStreamedSound = curRadio;
+-
+-			gRetuneCounter = gNumRetunePresses;
+-			pRetune = gStreamedSound;
+-
+-			while(gRetuneCounter < 0) {
+-				if(pRetune == HEAD_RADIO) {
+-					pRetune = RADIO_OFF;
+-				} else if(pRetune == RADIO_OFF || pRetune == NUM_RADIOS) {
+-					pRetune =  SampleManager.IsMP3RadioChannelAvailable() ? USERTRACK : USERTRACK - 1;
+-				} else
+-					pRetune--;
+-
+-				++gRetuneCounter;
+-			}
+-		} else
+-#endif
+-		if(SampleManager.IsMP3RadioChannelAvailable()) {
+-			gStreamedSound = curRadio;
+-
+-			if(gStreamedSound == STREAMED_SOUND_CITY_AMBIENT ||
+-			   gStreamedSound == STREAMED_SOUND_WATER_AMBIENT) { // which means OFF
+-				gStreamedSound = NUM_RADIOS;
+-			} else if(gStreamedSound > STREAMED_SOUND_RADIO_MP3_PLAYER)
+-				return;
+-
+-			pRetune = gNumRetunePresses + gStreamedSound;
+-
+-#ifdef FIX_BUGS
+-			while(pRetune > NUM_RADIOS)
+-				pRetune -= (NUM_RADIOS + 1);
+-#endif
+-			if(pRetune == NUM_RADIOS) {
+-				pRetune = RADIO_OFF;
+-			}
+-#ifndef FIX_BUGS
+-			else if(pRetune > NUM_RADIOS) {
+-				pRetune = pRetune - (NUM_RADIOS + 1);
+-			}
+-#endif
+-		} else {
+-			gStreamedSound = curRadio;
+-			pRetune = gNumRetunePresses + gStreamedSound;
+-
+-			if(pRetune >= USERTRACK) {
+-				gRetuneCounter = gNumRetunePresses;
+-				pRetune = curRadio;
+-
+-				if(gStreamedSound == STREAMED_SOUND_WATER_AMBIENT)
+-					pRetune = STREAMED_SOUND_CITY_AMBIENT; // which is RADIO_OFF
+-
+-				while(gRetuneCounter) {
+-					if(pRetune == RADIO_OFF) {
+-						pRetune = HEAD_RADIO;
+-					} else if(pRetune < USERTRACK) {
+-						pRetune = pRetune + 1;
+-					}
+-					if(pRetune == USERTRACK) pRetune = RADIO_OFF;
+-
+-					--gRetuneCounter;
+-				}
+-			}
+-		}
++        if(curRadio==STREAMED_SOUND_RADIO_POLICE)return;
++        pRetune=Re3CampaignNextRadioStation(Re3CampaignRadioStation(curRadio),gNumRetunePresses,SampleManager.IsMP3RadioChannelAvailable());
+ 
+ 		wchar *string;
++        const auto* dialName=Re3CampaignDialName(pRetune);
++        if(dialName)string=const_cast<wchar*>(dialName);
++        else
+ 
+ 		switch(pRetune) {
++		case MOD_RADIO0: string = const_cast<wchar*>(Re3CampaignRadioName()); break;
+ 		case HEAD_RADIO: string = TheText.Get("FEA_FM0"); break;
+ 		case DOUBLE_CLEF: string = TheText.Get("FEA_FM1"); break;
+ 		case JAH_RADIO: string = TheText.Get("FEA_FM2"); break;
+@@ -206,14 +163,20 @@ cMusicManager::DisplayRadioStationName()
+ 			cDisplay = 60;
+ 		} else {
+ 			if(cDisplay == 0) return;
+-#ifdef FIX_BUGS
+-			cDisplay -= CTimer::GetLogicalFramesPassed();
+-#else
+-			cDisplay--;
+-#endif
++			// drawn once per rendered frame, so count down in logical frames
++			if(cDisplay > CTimer::GetLogicalFramesPassed())
++				cDisplay -= CTimer::GetLogicalFramesPassed();
++			else
++				cDisplay = 0;
+ 		}
+ 
++        if(Re3DrawCampaignLabel(0,pCurrentStation,255))return;
+ #ifdef EX_RADIO_ICONS // Draw radio icons in the game
++        if(pRetune>=NUM_RADIOS && pRetune!=RADIO_OFF)return;
++        if (pRetune < 0) return;
++        const int sprite = pRetune == RADIO_OFF ? NUM_RADIOS : pRetune;
++        const auto texture = FrontEndMenuManager.m_aFrontEndRadioSprites[sprite].m_pTexture;
++        if (texture && RwTextureGetRaster(texture)) {
+ 		if (pRetune == RADIO_OFF) {
+ 			FrontEndMenuManager.m_aFrontEndRadioSprites[10].Draw(CRect(SCREEN_WIDTH / 2 - SCREEN_SCALE_X(22.0f) + SCREEN_SCALE_X(15.0f) - SCREEN_STRETCH_Y(32.0f), SCREEN_SCALE_Y(22.0f) + SCREEN_SCALE_Y(15.0f) - SCREEN_STRETCH_Y(32.0f),
+ 																	   SCREEN_WIDTH / 2 - SCREEN_SCALE_X(22.0f) + SCREEN_SCALE_X(15.0f) + SCREEN_STRETCH_Y(32.0f), SCREEN_SCALE_Y(22.0f) + SCREEN_SCALE_Y(15.0f) + SCREEN_STRETCH_Y(32.0f)),
+@@ -223,7 +186,9 @@ cMusicManager::DisplayRadioStationName()
+ 																			SCREEN_WIDTH / 2 - SCREEN_SCALE_X(22.0f) + SCREEN_SCALE_X(15.0f) + SCREEN_STRETCH_Y(32.0f), SCREEN_SCALE_Y(22.0f) + SCREEN_SCALE_Y(15.0f) + SCREEN_STRETCH_Y(32.0f)),
+ 																			CRGBA(255, 255, 255, 255));
+ 		}
+-#else
++            return;
++        }
++#endif
+ 		CFont::SetJustifyOff();
+ 		CFont::SetBackgroundOff();
+ 		CFont::SetScale(SCREEN_SCALE_X(0.8f), SCREEN_SCALE_Y(1.35f));
+@@ -235,7 +200,7 @@ cMusicManager::DisplayRadioStationName()
+ 		CFont::SetCentreSize(SCREEN_SCALE_X(DEFAULT_SCREEN_WIDTH));
+ 		CFont::SetColor(CRGBA(0, 0, 0, 255));
+ #ifdef FIX_BUGS
+-		CFont::PrintString(SCREEN_WIDTH / 2 + SCREEN_SCALE_X(2.0f), SCREEN_SCALE_Y(22.0f) + SCREEN_SCALE_Y(2.0f), pCurrentStation);
++		if (!BetaHud::automaticShadow()) CFont::PrintString(SCREEN_WIDTH / 2 + SCREEN_SCALE_X(2.0f), SCREEN_SCALE_Y(22.0f) + SCREEN_SCALE_Y(2.0f), pCurrentStation);
+ #else
+ 		CFont::PrintString(SCREEN_WIDTH / 2 + 2.0f, SCREEN_SCALE_Y(22.0f) + 2.0f, pCurrentStation);
+ #endif
+@@ -247,13 +212,13 @@ cMusicManager::DisplayRadioStationName()
+ 
+ 		CFont::PrintString(SCREEN_WIDTH / 2, SCREEN_SCALE_Y(22.0f), pCurrentStation);
+ 		CFont::DrawFonts();
+-#endif
+ 	}
+ }
+ 
+ bool8
+ cMusicManager::Initialise()
+ {
++	rememberedStation = tunedVehicle = -1;
+ 	int pos;
+ 
+ 	if (!IsInitialised()) {
+@@ -288,7 +253,7 @@ cMusicManager::Initialise()
+ 
+ 		for (int i = 0; i < TOTAL_STREAMED_SOUNDS; i++) {
+ 			m_aTracks[i].m_nLength = SampleManager.GetStreamedFileLength(i);
+-			m_aTracks[i].m_nPosition = pos * AudioManager.m_anRandomTable[i % 5] % m_aTracks[i].m_nLength;
++			m_aTracks[i].m_nPosition = m_aTracks[i].m_nLength ? pos * AudioManager.m_anRandomTable[i % 5] % m_aTracks[i].m_nLength : 0;
+ 			m_aTracks[i].m_nLastPosCheckTimer = CTimer::GetTimeInMillisecondsPauseMode();
+ 		}
+ 
+@@ -345,6 +310,7 @@ cMusicManager::ChangeMusicMode(uint8 mode)
+ 	default: return;
+ 	}
+ 
++    if (mode2==m_nMusicMode && mode2==MUSICMODE_FRONTEND && Gta2kMenuMusicOwnsStream())return;
+ 	if (mode2 != m_nMusicMode || mode == MUSICMODE_FRONTEND && mode2 == MUSICMODE_FRONTEND) {
+ 		switch (mode)
+ 		{
+@@ -388,14 +354,14 @@ cMusicManager::GetRadioInCar(void)
+ 			if (UsesPoliceRadio(veh)) {
+ 				if (m_nRadioInCar == NO_TRACK || (CReplay::IsPlayingBack() && !AudioManager.m_bIsPaused))
+ 					return POLICE_RADIO;
+-				return m_nRadioInCar;
++				return Re3CampaignRadioStation(m_nRadioInCar);
+ 			} else return veh->m_nRadioStation;
+ 		}
+ 	}
+ 
+ 	if (m_nRadioInCar == NO_TRACK || (CReplay::IsPlayingBack() && !AudioManager.m_bIsPaused))
+ 		return RADIO_OFF;
+-	return m_nRadioInCar;
++	return Re3CampaignRadioStation(m_nRadioInCar);
+ }
+ 
+ void
+@@ -403,15 +369,15 @@ cMusicManager::SetRadioInCar(uint32 station)
+ {
+ 	if (m_bIsInitialised) {
+ 		if (!PlayerInCar()) {
+-			m_nRadioInCar = station;
++			m_nRadioInCar = Re3CampaignRadioStream(station);
+ 			return;
+ 		}
+ 		CVehicle *veh = FindPlayerVehicle();
+ 		if (veh == nil) return;
+ 		if (UsesPoliceRadio(veh))
+-			m_nRadioInCar = station;
++			m_nRadioInCar = Re3CampaignRadioStream(station);
+ 		else
+-			veh->m_nRadioStation = station;
++			veh->m_nRadioStation = Re3CampaignValidRadioStation(station, Re3CampaignVehicleRadioPreset(veh->GetModelIndex()));
+ 	}
+ }
+ 
+@@ -421,7 +387,7 @@ cMusicManager::SetRadioChannelByScript(uint8 station, int32 pos)
+ 	if (m_bIsInitialised && station < RADIO_OFF) {
+ 		m_bRadioSetByScript = TRUE;
+ 		m_nRadioStationScript = station;
+-		m_nRadioPosition = pos == -1 ? -1 : pos % m_aTracks[station].m_nLength;
++		m_nRadioPosition = pos == -1 || !m_aTracks[station].m_nLength ? -1 : pos % m_aTracks[station].m_nLength;
+ 	}
+ }
+ 
+@@ -429,6 +395,7 @@ cMusicManager::SetRadioChannelByScript(uint8 station, int32 pos)
+ void
+ cMusicManager::ResetMusicAfterReload()
+ {
++	rememberedStation = tunedVehicle = -1;
+ 	m_bRadioSetByScript = FALSE;
+ 	m_nRadioStationScript = 0;
+ 	m_nRadioPosition = -1;
+@@ -457,6 +424,18 @@ cMusicManager::Service()
+ 
+ 	if (!m_bIsInitialised || m_bDisabled) return;
+ 
++    const bool menuMusicEligible=m_nMusicMode==MUSICMODE_FRONTEND && FrontEndMenuManager.GetIsMenuActive();
++    // Merely opening Audio or hovering Radio must not replace the song.
++    // An explicitly started native preview owns a radio track instead.
++    const bool radioPreview=menuMusicEligible && !Gta2kMenuMusicOwnsStream() && Re3CampaignIsRadioStream(m_nNextTrack);
++    if(menuMusicEligible && !radioPreview && !Gta2kMenuMusicOwnsStream() && Re3CampaignIsRadioStream(m_nNextTrack) && SampleManager.IsStreamPlaying()){
++        m_aTracks[m_nNextTrack].m_nPosition=SampleManager.GetStreamedFilePosition();
++        m_aTracks[m_nNextTrack].m_nLastPosCheckTimer=CTimer::GetTimeInMillisecondsPauseMode();
++    }
++    if(Gta2kServiceMenuMusic(menuMusicEligible,radioPreview)){
++        m_nNextTrack=NO_TRACK;m_nPlayingTrack=NO_TRACK;
++        return;
++    }
+ 	if (m_nMusicMode == MUSICMODE_CUTSCENE) {
+ 		SampleManager.SetStreamedVolumeAndPan(MAX_VOLUME, 63, TRUE);
+ 		return;
+@@ -509,7 +488,7 @@ cMusicManager::ServiceFrontEndMode()
+ 				SampleManager.StartStreamedFile(m_nNextTrack, 0);
+ 		} else {
+ 			SampleManager.SetStreamedVolumeAndPan(0, 63, FALSE);
+-			if (!SampleManager.StartStreamedFile(m_nNextTrack, m_nNextTrack < NUM_RADIOS ? GetTrackStartPos(m_nNextTrack) : 0))
++			if (!SampleManager.StartStreamedFile(m_nNextTrack, Re3CampaignIsRadioStream(m_nNextTrack) ? GetTrackStartPos(m_nNextTrack) : 0))
+ 				return;
+ 			SampleManager.SetStreamedVolumeAndPan(100, 63, FALSE);
+ 			if (m_bPlayInFrontend) bHasStarted = TRUE;
+@@ -527,6 +506,8 @@ cMusicManager::ServiceGameMode()
+ 	static int8 nFramesSinceCutsceneEnded = -1;
+ 	uint8 volume;
+ 
++	const bool lockRadio = FusionOptions::lockStation && CollectionFeatures::FusionFixes();
++	if (!lockRadio) rememberedStation = tunedVehicle = -1;
+ 	m_bPreviousPlayerInCar = m_bPlayerInCar;
+ 	m_bPlayerInCar = PlayerInCar();
+ 	m_nPlayingTrack = m_nNextTrack;
+@@ -587,7 +568,7 @@ cMusicManager::ServiceGameMode()
+ 
+ 	if (m_bPreviousPlayerInCar) {
+ 		if (m_nAnnouncement < TOTAL_STREAMED_SOUNDS
+-			&& (m_nNextTrack < RADIO_OFF || m_bAnnouncementInProgress)
++			&& ((m_nNextTrack < RADIO_OFF || m_nNextTrack==STREAMED_SOUND_MOD_RADIO0) || m_bAnnouncementInProgress)
+ 			&& ServiceAnnouncement())
+ 		{
+ 			if (m_bAnnouncementInProgress) {
+@@ -597,7 +578,7 @@ cMusicManager::ServiceGameMode()
+ 			m_nPlayingTrack = m_nNextTrack;
+ 			m_nNextTrack = GetCarTuning();
+ 		}
+-		if (SampleManager.IsMP3RadioChannelAvailable()
++		if (!Re3CampaignRadioDialActive() && SampleManager.IsMP3RadioChannelAvailable()
+ 			&& m_nNextTrack != STREAMED_SOUND_RADIO_MP3_PLAYER
+ 			&& ControlsManager.GetIsKeyboardKeyJustDown(rsF9))
+ 		{
+@@ -605,6 +586,7 @@ cMusicManager::ServiceGameMode()
+ 			m_nNextTrack = STREAMED_SOUND_RADIO_MP3_PLAYER;
+ 			if (FindPlayerVehicle() != nil)
+ 				FindPlayerVehicle()->m_nRadioStation = STREAMED_SOUND_RADIO_MP3_PLAYER;
++			if (lockRadio) rememberedStation = USERTRACK;
+ 			AudioManager.PlayOneShot(AudioManager.m_nFrontEndEntity, SOUND_FRONTEND_RADIO_CHANGE, 1.0f);
+ 			gRetuneCounter = 0;
+ 			gNumRetunePresses = 0;
+@@ -612,7 +594,7 @@ cMusicManager::ServiceGameMode()
+ 		}
+ 		// Because when you switch radio back and forth, gNumRetunePresses will be 0 but gRetuneCounter won't.
+ #ifdef RADIO_SCROLL_TO_PREV_STATION
+-		if (gRetuneCounter != 0) {
++		if (gRetuneCounter != 0 && ExtendedTick(FrAudio)) {
+ 			if (gRetuneCounter > 1) gRetuneCounter--;
+ 			else if (gRetuneCounter == 1) gRetuneCounter = -1;
+ 			else if (gRetuneCounter == -1) {
+@@ -621,7 +603,7 @@ cMusicManager::ServiceGameMode()
+ 			}
+ 		}
+ #else
+-		if (gNumRetunePresses) {
++		if (gNumRetunePresses && ExtendedTick(FrAudio)) {
+ 			if (gRetuneCounter != 0) gRetuneCounter--;
+ 			else m_bSetNextStation = TRUE;
+ 		}
+@@ -632,19 +614,21 @@ cMusicManager::ServiceGameMode()
+ 			m_bSetNextStation = FALSE;
+ 			m_nPlayingTrack = m_nNextTrack;
+ 			m_nNextTrack = GetNextCarTuning();
++			if (lockRadio && CanRemember(Re3CampaignRadioStation(m_nNextTrack)))
++				rememberedStation = Re3CampaignRadioStation(m_nNextTrack);
+ 			if (m_nNextTrack == STREAMED_SOUND_CITY_AMBIENT || m_nNextTrack == STREAMED_SOUND_WATER_AMBIENT)
+ 				bRadioOff = TRUE;
+ 
+ 			if (m_nPlayingTrack == STREAMED_SOUND_CITY_AMBIENT || m_nPlayingTrack == STREAMED_SOUND_WATER_AMBIENT)
+ 				AudioManager.PlayOneShot(AudioManager.m_nFrontEndEntity, SOUND_FRONTEND_RADIO_CHANGE, 0.0f);
+ 		}
+-		if (m_nNextTrack < RADIO_OFF) {
++		if ((m_nNextTrack < RADIO_OFF || m_nNextTrack==STREAMED_SOUND_MOD_RADIO0)) {
+ 			if (ChangeRadioChannel()) {
+ 				ServiceTrack();
+ 			} else {
+ 				m_bPlayerInCar = FALSE;
+ 				if (FindPlayerVehicle())
+-					FindPlayerVehicle()->m_nRadioStation = m_nNextTrack;
++					FindPlayerVehicle()->m_nRadioStation = Re3CampaignRadioStation(m_nNextTrack);
+ 				m_nNextTrack = NO_TRACK;
+ 			}
+ 			if (CTimer::GetIsSlowMotionActive()) {
+@@ -682,11 +666,11 @@ cMusicManager::ServiceGameMode()
+ 				if (nFramesSinceCutsceneEnded == -1) {
+ 					volume = 100;
+ 				} else if (nFramesSinceCutsceneEnded < 20) {
+-					nFramesSinceCutsceneEnded++;
++					if (ExtendedTick(FrAudio)) nFramesSinceCutsceneEnded++;
+ 					volume = 25;
+ 				} else if (nFramesSinceCutsceneEnded < 40) {
+ 					volume = 3 * (nFramesSinceCutsceneEnded - 20) + 25;
+-					nFramesSinceCutsceneEnded++;
++					if (ExtendedTick(FrAudio)) nFramesSinceCutsceneEnded++;
+ 				} else {
+ 					nFramesSinceCutsceneEnded = -1;
+ 					volume = 100;
+@@ -706,32 +690,47 @@ cMusicManager::ServiceGameMode()
+ 		ServiceAmbience();
+ 		return;
+ 	}
++	CVehicle *entering = FindPlayerVehicle();
++	if (lockRadio && entering && tunedVehicle != CPools::GetVehicleRef(entering)) {
++		tunedVehicle = CPools::GetVehicleRef(entering);
++		if (!m_bRadioSetByScript && !UsesPoliceRadio(entering)) {
++			const int current = Re3CampaignRadioStation(GetCarTuning());
++			if (CanRemember(current)) {
++				if (rememberedStation < 0) rememberedStation = current;
++				else if ((rememberedStation != USERTRACK || SampleManager.IsMP3RadioChannelAvailable()) &&
++				         (rememberedStation != MOD_RADIO0 || Re3CampaignRadioAvailable()))
++					entering->m_nRadioStation = rememberedStation;
++			}
++		}
++	}
+ 	if (m_bRadioSetByScript) {
+ 		if (UsesPoliceRadio(FindPlayerVehicle())) {
+ 			m_nNextTrack = STREAMED_SOUND_RADIO_POLICE;
+ 		} else {
+-			m_nNextTrack = m_nRadioStationScript;
++            const auto station=Re3CampaignValidRadioStation(m_nRadioStationScript,
++                Re3CampaignVehicleRadioPreset(FindPlayerVehicle()->GetModelIndex()));
++            m_nNextTrack=Re3CampaignRadioStream(station);
+ 			if (FindPlayerVehicle()->m_nRadioStation == m_nNextTrack) {
+ 				m_nPlayingTrack = NO_TRACK;
+ 				SampleManager.SetStreamedVolumeAndPan(0, 63, FALSE);
+ 				SampleManager.StopStreamedFile();
+ 			}
+ 			if (m_nRadioPosition != -1) {
+-				m_aTracks[m_nNextTrack].m_nPosition = m_nRadioPosition;
++				m_aTracks[m_nNextTrack].m_nPosition = m_aTracks[m_nNextTrack].m_nLength ? m_nRadioPosition % m_aTracks[m_nNextTrack].m_nLength : 0;
+ 				m_aTracks[m_nNextTrack].m_nLastPosCheckTimer = CTimer::GetTimeInMillisecondsPauseMode();
+ 			}
+ 		}
+ 	} else {
+ 		m_nNextTrack = GetCarTuning();
+ 	}
+-	if (m_nNextTrack >= RADIO_OFF) {
++	if ((m_nNextTrack >= RADIO_OFF && m_nNextTrack!=STREAMED_SOUND_MOD_RADIO0)) {
+ 		ServiceAmbience();
+ 		return;
+ 	}
+ 	if (ChangeRadioChannel()) {
+ 		if (m_bRadioSetByScript) {
+ 			m_bRadioSetByScript = FALSE;
+-			FindPlayerVehicle()->m_nRadioStation = m_nNextTrack;
++			FindPlayerVehicle()->m_nRadioStation = Re3CampaignRadioStation(m_nNextTrack);
+ 		}
+ 	} else {
+ 		m_bPlayerInCar = FALSE;
+@@ -786,7 +785,7 @@ cMusicManager::PlayFrontEndTrack(uint8 track, bool8 bPlayInFrontend)
+ 		m_bFrontendTrackFinished = FALSE;
+ 		m_bDoTrackService = TRUE;
+ 		bHasStarted = FALSE;
+-		if (m_nNextTrack < NUM_RADIOS) {
++		if (Re3CampaignIsRadioStream(m_nNextTrack)) {
+ 			gRetuneCounter = 0;
+ 			gNumRetunePresses = 0;
+ 		}
+@@ -825,6 +824,7 @@ cMusicManager::StopCutSceneMusic(void)
+ uint32
+ cMusicManager::GetTrackStartPos(uint8 track)
+ {
++	if(track>=TOTAL_STREAMED_SOUNDS || !m_aTracks[track].m_nLength)return 0;
+ 	uint32 pos = m_aTracks[track].m_nPosition;
+ 	if (CTimer::GetTimeInMillisecondsPauseMode() > m_aTracks[track].m_nLastPosCheckTimer)
+ 		pos += Min(CTimer::GetTimeInMillisecondsPauseMode() - m_aTracks[track].m_nLastPosCheckTimer, 90000);
+@@ -832,7 +832,7 @@ cMusicManager::GetTrackStartPos(uint8 track)
+ 		m_aTracks[track].m_nLastPosCheckTimer = CTimer::GetTimeInMillisecondsPauseMode();
+ 
+ 	if (pos > m_aTracks[track].m_nLength)
+-		pos %= m_aTracks[track].m_nLength;
++		pos = m_aTracks[track].WrapPosition(pos);
+ 	return pos;
+ }
+ 
+@@ -862,7 +862,7 @@ cMusicManager::ServiceAmbience()
+ 		m_nAnnouncement = NO_TRACK;
+ 		m_bAnnouncementInProgress = FALSE;
+ 	}
+-	if (m_nNextTrack < RADIO_OFF) {
++	if ((m_nNextTrack < RADIO_OFF || m_nNextTrack==STREAMED_SOUND_MOD_RADIO0)) {
+ 		if (SampleManager.IsStreamPlaying()) {
+ 			m_aTracks[m_nNextTrack].m_nPosition = SampleManager.GetStreamedFilePosition();
+ 			m_aTracks[m_nNextTrack].m_nLastPosCheckTimer = CTimer::GetTimeInMillisecondsPauseMode();
+@@ -979,62 +979,24 @@ cMusicManager::GetCarTuning()
+ 	CVehicle *veh = FindPlayerVehicle();
+ 	if (veh == nil) return RADIO_OFF;
+ 	if (UsesPoliceRadio(veh)) return POLICE_RADIO;
+-	if (veh->m_nRadioStation == USERTRACK && !SampleManager.IsMP3RadioChannelAvailable())
++	if (!Re3CampaignRadioDialActive() && veh->m_nRadioStation == USERTRACK && !SampleManager.IsMP3RadioChannelAvailable())
+ 		veh->m_nRadioStation = AudioManager.m_anRandomTable[2] % USERTRACK;
+-	return veh->m_nRadioStation;
++	if(!Re3CampaignRadioDialActive() && veh->m_nRadioStation==MOD_RADIO0 && !Re3CampaignRadioAvailable())veh->m_nRadioStation=RADIO_OFF;
++    if(Re3CampaignRadioDialActive())
++        veh->m_nRadioStation=Re3CampaignValidRadioStation(veh->m_nRadioStation,
++            Re3CampaignVehicleRadioPreset(veh->GetModelIndex()));
++	return Re3CampaignRadioStream(veh->m_nRadioStation);
+ }
+ 
+ uint8
+ cMusicManager::GetNextCarTuning()
+ {
+-	CVehicle *veh = FindPlayerVehicle();
+-	if (veh == nil) return RADIO_OFF;
+-	if (UsesPoliceRadio(veh)) return POLICE_RADIO;
+-	if (gNumRetunePresses != 0) {
+-#ifdef RADIO_SCROLL_TO_PREV_STATION
+-		if (gNumRetunePresses < 0) {
+-			while (gNumRetunePresses < 0) {
+-				if(veh->m_nRadioStation == HEAD_RADIO) {
+-					veh->m_nRadioStation = RADIO_OFF;
+-				} else if(veh->m_nRadioStation == RADIO_OFF || veh->m_nRadioStation == NUM_RADIOS) {
+-					veh->m_nRadioStation = SampleManager.IsMP3RadioChannelAvailable() ? USERTRACK : USERTRACK - 1;
+-				} else
+-					veh->m_nRadioStation--;
+-
+-				++gNumRetunePresses;
+-			}
+-		} else
+-#endif
+-		if (SampleManager.IsMP3RadioChannelAvailable()) {
+-			if (veh->m_nRadioStation == RADIO_OFF)
+-				veh->m_nRadioStation = NUM_RADIOS;
+-			veh->m_nRadioStation += gNumRetunePresses;
+-#ifdef FIX_BUGS
+-			while (veh->m_nRadioStation > NUM_RADIOS)
+-				veh->m_nRadioStation -= (NUM_RADIOS + 1);
+-#endif
+-			if (veh->m_nRadioStation == NUM_RADIOS)
+-				veh->m_nRadioStation = RADIO_OFF;
+-#ifndef FIX_BUGS
+-			else if (veh->m_nRadioStation > NUM_RADIOS)
+-				veh->m_nRadioStation -= (NUM_RADIOS + 1);
+-#endif
+-		} else if (gNumRetunePresses + veh->m_nRadioStation >= USERTRACK) {
+-			while (gNumRetunePresses) {
+-				if (veh->m_nRadioStation == RADIO_OFF)
+-					veh->m_nRadioStation = HEAD_RADIO;
+-				else if (veh->m_nRadioStation < USERTRACK)
+-					++veh->m_nRadioStation;
+-
+-				if (veh->m_nRadioStation == USERTRACK)
+-					veh->m_nRadioStation = RADIO_OFF;
+-				--gNumRetunePresses;
+-			}
+-		} else
+-			veh->m_nRadioStation += gNumRetunePresses;
+-		gNumRetunePresses = 0;
+-	}
+-	return veh->m_nRadioStation;
++    CVehicle *veh=FindPlayerVehicle();
++    if(!veh)return RADIO_OFF;
++    if(UsesPoliceRadio(veh))return POLICE_RADIO;
++    veh->m_nRadioStation=Re3CampaignNextRadioStation(veh->m_nRadioStation,gNumRetunePresses,SampleManager.IsMP3RadioChannelAvailable());
++    gNumRetunePresses=0;
++    return Re3CampaignRadioStream(veh->m_nRadioStation);
+ }
+ 
+ bool8
+diff --git a/engine/src/audio/PolRadio.cpp b/engine/src/audio/PolRadio.cpp
+index 077cd47..92915fa 100644
+--- a/engine/src/audio/PolRadio.cpp
++++ b/engine/src/audio/PolRadio.cpp
+@@ -159,11 +159,7 @@ cAudioManager::ServicePoliceRadio()
+ 		if (!crimeReport) {
+ 			if (wantedLevel != 0) {
+ 				if (nLastSeen != 0) {
+-#ifdef FIX_BUGS
+-					nLastSeen -= CTimer::GetLogicalFramesPassed();
+-#else
+ 					nLastSeen--;
+-#endif
+ 				} else {
+ 					nLastSeen = m_anRandomTable[1] % 1000 + 2000;
+ 					SetupSuspectLastSeenReport();
+@@ -209,11 +205,7 @@ cAudioManager::ServicePoliceRadioChannel(uint8 wantedLevel)
+ #endif
+ 		if (m_sPoliceRadioQueue.m_nSamplesInQueue == 0) bChannelOpen = FALSE;
+ 		if (cWait) {
+-#ifdef FIX_BUGS
+-			cWait -= CTimer::GetLogicalFramesPassed();
+-#else
+ 			--cWait;
+-#endif
+ 			return;
+ 		}
+ 		if (g_nMissionAudioSfx != TOTAL_AUDIO_SAMPLES && !bChannelOpen) {
+@@ -570,7 +562,7 @@ cAudioManager::SetupSuspectLastSeenReport()
+ 						sample = veh->GetModelInfo()->m_policeRadioIndex;
+ 					else
+ #endif
+-					switch (veh->GetModelIndex()) {
++					switch (([&]() { switch (veh->GetModelIndex()) { case MI_BELLYUP: return int(MI_MULE); case MI_MAFIA: return int(MI_SENTINEL); case MI_YARDIE: return int(MI_ESPERANT); case MI_YAKUZA: return int(MI_STINGER); case MI_DIABLOS: return int(MI_INFERNUS); case MI_COLUMB: return int(MI_BOBCAT); case MI_HOODS: return int(MI_RUMPO); default: return int(veh->GetModelIndex()); } })()) {
+ #ifdef FIX_BUGS
+ 					case MI_COLUMB:
+ 						main_color = SFX_POLICE_RADIO_BLUE;
+diff --git a/engine/src/audio/audio_enums.h b/engine/src/audio/audio_enums.h
+index b8fc611..43f2259 100644
+--- a/engine/src/audio/audio_enums.h
++++ b/engine/src/audio/audio_enums.h
+@@ -15,6 +15,7 @@ enum eRadioStation
+ 	POLICE_RADIO = 10,
+ 	NUM_RADIOS = 10,
+ 	RADIO_OFF = 11,
++	MOD_RADIO0 = 12,
+ };
+ 
+ enum eMusicMode
+@@ -226,6 +227,7 @@ enum eStreamedSounds
+ 	SFX_MISSION_K1_B,
+ 	SFX_MISSION_CAT1,
+ #endif
++	STREAMED_SOUND_MOD_RADIO0,
+ 	TOTAL_STREAMED_SOUNDS,
+ 	NO_TRACK,
+ };
+diff --git a/engine/src/audio/oal/stream.cpp b/engine/src/audio/oal/stream.cpp
+index 6afe8e3..7d984d1 100644
+--- a/engine/src/audio/oal/stream.cpp
++++ b/engine/src/audio/oal/stream.cpp
+@@ -1,3 +1,8 @@
++#include "GameDataPath.h"
++#include "RadioHost.h"
++#include <cstring>
++#include <string>
++#include "Upstate.h"
+ #include "common.h"
+ 
+ #ifdef AUDIO_OAL
+@@ -241,7 +246,7 @@ class CWavFile : public IDecoder
+ public:
+ 	CWavFile(const char* path) : m_bIsOpen(false), m_DataStartOffset(0), m_nSampleCount(0), m_nSamplesPerBlock(0), m_pAdpcmBuffer(nil), m_ppPcmBuffers(nil), m_pAdpcmDecoders(nil)
+ 	{
+-		m_pFile = fopen(path, "rb");
++		m_pFile = Re3Fopen(path, "rb");
+ 		if (!m_pFile) return;
+ 
+ #define CLOSE_ON_ERROR(op)\
+@@ -435,7 +440,7 @@ public:
+ 		m_pfSound(nil)
+ 	{
+ 		memset(&m_soundInfo, 0, sizeof(m_soundInfo));
+-		m_pfSound = sf_open(path, SFM_READ, &m_soundInfo);
++		m_pfSound = sf_open(Re3GameDataPath(path, true), SFM_READ, &m_soundInfo);
+ 	}
+ 	
+ 	void FileOpen()
+@@ -502,8 +507,116 @@ public:
+ 
+ #ifdef AUDIO_OAL_USE_MPG123
+ 
++#include "CollectionFeatures.h"
++#include <fstream>
++#include <vector>
++
++// The player validates the mounted END.MP3 and the PCM voice files.
++// The asset contains just the reconstructed voice. Apply the envelope before
++// re3 separates stereo and only inside the edited sample interval.
++class BetaEndingVoice {
++    static constexpr int rate = 44100;
++    static constexpr int splice = 75 * rate + 950 * rate / 1000;
++    // Dollars.wav bridges 91 ms before the old voice splice to 72 ms after.
++    // Its stereo residual excludes the backing provided by the mounted song.
++    static constexpr int lead = 4013, joinFrames = lead + 3175;
++    std::vector<int16> voice, backing, join;
++
++    static bool LoadPcm(const char* file, int samples, std::vector<int16>& data)
++    {
++        if (!file || !*file) return false;
++        std::ifstream input(file, std::ios::binary | std::ios::ate);
++        const size_t bytes = samples * sizeof(int16);
++        if (input.tellg() != 44 + bytes) return false;
++        data.resize(samples);
++        input.seekg(44);
++        if (input.read(reinterpret_cast<char*>(data.data()), bytes)) return true;
++        data.clear();
++        return false;
++    }
++
++    // The same two bars recur 374510 stereo frames earlier. Decode the
++    // clean beat independently so seeking and live toggles use the same mix.
++    bool LoadBacking(const char* path)
++    {
++        mpg123_handle* track = mpg123_new(nil, nil);
++        if (!track) return false;
++        long hz = 0;
++        int channels = 0, encoding = 0;
++        constexpr int start = splice - lead - 374510;
++        backing.resize(2 * (rate + lead));
++        const size_t bytes = backing.size() * sizeof(int16);
++        size_t got = 0;
++        const bool ok = mpg123_open(track, Re3GameDataPath(path, true)) == MPG123_OK &&
++            mpg123_getformat(track, &hz, &channels, &encoding) == MPG123_OK &&
++            hz == rate && channels == 2 && encoding == MPG123_ENC_SIGNED_16 &&
++            mpg123_seek(track, start, SEEK_SET) == start &&
++            mpg123_read(track, reinterpret_cast<unsigned char*>(backing.data()), bytes, &got) == MPG123_OK &&
++            got == bytes;
++        mpg123_delete(track);
++        return ok;
++    }
++public:
++    explicit BetaEndingVoice(const char* path)
++    {
++        if (strcasecmp(path, "audio\\end.mp3") && strcasecmp(path, "audio/end.mp3")) return;
++        if (!CollectionFeatures::BetaStory() ||
++            !LoadPcm(std::getenv("GTA_COLLECTION_CREDITS_VOICE"), 499221, voice)) return;
++        if (!LoadBacking(path)) {
++            voice.clear();
++            return;
++        }
++        // Older installations can still play their original continuation.
++        LoadPcm(std::getenv("GTA_COLLECTION_CREDITS_JOIN"), 2 * joinFrames, join);
++        // Shorten the breath after "dollars" by 340 ms with a 20 ms crossfade.
++        constexpr int cut = 340 * rate / 1000, blend = rate / 50;
++        for (int i = 0; i < blend; ++i) {
++            const float weight = float(i) / blend;
++            voice[cut+i] = int16((1.f-weight)*voice[cut+i] + weight*voice[2*cut+i]);
++        }
++        voice.erase(voice.begin()+cut+blend, voice.begin()+2*cut+blend);
++    }
++
++    bool Loaded() const { return !voice.empty(); }
++
++    void Mix(int16* pcm, int frames, int64 first) const
++    {
++        const int64 offset = first - splice;
++        const int begin = join.empty() ? 0 : -lead;
++        if (offset >= int64(voice.size()) || offset + frames <= begin ||
++            !CollectionFeatures::BetaCredits()) return;
++        for (int i = offset < begin ? int(begin - offset) : 0; i < frames; ++i) {
++            const int j = int(offset) + i;
++            if (j >= int(voice.size())) break;
++            const int k = j + lead;
++            if (!join.empty() && k < joinFrames) {
++                for (int c = 0; c < 2; ++c) {
++                    const float sample = join[2*k+c] + 0.34f * backing[2*k+c];
++                    pcm[2*i+c] = int16(sample < -32768.f ? -32768.f : sample > 32767.f ? 32767.f : sample);
++                }
++                continue;
++            }
++            const float t = float(j) / rate;
++            const float remaining = float(voice.size() - j) / rate;
++            // Match the music under the original dialogue, cross back to
++            // the live track after the shot, then let the solo rise under the fade.
++            const float live = t < 0.034f ? 1.f - t / 0.034f :
++                t < 0.88f ? 0.f : t < 1.f ? (t - 0.88f) / 0.12f : 1.f;
++            const float music = remaining < 1.6f ? 1.f - 0.66f * remaining / 1.6f : 0.34f;
++            for (int c = 0; c < 2; ++c) {
++                auto& sample = pcm[2*i+c];
++                const float bed = j < rate ? live * sample * (t < 0.034f ? 1.f : music) +
++                    (1.f - live) * backing[2*k+c] * music : sample * music;
++                const float mixed = bed + voice[j];
++                sample = int16(mixed < -32768.f ? -32768.f : mixed > 32767.f ? 32767.f : mixed);
++            }
++        }
++    }
++};
++
+ class CMP3File : public IDecoder
+ {
++	BetaEndingVoice ending;
+ protected:
+ 	mpg123_handle *m_pMH;
+ 	bool m_bOpened;
+@@ -513,6 +626,7 @@ protected:
+ 	bool m_bFileNotOpenedYet;
+ public:
+ 	CMP3File(const char *path) :
++		ending(path),
+ 		m_pMH(nil),
+ 		m_bOpened(false),
+ 		m_nRate(0),
+@@ -612,6 +726,10 @@ public:
+ 		assert("We can't handle audio files more then 2 GB yet :shrug:" && (size < UINT32_MAX));
+ #endif
+ 		if (err != MPG123_OK && err != MPG123_DONE) return 0;
++        if (ending.Loaded() && GetChannels() == 2 && GetSampleRate() == 44100) {
++            const int frames = int(size / (2 * sizeof(int16)));
++            ending.Mix(static_cast<int16*>(buffer), frames, int64(mpg123_tell(m_pMH)) - frames);
++        }
+ 		if (GetChannels() == 2)
+ 			SortStereoBuffer.SortStereo(buffer, size);
+ 		return (uint32)size;
+@@ -720,7 +838,7 @@ public:
+ 	CVbFile(const char* path, uint32 nSampleRate = 32000, uint8 nChannels = 2) : m_nSampleRate(nSampleRate), m_nChannels(nChannels), m_pVagDecoders(nil), m_ppVagBuffers(nil), m_ppPcmBuffers(nil),
+ 		m_FileSize(0), m_nNumberOfBlocks(0), m_bBlockRead(false), m_LineInBlock(0), m_CurrentBlock(0)
+ 	{
+-		m_pFile = fopen(path, "rb");
++		m_pFile = Re3Fopen(path, "rb");
+ 		if (!m_pFile) return;
+ 
+ 		fseek(m_pFile, 0, SEEK_END);
+@@ -1167,6 +1285,17 @@ CStream::CStream(ALuint *sources, ALuint (&buffers)[NUM_STREAMBUFFERS]) :
+ 
+ bool CStream::Open(const char* filename, uint32 overrideSampleRate)
+ {
++    if(!filename)return false;
++    if(!std::strcmp(filename,"AUDIO\\MODRAD0.MP3") || !std::strcmp(filename,"AUDIO/MODRAD0.MP3")){
++        filename=Re3CampaignRadioFile();if(!filename)return false;
++    } else if(const auto* station=Re3CampaignDialAudioFile(filename)){
++        filename=station;
++    } else if (const auto* cut=Re3CampaignCutBroadcast(filename)) {
++        filename=cut;
++    }
++
++    const auto selected=Gta2kUpstateFile(filename);filename=selected.c_str();
++    filename=Re3GameDataPath(filename, true);
+ 	if (IsOpened()) return false;
+ 
+ #ifdef MULTITHREADED_AUDIO
+@@ -1184,36 +1313,34 @@ bool CStream::Open(const char* filename, uint32 overrideSampleRate)
+ 	m_nPosBeforeReset = 0;
+ 	m_nLoopCount = 1;
+ 
+-// Be case-insensitive on linux (from https://github.com/OneSadCookie/fcaseopen/)
++    std::string resolved(filename);
+ #if !defined(_WIN32)
+-	char *real = casepath(filename);
+-	if (real) {
+-		strcpy(m_aFilename, real);
+-		free(real);
+-	} else {
+-#else
+-	{
++    if(char* real=casepath(filename)){
++        resolved=real;
++        free(real);
++    }
+ #endif
+-		strcpy(m_aFilename, filename);
+-	}
+-		
+-	DEV("Stream %s\n", m_aFilename);
++    const char* streamPath=resolved.c_str();
++    const char* extension=std::strrchr(streamPath,'.');
++    if(!extension)return false;
++
++	DEV("Stream %s\n", streamPath);
+ 
+-	if (!strcasecmp(&m_aFilename[strlen(m_aFilename) - strlen(".wav")], ".wav"))
++	if (!strcasecmp(extension, ".wav"))
+ #ifdef AUDIO_OAL_USE_SNDFILE
+-		m_pSoundFile = new CSndFile(m_aFilename);
++		m_pSoundFile = new CSndFile(streamPath);
+ #else
+-		m_pSoundFile = new CWavFile(m_aFilename);
++		m_pSoundFile = new CWavFile(streamPath);
+ #endif
+ #ifdef AUDIO_OAL_USE_MPG123
+-	else if (!strcasecmp(&m_aFilename[strlen(m_aFilename) - strlen(".mp3")], ".mp3"))
+-		m_pSoundFile = new CMP3File(m_aFilename);
++	else if (!strcasecmp(extension, ".mp3"))
++		m_pSoundFile = new CMP3File(streamPath);
+ #endif
+-	else if (!strcasecmp(&m_aFilename[strlen(m_aFilename) - strlen(".vb")], ".VB"))
+-		m_pSoundFile = new CVbFile(m_aFilename, overrideSampleRate);
++	else if (!strcasecmp(extension, ".VB"))
++		m_pSoundFile = new CVbFile(streamPath, overrideSampleRate);
+ #ifdef AUDIO_OAL_USE_OPUS
+-	else if (!strcasecmp(&m_aFilename[strlen(m_aFilename) - strlen(".opus")], ".opus"))
+-		m_pSoundFile = new COpusFile(m_aFilename);
++	else if (!strcasecmp(extension, ".opus"))
++		m_pSoundFile = new COpusFile(streamPath);
+ #endif
+ 	else 
+ 		m_pSoundFile = nil;
+diff --git a/engine/src/audio/oal/stream.h b/engine/src/audio/oal/stream.h
+index f045692..aa0f245 100644
+--- a/engine/src/audio/oal/stream.h
++++ b/engine/src/audio/oal/stream.h
+@@ -115,7 +115,6 @@ public:
+ #endif
+ class CStream
+ {
+-	char     m_aFilename[128];
+ 	ALuint  *m_pAlSources;
+ 	ALuint (&m_alBuffers)[NUM_STREAMBUFFERS];
+ 	
+diff --git a/engine/src/audio/sampman.h b/engine/src/audio/sampman.h
+index ad14e2b..a056d4f 100644
+--- a/engine/src/audio/sampman.h
++++ b/engine/src/audio/sampman.h
+@@ -1,4 +1,8 @@
+ #pragma once
++#if defined(INTEGRATED_BETA) && defined(AUDIO_OAL)
++#include <string>
++bool BetaLiveAudio(const std::string& id, bool enabled, const char* stagedRoot);
++#endif
+ #include "AudioSamples.h"
+ #include "audio_enums.h"
+ 
+@@ -139,6 +143,7 @@ class cSampleManager
+ 	tSample m_aSamples[TOTAL_AUDIO_SAMPLES];
+ 
+ public:
++	bool ReloadCollectionSoundBanks(bool enabled);
+ 	
+ 	
+ 
+@@ -267,7 +272,9 @@ static char StreamedNameTable[][25] = {
+     "AUDIO\\yd2_f.OPUS",   "AUDIO\\yd2_g.OPUS",   "AUDIO\\yd2_h.OPUS",   "AUDIO\\yd2_ass.OPUS", "AUDIO\\yd2_ok.OPUS",  "AUDIO\\h5_a.OPUS",
+     "AUDIO\\h5_b.OPUS",    "AUDIO\\h5_c.OPUS",    "AUDIO\\ammu_a.OPUS",  "AUDIO\\ammu_b.OPUS",  "AUDIO\\ammu_c.OPUS",  "AUDIO\\door_1.OPUS",
+     "AUDIO\\door_2.OPUS",  "AUDIO\\door_3.OPUS",  "AUDIO\\door_4.OPUS",  "AUDIO\\door_5.OPUS",  "AUDIO\\door_6.OPUS",  "AUDIO\\t3_a.OPUS",
+-    "AUDIO\\t3_b.OPUS",    "AUDIO\\t3_c.OPUS",    "AUDIO\\k1_b.OPUS",    "AUDIO\\cat1.OPUS"};
++    "AUDIO\\t3_b.OPUS",    "AUDIO\\t3_c.OPUS",    "AUDIO\\k1_b.OPUS",    "AUDIO\\cat1.OPUS",
++    "AUDIO\\MODRAD0.MP3"
++};
+ #else
+ #ifdef PS2_AUDIO_PATHS
+ static char PS2StreamedNameTable[][25]=
+@@ -467,7 +474,8 @@ static char PS2StreamedNameTable[][25]=
+ 	"AUDIO\\t3_b.WAV",
+ 	"AUDIO\\t3_c.WAV",
+ 	"AUDIO\\k1_b.WAV",
+-	"AUDIO\\cat1.WAV"
++	"AUDIO\\cat1.WAV",
++    "AUDIO\\MODRAD0.MP3"
+ };
+ #endif
+ 
+@@ -668,6 +676,7 @@ static char StreamedNameTable[][25] =
+ 	"AUDIO\\t3_b.WAV",
+ 	"AUDIO\\t3_c.WAV",
+ 	"AUDIO\\k1_b.WAV",
+-	"AUDIO\\cat1.WAV"
++	"AUDIO\\cat1.WAV",
++    "AUDIO\\MODRAD0.MP3"
+ };
+ #endif
+\ No newline at end of file
+diff --git a/engine/src/audio/sampman_miles.cpp b/engine/src/audio/sampman_miles.cpp
+index 5fc5757..13fe890 100644
+--- a/engine/src/audio/sampman_miles.cpp
++++ b/engine/src/audio/sampman_miles.cpp
+@@ -44,8 +44,8 @@ uint8 nChannelVolume[MAXCHANNELS+MAX2DCHANNELS];
+ uint32 nStreamLength[TOTAL_STREAMED_SOUNDS];
+ 
+ #ifdef EX_SECOND_SAMPLE_BANK // Variables
+-char SecondSampleBankDescFilename[] = "LibertyExtended\\AUDIO\\LibertyEx.SDT";
+-char SecondSampleBankDataFilename[] = "LibertyExtended\\AUDIO\\LibertyEx.RAW";
++char SecondSampleBankDescFilename[] = "AUDIO\\LibertyEx.SDT";
++char SecondSampleBankDataFilename[] = "AUDIO\\LibertyEx.RAW";
+ 
+ FILE* fpSecondSampleDescHandle;
+ FILE* fpSecondSampleDataHandle;
+diff --git a/engine/src/audio/sampman_oal.cpp b/engine/src/audio/sampman_oal.cpp
+index 0362739..b365400 100644
+--- a/engine/src/audio/sampman_oal.cpp
++++ b/engine/src/audio/sampman_oal.cpp
+@@ -1,3 +1,10 @@
++#include "GameDataPath.h"
++#include "PixelStorm.h"
++#include "SampleBankHost.h"
++#include "RadioHost.h"
++#include "CollectionFeatures.h"
++#include "MenuMusic.h"
++#include "Upstate.h"
+ //#define JUICY_OAL
+ 
+ #ifdef AUDIO_OAL
+@@ -65,6 +72,7 @@ int           usingEAX3=0;
+ //int         speaker_type=0;
+ ALCdevice    *ALDevice = NULL;
+ ALCcontext   *ALContext = NULL;
++#include "PixelThunder.inc"
+ unsigned int _maxSamples;
+ float        _fPrevEaxRatioDestination;
+ bool         _effectsSupported = false;
+@@ -103,6 +111,10 @@ int32 nPedSlotSfxAddr[MAX_PEDSFX];
+ uint8 nCurrentPedSlot;
+ 
+ CChannel aChannel[NUM_CHANNELS];
++static std::vector<uint8> collectionTyreSamples;
++static bool collectionSoundBanksChanged;
++#include "CollectionSoundBanks.inc"
++
+ uint8 nChannelVolume[NUM_CHANNELS];
+ 
+ uint32 nStreamLength[TOTAL_STREAMED_SOUNDS];
+@@ -338,14 +350,25 @@ GetStreamedPaths(uint32 nFile, tStreamedPath *paths)
+ 	return count;
+ }
+ 
++#include "BetaLiveAudio.inc"
++
+ static bool
+ OpenStreamedSound(CStream *stream, uint32 nFile)
+ {
++    if (const char* chosen = BetaAudio::Selected(nFile))
++        return stream->Open(chosen, GetStreamedSampleRate(nFile));
+ 	tStreamedPath paths[MAX_STREAMED_PATHS];
+ 	int32 count = GetStreamedPaths(nFile, paths);
+ 	for (int32 i = 0; i < count; i++)
+-		if (stream->Open(paths[i], GetStreamedSampleRate(nFile)))
+-			return true;
++		if (stream->Open(paths[i], GetStreamedSampleRate(nFile))) {
++            if (nFile < 8 && CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")) {
++                nStreamLength[nFile] = stream->GetLengthMS();
++                auto &track = MusicManager.m_aTracks[nFile];
++                track.m_nLength = nStreamLength[nFile];
++                track.m_nPosition = track.WrapPosition(track.m_nPosition);
++            }
++            return true;
++        }
+ 	return false;
+ }
+ 
+@@ -876,11 +899,6 @@ cSampleManager::Initialise(void)
+ 
+ 	EFXInit();
+ 
+-	for(int i = 0; i < MAX_STREAMS; i++)
+-		aStream[i] = new CStream(ALStreamSources[i], ALStreamBuffers[i]);
+-
+-	CStream::Initialise();
+-
+ 	{
+ 		for ( int32 i = 0; i < TOTAL_AUDIO_SAMPLES; i++ )
+ 		{
+@@ -956,12 +974,31 @@ cSampleManager::Initialise(void)
+ 						};
+ 		
+ 		ALDevice  = alcOpenDevice(providers[index].id);
+-		ASSERT(ALDevice != NULL);
++		if (!ALDevice && providers[index].id)
++			ALDevice = alcOpenDevice(nullptr);
++		if (!ALDevice)
++		{
++			debug("OpenAL could not open a playback device. Starting without audio.\n");
++			SetNum3DProvidersAvailable(0);
++			return FALSE;
++		}
+ 		
+ 		ALContext = alcCreateContext(ALDevice, attr);
+-		ASSERT(ALContext != NULL);
+-		
+-		alcMakeContextCurrent(ALContext);
++		if (!ALContext || !alcMakeContextCurrent(ALContext))
++		{
++			debug("OpenAL could not activate a playback context. Starting without audio.\n");
++			if (ALContext)
++				alcDestroyContext(ALContext);
++			alcCloseDevice(ALDevice);
++			ALContext = nullptr;
++			ALDevice = nullptr;
++			SetNum3DProvidersAvailable(0);
++			return FALSE;
++		}
++
++		for (int32 i = 0; i < MAX_STREAMS; i++)
++			aStream[i] = new CStream(ALStreamSources[i], ALStreamBuffers[i]);
++		CStream::Initialise();
+ 	
+ 		const char* ext=(const char*)alGetString(AL_EXTENSIONS);
+ 		ASSERT(strstr(ext,"AL_SOFT_loop_points")!=NULL);
+@@ -1022,14 +1059,61 @@ cSampleManager::Initialise(void)
+ 	}
+ 
+ #ifdef AUDIO_CACHE
+-	// Only a full set is cached, so files added later are found on the next start
+-	if (!LoadStreamLengthCache() && MeasureStreamLengths(aStream[0]))
+-		SaveStreamLengthCache();
+-#else
+-	MeasureStreamLengths(aStream[0]);
++	FILE *cacheFile = fcaseopen("audio\\sound.cache", "rb");
++	if (cacheFile) {
++		debug("Loadind audio cache (If game crashes around here, then your cache is corrupted, remove audio/sound.cache)\n");
++		fread(nStreamLength, sizeof(uint32), STREAMED_SOUND_MOD_RADIO0, cacheFile);
++		fclose(cacheFile);
++	} else
++	{
++		debug("Cannot load audio cache\n");
++#endif
++
++		for ( int32 i = 0; i < STREAMED_SOUND_MOD_RADIO0; i++ )
++		{	
++			if(aStream[0] && (
++#ifdef PS2_AUDIO_PATHS
++				aStream[0]->Open(PS2StreamedNameTable[i], IsThisTrackAt16KHz(i) ? 16000 : 32000) || 
++#endif
++				aStream[0]->Open(StreamedNameTable[i], IsThisTrackAt16KHz(i) ? 16000 : 32000)))
++			{
++				uint32 tatalms = aStream[0]->GetLengthMS();
++				aStream[0]->Close();
++				nStreamLength[i] = tatalms;
++			} else
++				USERERROR("Can't open '%s'\n", StreamedNameTable[i]);
++		}
++#ifdef AUDIO_CACHE
++		cacheFile = Re3CampaignRadioDialActive() ? nullptr : fcaseopen("audio\\sound.cache", "wb");
++		if(cacheFile) {
++			debug("Saving audio cache\n");
++			fwrite(nStreamLength, sizeof(uint32), STREAMED_SOUND_MOD_RADIO0, cacheFile);
++			fclose(cacheFile);
++		} else {
++			debug("Cannot save audio cache\n");
++		}
++	}
+ #endif
+ 
+ 	{
++        const char* iron=Re3CampaignRadioFile();
++        if(!iron && std::getenv("GTA_COLLECTION_COMPONENTS")){
++            for(const char* candidate:{"modloader/valkyrie-iron-radio/audio/IRON.mp3","modloader/valkyrie-iron-radio/fallback/IRON.mp3"})
++                if(FILE* available=Re3Fopen(candidate,"rb")){fclose(available);iron=candidate;break;}
++        }
++        if(const auto* path=iron){
++            if(aStream[0] && aStream[0]->Open(path)){
++                nStreamLength[STREAMED_SOUND_MOD_RADIO0]=aStream[0]->GetLengthMS();aStream[0]->Close();
++            }
++        }
++        // The stock position cache has the original broadcasts' durations.
++        for(int station=0;station<8;++station){
++            const auto* path=Re3CampaignDialAudioFileForStation(station);
++            if(path && aStream[0] && aStream[0]->Open(path)){
++                nStreamLength[station]=aStream[0]->GetLengthMS();
++                aStream[0]->Close();
++            }
++        }
+ 		if ( !InitialiseSampleBanks() )
+ 		{
+ 			Terminate();
+@@ -1146,6 +1230,9 @@ cSampleManager::Terminate(void)
+ 
+ 	for ( int32 i = 0; i < NUM_CHANNELS; i++ )
+ 		aChannel[i].Term();
++	Re3SampleBankRelease();
++    collectionTyreSamples.clear();
++    collectionSoundBanksChanged = false;
+ 	
+ 	if ( IsFXSupported() )
+ 	{
+@@ -1175,6 +1262,7 @@ cSampleManager::Terminate(void)
+ 	
+ 	if ( ALContext )
+ 	{
++		ReleaseThunder();
+ 		alcMakeContextCurrent(NULL);
+ 		alcSuspendContext(ALContext);
+ 		alcDestroyContext(ALContext);
+@@ -1193,8 +1281,11 @@ cSampleManager::Terminate(void)
+ 
+ 	CStream::Terminate();
+ 
+-	for(int32 i = 0; i < MAX_STREAMS; i++)
++	for (int32 i = 0; i < MAX_STREAMS; i++)
++	{
+ 		delete aStream[i];
++		aStream[i] = nullptr;
++	}
+ 
+ 	if ( nSampleBankMemoryStartAddress[SFX_BANK_0] != 0 )
+ 	{
+@@ -1563,7 +1654,12 @@ cSampleManager::InitialiseChannel(uint32 nChannel, uint32 nSfx, uint8 nBank)
+ 	
+ 	uintptr addr;
+ 	
+-	if ( nSfx < SAMPLEBANK_MAX )
++	if (collectionSoundBanksChanged && nSfx >= NEW_SAMPLEBANK_START && nSfx < NEW_SAMPLEBANK_START + 3) {
++        const auto& sample = m_aSamples[nSfx];
++        if (!sample.nSize || uint64(sample.nOffset) + sample.nSize > collectionTyreSamples.size()) return FALSE;
++        addr = reinterpret_cast<uintptr>(collectionTyreSamples.data() + sample.nOffset);
++    } else if(nSfx>=NEW_SAMPLEBANK_START && nSfx<TOTAL_AUDIO_SAMPLES){addr=Re3SampleBankAddress(nSfx);if(!addr)return FALSE;}
++	else if ( nSfx < SAMPLEBANK_MAX )
+ 	{
+ 		if ( !IsSampleBankLoaded(nBank) )
+ 			return FALSE;
+@@ -1734,10 +1830,14 @@ cSampleManager::StopChannel(uint32 nChannel)
+ void
+ cSampleManager::PreloadStreamedFile(uint8 nFile, uint8 nStream)
+ {
++	if (nStream >= MAX_STREAMS || !aStream[nStream])
++		return;
++
+ 	ASSERT( nStream < MAX_STREAMS );
+ 
+ 	if ( nFile < TOTAL_STREAMED_SOUNDS )
+ 	{
++		if(nStream==0)Gta2kMenuMusicStreamClosed();
+ 		CStream *stream = aStream[nStream];
+ 
+ 		stream->Close();
+@@ -1753,6 +1853,9 @@ cSampleManager::PreloadStreamedFile(uint8 nFile, uint8 nStream)
+ void
+ cSampleManager::PauseStream(bool8 nPauseFlag, uint8 nStream)
+ {
++	if (nStream >= MAX_STREAMS || !aStream[nStream])
++		return;
++
+ 	ASSERT( nStream < MAX_STREAMS );
+ 	
+ 	CStream *stream = aStream[nStream];
+@@ -1766,6 +1869,9 @@ cSampleManager::PauseStream(bool8 nPauseFlag, uint8 nStream)
+ void
+ cSampleManager::StartPreloadedStreamedFile(uint8 nStream)
+ {
++	if (nStream >= MAX_STREAMS || !aStream[nStream])
++		return;
++
+ 	ASSERT( nStream < MAX_STREAMS );
+ 	
+ 	CStream *stream = aStream[nStream];
+@@ -1779,6 +1885,9 @@ cSampleManager::StartPreloadedStreamedFile(uint8 nStream)
+ bool8
+ cSampleManager::StartStreamedFile(uint8 nFile, uint32 nPos, uint8 nStream)
+ {
++	if (nStream >= MAX_STREAMS || !aStream[nStream])
++		return FALSE;
++
+ 	uint32 i = 0;
+ 	uint32 position = nPos;
+ 	char filename[MAX_PATH];
+@@ -1786,6 +1895,7 @@ cSampleManager::StartStreamedFile(uint8 nFile, uint32 nPos, uint8 nStream)
+ 	if ( nFile >= TOTAL_STREAMED_SOUNDS )
+ 		return FALSE;
+ 
++	if(nStream==0)Gta2kMenuMusicStreamClosed();
+ 	aStream[nStream]->Close();
+ 
+ 	if ( nFile == STREAMED_SOUND_RADIO_MP3_PLAYER )
+@@ -1835,7 +1945,8 @@ cSampleManager::StartStreamedFile(uint8 nFile, uint32 nPos, uint8 nStream)
+ 						_bIsMp3Active = TRUE;
+ 						return TRUE;
+ 					} else {
+-						aStream[nStream]->Close();
++						if(nStream==0)Gta2kMenuMusicStreamClosed();
++	aStream[nStream]->Close();
+ 					}
+ 					// fall through, start playing from another song
+ 				}
+@@ -1883,7 +1994,8 @@ cSampleManager::StartStreamedFile(uint8 nFile, uint32 nPos, uint8 nStream)
+ #endif
+ 					return TRUE;
+ 				} else {
+-					aStream[nStream]->Close();
++					if(nStream==0)Gta2kMenuMusicStreamClosed();
++	aStream[nStream]->Close();
+ 				}
+ 
+ 			}
+@@ -1895,8 +2007,10 @@ cSampleManager::StartStreamedFile(uint8 nFile, uint32 nPos, uint8 nStream)
+ 	}
+ 	CStream *stream = aStream[nStream];
+ 	OpenStreamedSound(stream, nFile);
+-	
+-	if ( stream->Setup() ) {
++    if (nFile < 8 && CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000"))
++        position = MusicManager.m_aTracks[nFile].WrapPosition(position);
++
++    if ( stream->Setup() ) {
+ 		if (position != 0)
+ 			stream->SetPosMS(position);	
+ 
+@@ -1912,8 +2026,12 @@ cSampleManager::StartStreamedFile(uint8 nFile, uint32 nPos, uint8 nStream)
+ void
+ cSampleManager::StopStreamedFile(uint8 nStream)
+ {
++	if (nStream >= MAX_STREAMS || !aStream[nStream])
++		return;
++
+ 	ASSERT( nStream < MAX_STREAMS );
+ 
++	if(nStream==0)Gta2kMenuMusicStreamClosed();
+ 	CStream *stream = aStream[nStream];
+ 	
+ 	stream->Close();
+@@ -1925,6 +2043,9 @@ cSampleManager::StopStreamedFile(uint8 nStream)
+ int32
+ cSampleManager::GetStreamedFilePosition(uint8 nStream)
+ {
++	if (nStream >= MAX_STREAMS || !aStream[nStream])
++		return 0;
++
+ 	ASSERT( nStream < MAX_STREAMS );
+ 	
+ 	CStream *stream = aStream[nStream];
+@@ -1954,6 +2075,9 @@ cSampleManager::GetStreamedFilePosition(uint8 nStream)
+ void
+ cSampleManager::SetStreamedVolumeAndPan(uint8 nVolume, uint8 nPan, uint8 nEffectFlag, uint8 nStream)
+ {
++	if (nStream >= MAX_STREAMS || !aStream[nStream])
++		return;
++
+ 	ASSERT( nStream < MAX_STREAMS );
+ 	
+ 	if ( nVolume > MAX_VOLUME )
+@@ -1989,6 +2113,9 @@ cSampleManager::GetStreamedFileLength(uint8 nStream)
+ bool8
+ cSampleManager::IsStreamPlaying(uint8 nStream)
+ {
++	if (nStream >= MAX_STREAMS || !aStream[nStream])
++		return FALSE;
++
+ 	ASSERT( nStream < MAX_STREAMS );
+ 	
+ 	CStream *stream = aStream[nStream];
+@@ -2005,6 +2132,7 @@ cSampleManager::IsStreamPlaying(uint8 nStream)
+ void
+ cSampleManager::Service(void)
+ {
++	ServiceThunder(m_nEffectsVolume,m_nEffectsFadeVolume);
+ 	for ( int32 i = 0; i < MAX_STREAMS; i++ )
+ 	{
+ 		CStream *stream = aStream[i];
+@@ -2025,11 +2153,11 @@ cSampleManager::InitialiseSampleBanks(void)
+ {
+ 	int32 nBank = SFX_BANK_0;
+ 	
+-	fpSampleDescHandle = fcaseopen(SampleBankDescFilename, "rb");
++	fpSampleDescHandle = fcaseopen(Gta2kUpstateFile(SampleBankDescFilename).c_str(), "rb");
+ 	if ( fpSampleDescHandle == NULL )
+ 		return FALSE;
+ #ifndef OPUS_SFX
+-	fpSampleDataHandle = fcaseopen(SampleBankDataFilename, "rb");
++	fpSampleDataHandle = fcaseopen(Gta2kUpstateFile(SampleBankDataFilename).c_str(), "rb");
+ 	if ( fpSampleDataHandle == NULL )
+ 	{
+ 		fclose(fpSampleDescHandle);
+@@ -2045,7 +2173,8 @@ cSampleManager::InitialiseSampleBanks(void)
+ 	int e;
+ 	fpSampleDataHandle = op_open_file(SampleBankDataFilename, &e);
+ #endif
+-	fread(m_aSamples, sizeof(tSample), TOTAL_AUDIO_SAMPLES, fpSampleDescHandle);
++	fread(m_aSamples,sizeof(tSample),NEW_SAMPLEBANK_START,fpSampleDescHandle);
++	Re3SampleBankLoad(m_aSamples);
+ #ifdef OPUS_SFX
+ 	int32 _nSampleDataEndOffset = m_aSamples[TOTAL_AUDIO_SAMPLES - 1].nOffset + m_aSamples[TOTAL_AUDIO_SAMPLES - 1].nSize;
+ #endif
+diff --git a/engine/src/audio/soundlist.h b/engine/src/audio/soundlist.h
+index 399172b..35bf798 100644
+--- a/engine/src/audio/soundlist.h
++++ b/engine/src/audio/soundlist.h
+@@ -304,4 +304,5 @@ enum eScriptSounds {
+ 	SCRIPT_SOUND_GUNSHELL_DROP_SOFT,
+ 	SCRIPT_SOUND_TOTAL,
+ 	SCRIPT_SOUND_INVALID,
++	SCRIPT_SOUND_BETA_HEAD_HIT,
+ };
+diff --git a/engine/src/skel/crossplatform.h b/engine/src/skel/crossplatform.h
+index bedd93b..16bbb30 100644
+--- a/engine/src/skel/crossplatform.h
++++ b/engine/src/skel/crossplatform.h
+@@ -28,7 +28,9 @@ enum eWinVersion
+ #include "win.h"
+ #endif
+ extern DWORD _dwOperatingSystemVersion;
+-#define fcaseopen fopen
++#include <stdio.h>
++FILE* Re3Fcaseopen(const char* filename, const char* mode);
++#define fcaseopen Re3Fcaseopen
+ #define caserename rename
+ #else
+ char *strupr(char *str);
+diff --git a/engine/src/skel/glfw/glfw.cpp b/engine/src/skel/glfw/glfw.cpp
+index 7d4ba91..4e2ce9d 100644
+--- a/engine/src/skel/glfw/glfw.cpp
++++ b/engine/src/skel/glfw/glfw.cpp
+@@ -1004,7 +1004,11 @@ void _InputInitialiseJoys()
+ 	PSGLOBAL(joy2id) = -1;
+ 
+ 	// Load our gamepad mappings.
++#ifdef LIBERTY_EX // LibertyExtended folder - gamecontrollerdb.txt
+ #define SDL_GAMEPAD_DB_PATH "gamecontrollerdb.txt"
++#else
++#define SDL_GAMEPAD_DB_PATH "gamecontrollerdb.txt"
++#endif
+ 	FILE *f = fopen(SDL_GAMEPAD_DB_PATH, "rb");
+ 	if (f) {
+ 		fseek(f, 0, SEEK_END);
+@@ -2100,7 +2104,7 @@ main(int argc, char *argv[])
+ 	if (   r == CMemoryCard::ERR_DIRNOENTRY  || r == CMemoryCard::ERR_NOFORMAT
+ 		&& r != CMemoryCard::ERR_OPENNOENTRY && r != CMemoryCard::ERR_NONE )
+ 	{
+-		LoadingScreen(nil, nil, "loadsc0");
++		LoadingScreen(nil, nil, GetRandomSplashScreen());
+ 		
+ 		TheText.Unload();
+ 		TheText.Load();
+@@ -2188,13 +2192,13 @@ main(int argc, char *argv[])
+ #ifdef PS2_MENU
+ 						extern char version_name[64];
+ 						if ( CGame::frenchGame || CGame::germanGame )
+-							LoadingScreen(NULL, version_name, "loadsc24");
++							LoadingScreen(NULL, version_name, GetRandomSplashScreen());
+ 						else
+-							LoadingScreen(NULL, version_name, "loadsc0");
++							LoadingScreen(NULL, version_name, GetRandomSplashScreen());
+ 						
+ 						printf("Into TheGame!!!\n");
+ #else				
+-						LoadingScreen(nil, nil, "loadsc0");
++						LoadingScreen(nil, nil, GetRandomSplashScreen());
+ #endif
+ 						if ( !CGame::InitialiseOnceAfterRW() )
+ 							RsGlobal.quit = TRUE;
+@@ -2211,7 +2215,7 @@ main(int argc, char *argv[])
+ #ifndef PS2_MENU
+ 					case GS_INIT_FRONTEND:
+ 					{
+-						LoadingScreen(nil, nil, "loadsc0");
++						LoadingScreen(nil, nil, GetRandomSplashScreen());
+ 						
+ 						FrontEndMenuManager.m_bGameNotLoaded = true;
+ 						
+diff --git a/engine/src/skel/skeleton.cpp b/engine/src/skel/skeleton.cpp
+index 08bc24d..929ac34 100644
+--- a/engine/src/skel/skeleton.cpp
++++ b/engine/src/skel/skeleton.cpp
+@@ -1,3 +1,4 @@
++#include "CampaignGameplayHost.h"
+ #include "common.h"
+ 
+ 
+@@ -490,6 +491,12 @@ RsRwInitialize(void *displayID)
+ 
+ 	if (!RwEngineOpen(&openParams))
+ 	{
++#ifdef RW_D3D9
++        if (FILE* output = fopen("collection-renderer-error.txt", "w")) {
++            fputs("Native Direct3D 9 could not open a display adapter.\n", output);
++            fclose(output);
++        }
++#endif
+ 		RwEngineTerm();
+ 		return (FALSE);
+ 	}
+@@ -503,6 +510,12 @@ RsRwInitialize(void *displayID)
+ 	
+ 	if (!RwEngineStart())
+ 	{
++#ifdef RW_D3D9
++        if (FILE* output = fopen("collection-renderer-error.txt", "w")) {
++            fputs("Native Direct3D 9 could not start the selected video mode.\n", output);
++            fclose(output);
++        }
++#endif
+ 		RwEngineClose();
+ 		RwEngineTerm();
+ 		return (FALSE);
+@@ -545,7 +558,7 @@ RsInitialize(void)
+ 	 */
+ 	RwBool              result;
+ 
+-	RsGlobal.appName = RWSTRING("GTA3");
++	RsGlobal.appName = Re3CampaignApplicationName();
+ 	RsGlobal.maximumWidth = DEFAULT_SCREEN_WIDTH;
+ 	RsGlobal.maximumHeight = DEFAULT_SCREEN_HEIGHT;
+ 	RsGlobal.width = DEFAULT_SCREEN_WIDTH;
+diff --git a/engine/src/skel/win/win.cpp b/engine/src/skel/win/win.cpp
+index cd31b40..ba8e3c2 100644
+--- a/engine/src/skel/win/win.cpp
++++ b/engine/src/skel/win/win.cpp
+@@ -1,3 +1,16 @@
++#include <filesystem>
++#include <fstream>
++#include <vector>
++#include "GameDataPath.h"
++#include "CollectionFeatures.h"
++#include "PixelHost.h"
++#include "TrainerHost.h"
++#include "LoadingHost.h"
++#include "RncPlugin.h"
++#include "ControllerDiscovery.h"
++#include "Upstate.h"
++#include "RuntimeStartup.h"
++#include "ModHost.h"
+ #if defined RW_D3D9 || defined RWLIBS || defined __MWERKS__
+ 
+ #define _WIN32_WINDOWS 0x0500
+@@ -36,7 +49,12 @@
+ 
+ #define WITHD3D
+ #define WITHDINPUT
++#include "ControllerDiscoveryNative.h"
+ #include "common.h"
++#include "PauseBackdrop.h"
++#ifdef RW_D3D9
++namespace rw { namespace d3d { bool prepareFrame(); } }
++#endif
+ #if (defined(_MSC_VER))
+ #include <tchar.h>
+ #endif /* (defined(_MSC_VER)) */
+@@ -47,6 +65,16 @@
+ #include "platform.h"
+ #include "crossplatform.h"
+ 
++#ifdef MODLOADER
++#include "modloader.h"
++static BOOL Re3TrainerClipCursor(const RECT* rect){return ::ClipCursor(Re3TrainerIsOpen()?nullptr:rect);}
++
++#endif
++
++#ifdef EX_PHOTO_MODE
++#include "PhotoMode.h"
++#endif
++
+ #define MAX_SUBSYSTEMS		(16)
+ 
+ 
+@@ -54,7 +82,7 @@ static RwBool		  ForegroundApp = TRUE;
+ 
+ static RwBool		  RwInitialised = FALSE;
+ 
+-static RwSubSystemInfo GsubSysInfo[MAX_SUBSYSTEMS];
++
+ static RwInt32		GnumSubSystems = 0;
+ static RwInt32		GcurSel = 0, GcurSelVM = 0;
+ 
+@@ -95,6 +123,9 @@ static psGlobalType PsGlobal;
+ 	
+ VALIDATE_SIZE(psGlobalType, 0x28);
+ 
++void BeginStartupGraphics();
++void EndStartupGraphics();
++void StartupVideoMemory(DWORD*, DWORD*);
+ DWORD dwDXVersion;
+ SIZE_T _dwMemTotalPhys;
+ size_t _dwMemAvailPhys;
+@@ -160,6 +191,7 @@ void _psCreateFolder(LPCSTR path)
+  */
+ const char *_psGetUserFilesFolder()
+ {
++	if(Gta2kWorldEnabled())return Gta2kUpstateSaveDirectory();
+ #ifdef USE_MY_DOCUMENTS
+ 	HKEY hKey = NULL;
+ 
+@@ -193,7 +225,11 @@ const char *_psGetUserFilesFolder()
+ 	return szUserFiles;
+ #else
+ 	static CHAR szUserFiles[256];
+-	strcpy(szUserFiles, "userfiles");
++#ifdef LIBERTY_EX // LibertyExtended folder - userfiles
++	strcpy(szUserFiles, Re3UserFilesFolder());
++#else
++	strcpy(szUserFiles, Re3UserFilesFolder());
++#endif
+ 	_psCreateFolder(szUserFiles);
+ 	return szUserFiles;
+ #endif
+@@ -279,6 +315,8 @@ psTimer(void)
+ void
+ psMouseSetPos(RwV2d *pos)
+ {
++	if (GetForegroundWindow() != PSGLOBAL(window)) return;
++	if(Re3TrainerIsOpen() || GetForegroundWindow()!=PSGLOBAL(window))return;
+ 	POINT point;
+ 
+ 	point.x = (RwInt32) pos->x;
+@@ -653,7 +691,7 @@ psInitialize(void)
+ 
+ #endif
+ 	
+-	gGameState = GS_START_UP;
++	gGameState = CollectionFeatures::IiiDemo() ? GS_INIT_ONCE : GS_START_UP;
+ 	TRACE("gGameState = GS_START_UP");
+ #ifndef _WIN64
+ 	_psPrintCpuInfo();
+@@ -705,7 +743,8 @@ psInitialize(void)
+ 
+ #endif
+ 
+-	dwDXVersion = GetDXVersion();
++	// PrepareBackend already required the real Direct3DCreate9 export.
++	dwDXVersion = 0x900;
+ 	debug("DirectX version 0x%x\n", dwDXVersion);
+ 	
+ 	if ( _dwOperatingSystemVersion == OS_WIN95 )
+@@ -736,7 +775,7 @@ psInitialize(void)
+ 	_dwMemTotalVirtual = memstats.dwTotalVirtual;
+ 	_dwMemAvailVirtual = memstats.dwAvailVirtual;
+ 	
+-	_GetVideoMemInfo(&_dwMemTotalVideo, &_dwMemAvailVideo);
++	StartupVideoMemory(&_dwMemTotalVideo, &_dwMemAvailVideo);
+ #ifdef FIX_BUGS
+ 	debug("Physical memory size %lu\n", _dwMemTotalPhys);
+ 	debug("Available physical memory %lu\n", _dwMemAvailPhys);
+@@ -834,12 +873,13 @@ RwChar **_psGetVideoModeList()
+ 		
+ 		if ( vm.flags & rwVIDEOMODEEXCLUSIVE )
+ 		{
+-			if (   vm.width >= 640
++			if (CollectionFeatures::FusionFixes() ? (vm.width >= 640 && vm.height >= 480 && vm.depth == 32) :
++			    (vm.width >= 640
+ 				&& vm.height >= 480
+ 				&& (vm.width == 640
+ 				&& vm.height == 480) 
+ 				|| !(vm.flags & rwVIDEOMODEEXCLUSIVE)
+-				|| (_dwMemTotalVideo - vm.depth * vm.height * vm.width / 8) > (12 * 1024 * 1024)/*12 MB*/ )
++				|| (_dwMemTotalVideo - vm.depth * vm.height * vm.width / 8) > (12 * 1024 * 1024)/*12 MB*/ ))
+ 			{
+ 				_VMList[i] = (RwChar*)RwCalloc(100, sizeof(RwChar));
+ 				rwsprintf(_VMList[i],"%lu X %lu X %lu", vm.width, vm.height, vm.depth);
+@@ -861,6 +901,9 @@ void _psSelectScreenVM(RwInt32 videoMode)
+ {
+ 	RwTexDictionarySetCurrent( nil );
+ 	
++#ifdef EX_RADIO_ICONS // Unload radio textures
++	FrontEndMenuManager.UnloadRadioTextures();
++#endif
+ 	FrontEndMenuManager.UnloadTextures();
+ 	
+ 	if ( !_psSetVideoMode(RwEngineGetCurrentSubSystem(), videoMode) )
+@@ -882,9 +925,166 @@ void _psSelectScreenVM(RwInt32 videoMode)
+  *****************************************************************************
+  */
+  
++extern bool CollectionVerifying();
++// Owned by the same STA that creates the game window. See DirectBeta.Step.
++// One segment per real setup step. Only count work that has already finished.
++static int startupProgress;
++static const wchar_t* const startupLabels[] = {
++    L"Checking your mod library", L"Preparing game content", L"Reading your profile",
++    L"Applying your mods", L"Preparing display settings", L"Starting the game engine",
++    L"Setting up the display"
++};
++
++static void PaintStartup(HDC dc, int w, int h)
++{
++    if (w < 1 || h < 1) return;
++    RECT background = {0, 0, w, h};
++    FillRect(dc, &background, (HBRUSH)GetStockObject(BLACK_BRUSH));
++    int size = h >= 720 ? 256 : 128;
++    if (size > h / 2) size = h / 2;
++    const int top = (h - size) / 2 - h / 22;
++    HICON icon = (HICON)LoadImage(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_MAIN_ICON),
++                                 IMAGE_ICON, size, size, LR_DEFAULTCOLOR);
++    if (icon) {
++        DrawIconEx(dc, (w-size)/2, top, icon, size, size, 0, nullptr, DI_NORMAL);
++        DestroyIcon(icon);
++    }
++
++    int width = h * 2 / 5;
++    if (width < 300) width = 300;
++    if (width > w - 32) width = w - 32;
++    if (width <= 0) return;
++    const int left = (w-width)/2, y = top + size + h / 28;
++    const int thickness = h < 800 ? 4 : h / 180;
++    RECT rail = {left, y, left + width, y + thickness};
++    HGDIOBJ brush = GetStockObject(DC_BRUSH);
++    const COLORREF oldColor = SetDCBrushColor(dc, RGB(54, 53, 50));
++    FillRect(dc, &rail, (HBRUSH)brush);
++    rail.right = left + MulDiv(width, startupProgress, 7000);
++    SetDCBrushColor(dc, RGB(252, 186, 55));
++    FillRect(dc, &rail, (HBRUSH)brush);
++    SetDCBrushColor(dc, oldColor);
++
++    int height = h / 47;
++    if (height < 16) height = 16;
++    HFONT font = CreateFontW(-height, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
++                             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
++                             DEFAULT_PITCH, L"Segoe UI");
++    HGDIOBJ oldFont = font ? SelectObject(dc, font) : nullptr;
++    int mode = SetBkMode(dc, TRANSPARENT);
++    COLORREF oldText = SetTextColor(dc, RGB(238, 236, 228));
++    RECT text = {8, y + thickness + height * 2 / 3, w - 8, h};
++    int step = startupProgress / 1000;
++    DrawTextW(dc, startupLabels[step < 7 ? step : 6], -1, &text,
++              DT_CENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
++    SetTextColor(dc, oldText);
++    SetBkMode(dc, mode);
++    if (font) { SelectObject(dc, oldFont); DeleteObject(font); }
++}
++
++#ifdef RNC_QA
++// The hidden verifier never shows a window. Exercise the same GDI drawing
++// into an off-screen bitmap when explicitly requested by a verification run.
++static void CaptureStartupStep(int step)
++{
++    char flag[4] = {};
++    if (GetEnvironmentVariableA("RNC_VERIFY_LOADING", flag, 4) != 1 || flag[0] != '1') return;
++    constexpr int width = 1280, height = 720;
++    BITMAPINFO info = {};
++    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
++    info.bmiHeader.biWidth = width;
++    info.bmiHeader.biHeight = -height;
++    info.bmiHeader.biPlanes = 1;
++    info.bmiHeader.biBitCount = 32;
++    HDC dc = CreateCompatibleDC(nullptr);
++    if (!dc) return;
++    void* bits = nullptr;
++    HBITMAP image = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
++    if (image) {
++        HGDIOBJ previous = SelectObject(dc, image);
++        PaintStartup(dc, width, height);
++        GdiFlush();
++        char filename[] = "verify-startup-0.bmp";
++        filename[15] = char('0' + step);
++        HANDLE file = CreateFileA(filename, GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
++        if (file != INVALID_HANDLE_VALUE) {
++            BITMAPFILEHEADER header = {};
++            header.bfType = 0x4d42;
++            header.bfOffBits = sizeof(header) + sizeof(info.bmiHeader);
++            header.bfSize = header.bfOffBits + width * height * 4;
++            DWORD written;
++            WriteFile(file, &header, sizeof(header), &written, nullptr);
++            WriteFile(file, &info.bmiHeader, sizeof(info.bmiHeader), &written, nullptr);
++            WriteFile(file, bits, width * height * 4, &written, nullptr);
++            CloseHandle(file);
++        }
++        SelectObject(dc, previous);
++        DeleteObject(image);
++    }
++    DeleteDC(dc);
++}
++#endif
++
++static void UpdateStartupProgress(int value)
++{
++    if (value < 0 || value > 7000 || value < startupProgress) return;
++    const int previous = startupProgress;
++    startupProgress = value;
++#ifdef RNC_QA
++    if (CollectionVerifying()) {
++        if (previous < 0 || value / 1000 != previous / 1000)
++            CaptureStartupStep(value / 1000);
++        return;
++    }
++#endif
++    if (value != previous) {
++        // ServiceStartupWindow dispatches the pending paint on the same thread.
++        InvalidateRect(PSGLOBAL(window), nullptr, FALSE);
++    }
++}
++
++static bool startingWindow, startupCancelled;
++
++static bool ServiceStartupWindow()
++{
++    MSG msg;
++    for (int i = 0; i < 32 && PeekMessage(&msg, PSGLOBAL(window), 0, 0, PM_REMOVE); ++i) {
++        if (msg.message == WM_QUIT) return false;
++        TranslateMessage(&msg);
++        DispatchMessage(&msg);
++    }
++    return !startupCancelled;
++}
++
+ LRESULT CALLBACK
+ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+ {
++    if (startingWindow) {
++        if (message == WM_CLOSE || message == WM_DESTROY) {
++            startupCancelled = true;
++            return 0;
++        }
++        if (message == WM_ERASEBKGND) return 1;
++        if (message == WM_PAINT && !CollectionVerifying()) {
++            PAINTSTRUCT paint;
++            HDC dc = BeginPaint(window, &paint);
++            RECT area;
++            GetClientRect(window, &area);
++            HDC buffer = CreateCompatibleDC(dc);
++            HBITMAP image = buffer ? CreateCompatibleBitmap(dc, area.right, area.bottom) : nullptr;
++            if (image) {
++                HGDIOBJ previous = SelectObject(buffer, image);
++                PaintStartup(buffer, area.right, area.bottom);
++                BitBlt(dc, 0, 0, area.right, area.bottom, buffer, 0, 0, SRCCOPY);
++                SelectObject(buffer, previous);
++                DeleteObject(image);
++            } else PaintStartup(dc, area.right, area.bottom);
++            if (buffer) DeleteDC(buffer);
++            EndPaint(window, &paint);
++            return 0;
++        }
++        return DefWindowProc(window, message, wParam, lParam);
++    }
+ 	POINTS points;
+ 	static BOOL noMemory = FALSE;
+ 
+@@ -902,6 +1102,9 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+ 		
+ 		case WM_SIZE:
+ 		{
++#ifdef RW_D3D9
++			if (RwInitialised && PSGLOBAL(fullScreen)) return 0L;
++#endif
+ 			RwRect r;
+ 
+ 			r.x = 0;
+@@ -942,6 +1145,9 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+ 
+ 		case WM_SIZING:
+ 		{
++#ifdef RW_D3D9
++			if (RwInitialised && PSGLOBAL(fullScreen)) return 0L;
++#endif
+ 			/* 
+ 			 * Handle event to ensure window contents are displayed during re-size
+ 			 * as this can be disabled by the user, then if there is not enough 
+@@ -952,7 +1158,11 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+ 
+ 			/* redraw window */
+ 
+-			if (RwInitialised && gGameState == GS_PLAYING_GAME)
++			if (RwInitialised && gGameState == GS_PLAYING_GAME
++#ifdef RW_D3D9
++                && rw::d3d::prepareFrame()
++#endif
++            )
+ 			{
+ 				RsEventHandler(rsIDLE, (void *)TRUE);
+ 			}
+@@ -1095,6 +1305,11 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+ 
+ 		case WM_ACTIVATEAPP:
+ 		{
++			if (!(BOOL)wParam) {
++				ClipCursor(nil);
++				ReleaseCapture();
++				if (PSGLOBAL(mouse)) PSGLOBAL(mouse)->Unacquire();
++			}
+ 			CPad::GetPad(0)->Clear(false);
+ 			CPad::GetPad(1)->Clear(false);
+ 			
+@@ -1112,7 +1327,7 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+ 			/*
+ 			 * Quit message handling.
+ 			 */
+-			ClipCursor(nil);
++			Re3TrainerClipCursor(nil);
+ 			
+ 			_InputShutdown();
+ 
+@@ -1214,7 +1429,7 @@ InitApplication(HANDLE instance)
+ 
+ RwBool IsForegroundApp()
+ {
+-	return !!ForegroundApp;
++	return !!ForegroundApp && GetForegroundWindow() == PSGLOBAL(window);
+ }
+ 
+ UINT GetBestRefreshRate(UINT width, UINT height, UINT depth)
+@@ -1301,12 +1516,6 @@ psSelectDevice()
+ 		/* Just to be sure ... */
+ 		GnumSubSystems = (GnumSubSystems > MAX_SUBSYSTEMS) ? MAX_SUBSYSTEMS : GnumSubSystems;
+ 		
+-		/* Get the names of all the sub systems */
+-		for (subSysNum = 0; subSysNum < GnumSubSystems; subSysNum++)
+-		{
+-			RwEngineGetSubSystemInfo(&GsubSysInfo[subSysNum], subSysNum);
+-		}
+-		
+ 		/* Get the default selection */
+ 		GcurSel = RwEngineGetCurrentSubSystem();
+ #ifdef IMPROVED_VIDEOMODE
+@@ -1316,7 +1525,7 @@ psSelectDevice()
+ 	}
+ 	
+ 	/* Set the driver to use the correct sub system */
+-	if (!RwEngineSetSubSystem(GcurSel))
++	if (GcurSel != RwEngineGetCurrentSubSystem() && !RwEngineSetSubSystem(GcurSel))
+ 	{
+ 		return FALSE;
+ 	}
+@@ -1382,6 +1591,7 @@ psSelectDevice()
+ 			FrontEndMenuManager.m_nPrefsWindowed = 0;
+ 		}
+ 
++		const bool use32BitModes = CollectionFeatures::FusionFixes();
+ 		// Find the videomode that best fits what we got from the settings file
+ 		RwInt32 bestFsMode = -1;
+ 		RwInt32 bestWidth = -1;
+@@ -1393,10 +1603,11 @@ psSelectDevice()
+ 			if (!(vm.flags & rwVIDEOMODEEXCLUSIVE)) {
+ 				bestWndMode = GcurSelVM;
+ 			} else {
++				if (use32BitModes && (vm.width < 640 || vm.height < 480 || vm.depth != 32)) continue;
+ 				// try the largest one that isn't larger than what we wanted
+ 				if (vm.width >= bestWidth && vm.width <= FrontEndMenuManager.m_nPrefsWidth &&
+ 					vm.height >= bestHeight && vm.height <= FrontEndMenuManager.m_nPrefsHeight &&
+-					vm.depth >= bestDepth && vm.depth <= FrontEndMenuManager.m_nPrefsDepth){
++					vm.depth >= bestDepth && vm.depth <= (use32BitModes ? 32 : FrontEndMenuManager.m_nPrefsDepth)){
+ 					bestWidth = vm.width;
+ 					bestHeight = vm.height;
+ 					bestDepth = vm.depth;
+@@ -1481,13 +1692,27 @@ psSelectDevice()
+ 		rect.left = rect.top = 0;
+ 		rect.right = FrontEndMenuManager.m_nPrefsWidth;
+ 		rect.bottom = FrontEndMenuManager.m_nPrefsHeight;
++#ifdef EX_BORDERLESS_WINDOW
++		if (FrontEndMenuManager.m_nPrefsWindowed == 1)
++			AdjustWindowRect(&rect, WS_OVERLAPPEDWINDOW, FALSE);
++		else // 2, borderless
++			AdjustWindowRect(&rect, WS_VISIBLE, FALSE);
++#else
+ 		AdjustWindowRect(&rect, WS_OVERLAPPEDWINDOW, FALSE);
++#endif
+ 
+ 		// center it
+ 		int spaceX = GetSystemMetrics(SM_CXSCREEN) - (rect.right-rect.left);
+ 		int spaceY = GetSystemMetrics(SM_CYSCREEN) - (rect.bottom-rect.top);
+ 
++#ifdef EX_BORDERLESS_WINDOW
++		if (FrontEndMenuManager.m_nPrefsWindowed == 1)
++			SetWindowLong(PSGLOBAL(window), GWL_STYLE, WS_VISIBLE | WS_OVERLAPPEDWINDOW);
++		else // 2, borderless
++			SetWindowLong(PSGLOBAL(window), GWL_STYLE, WS_VISIBLE);
++#else
+ 		SetWindowLong(PSGLOBAL(window), GWL_STYLE, WS_VISIBLE | WS_OVERLAPPEDWINDOW);
++#endif
+ 		SetWindowPos(PSGLOBAL(window), HWND_NOTOPMOST, spaceX/2, spaceY/2,
+ 			(rect.right - rect.left),
+ 			(rect.bottom - rect.top), 0);
+@@ -1764,17 +1989,240 @@ void HandleExit()
+ /*
+  *****************************************************************************
+  */
++static int RunGame(HINSTANCE, CMDSTR, int);
++
+ int PASCAL
+ WinMain(HINSTANCE instance, 
+ 		HINSTANCE prevInstance	__RWUNUSED__, 
+ 		CMDSTR cmdLine, 
+ 		int cmdShow)
+ {
+-	MSG message;
++	extern int CollectionStartPreset(const wchar_t*);
++	int preset = CollectionStartPreset(L"re3");
++	if (preset >= 0) ExitProcess(static_cast<UINT>(preset));
++    return RunGame(instance, GetCommandLine(), cmdShow);
++}
++
++static bool runningProfile = false;
++static bool verifyBeta = false;
++bool CollectionVerifying() { return verifyBeta; }
++bool CollectionProfileRunning() { return runningProfile; }
++
++// Called on the profile STA with only the native game arguments.
++// Called on the profile STA after import, before mounting any providers.
++extern "C" __declspec(dllexport) int WINAPI CollectionStartupWindow(int action)
++{
++    if (action == 3) {
++        EndStartupGraphics();
++        if (startingWindow && IsWindow(PSGLOBAL(window))) DestroyWindow(PSGLOBAL(window));
++        startingWindow = false;
++        return 0;
++    }
++    if (action >= 10000 && action < 17000 && startingWindow) {
++        UpdateStartupProgress(action - 10000);
++        return !ServiceStartupWindow();
++    }
++    if (action == 2) return startingWindow && !ServiceStartupWindow();
++    if (startingWindow || runningProfile) return 1;
++#ifdef RNC_QA
++    verifyBeta = action == 1;
++#else
++    if (action == 1) return 1;
++#endif
++    BeginStartupGraphics();
++    HINSTANCE instance = GetModuleHandle(nullptr);
++    RsGlobal.ps = &PsGlobal;
++    RsGlobal.appName = "Race'n'Chase";
++    RsGlobal.maximumWidth = DEFAULT_SCREEN_WIDTH;
++    RsGlobal.maximumHeight = DEFAULT_SCREEN_HEIGHT;
++    if (!InitApplication(instance)) return 1;
++    startupCancelled = false;
++    startupProgress = verifyBeta ? -1 : 0;
++    startingWindow = true;
++    PSGLOBAL(window) = InitInstance(instance);
++    if (!PSGLOBAL(window)) return 1;
++    PSGLOBAL(instance) = instance;
++    if (!CollectionVerifying()) {
++        wchar_t ini[32768];
++        const DWORD length = GetFullPathNameW(L"re3.ini", 32768, ini, nullptr);
++        if (length && length < 32768) {
++            const int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
++            const int mode = GetPrivateProfileIntW(L"VideoMode", L"Windowed", 1, ini);
++            const int w = GetPrivateProfileIntW(L"VideoMode", L"Width", DEFAULT_SCREEN_WIDTH, ini);
++            const int h = GetPrivateProfileIntW(L"VideoMode", L"Height", DEFAULT_SCREEN_HEIGHT, ini);
++            if (mode == 0 || (w > 0 && h > 0 && w <= sw && h <= sh)) {
++                RECT r = {0, 0, mode == 0 ? sw : w, mode == 0 ? sh : h};
++                if (mode == 0 || mode == 2)
++                    SetWindowLong(PSGLOBAL(window), GWL_STYLE, WS_POPUP);
++                else
++                    AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
++                const int width = r.right-r.left, height = r.bottom-r.top;
++                SetWindowPos(PSGLOBAL(window), nullptr, (sw-width)/2, (sh-height)/2, width, height,
++                             SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
++            }
++        }
++        ShowWindow(PSGLOBAL(window), SW_SHOWNORMAL);
++        UpdateWindow(PSGLOBAL(window));
++    }
++    return 0;
++}
++
++
++#pragma comment(lib, "crypt32.lib")
++namespace {
++namespace fs = std::filesystem;
++
++// A failed inspection always keeps the original early startup path.
++bool ReduxOriginal(const fs::path& path, const char* sha)
++{
++    std::ifstream input(path, std::ios::binary | std::ios::ate);
++    const auto size = input.tellg();
++    if (size <= 0 || size > 512*1024) return false;
++    std::vector<BYTE> bytes(static_cast<size_t>(size));
++    if (!input.seekg(0).read(reinterpret_cast<char*>(bytes.data()), size)) return false;
++    BYTE hash[32];
++    DWORD length = sizeof(hash);
++    if (!CryptHashCertificate(0, CALG_SHA_256, 0, bytes.data(), DWORD(bytes.size()), hash, &length)
++        || length != sizeof(hash)) return false;
++    const char* hex = "0123456789abcdef";
++    for (BYTE b : hash)
++        if (*sha++ != hex[b >> 4] || *sha++ != hex[b & 15]) return false;
++    return true;
++}
++
++bool GameplayScriptsOnly(const fs::path& root)
++{
++    static const struct { const wchar_t* name; const char* sha; } plugins[] = {
++        {L"Audio64.cleo", "f0a685e0752c57b33fbb0748038a1c67a38b49f12496dae460f51418c7a23d18"},
++        {L"Dylib64.cleo", "dd52f7e7c6968e35da7982feeea51773a738f81a61244c55d65c7c2eb614b169"},
++        {L"Events64.cleo", "50776d277701726eb52d84e10f98ae2e842488b6a70d4b5a9e42a16ac5fd9e28"},
++        {L"FxtLoader64.cleo", "fa306140788a87d6d59dc32be8a982e173c43db91fea2d31e0a33a9d00b02a23"},
++        {L"IdeLoader64.cleo", "5d00acb142b46b853321a34c95fddc796e2e9633d1ee960095736a8ce8b0ee15"},
++        {L"IniFiles64.cleo", "1559f0cbbd10a8777e6bab45891ff7e186af3d382284e3910e2c082d711c16b7"},
++        {L"Input64.cleo", "1ed1115d5129332ef2061df2717996498e5470610c3a3161e948c1f04eff3ac0"},
++        {L"TextLoader64.cleo", "2c9744e3b18023b334fc47525e58a98c42e9190ca476077d2d8cb3e78f2d8cc2"},
++    };
++    try {
++        if (GetFileAttributesW(root.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT) return false;
++        for (const auto& entry : fs::recursive_directory_iterator(root)) {
++            const auto& file = entry.path();
++            if (GetFileAttributesW(file.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT) return false;
++            const auto name = file.filename(), dir = file.parent_path();
++            if (entry.is_directory()) {
++                if (dir == root && (name == L".config" || name == L"cleo_text" || name == L"cleo_plugins"))
++                    continue;
++                return false;
++            }
++            if (!entry.is_regular_file()) return false;
++            if (dir == root) {
++                // In particular, .boot.mjs and .boot.mts need the original boot point.
++                if (name == L"LICENSE.txt" || name == L"tsconfig.json") continue;
++                if ((name.extension() == L".js" || name.extension() == L".ts") &&
++                    name.stem().extension() != L".boot") continue;
++            } else if (dir == root / L"cleo_plugins") {
++                bool original = false;
++                for (const auto& p : plugins)
++                    if (name == p.name) original = ReduxOriginal(file, p.sha);
++                if (original) continue;
++            } else if (dir == root / L".config") {
++                if (name == L"gta3.json" || name == L"unknown_x64.json" || name.extension() == L".ts") continue;
++                if (name == L"cleo.ini" && ReduxOriginal(file,
++                        "5e7575406b6b294f1b6e6d2013f361444c6c5902ca0837b0b8aab5bc3cb04632")) continue;
++            }
++            return false;
++        }
++        return true;
++    } catch (const std::exception&) {
++        return false;
++    }
++}
++
++struct ReduxStartup {
++    wchar_t plugin[32768]{};
++    HANDLE asi = INVALID_HANDLE_VALUE, symbols = INVALID_HANDLE_VALUE;
++    bool failed = false;
++
++    void release() {
++        if (asi != INVALID_HANDLE_VALUE) CloseHandle(asi);
++        if (symbols != INVALID_HANDLE_VALUE) CloseHandle(symbols);
++        asi = symbols = INVALID_HANDLE_VALUE;
++    }
++
++    bool load() {
++        if (!plugin[0]) return !failed;
++        wchar_t cwd[32768];
++        DWORD saved = GetCurrentDirectoryW(32768, cwd);
++        wchar_t* name = wcsrchr(plugin, L'\\');
++        failed = true;
++        if (saved && saved < 32768 && name) {
++            *name = 0;
++            // Redux resolves its shared script directory during library load.
++            if (SetCurrentDirectoryW(plugin)) {
++                *name = L'\\';
++                HMODULE runtime = LoadLibraryExW(plugin, nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR |
++                    LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
++                failed = !SetCurrentDirectoryW(cwd) || !runtime;
++            }
++        }
++        plugin[0] = 0;
++        release();
++        return !failed;
++    }
++
++    bool prepare() {
++        DWORD length = GetEnvironmentVariableW(L"GTA_COLLECTION_CLEO", plugin, 32768);
++        if (!length) return true;
++        if (length >= 32768) return false;
++        const auto root = fs::path(plugin).parent_path();
++        if (!GameplayScriptsOnly(root / L"cleo")) return load();
++        // Keep the managed launcher's verified ASI and PDB read-only through
++        // the menu interval. If either cannot be held, load immediately.
++        asi = CreateFileW(plugin, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
++        symbols = CreateFileW((root / L"re3.pdb").c_str(), GENERIC_READ, FILE_SHARE_READ,
++                              nullptr, OPEN_EXISTING, 0, nullptr);
++        if (asi == INVALID_HANDLE_VALUE || symbols == INVALID_HANDLE_VALUE) return load();
++        return true;
++    }
++} reduxStartup;
++}
++extern "C" __declspec(dllexport) int WINAPI CollectionPlay(char *args)
++{
++    // Environment.SetEnvironmentVariable updates Win32. Refresh the CRT copy
++    // consumed by native feature switches before RenderWare starts.
++    LPCH block = GetEnvironmentStringsA();
++    if (!block) return 1;
++    for (const char *entry = block; *entry; entry += strlen(entry) + 1)
++        if (!_strnicmp(entry, "GTA_COLLECTION_", 15)) _putenv(entry);
++    FreeEnvironmentStringsA(block);
++    CollectionFeatures::InvalidateProfile();
++#ifdef RNC_QA
++    verifyBeta = strcmp(args, "re3.exe --verify-beta") == 0;
++    if (verifyBeta) {
++        SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
++        const char* wave = getenv("BETA_CREDITS_WAVE");
++        _putenv_s("ALSOFT_DRIVERS", wave && !strcmp(wave, "1") ? "wave" : "null");
++    }
++#endif
++
++    if (!startingWindow || !ServiceStartupWindow()) return 1;
++    // Only the child gameplay process owns the VM and the script runtime.
++    if (!reduxStartup.prepare()) return 1;
++    if (!ServiceStartupWindow()) return 1;
++    runningProfile = true;
++    const int result = RunGame(GetModuleHandle(nullptr), args, SW_SHOWNORMAL);
++    reduxStartup.release(); // Also when the player quits at the menu.
++    return reduxStartup.failed ? 1 : result;
++}
++
++static int RunGame(HINSTANCE instance, CMDSTR cmdLine, int cmdShow)
++{
++	Re3LoadControlSettings();
++	MSG message{};
++	unsigned queuedMessages = 0;
+ 	RwV2d pos;
+ 	RwInt32 argc, i;
+ 	RwChar **argv;
+-	SystemParametersInfo(SPI_SETFOREGROUNDLOCKTIMEOUT, 0, nil, SPIF_SENDCHANGE);
++
+ 
+ #ifndef MASTER
+ 	if (strstr(cmdLine, "-console"))
+@@ -1786,6 +2234,19 @@ WinMain(HINSTANCE instance,
+ 	}
+ #endif
+ 
++#ifdef MODLOADER
++	if(!Re3RuntimeStartup())return 1;
++	Re3ModHostStart();
++	Re3PixelHostInit();
++	struct ModLoaderContext
++	{
++		ModLoaderContext() { ModLoader_Init(); }
++		~ModLoaderContext() { Re3ModHostEvent(RE3_MOD_HOST_SHUTDOWN); ModLoader_Shutdown(); Re3ModHostStop(); }
++	} modloader_ctx;
++    if (startingWindow) UpdateStartupProgress(6000);
++    if (startingWindow && !ServiceStartupWindow()) return 1;
++#endif
++
+ #ifdef USE_CUSTOM_ALLOCATOR
+ 	InitMemoryMgr();
+ #endif
+@@ -1802,7 +2263,7 @@ WinMain(HINSTANCE instance,
+ 	/*
+ 	 * Register the window class...
+ 	 */
+-	if( !InitApplication(instance) )
++	if( !startingWindow && !InitApplication(instance) )
+ 	{
+ 		return FALSE;
+ 	}
+@@ -1811,7 +2272,7 @@ WinMain(HINSTANCE instance,
+ 	 * Get proper command line params, cmdLine passed to us does not
+ 	 * work properly under all circumstances...
+ 	 */
+-	cmdLine = GetCommandLine();
++	// cmdLine already includes the executable.
+ 
+ 	/*
+ 	 * Parse command line into standard (argv, argc) parameters...
+@@ -1831,13 +2292,20 @@ WinMain(HINSTANCE instance,
+ 	/*
+ 	 * Create the window...
+ 	 */
+-	PSGLOBAL(window) = InitInstance(instance);
+-	if( PSGLOBAL(window) == nil )
+-	{
+-		return FALSE;
+-	}
+-
+-	PSGLOBAL(instance) = instance;
++    if (startingWindow) {
++        UpdateStartupProgress(7000);
++        SetWindowText(PSGLOBAL(window), RsGlobal.appName);
++        if (!ServiceStartupWindow()) { free(argv); return 1; }
++        startingWindow = false;
++    } else {
++		PSGLOBAL(window) = InitInstance(instance);
++		if( PSGLOBAL(window) == nil )
++		{
++			return FALSE;
++		}
++	
++		PSGLOBAL(instance) = instance;
++    }
+ 	
+ 	ControlsManager.MakeControllerActionsBlank();
+ 	ControlsManager.InitDefaultControlConfiguration();
+@@ -1845,7 +2313,7 @@ WinMain(HINSTANCE instance,
+ 	if ( _InputInitialise() == S_OK )
+ 	{
+ 		_InputInitialiseMouse();
+-		_InputInitialiseJoys();
++		Re3StartControllerDiscovery();
+ 	}
+ 	
+ 	ControlsManager.InitDefaultControlConfigMouse(MousePointerStateHelper.GetMouseSetUp());
+@@ -1866,7 +2334,7 @@ WinMain(HINSTANCE instance,
+ 
+ 		RsEventHandler(rsTERMINATE, nil);
+ 
+-		return FALSE;
++		return 1;
+ 	}
+ 
+ 	/* 
+@@ -1892,26 +2360,6 @@ WinMain(HINSTANCE instance,
+ 		RsEventHandler(rsCAMERASIZE, &r);
+ 	}
+ 	
+-	SystemParametersInfo(SPI_SETSCREENSAVEACTIVE, FALSE, nil, SPIF_SENDCHANGE);
+-	SystemParametersInfo(SPI_SETPOWEROFFACTIVE, FALSE, nil, SPIF_SENDCHANGE);
+-	SystemParametersInfo(SPI_SETLOWPOWERACTIVE, FALSE, nil, SPIF_SENDCHANGE);
+-	
+-
+-	STICKYKEYS SavedStickyKeys;
+-	SavedStickyKeys.cbSize = sizeof(STICKYKEYS);
+-	
+-	SystemParametersInfo(SPI_GETSTICKYKEYS, sizeof(STICKYKEYS), &SavedStickyKeys, SPIF_SENDCHANGE);
+-	
+-	STICKYKEYS NewStickyKeys;
+-	NewStickyKeys.cbSize = sizeof(STICKYKEYS);
+-	NewStickyKeys.dwFlags = SKF_TWOKEYSOFF;
+-	
+-	SystemParametersInfo(SPI_SETSTICKYKEYS, sizeof(STICKYKEYS), &NewStickyKeys, SPIF_SENDCHANGE);
+-	
+-
+-	/*
+-	 * Show the window, and refresh it...
+-	 */
+ 	ShowWindow(PSGLOBAL(window), cmdShow);
+ 	UpdateWindow(PSGLOBAL(window));
+ 	
+@@ -1954,7 +2402,7 @@ WinMain(HINSTANCE instance,
+ 	if (   r == CMemoryCard::ERR_DIRNOENTRY  || r == CMemoryCard::ERR_NOFORMAT
+ 		&& r != CMemoryCard::ERR_OPENNOENTRY && r != CMemoryCard::ERR_NONE )
+ 	{
+-		LoadingScreen(nil, nil, "loadsc0");
++		LoadingScreen(nil, nil, GetRandomSplashScreen());
+ 		
+ 		TheText.Unload();
+ 		TheText.Load();
+@@ -2008,7 +2456,11 @@ WinMain(HINSTANCE instance,
+ 		while( !RsGlobal.quit && !FrontEndMenuManager.m_bWantToRestart )
+ #endif
+ 		{
+-			if( PeekMessage(&message, nil, 0U, 0U, PM_REMOVE|PM_NOYIELD) )
++			// A mouse with a high polling rate can keep the queue nonempty indefinitely.
++			// Leave messages queued for the next iteration and give the game a turn.
++			const bool serviceGame = CollectionFeatures::FusionFixes() && queuedMessages >= 32;
++			if (serviceGame) queuedMessages = 0;
++			if (!serviceGame && PeekMessage(&message, nil, 0U, 0U, PM_REMOVE|PM_NOYIELD))
+ 			{
+ 				if( message.message == WM_QUIT )
+ 				{
+@@ -2016,6 +2468,7 @@ WinMain(HINSTANCE instance,
+ 				}
+ 				else
+ 				{
++					if (CollectionFeatures::FusionFixes()) ++queuedMessages;
+ 					TranslateMessage(&message);
+ 					DispatchMessage(&message);
+ 				}
+@@ -2028,11 +2481,30 @@ WinMain(HINSTANCE instance,
+ #endif
+ 			else if( ForegroundApp )
+ 			{
++#ifdef RW_D3D9
++                if (!rw::d3d::prepareFrame()) {
++                    Sleep(10);
++                    continue;
++                }
++#endif
+ 				switch ( gGameState )
+ 				{
+ 					case GS_START_UP:
+ 					{
+-						gGameState = CIntroMovie::FirstState();
++						const auto read = RncPlugin::resolve<bool(*)(const char*)>("SkipStartupVideos", "Enabled");
++                        const bool skip = read && read(Re3ControlIniPath());
++                        gGameState = skip || Re3LoadingSkipMovies(gbNoMovies) ? GS_INIT_ONCE : CIntroMovie::FirstState();
++#ifdef RNC_QA
++                        if (CollectionVerifying()) {
++                            if (FILE* f = fopen("verify-movies.txt", "w")) {
++                                fprintf(f, "pid=%lu provider=%d skip=%d bypass=%d\n",
++                                    GetCurrentProcessId(), int(read != nullptr), skip, gGameState == GS_INIT_ONCE);
++                                fclose(f);
++                            }
++                        }
++#endif
++
++
+ 						break;
+ 					}
+ 					
+@@ -2047,6 +2519,10 @@ WinMain(HINSTANCE instance,
+ 					
+ 					case GS_INIT_ONCE:
+ 					{
++#ifndef PS2_MENU
++                        if (CollectionFeatures::IiiDemo())
++#endif
++                        {
+ #ifdef FIX_BUGS
+ 						// draw one frame because otherwise we'll end up looking at black screen for a while if vsync is on
+ 						RsCameraShowRaster(Scene.camera);
+@@ -2055,22 +2531,22 @@ WinMain(HINSTANCE instance,
+ #ifdef PS2_MENU
+ 						extern char version_name[64];
+ 						if ( CGame::frenchGame || CGame::germanGame )
+-							LoadingScreen(NULL, version_name, "loadsc24");
++							LoadingScreen(NULL, version_name, GetRandomSplashScreen());
+ 						else
+-							LoadingScreen(NULL, version_name, "loadsc0");
++							LoadingScreen(NULL, version_name, GetRandomSplashScreen());
+ 						
+ 						printf("Into TheGame!!!\n");
+ #else				
+-						LoadingScreen(nil, nil, "loadsc0");
++						LoadingScreen(nil, nil, GetRandomSplashScreen());
+ #endif
+-						if ( !CGame::InitialiseOnceAfterRW() )
++						}
++                        if ( !CGame::InitialiseOnceAfterRW() )
+ 							RsGlobal.quit = TRUE;
+ 				
+ #ifdef PS2_MENU
+ 						gGameState = GS_INIT_PLAYING_GAME;
+ #else
+-						gGameState = GS_INIT_FRONTEND;
+-						TRACE("gGameState = GS_INIT_FRONTEND;");
++						gGameState = CollectionFeatures::IiiDemo() ? GS_INIT_PLAYING_GAME : GS_INIT_FRONTEND;
+ #endif
+ 						break;
+ 					}
+@@ -2078,8 +2554,6 @@ WinMain(HINSTANCE instance,
+ #ifndef PS2_MENU
+ 					case GS_INIT_FRONTEND:
+ 					{
+-						LoadingScreen(nil, nil, "loadsc0");
+-						
+ 						FrontEndMenuManager.m_bGameNotLoaded = true;
+ 						
+ 						CMenuManager::m_bStartUpFrontEndRequested = true;
+@@ -2100,8 +2574,12 @@ WinMain(HINSTANCE instance,
+ 					{
+ 						GetWindowPlacement(PSGLOBAL(window), &wp);
+ 						
+-						if (wp.showCmd != SW_SHOWMINIMIZED)
++						const int limit = CMenuManager::m_bStartUpFrontEndRequested ? 0 : FusionOptions::MenuLimit();
++						if (wp.showCmd != SW_SHOWMINIMIZED && (!limit ||
++						    CTimer::GetCurrentTimeInCycles() >= (1000.0f / limit) * CTimer::GetCyclesPerMillisecond()))
+ 							RsEventHandler(rsFRONTENDIDLE, nil);
++						else
++							break; // A deferred first frame has not activated the frontend yet.
+ 
+ #ifdef PS2_MENU
+ 						if ( !FrontEndMenuManager.m_bMenuActive || TheMemoryCard.m_bWantToLoad )
+@@ -2119,7 +2597,14 @@ WinMain(HINSTANCE instance,
+ 						if ( FrontEndMenuManager.m_bWantToLoad )
+ #endif
+ 						{
++#ifdef MODLOADER
++							if (!reduxStartup.load()) { RsGlobal.quit = TRUE; break; }
++						extern void Re3EnsureGameplayKeys();
++                        Re3EnsureGameplayKeys();
++                        ModLoader_InitialiseGame();
++#else
+ 							InitialiseGame();
++#endif
+ 							FrontEndMenuManager.m_bGameNotLoaded = false;
+ 							gGameState = GS_PLAYING_GAME;
+ 							TRACE("gGameState = GS_PLAYING_GAME;");
+@@ -2130,6 +2615,21 @@ WinMain(HINSTANCE instance,
+ 					
+ 					case GS_INIT_PLAYING_GAME:
+ 					{
++                        static bool holdingSplash = false;
++                        static DWORD splashStart = 0;
++                        if (CollectionFeatures::LongerLoadingScreens()) {
++                            if (!holdingSplash) {
++                                LoadingScreen(nil, nil, GetRandomSplashScreen());
++                                splashStart = GetTickCount();
++                                holdingSplash = true;
++                            }
++                            const DWORD elapsed = GetTickCount() - splashStart;
++                            if (elapsed < 2000) {
++                                MsgWaitForMultipleObjects(0, NULL, FALSE, 2000 - elapsed, QS_ALLINPUT);
++                                break;
++                            }
++                        }
++                        holdingSplash = false;
+ #ifdef PS2_MENU
+ 						CGame::Initialise("DATA\\GTA3.DAT");
+ 						
+@@ -2152,8 +2652,15 @@ WinMain(HINSTANCE instance,
+ 					
+ 							CGame::currLevel = (eLevelName)TheMemoryCard.GetLevelToLoad();
+ 						}
++#else
++#ifdef MODLOADER
++						if (!reduxStartup.load()) { RsGlobal.quit = TRUE; break; }
++						extern void Re3EnsureGameplayKeys();
++                        Re3EnsureGameplayKeys();
++                        ModLoader_InitialiseGame();
+ #else
+ 						InitialiseGame();
++#endif
+ 
+ 						FrontEndMenuManager.m_bGameNotLoaded = false;
+ #endif
+@@ -2169,7 +2676,8 @@ WinMain(HINSTANCE instance,
+ 						{
+ 							// at the logical frame rate each rendered frame is one logical frame, so wait for
+ 							// one instead of for a fixed time, or the two drift and a frame gets none or two
+-							int32 frameLimit = CMenuManager::GetFrameLimit();
++							const int menuLimit = FrontEndMenuManager.m_bMenuActive ? FusionOptions::MenuLimit() : 0;
++							int32 frameLimit = menuLimit ? menuLimit : CMenuManager::GetFrameLimit();
+ 							if (frameLimit == 0 || (frameLimit == LOGICAL_FRAME_RATE ? CTimer::IsLogicalFrameDue(ms) : (1000.0f / (float)frameLimit) < ms))
+ 								RsEventHandler(rsIDLE, (void *)TRUE);
+ 						}
+@@ -2202,10 +2710,18 @@ WinMain(HINSTANCE instance,
+ 		if ( !(FrontEndMenuManager.m_bWantToRestart || TheMemoryCard.b_FoundRecentSavedGameWantToLoad))
+ 			break;
+ #else
+-		if ( !FrontEndMenuManager.m_bWantToRestart )
++		if ( !FrontEndMenuManager.m_bWantToRestart ) {
++#ifdef EX_RADIO_ICONS // Unload radio textures
++			FrontEndMenuManager.UnloadRadioTextures();
++#endif
+ 			break;
++		}
+ #endif
+ 		
++#ifdef EX_PHOTO_MODE // Disabling photo mode when starting a new game or loading a game save
++		CPhotoMode::DisablePhotoMode();
++#endif
++
+ 		CPad::ResetCheats();
+ 		CPad::StopPadsShaking();
+ 		
+@@ -2257,7 +2773,7 @@ WinMain(HINSTANCE instance,
+ 
+ 			CTimer::Stop();
+ 			
+-			if ( FrontEndMenuManager.m_bFirstTime == true )
++			if ( FrontEndMenuManager.m_bFirstTime == true && !CollectionFeatures::IiiDemo() )
+ 			{
+ 				gGameState = GS_INIT_FRONTEND;
+ 				TRACE("gGameState = GS_INIT_FRONTEND;");
+@@ -2309,15 +2825,9 @@ WinMain(HINSTANCE instance,
+ 	free(argv);
+ 	
+ 	ShowCursor(TRUE);
+-	
+-	SystemParametersInfo(SPI_SETSTICKYKEYS, sizeof(STICKYKEYS), &SavedStickyKeys, SPIF_SENDCHANGE);
+-	SystemParametersInfo(SPI_SETPOWEROFFACTIVE, TRUE, nil, SPIF_SENDCHANGE);
+-	SystemParametersInfo(SPI_SETLOWPOWERACTIVE, TRUE, nil, SPIF_SENDCHANGE);
+-	SystemParametersInfo(SPI_SETSCREENSAVEACTIVE, TRUE, nil, SPIF_SENDCHANGE);
+-
+ 	SetErrorMode(0);
+ 
+-	return message.wParam;
++	return 0;
+ }
+ 
+ /*
+@@ -2342,6 +2852,7 @@ HRESULT _InputInitialise()
+ 
+ HRESULT _InputInitialiseMouse()
+ {
++	if (!PSGLOBAL(dinterface)) return E_FAIL;
+ 	HRESULT hr;
+ 
+ 	// Obtain an interface to the system mouse device.
+@@ -2590,7 +3101,8 @@ HRESULT _InputAddJoys()
+ {
+ 	HRESULT hr;
+ 	
+-	hr = PSGLOBAL(dinterface)->EnumDevices(DI8DEVCLASS_GAMECTRL,  _InputEnumDevicesCallback, nil, DIEDFL_ATTACHEDONLY );
++	Re3VisitControllerDevices(_InputEnumDevicesCallback, nil);
++    hr = S_OK;
+ 	 
+ 	if( FAILED(hr) )
+ 		return hr;
+@@ -2643,6 +3155,7 @@ HRESULT _InputGetMouseState(DIMOUSESTATE2 *state)
+ 
+ void _InputShutdown()
+ {
++    Re3StopControllerDiscovery();
+ 	SAFE_RELEASE(PSGLOBAL(dinterface));
+ }
+ 
+diff --git a/engine/src/skel/win/win.rc b/engine/src/skel/win/win.rc
+index f9990ae..8172803 100644
+--- a/engine/src/skel/win/win.rc
++++ b/engine/src/skel/win/win.rc
+@@ -84,10 +84,11 @@ BEGIN
+     BEGIN
+         BLOCK "040904b0"
+         BEGIN
++            VALUE "FileDescription", "Race'n'Chase"
+             VALUE "FileVersion", "2.0.0.0"
+             VALUE "InternalName", "re3.exe"
+             VALUE "OriginalFilename", "re3.exe"
+-            VALUE "ProductName", "Liberty Extended"
++            VALUE "ProductName", "Race'n'Chase"
+             VALUE "ProductVersion", "2.0.0.0"
+         END
+     END

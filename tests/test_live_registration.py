@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from xml.etree import ElementTree as ET
 
-from standalone.build import embed_registrations
+from mods.open_beta.build import embed_registrations
 from tools.collection.build import build_profile_library
 
 

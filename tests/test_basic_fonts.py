@@ -39,9 +39,9 @@ class BasicMoneyFontTest(unittest.TestCase):
         if not setup:
             self.skipTest("C++ tools unavailable")
         with TemporaryDirectory() as work:
-            native = ROOT / "standalone/native"
+            native = ROOT / "mods/open_beta/native"
             command = (f'call "{setup}" >nul && cl /nologo /std:c++17 /EHsc /MT /LD '
-                       f'/I"{native}" /I"{ROOT}/tools/collection" /I"{ROOT}/src/core" '
+                       f'/I"{native}" /I"{ROOT}/src/modloader/api" /I"{ROOT}/tools/collection" /I"{ROOT}/src/core" '
                        f'/DRNC_PLUGIN_NAME=\\"BasicMoneyFont\\" "{native}/BasicMoneyFont.cpp" /Fe:BasicMoneyFont.asi')
             subprocess.run(command, cwd=work, shell=True, check=True, creationflags=flags)
             path = Path(work) / "BasicMoneyFont.asi"

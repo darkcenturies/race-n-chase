@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-from standalone.view_settings import display_defaults
+from mods.open_beta.view_settings import display_defaults
 
 
 class ViewSettingsTest(unittest.TestCase):

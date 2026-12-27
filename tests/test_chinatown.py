@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from xml.etree import ElementTree as ET
 
-from standalone import chinatown as corner
-from standalone.recipes import digest
+from mods.open_beta import chinatown as corner
+from mods.open_beta.recipes import digest
 
 
 def record(name):

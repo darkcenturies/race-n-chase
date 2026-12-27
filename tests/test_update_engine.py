@@ -111,7 +111,7 @@ class UpdateEngineTests(unittest.TestCase):
         subprocess.run([CSC, "/nologo", "/target:exe", "/platform:x64",
                         "/r:System.IO.Compression.dll", "/r:System.IO.Compression.FileSystem.dll",
                         "/r:System.Web.Extensions.dll", "/r:System.Xml.Linq.dll",
-                        "/out:probe.exe", ROOT / "standalone/updater/UpdateEngine.cs", "Probe.cs"],
+                        "/out:probe.exe", ROOT / "updater/UpdateEngine.cs", "Probe.cs"],
                        check=True, cwd=cls.folder, creationflags=subprocess.CREATE_NO_WINDOW)
         scan_defender(cls.folder)
 

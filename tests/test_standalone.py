@@ -4,16 +4,16 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 import json
-from standalone import source, additions
-from verify import HOST, digest
+from mods.open_beta import source, additions
+from tools.open_beta.verify import HOST, digest
 
-from standalone.build import LAUNCH, SOURCE, DATA, GROUPS, OMIT, check_mod_files, destination, layout
-from standalone.recipes import Recipes, spans
+from mods.open_beta.build import LAUNCH, SOURCE, DATA, GROUPS, OMIT, check_mod_files, destination, layout
+from mods.open_beta.recipes import Recipes, spans
 
 
 class StandaloneTests(unittest.TestCase):
     def test_redux_command_definitions_preserve_host_and_signatures(self):
-        from standalone import redux
+        from mods.open_beta import redux
         with tempfile.TemporaryDirectory() as work:
             cache = Path(work)
             commands = [
@@ -36,7 +36,7 @@ class StandaloneTests(unittest.TestCase):
                     redux.definitions(cache)
 
     def test_pixel_module_override_still_requires_pin(self):
-        from standalone import pixel
+        from mods.open_beta import pixel
         from xml.etree import ElementTree as ET
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
@@ -82,7 +82,8 @@ class StandaloneTests(unittest.TestCase):
             tree = path / "source"
             core = tree / "engine/src/core"
             core.mkdir(parents=True)
-            (core.parent / "CMakeLists.txt").write_text("")
+            (path / "CMakeCache.txt").write_text("RNC_QA:BOOL=OFF\nRNC_WITH_LAUNCHER:BOOL=ON\n"
+                                                  "RNC_BUILD_MODLOADER:BOOL=ON\nRNC_BUILD_MODS:BOOL=ON\n")
             receipt = tree / "Port Sources.json"
             receipt.write_text(json.dumps(dict(target="player", integrated_beta=True)))
             commit = "1" * 40
@@ -119,7 +120,7 @@ class StandaloneTests(unittest.TestCase):
         for name in additions.LOCK["assets"]:
             self.assertIn(Path(name).suffix.lower(), {".dff", ".txd"})
             self.assertIn(destination(name, routes).split("/")[1], items)
-        ini = additions.preset((source.ROOT / "profiles/Beta.ini").read_bytes()).decode()
+        ini = additions.preset((source.ROOT / "mods/open_beta/profiles/Beta.ini").read_bytes()).decode()
         selected = ini.split("[Profiles.Beta.IncludeMods]")[1].split("[")[0].splitlines()
         for item in items.values():
             self.assertEqual(selected.count(item["id"]), 1)
@@ -204,7 +205,7 @@ class StandaloneTests(unittest.TestCase):
     def test_pixel_stages_the_bytes_it_verified(self):
         from hashlib import sha256
         from xml.etree import ElementTree as ET
-        from standalone import pixel
+        from mods.open_beta import pixel
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             settings = root / "modloader/shared/PixelGFX/PixelGFX.ini"

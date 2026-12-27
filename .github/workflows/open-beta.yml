@@ -31,7 +31,7 @@ jobs:
           RESERVE_GB: ${{ inputs.reserve_gb }}
         run: |
           $out = Join-Path $env:RUNNER_TEMP "beta-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
-          python -B -m standalone.candidate --config "$env:RNC_BUILD_CONFIG" --output "$out" --reserve-gb "$env:RESERVE_GB"
+          python -B -m mods.open_beta.candidate --config "$env:RNC_BUILD_CONFIG" --output "$out" --reserve-gb "$env:RESERVE_GB"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           "CANDIDATE=$out" >> $env:GITHUB_ENV
       - name: Store the private player candidate and QA reports

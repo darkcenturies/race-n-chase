@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
-from standalone.menu_startup import INDEXED
+from mods.open_beta.menu_startup import INDEXED
 
 
 class MenuTextureTest(unittest.TestCase):

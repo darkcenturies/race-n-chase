@@ -9,9 +9,9 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from standalone import verify_fulger as reference
-from standalone.verify_startup import Window, reference_time
-from verify import digest
+from mods.open_beta import verify_fulger as reference
+from mods.open_beta.verify_startup import Window, reference_time
+from tools.open_beta.verify import digest
 
 
 class ReferenceTest(unittest.TestCase):
