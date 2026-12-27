@@ -6,10 +6,9 @@
 *.inc linguist-language=C++
 # Engine and pack headers are C++. Keep automatic detection for the mixed C/C++ mod API.
 src/**/*.h linguist-language=C++
-src/mod_api/**/*.h !linguist-language
-tools/collection/*.h linguist-language=C++
+src/modloader/services/**/*.h !linguist-language
 # Preserve the exact bytes recorded in the 1.0 payload.
-"release/Read Me.txt" -text whitespace=cr-at-eol
+"mods/open_beta/baseline/Read Me.txt" -text whitespace=cr-at-eol
 mods/open_beta/modloader/**/*.xml -text whitespace=cr-at-eol
 mods/open_beta/profiles/Beta.ini -text whitespace=cr-at-eol,-blank-at-eof
 docs/credits.txt -text whitespace=cr-at-eol,-blank-at-eol

@@ -17,15 +17,15 @@ from uuid import uuid4
 from .build import check_space
 from . import redux
 from .source import revision, ROOT
-from tools.collection.beta_details import TITLE
-from tools.collection.build import scan_defender
+from tools.open_beta.beta_details import TITLE
+from tools.open_beta.build import scan_defender
 from tools.open_beta.verify import HOST, digest, require
 
 DXVK = "c126316f7478eaff1ad8087702eda5930f2400187b9c8b3592219c34f6632780"
 
 
 def cache_pins():
-    pins = json.loads((ROOT / "config/dependencies.json").read_bytes())
+    pins = json.loads((ROOT / "dependencies/dependencies.json").read_bytes())
     names = {name + ".zip": pins[name]["sha256"]
              for name in ("engine", "modloader", "hez", "rw")}
     names.update({name: pins[name]["sha256"] for name in ("metahost.h", "mscoree.h")})

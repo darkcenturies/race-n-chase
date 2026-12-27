@@ -1,9 +1,9 @@
 // Standalone C++17 regression. No game data or renderer required.
-#include "../src/source/PixelFire.h"
+#include "../src/engine/shared/PixelFire.h"
 #include <cassert>
 #include <array>
-#include "../src/source/PixelThermalGrid.h"
-#include "../src/mod_api/SanAndreasWind.h"
+#include "../src/engine/shared/PixelThermalGrid.h"
+#include "../src/modloader/services/SanAndreasWind.h"
 
 int main()
 {

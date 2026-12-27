@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $compiler = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $folder = [IO.Directory]::CreateDirectory($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory))
 $exe = Join-Path $folder.FullName 'Race-n-Chase-Updater.exe'
-$icon = Join-Path $PSScriptRoot '..\assets\race-n-chase.ico'
+$icon = Join-Path $PSScriptRoot '..\src\platform\race-n-chase.ico'
 if (Test-Path -LiteralPath $exe) { throw 'Choose an output folder without an existing updater.' }
 & $compiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /warnaserror+ `
     "/out:$exe" "/win32icon:$icon" "/resource:$icon,GameIcon" `

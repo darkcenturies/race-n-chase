@@ -1,6 +1,6 @@
 # Building Race'n'Chase
 
-The engine comes from [Hezkore’s re3](https://github.com/Hezkore/hez-gta-re3), [x87’s GTA Extended](https://github.com/x87/gta-extended-2025), two librw revisions and [Cowboy-69’s Mod Loader](https://github.com/Cowboy-69/modloader). The [credits](../CREDITS.md) identify the contributors. We keep the integration code and patches in Git. CMake downloads the [pinned sources](../config/dependencies.json), verifies their SHA-256 values and applies the integration patches in the build directory.
+The engine comes from [Hezkore’s re3](https://github.com/Hezkore/hez-gta-re3), [x87’s GTA Extended](https://github.com/x87/gta-extended-2025), two librw revisions and [Cowboy-69’s Mod Loader](https://github.com/Cowboy-69/modloader). The [credits](../CREDITS.md) identify the contributors. We keep the integration code and patches in Git. CMake downloads the [pinned sources](../dependencies/dependencies.json), verifies their SHA-256 values and applies the integration patches in the build directory.
 
 ## Native engine on Windows x64
 
@@ -30,7 +30,7 @@ The **open-beta** preset builds the managed player, loader, eight loader plugins
 
 Edit tracked files in [src](../src) and [mods/open_beta](../mods/open_beta). Each subsystem's **sources.txt** maps a pinned archive or repository file to its build path. Changes to upstream files are in the adjacent **upstream.patch**. The loader fallback applies even to the plain engine. Generated **source**, **overlay** and **deps** trees under the build directory can be regenerated. Keep edits out of them. Rebuild with the same `cmake --build` command.
 
-The [profile code](../tools/collection), [mission generators](../tools/editions), [mod registrations](../mods/open_beta/modloader) and [preset](../mods/open_beta/profiles/Beta.ini) support the packaged release. Changes to HLSL require regenerating the associated arrays. Run `python -B -m unittest discover -s tests` for regression tests. The original source-assembly tools remain available for earlier revisions and integration comparisons.
+The [profile code](../mods/open_beta), [mission generators](../tools/editions), [mod registrations](../mods/open_beta/modloader) and [preset](../mods/open_beta/profiles/Beta.ini) support the packaged release. Changes to HLSL require regenerating the associated arrays. For regression tests, run `python -B -m unittest discover -s tests` from a Developer PowerShell with Python 3.11+ and CMake on PATH. The tests configure the QA preset in a temporary directory to check the same source files the compiler sees. Set `RNC_CACHE_DIR` to reuse a populated dependency cache.
 
 ## Shared mod selection in the source build
 
@@ -40,7 +40,7 @@ The [source preset](../mods/open_beta/profiles/Beta.ini) requires the updated ho
 
 ## Windows icon and menu defaults
 
-Source preparation copies [the game icon](../assets/race-n-chase.ico) into the integrated engine’s Windows resources. The source preset leaves Beta Menu Colours off and retains the overlay in KnownFolders so players can enable it in Modifications.
+Source preparation copies [the game icon](../src/platform/race-n-chase.ico) into the integrated engine’s Windows resources. The source preset leaves Beta Menu Colours off and retains the overlay in KnownFolders so players can enable it in Modifications.
 
 ## Standalone Windows package
 
@@ -97,7 +97,7 @@ The ZIP carries common import blocks once in `engine/import.bin`. On first use, 
 | Open | Argument | Mode |
 | --- | --- | --- |
 | `re3.exe` | None | Base game |
-| `re3.exe` | `--preset "City Lights"` | Base game with a [custom preset](../README.md#mod-presets) |
+| `re3.exe` | `--preset "City Lights"` | Base game with a [custom preset](FEATURES.md#mod-presets) |
 | Demo | `--demo` | E3 demo |
 | GTA III Beta | `--story` | Story |
 

@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
-from tools.collection.build import scan_defender
+from tools.open_beta.build import scan_defender
 
 if __package__:
     from .test_online_updater import CSC, ROOT, bundle, release

@@ -9,7 +9,7 @@ param(
     [switch]$CheckOnly
 )
 $ErrorActionPreference = 'Stop'
-$lock = Get-Content -LiteralPath "$PSScriptRoot/../../release/source-lock.json" -Raw | ConvertFrom-Json
+$lock = Get-Content -LiteralPath "$PSScriptRoot/../../mods/open_beta/baseline/source-lock.json" -Raw | ConvertFrom-Json
 $Source = (Resolve-Path -LiteralPath $Source).Path
 $Collection = (Resolve-Path -LiteralPath $Collection).Path
 $Player = (Resolve-Path -LiteralPath $Player).Path

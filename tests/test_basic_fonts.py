@@ -6,21 +6,19 @@ import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 
-from tools.collection.beta_counters import cash_digits
-from tools.collection.build import scan_defender
+from tests.engine import staged
+from tools.open_beta.build import scan_defender
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class BasicMoneyFontTest(unittest.TestCase):
     def test_only_cash_is_redirected_and_both_stock_passes_survive(self):
-        prefix = 'sprintf(sTemp, "$%08d", amount);\nAsciiToUnicode(sTemp, sPrint);\n'
+        code = staged()["renderer/Hud.cpp"]
+        self.assertRegex(code, r'sprintf\(sTemp, "\$%08d", [^;]+;\s*AsciiToUnicode\(sTemp, sPrint\);')
         shadow = "CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(MONEY_X) + counterX, SCREEN_SCALE_Y(43.0f) + counterY, sPrint);"
-        colour = "betaHudColours ? ModHudColour(0,255) : MONEY_COLOR"
+        colour = "betaHudColours ? ModHudColour(0,255) : (Re3HudAvailable()?Gta2kMoneyClockRGBA():MONEY_COLOR)"
         face = "CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(MONEY_X), SCREEN_SCALE_Y(43.0f), sPrint);"
-        suffix = "\nCFont::PrintString(x, y, menuLabel);\n"
-        code = cash_digits(prefix + f"{shadow}\nCFont::SetColor({colour});\n{face}" + suffix)
-        self.assertTrue(code.startswith(prefix) and code.endswith(suffix))
         self.assertIn(f"const CRGBA cashInk = {colour};", code)
         self.assertRegex(code, r"CollectionFeatures::BetaFonts\(\) &&\s+BetaHud::drawCash\(sPrint, cashInk, counterY\)")
         self.assertIn("if (!customCash) " + shadow, code)
@@ -41,7 +39,7 @@ class BasicMoneyFontTest(unittest.TestCase):
         with TemporaryDirectory() as work:
             native = ROOT / "mods/open_beta/native"
             command = (f'call "{setup}" >nul && cl /nologo /std:c++17 /EHsc /MT /LD '
-                       f'/I"{native}" /I"{ROOT}/src/modloader/api" /I"{ROOT}/tools/collection" /I"{ROOT}/src/core" '
+                       f'/I"{native}" /I"{ROOT}/src/modloader/api" /I"{ROOT}/src/engine/integration" '
                        f'/DRNC_PLUGIN_NAME=\\"BasicMoneyFont\\" "{native}/BasicMoneyFont.cpp" /Fe:BasicMoneyFont.asi')
             subprocess.run(command, cwd=work, shell=True, check=True, creationflags=flags)
             path = Path(work) / "BasicMoneyFont.asi"

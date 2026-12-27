@@ -4,7 +4,7 @@ import re,unittest
 
 class TowerWindows(unittest.TestCase):
     def test_tower_masks_stay_inside_glass(self):
-        source = (Path(__file__).resolve().parents[1] / "src/source/FacadeWindowLayouts.h").read_text()
+        source = (Path(__file__).resolve().parents[1] / "src/engine/shared/FacadeWindowLayouts.h").read_text()
         # Exclude the posts and floor rails measured on the classic PC textures.
         for name, posts, rails, count in [
             ("darkersky256", [2, 14, 27, 39, 52, 64, 77, 90, 102, 115, 127], [11, 33, 45, 60, 72, 87, 99, 114], 40),

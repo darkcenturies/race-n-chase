@@ -3,11 +3,22 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
-from tools.collection.beta_jobs import compile_jobs, edits, messages
-from tools.collection.beta_ambulance import TEXT
+import zipfile
+from tools.open_beta.beta_jobs import compile_jobs, edits, messages
+from tools.open_beta.beta_ambulance import TEXT
 from tools.editions.iii_beta_mission import script
-from tools.prepare_source_host import archive_files
 from tools.scm_gta3 import schema_text
+
+
+def archive_files(archive, paths):
+    """Read only the script and command definitions from the pinned engine archive."""
+    result = {}
+    with zipfile.ZipFile(archive) as source:
+        for entry in source.infolist():
+            name = entry.filename.split("/", 1)[-1]
+            if not entry.is_dir() and name in paths:
+                result[name] = source.read(entry)
+    return result
 
 
 def generate(engine, retail=None):
@@ -32,9 +43,9 @@ if __name__ == "__main__":
     cli.add_argument("--game", type=Path)
     args = cli.parse_args()
     root = Path(__file__).resolve().parents[2]
-    manifest = json.loads((root / "release/manifest.json").read_bytes())
+    manifest = json.loads((root / "mods/open_beta/baseline/manifest.json").read_bytes())
     engine = args.work / "cache/hez.zip"
-    pin = json.loads((root / "config/dependencies.json").read_bytes())["hez"]["sha256"]
+    pin = json.loads((root / "dependencies/dependencies.json").read_bytes())["hez"]["sha256"]
     if sha256(engine.read_bytes()).hexdigest() != pin:
         raise ValueError("Unexpected engine archive")
     for name, data in generate(engine, args.game):

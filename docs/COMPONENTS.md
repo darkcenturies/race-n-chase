@@ -40,9 +40,9 @@ The original shared preset’s 35 switches cover 128 components, including alter
 | **Vehicle Finish** | Beta Vehicle Lighting, Dark Vehicle Glass, E3 Flat Vehicle Paint, GTA3D Car Reflections |
 | **World Appearance** | Beta Particles, Beta Water, Early Weather |
 
-## Additional features in development
+## Additional Open Beta mods
 
-The [Collection source](https://github.com/darkcenturies/race-n-chase-collection/tree/3c7a9792f67939570727e1d81ccf19ae400cb992) adds the following 15 switches beyond this inventory. The [README](../README.md#open-beta-modpack) describes their behaviour and the engine changes that have no separate menu entry.
+The [feature guide](FEATURES.md) covers these mods and the engine changes that have no separate menu entry.
 
 | Group | Switches |
 | --- | --- |
@@ -50,8 +50,8 @@ The [Collection source](https://github.com/darkcenturies/race-n-chase-collection
 | Vehicles | E3 Space Paint, Manana Horn, Yakuza Stinger Trim, Liberty City Plates, Headlight Lens Flares |
 | Props | Big Ass Bagels, Gold Bullion, Donkey Does Dallas |
 
-Canopy Shadows, Cartel Summer D and Petrol Advertising are three additional local mods. These 18 additions are outside the original 1.0 package.
+Canopy Shadows, Cartel Summer D and Petrol Advertising are also included.
 
 ## Original package inventory
 
-The [1.0 inventory](../release/components.json) also contains the E3 Demo Mission script and four earlier presentation variants. The shortcut selects the mission independently of the mod menu. The shared preset enables Longer Loading Screens. Neither shortcut selects E3 Demo Startup and Pause, E3 GTA III Logo or Revival Loading Screen. The [original switch report](../release/switches.csv) records the older player.
+The [1.0 inventory](../mods/open_beta/baseline/components.json) also contains the E3 Demo Mission script and four earlier presentation variants. The shortcut selects the mission independently of the mod menu. The shared preset enables Longer Loading Screens. Neither shortcut selects E3 Demo Startup and Pause, E3 GTA III Logo or Revival Loading Screen. The [original switch report](../mods/open_beta/baseline/switches.csv) records the older player.

@@ -5,7 +5,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 
-from tools.collection.build import build_profile_library
+from tools.open_beta.build import build_profile_library
 
 
 PROBE = r"""

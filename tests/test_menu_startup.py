@@ -6,12 +6,15 @@ import subprocess
 import tempfile
 import unittest
 
-from mods.open_beta.menu_startup import INDEXED
+from tests.engine import staged
 
 
 class MenuTextureTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("cl"), "Requires Visual C++")
     def test_pixel_channels_alpha_stride_and_fallback(self):
+        loader = staged()["engine/vendor/librw/src/d3d/d3d8.cpp"]
+        begin = loader.index("if (pallen == 256 && numLevels == 1")
+        indexed = loader[begin:loader.index("if(ras){", begin)]
         fixture = r"""
 #include <cassert>
 #include <cstring>
@@ -41,7 +44,7 @@ Raster *decode(uint8 *data, uint8 *palette, int numLevels, uint32 size) {
     Raster *ras = nil;
     Image image, *img=&image;
     int width=16, height=16, format=Raster::TEXTURE, pallen=256;
-""" + INDEXED + r"""
+""" + indexed + r"""
     return nil;
 }
 int main() {

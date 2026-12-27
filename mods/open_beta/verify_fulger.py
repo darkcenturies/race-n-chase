@@ -13,9 +13,8 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from mods.open_beta.verify_startup import _interactive, _isolated
-from tools.collection.build import check_player_hold
-from tools.collection.menu_probe import instrument
-from tools.collection.prepare_re3 import replace_once
+from tools.open_beta.build import check_player_hold
+from tools.open_beta.menu_probe import instrument
 from tools.open_beta.verify import digest, require
 
 
@@ -25,6 +24,12 @@ MANIFEST = "f796464433a88c2f585e7769df88df69bf8e2d305b6731ce2fd72c6554b848ac"
 DXVK = "c126316f7478eaff1ad8087702eda5930f2400187b9c8b3592219c34f6632780"
 FILES = ("src/core/main.cpp", "src/core/Frontend.cpp", "src/core/Pad.cpp",
          "src/skel/win/win.cpp", "vendor/librw/src/d3d/d3ddevice.cpp")
+
+
+def replace_once(text, before, after):
+    if text.count(before) != 1:
+        raise ValueError(f"Unexpected benchmark source near {before[:80]!r}")
+    return text.replace(before, after)
 
 
 def _resolution():

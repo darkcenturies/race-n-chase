@@ -8,7 +8,7 @@ import tempfile
 import unittest
 import zipfile
 
-from tools.collection.build import scan_defender
+from tools.open_beta.build import scan_defender
 
 if __package__:
     from .test_update_engine import CSC, ROOT, digest, fixture

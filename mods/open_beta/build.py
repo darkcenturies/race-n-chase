@@ -15,7 +15,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from .source import binaries, inputs
 from .plugins import PAYLOADS
 from . import additions, chinatown
-from tools.collection.build import check_player_hold, scan_defender, verify_re3_release, write_profile_shortcuts
+from tools.open_beta.build import check_player_hold, scan_defender, verify_re3_release, write_profile_shortcuts
 from tools.open_beta.verify import HERE, HOST, PRESET, digest, require
 from .recipes import Recipes, digest as sha
 

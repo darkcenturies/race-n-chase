@@ -11,14 +11,14 @@ from xml.etree import ElementTree
 
 from tools.open_beta.package import candidate_preset
 from tools.open_beta.shortcuts import BASE, ICON, LINKS, SETUP, create_links
-from tools.open_beta.verify import HERE, HOST, ICON_SOURCE, verify_link
+from tools.open_beta.verify import ROOT, HERE, HOST, ICON_SOURCE, verify_link
 
 
 class PackageTests(unittest.TestCase):
     def test_registered_mods_and_credits(self):
         manifest = json.loads((HERE / "manifest.json").read_bytes())
-        root = HERE.parent / "mods/open_beta"
-        for path in [*root.glob("modloader/**/*.xml"), HERE.parent / "docs/credits.txt"]:
+        root = ROOT / "mods/open_beta"
+        for path in [*root.glob("modloader/**/*.xml"), ROOT / "docs/credits.txt"]:
             key = path.relative_to(root).as_posix() if path.name != "credits.txt" else path.name
             self.assertEqual(sha256(path.read_bytes()).hexdigest(), manifest[key], key)
             if path.suffix == ".xml":
@@ -27,7 +27,7 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(keys, {p.relative_to(root).as_posix() for p in root.glob("modloader/**/*.xml")})
 
     def feature_table(self):
-        guide = (HERE.parent / "README.md").read_text(encoding="utf-8")
+        guide = (ROOT / "docs/FEATURES.md").read_text(encoding="utf-8")
         tables = [block for block in guide.split("\n\n") if block.startswith("|")]
         self.assertEqual(len(tables), 1)
         header, separator, *rows = tables[0].splitlines()
@@ -41,8 +41,10 @@ class PackageTests(unittest.TestCase):
     def test_readme_coverage(self):
         with (HERE / "switches.csv").open(newline="", encoding="utf-8-sig") as file:
             rows = list(csv.DictReader(file))
-        guide = (HERE.parent / "README.md").read_text(encoding="utf-8")
-        catalogue = (HERE.parent / "docs/COMPONENTS.md").read_text(encoding="utf-8")
+        guide = (ROOT / "README.md").read_text(encoding="utf-8")
+        for path in ("docs/FEATURES.md", "mods/open_beta/Read%20Me.txt", "docs/BUILDING.md"):
+            self.assertIn(f"({path})", guide)
+        catalogue = (ROOT / "docs/COMPONENTS.md").read_text(encoding="utf-8")
         table = self.feature_table()
         self.assertNotIn("demo", table.lower())
         rows = [row for row in rows if row["Story"]]
@@ -62,19 +64,28 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(listed, 128)
 
     def test_player_guides_cover_shared_slots_and_presets(self):
-        for path in ("README.md", "mods/open_beta/Read Me.txt"):
-            guide = (HERE.parent / path).read_text(encoding="utf-8")
+        for path in ("docs/FEATURES.md", "mods/open_beta/Read Me.txt"):
+            guide = (ROOT / path).read_text(encoding="utf-8")
             for term in ("[Mods]", "[Preset.City Lights]", 're3.exe --preset "City Lights"',
                          "race-n-chase.ini", "empty slot",
                          "https://github.com/thelink2012/modloader/blob/master/doc/readme/Readme.md#installing-modifications"):
                 self.assertIn(term, guide, path)
             self.assertNotIn("Beta Demo", guide, path)
-        details = (HERE.parent / "docs/BUILDING.md").read_text(encoding="utf-8")
+        details = (ROOT / "docs/BUILDING.md").read_text(encoding="utf-8")
         for term in (r"userfiles\classic", r"userfiles\story", r"userfiles\demo",
                      "GTA3sf1.b", ".darkel", "My Sunset=70"):
             self.assertIn(term, details)
 
-    def test_development_features(self):
+    def test_player_acknowledgements(self):
+        for path in ("README.md", "mods/open_beta/Read Me.txt"):
+            lines = (ROOT / path).read_text(encoding="utf-8").splitlines()
+            thanks = [line for line in lines if line.startswith("Special thanks")]
+            self.assertEqual(len(thanks), 1, path)
+            self.assertIn("Norbi", thanks[0])
+            self.assertIn("rebeldavid2010", thanks[0])
+            self.assertNotIn("Alex Moreau", thanks[0])
+
+    def test_additional_features(self):
         guide = self.feature_table()
         for name in ("Police Door Cover", "Blood Splatter", "Detached Heads", "Explosion Lighting",
                      "Weapon Recoil", "Alpha Colt and Uzi", "Player Walk", "E3 Space Paint",
@@ -86,7 +97,7 @@ class PackageTests(unittest.TestCase):
             self.assertIn(text, guide)
 
     def test_windows_icon(self):
-        data = (HERE.parent / "assets/race-n-chase.ico").read_bytes()
+        data = (ROOT / "src/platform/race-n-chase.ico").read_bytes()
         sizes = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
         self.assertEqual(struct.unpack_from("<HHH", data), (0, 1, len(sizes)))
         for i, size in enumerate(sizes):
@@ -106,7 +117,7 @@ class PackageTests(unittest.TestCase):
             candidate_preset(start + rest)
 
     def test_shared_preset(self):
-        preset = (HERE.parent / "mods/open_beta/profiles/Beta.ini").read_text()
+        preset = (ROOT / "mods/open_beta/profiles/Beta.ini").read_text()
         self.assertNotIn("[Profiles.Demo.", preset)
         self.assertNotIn("iii-beta-demo", preset)
         self.assertEqual(preset.count("extended-manual-reload"), 1)

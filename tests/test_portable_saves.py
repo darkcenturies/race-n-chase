@@ -43,7 +43,7 @@ class ImportProbe {
                         "/reference:System.Xml.Linq.dll", "/reference:Microsoft.CSharp.dll",
                         "/reference:System.Windows.Forms.dll", "/reference:System.IO.Compression.dll",
                         "/main:ImportProbe", probe, SOURCE / "FirstLaunch.cs", SOURCE / "SetupGuard.cs",
-                        SOURCE / "RaceControl.cs", ROOT / "tools/collection/BetaAssets.cs"],
+                        SOURCE / "RaceControl.cs", ROOT / "mods/open_beta/BetaAssets.cs"],
                        cwd=cls.root, check=True)
 
     def setUp(self):

@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-from tools.source_parametric_water import patch_boat, patch_buoyancy
+from tests.engine import staged
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,24 +13,21 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class WaterBuoyancy(unittest.TestCase):
     def test_scoped_queries(self):
-        image = b'#include "WaterLevel.h"\n'
-        body = image + b'if(!CWaterLevel::GetWaterLevel(phys->GetPosition(), &level, touching)) return false;\n' \
-                       b'CWaterLevel::GetWaterLevel(xWaterLevel.x, y, z, &level, true);\n'
-        boat = image + b'CWaterLevel::GetWaterLevel(propellerWorld, &waterLevel, true);\n' \
-                       b'\t\t\tif(propellerWorld.z-0.5f < waterLevel){}\n' \
-                       b'CWaterLevel::GetWaterLevel(pos, &pos.z, true);\n' \
-                       b'CWaterLevel::GetWaterLevel(pos, &pos.z, true);\n'
-        self.assertEqual(patch_buoyancy(body).count(b'Re3WaterBuoyancyLevel('), 2)
-        self.assertEqual(patch_boat(boat).count(b'Re3WaterBuoyancyLevel('), 3)
-        with self.assertRaises(ValueError):
-            patch_boat(boat.replace(b'pos.z', b'pos.w'))
+        floater = staged()["vehicles/Floater.cpp"]
+        boat = staged()["vehicles/Boat.cpp"]
+        self.assertEqual(floater.count("Re3WaterBuoyancyLevel("), 2)
+        self.assertIn("Re3WaterBuoyancyLevel(origin.x, origin.y, origin.z,", floater)
+        self.assertIn("Re3WaterBuoyancyLevel(xWaterLevel.x", floater)
+        self.assertEqual(boat.count("Re3WaterBuoyancyLevel("), 3)
+        self.assertIn("Re3WaterBuoyancyLevel(propellerWorld.x, propellerWorld.y, propellerWorld.z,", boat)
+        self.assertEqual(boat.count("Re3WaterBuoyancyLevel(pos.x, pos.y, pos.z, &pos.z, true)"), 2)
 
     def compile_and_run(self, folder, path):
         if shutil.which("cl"):
             command = ["cl", "/nologo", "/std:c++17", "/O2", "/EHsc", "/W4", "/WX",
-                       "/Feprobe.exe", "/I"+str(ROOT/"src/source"), str(path)]
+                       "/Feprobe.exe", "/I"+str(ROOT/"src/engine/shared"), str(path)]
         elif shutil.which("c++"):
-            command = ["c++", "-std=c++17", "-O2", "-I"+str(ROOT/"src/source"), str(path), "-o", "probe.exe"]
+            command = ["c++", "-std=c++17", "-O2", "-I"+str(ROOT/"src/engine/shared"), str(path), "-o", "probe.exe"]
         else:
             self.skipTest("C++17 compiler required")
         subprocess.run(command, cwd=folder, check=True)
@@ -41,7 +38,7 @@ class WaterBuoyancy(unittest.TestCase):
             self.compile_and_run(Path(temp), ROOT/"tests/WaterBuoyancy.cpp")
 
     def test_fallbacks_and_live_state(self):
-        host = (ROOT/"src/mod_api/ParametricWaterHost.cpp").read_text()
+        host = (ROOT/"src/modloader/services/ParametricWaterHost.cpp").read_text()
         start = host.index('#ifdef RW_D3D9\nnamespace {\nstruct SwellFrame')
         end = host.index("bool Re3WaterPrepareSurface()", start)
         with tempfile.TemporaryDirectory() as temp:

@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from tools.open_beta.shortcuts import ICON, LINKS, SETUP, create_links
-from tools.collection.build import verify_re3_release
+from tools.open_beta.build import verify_re3_release
 from tools.open_beta.verify import HERE, HOST, ICON_SOURCE, PRESET, digest, verify_zip
 
 

@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-from tools.collection.d3d9_recovery import stream_immediate_3d
+from tests.engine import staged
 
 
 FIXTURE = r"""
@@ -38,28 +38,22 @@ struct Device {
         DrawPrimitive(0,first,1);
     }
 } device, *d3ddevice=&device;
-static int32 num3DVertices;
-void openIm3D(void)
-{
+// No device memory in the mock. The offset checks run on the production lock and draw calls.
+#define memcpy(dst, src, size) ((void)0)
+STREAM_INIT
 }
 void transform(int numVertices) {
-	uint8 *lockedvertices = lockVertices(im3dvertbuf, 0, numVertices*sizeof(Im3DVertex), D3DLOCK_DISCARD);
-	if(!lockedvertices){ num3DVertices = 0; return; }
-	unlockVertices(im3dvertbuf);
-	num3DVertices = numVertices;
+    VERTEX_UPLOAD
+    num3DVertices = numVertices;
 }
 void draw(int numIndices) {
-	if(!num3DVertices) return;
-	uint16 *lockedindices = lockIndices(im3dindbuf, 0, numIndices*sizeof(uint16), D3DLOCK_DISCARD);
-	if(!lockedindices) return;
-	unlockIndices(im3dindbuf);
-	d3ddevice->DrawPrimitive((D3DPRIMITIVETYPE)primTypeMap[primType], 0, primCount);
-	d3ddevice->DrawIndexedPrimitive((D3DPRIMITIVETYPE)primTypeMap[primType], 0,
-	                                0, num3DVertices,
-	                                0, primCount);
+    INDEX_UPLOAD
+    DRAW_CALLS
 }
 void recreateDynamicVBs() {}
-#include "d3ddevice.cpp"
+void resetDevice() {
+    RESET_STREAM
+}
 int main() {
     openIm3D();
     int vertices=0, indices=0;
@@ -92,20 +86,31 @@ class ImmediateStream(unittest.TestCase):
     def test_offsets_wrap_replay_and_reset(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            d3d = root / "vendor/librw/src/d3d"
-            d3d.mkdir(parents=True)
-            file = d3d / "d3dimmed.cpp"
-            file.write_text(FIXTURE)
-            (d3d/"d3ddevice.cpp").write_text("void resetDevice() {\n\trecreateDynamicVBs();\n}\n")
+            files = staged()
+            source = files["engine/vendor/librw/src/d3d/d3dimmed.cpp"]
+            device = files["engine/vendor/librw/src/d3d/d3ddevice.cpp"]
 
-            def replace(text, old, new):
-                self.assertEqual(text.count(old), 1)
-                return text.replace(old, new)
+            def block(text, start, end):
+                begin = text.index(start)
+                return text[begin:text.index(end, begin)]
 
-            stream_immediate_3d(root, replace)
-            source = file.read_text()
-            self.assertIn("0, num3DVertices,\n\t                                firstIndex, primCount);", source)
-            self.assertEqual(source.count("], first3DVertex,"), 2)
+            # Leave out shader setup, device state and optional draw replays.
+            source = source[source.index("static int32 num3DVertices;"):]
+            init = block(source, "static int32 num3DVertices;", "D3DVERTEXELEMENT9 elements")
+            vertices = block(source, "if(numVertices <= 0", "setStreamSource(")
+            indices = block(source[source.index("im3DRenderIndexedPrimitive("):],
+                            "if(num3DVertices == 0) return;", "setIndices(")
+            draws = []
+            for method in ("DrawPrimitive", "DrawIndexedPrimitive"):
+                call = "d3ddevice->" + method + "("
+                draws.append(block(source, call, ";") + ";")
+            self.assertIn("0, num3DVertices,\n\t                                firstIndex, primCount);", draws[1])
+            self.assertTrue(all("], first3DVertex," in call for call in draws))
+            reset = block(device, "recreateDynamicVBs();", "resetIm3DStream();") + "resetIm3DStream();"
+            file = root / "probe.cpp"
+            file.write_text(FIXTURE.replace("STREAM_INIT", init).replace("VERTEX_UPLOAD", vertices)
+                            .replace("INDEX_UPLOAD", indices).replace("DRAW_CALLS", "\n".join(draws))
+                            .replace("RESET_STREAM", reset))
             if shutil.which("cl"):
                 command = ["cl", "/nologo", "/EHsc", "/Feprobe.exe", str(file)]
             elif shutil.which("c++"):

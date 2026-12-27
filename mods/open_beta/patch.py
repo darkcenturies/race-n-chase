@@ -10,7 +10,7 @@ import stat
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from tools.collection.build import check_player_hold, scan_defender
+from tools.open_beta.build import check_player_hold, scan_defender
 from tools.open_beta.verify import digest, require
 
 

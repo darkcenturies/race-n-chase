@@ -1,7 +1,8 @@
 #include <initializer_list>
-#include "../tools/collection/VehicleDynamics.h"
+#include "../src/modloader/api/RncPlugin.h"
+#include "../mods/open_beta/native/VehiclePolicies.inc"
 #include <cassert>
-#include "../tools/collection/VehicleAudio.h"
+#include "../src/engine/integration/VehicleAudio.h"
 using namespace VehicleDynamics;
 
 int main()

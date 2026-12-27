@@ -5,7 +5,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 
-from tools.collection.pixel_fire import engine_smoke, local_clouds
+from tests.engine import staged
 
 
 @unittest.skipUnless(os.name == "nt", "Windows PC game")
@@ -22,18 +22,17 @@ class SmokeRegistrationTest(unittest.TestCase):
             self.skipTest("C++ tools unavailable")
         with TemporaryDirectory() as temp:
             engine = Path(temp)
-            for name in ("core", "renderer", "vehicles"):
-                (engine / "src" / name).mkdir(parents=True)
-            fire = "CParticle::AddParticle(PARTICLE_CARFLAME_SMOKE, outlet.smoke);"
-            (engine / "src/core/Fire.cpp").write_text(fire)
-            (engine / "src/renderer/PointLights.cpp").write_text(
-                "if(aLights[i].fogType != FOG_NORMAL && aLights[i].fogType != FOG_ALWAYS)")
-            car = engine / "src/vehicles/Automobile.cpp"
-            car.write_text(PROBE + "\n#if 0\n" + fire + "\nGta2kPrepareAlphaEngineSmoke(smoke);\n"
-                           + "CParticle::AddParticle(PARTICLE_ENGINE_STEAM, damagePos, direction);\n"*5
-                           + "#endif\n")
-            engine_smoke(engine)
-            local_clouds(engine)
+            # Keep the actual outlet guards, replacing only the exhaust hardware and position setup.
+            src = staged()["vehicles/Automobile.cpp"]
+            start = src.index("if(bEngineOn && (fwdSpeed < 90.0f")
+            gate = src[start:src.index("CVector exhaustPos", start)]
+            begin = src.index("n = 4.0f*m_fGasPedal;", start)
+            exhaust = src[begin:src.index("\n\t\t}", begin)]
+            begin = src.index("if(engineStatus >= ENGINE_STATUS_ON_FIRE && m_fHealth <= 250.f)", start)
+            smoke = src[begin:src.index("damagePos = outlet.smoke;", begin)]
+            car = engine / "Automobile.cpp"
+            car.write_text(PROBE.replace("EXHAUST_BRANCH", gate + exhaust + "\n}")
+                           .replace("SMOKE_BRANCH", smoke))
             cmd = f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 "{car}" /Fo"{engine / "probe.obj"}" /Fe"{engine / "probe.exe"}"'
             subprocess.run(cmd, shell=True, check=True, creationflags=flags)
             subprocess.run([engine / "probe.exe"], check=True, timeout=15, creationflags=flags)
@@ -56,18 +55,8 @@ struct Car {
     void Re3PixelExhaust(int*,int,Car&){++pipes;}
     void emit(float fwdSpeed){
         int pos1=1,pos2=2,dir=0,n,i;
-        if(bEngineOn && fwdSpeed < 90.0f){
-            n = 4.0f*m_fGasPedal;
-            if(dblExhaust)
-                for(i=0;i<=n;++i){
-                    CParticle::AddParticle(PARTICLE_EXHAUST_FUMES, pos1, dir);
-                    CParticle::AddParticle(PARTICLE_EXHAUST_FUMES, pos2, dir);
-                }
-            else
-                for(i=0;i<=n;++i)
-                    CParticle::AddParticle(PARTICLE_EXHAUST_FUMES, pos1, dir);
-        }
-        const auto outlet = Re3PixelEngineOutlet(this,damagePos,false);
+        EXHAUST_BRANCH
+        SMOKE_BRANCH
     }
 };
 int main(){

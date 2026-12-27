@@ -25,7 +25,7 @@ class DynamicsTest(unittest.TestCase):
         with TemporaryDirectory() as temp:
             test = ROOT / "tests/VehicleDynamics.cpp"
             command = f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /Fo"{temp}/test.obj" /Fe"{temp}/VehicleDynamics.exe" "{test}"'
-            subprocess.run(command, cwd=ROOT, shell=True, check=True, creationflags=flags)
+            subprocess.run(command, cwd=temp, shell=True, check=True, creationflags=flags)
             subprocess.run([Path(temp) / "VehicleDynamics.exe"], cwd=ROOT, check=True,
                            timeout=15, creationflags=flags)
 
@@ -34,7 +34,7 @@ class DynamicsTest(unittest.TestCase):
         ini = ConfigParser()
         ini.optionxform = str
         ini.read(ROOT / "mods/open_beta/modloader/Vehicle Dynamics/VehicleDynamics.ini")
-        settings = (ROOT / "tools/collection/VehicleSettings.inc").read_text()
+        settings = (ROOT / "mods/open_beta/native/VehicleConfiguration.inc").read_text()
         expected = {
             "Compatibility": "Handling DriverJolt SAMP",
             "Levels": "SoftSuspension SpeedShake TyreSmoke EngineSmoke Sand Dirt Sparks",

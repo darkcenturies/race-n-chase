@@ -22,7 +22,7 @@ class SaveOverwriteTest(unittest.TestCase):
             text=True, creationflags=flags).strip()
         if not setup:
             self.skipTest("C++ tools unavailable")
-        source = (ROOT / "tools/collection/CollectionSave.inc").read_text(encoding="utf-8")
+        source = (ROOT / "src/engine/integration/CollectionSave.inc").read_text(encoding="utf-8")
         start = source.index("static unsigned outputRecord;")
         end = source.index("bool C_PcSave::PcClassSaveRoutine(", start)
         with TemporaryDirectory() as temp:

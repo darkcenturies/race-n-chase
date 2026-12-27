@@ -126,7 +126,7 @@ int main(int, char** argv)
         pad.DisablePlayerControls = held ? PLAYERCONTROL_PLAYERINFO : 0;
         TheCamera.m_WideScreenOn = held;
     };
-    auto update = [&]() { if (Enabled()) Tick(); };
+    auto update = [&]() { Tick(); };
     CollectionFeatures::early = strcmp(argv[1], "cross") != 0;
     CollectionFeatures::enabled = strcmp(argv[1], "off") != 0;
     // Run the same verifier ordering as the game, including key release.

@@ -42,11 +42,11 @@ hez|engine/src/skel/glfw/glfw.cpp|normalize
 hez|engine/src/skel/skeleton.cpp|normalize
 hez|engine/src/skel/win/win.cpp|normalize
 hez|engine/src/skel/win/win.h
-repo|engine/src/audio/BetaLiveAudio.inc|tools/collection/BetaLiveAudio.inc
+repo|engine/src/audio/BetaLiveAudio.inc|src/engine/integration/BetaLiveAudio.inc
 repo|engine/src/audio/CollectionSoundBanks.inc|src/platform/CollectionSoundBanks.inc
 repo|engine/src/extras/RuntimeStartup.cpp|src/platform/RuntimeStartup.cpp
-repo|engine/src/extras/RuntimeStartup.h|src/mod_api/RuntimeStartup.h
-repo|engine/src/profile/menu-labels.xml|tools/collection/menu-labels.xml
+repo|engine/src/extras/RuntimeStartup.h|src/modloader/services/RuntimeStartup.h
+repo|engine/src/profile/menu-labels.xml|mods/open_beta/menu-labels.xml
 repo|engine/src/profile/mscoree.def|src/platform/mscoree.def
-repo|engine/src/skel/win/CollectionPreset.cpp|tools/collection/CollectionPreset.cpp
-repo|engine/src/skel/win/gta3.ico|assets/race-n-chase.ico
+repo|engine/src/skel/win/CollectionPreset.cpp|src/engine/integration/CollectionPreset.cpp
+repo|engine/src/skel/win/gta3.ico|src/platform/race-n-chase.ico

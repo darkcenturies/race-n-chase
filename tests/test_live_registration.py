@@ -9,7 +9,7 @@ import unittest
 from xml.etree import ElementTree as ET
 
 from mods.open_beta.build import embed_registrations
-from tools.collection.build import build_profile_library
+from tools.open_beta.build import build_profile_library
 
 
 PROBE = r"""

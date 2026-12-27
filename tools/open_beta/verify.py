@@ -10,12 +10,13 @@ import zipfile
 from tools.open_beta.shortcuts import BASE, ICON, LINK_ICON, LINKS, SETUP
 
 
-HERE = Path(__file__).resolve().parents[2] / "release"
+ROOT = Path(__file__).resolve().parents[2]
+HERE = ROOT / "mods/open_beta/baseline"
 HOST = "runtime/re3/gta3.exe"
 PRESET = "profiles/Beta.ini"
 # Locked pair with only the Menu Colours entry removed from IncludeMods.
 CANDIDATE_PRESET_SHA = "5b223c2f6772d3ed2a97553f6673d20e80ef1644771ea6c87603ce0c9f4e7951"
-ICON_SOURCE = HERE.parent / "assets/race-n-chase.ico"
+ICON_SOURCE = ROOT / "src/platform/race-n-chase.ico"
 
 
 def digest(path):

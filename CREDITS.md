@@ -41,7 +41,7 @@ The combat, movement, lighting, vehicle and prop changes come from [our Collecti
 
 ## Windows icon
 
-The [Claude icon](assets/race-n-chase.ico) adapts the project owner’s supplied GTA III artwork. The close-up was created with OpenAI image editing using the re3 icon as the framing reference. Original artwork rights remain with their respective holders.
+The [Claude icon](src/platform/race-n-chase.ico) adapts the project owner’s supplied GTA III artwork. The close-up was created with OpenAI image editing using the re3 icon as the framing reference. Original artwork rights remain with their respective holders.
 
 ## Special thanks
 

@@ -33,7 +33,7 @@ endfunction()
 function(rnc_fetch)
     set(RNC_CACHE_DIR "${CMAKE_BINARY_DIR}/cache" CACHE PATH "Pinned Race'n'Chase download cache")
     file(MAKE_DIRECTORY "${RNC_CACHE_DIR}")
-    set(manifest "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../config/dependencies.json")
+    set(manifest "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies.json")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${manifest}")
     file(READ "${manifest}" pins)
 

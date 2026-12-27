@@ -1,7 +1,6 @@
-import tempfile
 import unittest
 
-from tools.collection.inplace_launch import patch_modloader_cd_paths
+from tests.engine import staged
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,7 +39,7 @@ class InPlaceLaunchTests(unittest.TestCase):
         self.assertEqual(text.partition("\n;\n")[0], banner)
 
     def test_standalone_reads_originals_in_place(self):
-        launcher = (ROOT / "tools/collection/Collection.cs").read_text(encoding="utf-8")
+        launcher = (ROOT / "mods/open_beta/Collection.cs").read_text(encoding="utf-8")
         self.assertIn("BetaSession.RecoverPlay(legacy, editionProfile);", launcher)
         self.assertIn('GTA_COLLECTION_CACHE', launcher)
         self.assertIn('GTA_COLLECTION_USERFILES', launcher)
@@ -52,22 +51,20 @@ class InPlaceLaunchTests(unittest.TestCase):
         self.assertIn("ExcludeAllMods=true", launcher)
         self.assertIn("IgnoreAllMods=", launcher)
         self.assertIn('"txd"', launcher)
-        prepare = (ROOT / "tools/collection/prepare_gta2000.py").read_text(encoding="utf-8")
-        self.assertIn("patch_inplace_launch(engine_root)", prepare)
-        patch = (ROOT / "tools/collection/inplace_launch.py").read_text(encoding="utf-8")
-        self.assertIn("Re3ControlIniPath()", patch)
-        self.assertIn("Re3GameDataPath", patch)
-        self.assertIn("Re3LoadControlSettings", patch)
-        self.assertIn("ProductName", patch)
-        self.assertIn("Re3Fopen", patch)
-        self.assertIn("filename=Re3GameDataPath(filename, true);", patch)
-        self.assertIn("if(def && def->texDict)", patch)
-        self.assertIn("if(gpWhiteTexture)", patch)
-        self.assertIn("Re3Fcaseopen", patch)
-        self.assertIn("LoadAllRequestedModels(false)", patch)
-        self.assertIn("RpClumpClone(m_clump)", patch)
-        self.assertIn("return nil;", patch)
-        paths = (ROOT / "src/mod_api/GameDataPath.cpp").read_text(encoding="utf-8")
+        files = staged()
+        win = files["skel/win/win.cpp"]
+        self.assertIn("Re3ControlIniPath()", win)
+        self.assertIn("Re3LoadControlSettings()", win)
+        self.assertIn('"ProductName", "Race\'n\'Chase"', files["skel/win/win.rc"])
+        self.assertIn("Re3GameDataPath(worldFile.c_str()", files["core/FileMgr.cpp"])
+        self.assertIn("filename=Re3GameDataPath(filename, true);", files["audio/oal/stream.cpp"])
+        self.assertIn("if(def && def->texDict)", files["rw/TxdStore.cpp"])
+        self.assertIn("if(gpWhiteTexture)", files["modelinfo/VehicleModelInfo.cpp"])
+        self.assertIn("LoadAllRequestedModels(false)", files["core/Game.cpp"])
+        clump = files["modelinfo/ClumpModelInfo.cpp"]
+        self.assertIn("RpClumpClone(m_clump)", clump)
+        self.assertIn("return nil;", clump)
+        paths = (ROOT / "src/modloader/services/GameDataPath.cpp").read_text(encoding="utf-8")
         self.assertIn("RelativeFromRoot", paths)
         self.assertIn("GetCurrentDirectoryA", paths)
         self.assertIn("Refresh();", paths)
@@ -76,16 +73,15 @@ class InPlaceLaunchTests(unittest.TestCase):
         self.assertIn("MODELS/PARTICLE.TXD", paths)
         self.assertIn("FILE_ATTRIBUTE_DIRECTORY", paths)
         self.assertIn("Re3Fcaseopen", paths)
-        launcher = (ROOT / "tools/collection/Collection.cs").read_text(encoding="utf-8")
+        launcher = (ROOT / "mods/open_beta/Collection.cs").read_text(encoding="utf-8")
         self.assertIn("bool components = edition.IsClean || stock || available.Any", launcher)
-        self.assertIn("INVALID_HANDLE_VALUE", patch)
-        self.assertIn("Re3ResolveCdPath", patch)
-        self.assertIn("enterAnim->hierarchy", patch)
-        self.assertIn('Re3Fopen(candidate,"rb")', patch)
-        host = (ROOT / "src/mod_api/SettingsHost.cpp").read_text(encoding="utf-8")
+        self.assertIn("INVALID_HANDLE_VALUE", files["core/CdStream.cpp"])
+        self.assertIn("enterAnim->hierarchy == nil", files["peds/PedAI.cpp"])
+        self.assertIn('Re3Fopen(candidate,"rb")', files["audio/sampman_oal.cpp"])
+        host = (ROOT / "src/engine/SettingsHost.cpp").read_text(encoding="utf-8")
         self.assertIn("ScrollMenuX(626)", host)
         self.assertIn("ScrollMenuX(628)", host)
-        title = (ROOT / "src/mod_api/CampaignGameplayHost.cpp").read_text(encoding="utf-8")
+        title = (ROOT / "src/modloader/services/CampaignGameplayHost.cpp").read_text(encoding="utf-8")
         self.assertIn("Race'n'Chase", title)
         self.assertNotIn("re3 Extended", title)
         launch = (ROOT / "mods/open_beta/FirstLaunch.cs").read_text(encoding="utf-8")
@@ -93,24 +89,11 @@ class InPlaceLaunchTests(unittest.TestCase):
         self.assertNotIn("re3betamod.ini", launch)
 
     def test_streaming_patch_requires_materialized_loader_and_real_call_site(self):
-        with tempfile.TemporaryDirectory() as folder:
-            loader = Path(folder)
-            backend = loader / "src/plugins/gta3/std.stream/backend.cpp"
-            with self.assertRaises(FileNotFoundError):
-                patch_modloader_cd_paths(loader)
-            backend.parent.mkdir(parents=True)
-            signature = "const char* CAbstractStreaming::GetCdStreamPath(const char* filepath_)\n"
-            backend.write_text(signature + "{ return filepath_; }")
-            with self.assertRaises(ValueError):
-                patch_modloader_cd_paths(loader)
-            backend.write_text(signature + "{\n    if(filepath_){\n        return filepath_;\n    }\n\n"
-                               "    // It's abstract, ignore name but actually have a valid openable name\n"
-                               "    return modloader::szNullFile;\n}")
-            patch_modloader_cd_paths(loader)
-            patch_modloader_cd_paths(loader)
-            source = backend.read_text()
-            self.assertEqual(source.count("return Re3ResolveCdPath(filepath_);"), 1)
-            self.assertIn("GTA_COLLECTION_ORIGINAL", source)
+        source = staged()["modloader/src/plugins/gta3/std.stream/backend.cpp"]
+        handler = source.split("CAbstractStreaming::GetCdStreamPath(const char* filepath_)", 1)[1].split("\n}", 1)[0]
+        self.assertEqual(handler.count("return Re3ResolveCdPath(filepath_);"), 1)
+        self.assertNotIn("return filepath_;", handler)
+        self.assertIn("GTA_COLLECTION_ORIGINAL", source)
 
     def test_docs_name_the_global_control_file(self):
         guide = (ROOT / "docs/BUILDING.md").read_text(encoding="utf-8")

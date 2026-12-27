@@ -5,13 +5,16 @@ import subprocess
 import tempfile
 import unittest
 
-from mods.open_beta.view_settings import display_defaults
+from tests.engine import staged
 
 
 class ViewSettingsTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("cl"), "Requires Visual C++")
     def test_population_ranges_are_independent(self):
         src = Path(__file__).resolve().parents[1] / "src"
+        engine = staged()["core/re3.cpp"]
+        begin = engine.index("float Re3ResetDisplayRanges()")
+        defaults = engine[begin:engine.index("\n}", begin) + 2]
         fixture = r"""
 #include "SpatialHost.h"
 #include "DistanceControls.h"
@@ -21,7 +24,7 @@ class ViewSettingsTest(unittest.TestCase):
 #define NOMINMAX
 #include <windows.h>
 extern "C" const Re3ModApi* Re3GetModApi(uint32_t) noexcept { return nullptr; }
-""" + display_defaults() + r"""
+""" + defaults + r"""
 int main() {
     SetEnvironmentVariableA("RNC_MOD_PROFILE", "GTA III Beta");
     Re3View = {2.f, 3.f, 0};
@@ -53,6 +56,7 @@ int main() {
             folder = Path(work)
             (folder / "test.cpp").write_text(fixture, encoding="ascii")
             subprocess.run(["cl", "/nologo", "/EHsc", "/std:c++17",
-                            "/I", src / "mod_api", "/I", src / "source",
-                            "test.cpp", src / "mod_api/SpatialHost.cpp"], cwd=folder, check=True)
+                            "/I", src / "modloader/services", "/I", src / "engine/shared",
+                            "/I", src / "engine/integration", "/I", src / "engine",
+                            "/I", src / "modloader/api", "test.cpp", src / "engine/SpatialHost.cpp"], cwd=folder, check=True)
             subprocess.run([folder / "test.exe"], cwd=folder, check=True)

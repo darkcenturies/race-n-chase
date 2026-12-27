@@ -293,7 +293,7 @@ def main():
     if args.fulger_ns is not None and args.fulger_ns <= 0:
         parser.error("--fulger-ns must be positive")
     from mods.open_beta.build import scan_staging
-    from tools.collection.build import check_player_hold
+    from tools.open_beta.build import check_player_hold
 
     renderer = "D3D9 via DXVK" if args.dxvk else "D3D9"
     if args.reference:

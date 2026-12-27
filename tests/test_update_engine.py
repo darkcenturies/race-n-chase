@@ -12,7 +12,7 @@ import unittest
 import xml.etree.ElementTree as ET
 import zipfile
 
-from tools.collection.build import scan_defender
+from tools.open_beta.build import scan_defender
 
 ROOT = Path(__file__).resolve().parents[1]
 CSC = Path(os.environ.get("SystemRoot", "C:/Windows")) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"

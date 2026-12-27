@@ -9,7 +9,7 @@ import unittest
 class SessionRecoveryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from tools.collection.build import build_profile_library
+        from tools.open_beta.build import build_profile_library
         temp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(temp.cleanup)
         root = Path(temp.name)

@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from mods.open_beta import candidate
-from tools.collection.build import check_player_hold
+from tools.open_beta.build import check_player_hold
 
 
 class CandidateReview(unittest.TestCase):
@@ -43,7 +43,7 @@ class CandidateReview(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "nt", "Windows profile launcher")
     def test_player_launcher_rejects_automation_before_opening_a_window(self):
-        from tools.collection.build import build_profile_library
+        from tools.open_beta.build import build_profile_library
         compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

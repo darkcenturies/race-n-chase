@@ -9,7 +9,7 @@ from xml.etree import ElementTree
 
 from .build import scan_staging
 from .verify_startup import _isolated
-from tools.collection.build import check_player_hold
+from tools.open_beta.build import check_player_hold
 from tools.open_beta.verify import digest, require
 
 

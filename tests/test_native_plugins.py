@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from mods.open_beta.plugins import MODULES, PAYLOADS, SOURCE
-from tools.collection.build import scan_defender
+from tools.open_beta.build import scan_defender
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -43,7 +43,7 @@ class NativePlugins(unittest.TestCase):
             paths = {}
             rows = []
             build = [f'call "{setup}" >nul']
-            compile_flags = f'cl /nologo /std:c++17 /EHsc /MT /I"{SOURCE}" /I"{ROOT}/src/modloader/api" /I"{ROOT}/tools/collection"'
+            compile_flags = f'cl /nologo /std:c++17 /EHsc /MT /I"{SOURCE}" /I"{ROOT}/src/modloader/api" /I"{ROOT}/src/engine/integration"'
             build.append(compile_flags + f' "{ROOT}/tests/SceneryRoof.cpp" /Fe:roofs.exe')
             for module in ("ManualReload", "BetaHud", "SkipStartupVideos"):
                 label, component = MODULES[module]

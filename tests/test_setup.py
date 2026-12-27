@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from mods.open_beta.build import LAUNCH, SOURCE, build, scan_staging, write_links
-from tools.collection.build import scan_defender, verify_re3_release
+from tools.open_beta.build import scan_defender, verify_re3_release
 from tools.open_beta.verify import digest
 
 
@@ -47,7 +47,7 @@ class SetupTests(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "Windows PowerShell")
     def test_release_requires_both_protections_without_changing_system_settings(self):
         # Exercise the actual PowerShell status check with fixture objects only.
-        with patch("tools.collection.build.subprocess.run") as run:
+        with patch("tools.open_beta.build.subprocess.run") as run:
             scan_defender(SOURCE)
         command = run.call_args.args[0]
         guard = command[-1].split("$start =")[0]
@@ -169,13 +169,13 @@ class StageTest {
                             "/reference:System.Xml.Linq.dll", "/reference:Microsoft.CSharp.dll",
                             "/reference:System.Windows.Forms.dll", "/reference:System.IO.Compression.dll",
                             "/main:StageTest", probe, SOURCE / "FirstLaunch.cs", SOURCE / "SetupGuard.cs",
-                            SOURCE / "RaceControl.cs", SOURCE.parents[1] / "tools/collection/BetaAssets.cs"], cwd=root, check=True)
+                            SOURCE / "RaceControl.cs", SOURCE.parents[1] / "mods/open_beta/BetaAssets.cs"], cwd=root, check=True)
             subprocess.run([probe.with_suffix(".exe")], cwd=root, check=True, timeout=15)
 
     @unittest.skipUnless(os.name == "nt", "Windows shell and .NET profile host")
     def test_moved_links_and_game_process(self):
         from mods.open_beta.additions import preset
-        from tools.collection.build import build_profile_library
+        from tools.open_beta.build import build_profile_library
         compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "Initial"
@@ -384,7 +384,7 @@ ConvertTo-Json -InputObject $links -Compress"""
 
     @unittest.skipUnless(os.name == "nt", "Windows session locks")
     def test_warm_mount_locks_all_or_none(self):
-        from tools.collection.build import build_profile_library
+        from tools.open_beta.build import build_profile_library
         compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

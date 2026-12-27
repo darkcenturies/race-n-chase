@@ -4,10 +4,10 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
-from tools.collection.beta_scene_skip import bind_native
+from tests.engine import staged
 
 
-SOURCE = Path(__file__).resolve().parents[1] / "tools/collection"
+SOURCE = Path(__file__).resolve().parents[1] / "mods/open_beta/native"
 
 
 @unittest.skipUnless(os.name == "nt", "Windows C++ compiler")
@@ -24,17 +24,27 @@ class SceneSkipTests(unittest.TestCase):
             self.skipTest("C++ tools unavailable")
         with TemporaryDirectory() as temp:
             work = Path(temp)
-            tick = (SOURCE / "StorySceneSkip.inc").read_text(encoding="ascii")
-            verify = (SOURCE / "BetaVerification.inc").read_text(encoding="ascii")
+            files = staged()
+            main = files["core/main.cpp"]
+            self.assertIn("StorySceneSkip::Tick();", main)
+            tick = main[main.index("namespace StorySceneSkip {"):main.index("} // namespace StorySceneSkip") + 1]
+            plugin = (SOURCE / "SceneSkip.cpp").read_text().split('#include "RncPlugin.h"', 1)[1]
+            verify = files["core/BetaVerification.inc"]
             begin = verify.index("static void VerifyStorySkip(")
-            (work / "Skip.inc").write_text(tick[tick.index("namespace StorySceneSkip"):] +
-                                         verify[begin:verify.index("\n}", begin) + 2])
-            # Run the production insertion with only the load stages simulated.
-            changes = {}
-            bind_native(lambda file, old, new: changes.update({old: new}))
+            (work / "Skip.inc").write_text("#define RNC_EXPORT\n" + plugin + """
+namespace RncPlugin {
+    template <typename T> T resolve(const char* module, const char* symbol) {
+        return !strcmp(module, "SceneSkip") && !strcmp(symbol, "Advance") ? &Advance : nullptr;
+    }
+}
+""" + tick + "\n" + verify[begin:verify.index("\n}", begin) + 2])
+            # Use the actual pending-skip guard and completion code around simulated load stages.
+            native = files["animation/CutsceneMgr.cpp"]
             switch = "switch (ms_cutsceneLoadStatus) {"
-            finish = next(new for old, new in changes.items() if old.startswith("if (CGeneral::"))
-            (work / "NativeSkip.inc").write_text(changes[switch] + """
+            start = native[native.index("static bool pendingSkip"):native.index(switch) + len(switch)]
+            begin = native.index("if (!CGeneral::faststricmp(ms_cutsceneName", native.index(switch))
+            finish = native[begin:native.index("\n}", begin)]
+            (work / "NativeSkip.inc").write_text(start + """
             case CUTSCENE_LOADING_AUDIO: ms_running = true; ++ms_cutsceneLoadStatus; break;
             case 2: case 3: ++ms_cutsceneLoadStatus; break;
             case 4: ms_cutsceneLoadStatus = CUTSCENE_LOADING_0; break;

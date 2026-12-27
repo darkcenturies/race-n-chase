@@ -1,7 +1,7 @@
 """Offline contracts for the integrated III Beta player and file priority resolver.
 
 The managed probe uses a temporary linked profile. Native checks exercise the
-source generator without building a game or reporting a gameplay result.
+staged CMake sources without building a game or reporting a gameplay result.
 """
 import os
 from pathlib import Path
@@ -10,10 +10,10 @@ import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 
-from tools.collection import beta_live, player_appearances
+from tests.engine import staged
 
 
-SOURCE = Path(beta_live.__file__).parent
+SOURCE = Path(__file__).resolve().parents[1] / "mods/open_beta"
 
 
 def source(name):
@@ -470,26 +470,21 @@ class LiveProfileTest(unittest.TestCase):
         with TemporaryDirectory() as temp:
             root = Path(temp)
             catalogue = root / "src/extras/collection-appearance"
-            changes = []
-
-            def edit(path, old, new):
-                changes.append(new)
-                if path.endswith("/AppearanceModule.cpp"):
-                    file = root / "src" / path
-                    body = file.read_text(encoding="utf-8")
-                    self.assertIn(old, body)
-                    file.write_text(body.replace(old, new), encoding="utf-8")
-
-            player_appearances.bind(root, edit)
-            self.assertIn("BetaPlayer() && skin && !strcmp(skin,DEFAULT_SKIN_NAME)", "\n".join(changes))
-            actor = (root / "src/extras/CollectionBetaPlayer.inc").read_text(encoding="ascii")
+            files = staged()
+            for name, body in files.items():
+                if name.startswith("extras/collection-appearance/"):
+                    path = root / "src" / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(body, encoding="latin1")
+            self.assertIn("BetaPlayer() && skin && !strcmp(skin,DEFAULT_SKIN_NAME)", files["extras/AppearanceHost.cpp"])
+            actor = files["extras/CollectionBetaPlayer.inc"]
             self.assertIn('BetaClaudeBody("player", preview)', actor)
             self.assertIn('BetaClaudeBody(prison ? "playerp" : "playerx", false)', actor)
             self.assertIn("player.SetPlayerSkin(saved.c_str())", actor)
-            self.assertIn("BetaVerifyClaude()", source("CollectionModMenu.cpp"))
+            self.assertIn("BetaVerifyClaude()", files["core/CollectionModMenu.cpp"])
             (catalogue / "check.cpp").write_text(CLAUDE_PROBE, encoding="ascii")
-            cmd = (f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /I"{repo / "src/source"}" '
-                   'check.cpp val/AppearanceModule.cpp val/PreviewModule.cpp')
+            cmd = (f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /I"{repo / "src/engine/shared"}" '
+                   'check.cpp /TP val/AppearancePolicy.inc val/PreviewPolicy.inc')
             subprocess.run(cmd, check=True, cwd=catalogue, shell=True, creationflags=flags)
             for directory in ("e3-player", "e3-player/real", "story-claude"):
                 path = root / "collection-live" / directory
@@ -509,7 +504,7 @@ class LiveProfileTest(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "nt", "integrated .NET Framework profile")
     def test_preview_and_mount_ownership(self):
-        from tools.collection.build import build_profile_library
+        from tools.open_beta.build import build_profile_library
         csc = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
         with TemporaryDirectory() as temp:
             root = Path(temp).resolve()
@@ -538,92 +533,14 @@ class LiveProfileTest(unittest.TestCase):
                            creationflags=subprocess.CREATE_NO_WINDOW)
 
 
-def generate(engine):
-    """Minimal post-Collection inputs at the integrated host's insertion points."""
-    mission = "CFileMgr::Read(handle, (const char*)&CTheScripts::ScriptSpace[SIZE_MAIN_SCRIPT], SIZE_MISSION_SCRIPT);"
-    assets = {
-        "audio/sampman.h": "#pragma once",
-        "audio/sampman_oal.cpp": "static bool\nOpenStreamedSound(CStream *stream, uint32 nFile)\n{\n}",
-        "animation/AnimManager.h": "class CAnimBlendAssociation;",
-        "animation/AnimManager.cpp": """#include "CollectionPoseTemplates.inc"
-void Shutdown(){ms_animCache.Shutdown();}
-void LoadAnimFiles(){
-    if (CollectionFeatures::Component("beta-gang-sprint", false)) {
-        aGang1Animations[ANIM_STD_RUN] = aPlayerAnimations[ANIM_STD_RUNFAST];
-        aGang2Animations[ANIM_STD_RUN] = aPlayerAnimations[ANIM_STD_RUNFAST];
-    }
-}
-
-void
-CAnimManager::LoadAnimFile(const char *filename){}""",
-        "animation/RpAnimBlend.cpp": """if(assoc->UpdateBlend(timeDelta)){
-    static const bool betaGangSprint = CollectionFeatures::Component("beta-gang-sprint", false);
-}""",
-        "core/CdStream.cpp": """int32
-CdStreamSync(int32 channel)
-{
-\tif ( _gbCdStreamAsync )
-\t{
-\t\tWaitForSingleObject(pChannel->pDoneSemaphore, INFINITE);
-\t\tpChannel->bReading = false;
-\t\treturn pChannel->nStatus;
-\t}
-\tDWORD NumberOfBytesTransferred;
-}""",
-        "core/FileLoader.cpp": '\t\t// Read LOD ped\n\t\tclump = RpClumpStreamRead(stream);\n\t\tInitClump(clump);\n\t\tif(clump){\n#include "CollectionPortlandProps.inc"\nif (collectPortlandProps) {}',
-        "core/World.cpp": "CWorld::ShutDown(void)\n{}",
-        "renderer/Timecycle.cpp": 'ModLoader_TimecycleDat("TIMECYC.DAT", work_buff, sizeof(work_buff), "rb");',
-        "renderer/WaterLevel.cpp": (
-            "ms_nNoOfWaterLevels = 0;\n\n#ifdef MASTER\n"
-            '\t\thFile = ModLoader_WaterproDat("DATA\\\\waterpro.dat", "rb");\n'
-            '\tint32 hFile = ModLoader_WaterproDat("DATA\\\\waterpro.dat", "rb");\n'),
-        "core/main.cpp": ("if(storyPicture && !StoryLoadingSwitch::alternate.empty()){\n"
-                          "CGarage &garage = CGarages::aGarages[i];"),
-        "control/Garages.cpp": "void CGarages::Init(void)\n{\n    NumGarages = 0;\n}",
-        "core/Streaming.cpp": "CStreaming::Update(void)\n{}",
-        "control/Script.cpp": """void CTheScripts::Init()
-{
-    CFileMgr::Read(mainf, (char*)ScriptSpace, SIZE_MAIN_SCRIPT);
-\tReadMultiScriptFileOffsetsFromScript();
-}""",
-        "control/Script6.cpp": mission,
-        "control/ScriptDebug.cpp": mission,
-        "core/Game.cpp": r"""bool CGame::Initialise(const char* datFile)
-#endif
-{
-    if(!Re3ModHostValidateRequired())return false;
-    if (CollectionFeatures::StoryDarkel())
-        CFileLoader::LoadLevel("MODELS\\BETADK.DAT");
-}""",
-        "text/Text.cpp": "return const_cast<wchar*>(Re3ModTextFallback(key,keyArray.Search(key, data.chars),WideErrorString));",
-        "extras/DarkelHost.cpp": """const Re3DarkelService* Re3CampaignDarkel(){
-    static const bool story=CollectionFeatures::BetaStory() && CollectionFeatures::Component("beta-darkel",false);
-}""",
-        "extras/DarkelMissionHost.cpp": "void Re3DarkelUpdate(){}",
-        "weapons/WeaponInfo.cpp": "if (!worldTable && CollectionFeatures::StoryDarkel()) {}",
-    }
-    for path in ("core/CollectionFeatures.h", "core/CollectionPortlandProps.inc", "core/BetaVerification.inc",
-                 "core/CollectionBetaVegetation.inc", "audio/CollectionSoundBanks.inc"):
-        assets[path] = source(Path(path).name)
-    for path in ("renderer/Coronas.cpp", "renderer/Hud.cpp", "extras/GirlsHost.cpp", "extras/EnvironmentHost.cpp"):
-        assets[path] = 'static const bool flag =\n    CollectionFeatures::Component("example", false);'
-    for path, body in assets.items():
-        file = engine / "src" / path
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(body, encoding="latin-1")
-    beta_live.patch(engine)
-    return {f.name: f.read_text(encoding="latin-1") for f in (engine / "src").rglob("*") if f.is_file()}
-
-
 class LiveEngineTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        with TemporaryDirectory() as temp:
-            cls.files = generate(Path(temp))
-        cls.menu = source("CollectionModMenu.cpp")
+        cls.files = staged()
+        cls.menu = cls.files["core/CollectionModMenu.cpp"]
 
     def test_stream_wait_rechecks_worker_completion_even_after_a_stale_wake(self):
-        stream = self.files["CdStream.cpp"]
+        stream = self.files["core/CdStream.cpp"].split("CdStreamSync(int32 channel)", 1)[1].split("\n}", 1)[0]
         self.assertIn("while (read->nSectorsToRead || read->bReading)", stream)
         self.assertIn("WaitForSingleObject(read->pDoneSemaphore, 2);", stream)
         self.assertLess(stream.index("read->bLocked = true;"), stream.index("while ("))
@@ -632,13 +549,10 @@ class LiveEngineTest(unittest.TestCase):
         self.assertNotIn("bReading =", stream)
         self.assertIn("return read->nStatus;", stream)
         self.assertIn("DWORD NumberOfBytesTransferred;", stream)
-        with self.assertRaises(ValueError):
-            beta_live.patch_cd_stream_sync(stream)
+        self.assertEqual(stream.count("read->bLocked = true;"), 1)
 
     def test_live_data_does_not_start_a_session_or_commit_verification(self):
-        self.assertRegex(source("prepare_gta2000.py"),
-                         r"(?s)if integrated_beta:\s+from tools.collection.direct_beta .*?"
-                         r"add_verification\(engine_root\).*?patch_live\(engine_root\)")
+        self.assertIn('#include "BetaVerification.inc"', self.files["core/main.cpp"])
         self.assertRegex(self.menu, r'(?s)#ifdef INTEGRATED_BETA\n#include "RncPlugin.h".*?BetaSimpleSwitch.*?#include "BetaLive.inc"')
         launcher = source("Collection.cs")
         self.assertLess(launcher.index("if (DirectBeta.Verify) return 0;"),
@@ -656,11 +570,11 @@ class LiveEngineTest(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "nt", "Windows integrated player")
     def test_feature_snapshot_tracks_activation_rollback_and_pending_session(self):
-        live = self.files["BetaLive.inc"]
+        live = self.files["core/BetaLive.inc"]
         updates = re.findall(r'_putenv_s\(key,[^\n]+\n\s*InvalidateProfile\(\);', live)
         self.assertEqual(len(updates), 4)
         self.assertIn("FreeEnvironmentStringsA(block);\n    CollectionFeatures::InvalidateProfile();",
-                      source("direct_beta.py"))
+                      self.files["skel/win/win.cpp"])
         vswhere = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
         if not vswhere.is_file():
             self.skipTest("Visual Studio discovery unavailable")
@@ -672,7 +586,8 @@ class LiveEngineTest(unittest.TestCase):
             self.skipTest("C++ tools unavailable")
         with TemporaryDirectory() as temp:
             root = Path(temp)
-            (root / "CollectionFeatures.h").write_text(self.files["CollectionFeatures.h"], encoding="latin1")
+            for header in ("CollectionFeatures.h", "RncPlugin.h"):
+                (root / header).write_text(self.files["core/" + header], encoding="latin1")
             (root / "publish.cpp").write_text(r'''
 #include "CollectionFeatures.h"
 void publish() { CollectionFeatures::InvalidateProfile(); }
@@ -718,79 +633,79 @@ int main() {
             subprocess.run([root / "probe.exe"], check=True, cwd=root, timeout=15, creationflags=flags)
 
     def test_refreshes_component_consumers_and_streams(self):
-        features = self.files["CollectionFeatures.h"]
+        features = self.files["core/CollectionFeatures.h"]
         self.assertNotIn("static const char* active =", features)
         self.assertIn("GTA_COLLECTION_LINKED_BETA", features)
-        self.assertIn("BetaVerifyRegularMods()", self.files["BetaLiveScript.inc"])
-        for name in ("BetaLiveAudio.inc", "BetaLiveAnimation.inc", "CollectionSoundBanks.inc"):
+        self.assertIn("BetaVerifyRegularMods()", self.files["control/BetaLiveScript.inc"])
+        for name in ("audio/BetaLiveAudio.inc", "animation/BetaLiveAnimation.inc", "audio/CollectionSoundBanks.inc"):
             self.assertIn("CollectionFeatures::LinkedBeta()", self.files[name])
-        wheels = self.files["BetaLiveStreams.inc"]
+        wheels = self.files["core/BetaLiveStreams.inc"]
         self.assertIn("vehicles && !refreshWheels(root)", wheels)
         self.assertIn("rim && tread", wheels)
         for getter in ("StoryDarkel", "BedfordAvenue", "KeepPlayerOutfit", "BetaVehicleLighting",
                        "BetaPackPaint", "BetaFireTruck", "IiiBeta"):
             body = features.split(f"inline bool {getter}()", 1)[1].split("}", 1)[0]
             self.assertNotIn("static const bool enabled", body, getter)
-        for file in ("Coronas.cpp", "Hud.cpp", "GirlsHost.cpp", "EnvironmentHost.cpp"):
+        for file in ("renderer/Coronas.cpp", "renderer/Hud.cpp", "extras/GirlsHost.cpp", "extras/EnvironmentHost.cpp"):
             self.assertNotIn("static const bool flag", self.files[file])
         self.assertIn("BetaStream::find(model,texture)", self.menu)
-        self.assertIn("BetaReleaseUnused();", self.files["Streaming.cpp"])
-        self.assertIn("BetaLivePlacementShutdown();", self.files["World.cpp"])
-        self.assertIn("BetaMap::remember(entity, line);", self.files["FileLoader.cpp"])
-        stream = self.files["BetaLiveStreams.inc"]
+        self.assertIn("BetaReleaseUnused();", self.files["core/Streaming.cpp"])
+        self.assertIn("BetaLivePlacementShutdown();", self.files["core/World.cpp"])
+        self.assertIn("BetaMap::remember(entity, line);", self.files["core/FileLoader.cpp"])
+        stream = self.files["core/BetaLiveStreams.inc"]
         self.assertIn("current.swap(next)", stream)
         self.assertIn("delayed.insert(", stream)
         self.assertIn("CStreaming::FlushChannels()", stream)
 
     def test_real_sound_and_animation_consumers(self):
-        live = self.files["BetaLive.inc"]
+        live = self.files["core/BetaLive.inc"]
         self.assertIn("BetaLiveAudio(id,enabled,path)", live)
         self.assertIn("BetaLiveAnimation(path,enabled)", live)
-        self.assertIn("BetaAudio::Selected(nFile)", self.files["sampman_oal.cpp"])
-        banks = self.files["CollectionSoundBanks.inc"]
+        self.assertIn("BetaAudio::Selected(nFile)", self.files["audio/sampman_oal.cpp"])
+        banks = self.files["audio/CollectionSoundBanks.inc"]
         self.assertIn("collection-live/pack-beta-sounds", banks)
         self.assertIn("if (enabled && !beta)", banks)
         self.assertLess(banks.index("CollectionReadSamples(table.get()"), banks.index("channel.Stop()"))
-        audio = self.files["BetaLiveAudio.inc"]
+        audio = self.files["audio/BetaLiveAudio.inc"]
         self.assertEqual(set(re.findall(r'"(\w+\.(?:wav|mp3))"', audio)),
                          {"head.wav", "lips.wav", "police.wav", "a3_ss.wav", "c1_tex.mp3"})
         self.assertIn("OpenStreamedSound(&probe, index)", audio)
         self.assertIn("GetSampleBaseFrequency(i)", audio)
         self.assertIn("memcmp(block.data(), pcm", audio)
-        self.assertIn("BetaLiveAssociation(*assoc)", self.files["RpAnimBlend.cpp"])
-        manager = self.files["AnimManager.cpp"]
+        self.assertIn("BetaLiveAssociation(*assoc)", self.files["animation/RpAnimBlend.cpp"])
+        manager = self.files["animation/AnimManager.cpp"]
         self.assertLess(manager.index("BetaAnimation::Unloading()"), manager.index("ms_animCache.Shutdown()"))
         self.assertIn("BetaAnimation::Loaded()", manager)
-        animation = self.files["BetaLiveAnimation.inc"]
+        animation = self.files["animation/BetaLiveAnimation.inc"]
         self.assertIn("wrist->GetKeyFrame(i)->rotation", animation)
         self.assertIn("run->hierarchy != cycle", animation)
         self.assertNotIn("CAnimManager::Shutdown(", animation)
 
     def test_new_game_drops_garage_references_from_the_previous_world(self):
-        garages = self.files["Garages.cpp"]
+        garages = self.files["control/Garages.cpp"]
         reset = garages[:garages.index("NumGarages = 0;")]
         self.assertIn("for (auto &garage : aGarages)", reset)
         self.assertIn("garage.m_eGarageType = GARAGE_NONE;", reset)
         self.assertIn("garage.m_pDoor1 = garage.m_pDoor2 = nil;", reset)
         self.assertIn("garage.m_pTarget = nil;", reset)
-        self.assertIn(">= CGarages::NumGarages || !garage.IsUsed()", self.files["main.cpp"])
+        self.assertIn(">= CGarages::NumGarages || !garage.IsUsed()", self.files["core/main.cpp"])
 
     def test_incompatible_script_requires_new_game_and_real_vm_readback(self):
-        script = self.files["BetaLiveScript.inc"]
-        self.assertIn("return ::BetaSessionDemo(enabled);", self.files["CollectionFeatures.h"])
+        script = self.files["control/BetaLiveScript.inc"]
+        self.assertIn("return ::BetaSessionDemo(enabled);", self.files["core/CollectionFeatures.h"])
         pending = script.split("!Compatible(data)", 1)[1].split("return true;", 1)[0]
         self.assertIn("pending.swap(data)", pending)
         self.assertNotIn("memcpy(", pending)
-        self.assertIn("BetaLiveBeginGame();", self.files["Game.cpp"])
-        vm = self.files["Script.cpp"]
+        self.assertIn("BetaLiveBeginGame();", self.files["core/Game.cpp"])
+        vm = self.files["control/Script.cpp"]
         self.assertLess(vm.index("ReadMultiScriptFileOffsetsFromScript();"), vm.index("BetaLiveScriptStarted();"))
-        for path in ("Script6.cpp", "ScriptDebug.cpp"):
+        for path in ("control/Script6.cpp", "control/ScriptDebug.cpp"):
             self.assertIn("if (!BetaLiveMissionBytes(offset,", self.files[path])
-        self.assertIn("BetaLiveTranslation(key,", self.files["Text.cpp"])
+        self.assertIn("BetaLiveTranslation(key,", self.files["text/Text.cpp"])
         self.assertIn("memcmp(CTheScripts::ScriptSpace+code", script)
         self.assertIn("generation != betaScriptGeneration && BetaLiveScriptReady()", script)
-        self.assertIn("BetaLiveVerifyNewGame(GetCurrentProcessId())", self.files["BetaVerification.inc"])
-        self.assertIn("bool BetaLiveCapture(const char* path)", self.files["BetaVerification.inc"])
+        self.assertIn("BetaLiveVerifyNewGame(GetCurrentProcessId())", self.files["core/BetaVerification.inc"])
+        self.assertIn("bool BetaLiveCapture(const char* path)", self.files["core/BetaVerification.inc"])
         self.assertIn("BetaLiveCapture(file.c_str())", self.menu)
         menu = re.sub(r"\s+", "", self.menu)
         self.assertIn('if(mod.id!="iii-beta-demo"||!BetaLiveScriptPending())mod.applied=mod.enabled;', menu)
@@ -806,7 +721,7 @@ int main() {
         self.assertIn("BetaLive::transactions==prior+2", compact)
         self.assertIn("!BetaLiveScriptPending()&&observed()", compact)
         self.assertIn("FAIL unobserved switch", smoke)
-        self.assertNotIn("requiresRestart", self.files["BetaLive.inc"] + smoke)
+        self.assertNotIn("requiresRestart", self.files["core/BetaLive.inc"] + smoke)
         self.assertNotIn("pending_restart=", smoke)
         self.assertIn("exercised.size()!=mods.size()", compact)
         self.assertIn("BetaLive::modelChangeMatches(entry.id,entry.enabled)", compact)

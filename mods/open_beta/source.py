@@ -4,12 +4,12 @@ import json
 from pathlib import Path
 import subprocess
 
-from tools.collection.beta_details import magazine_title
-from tools.collection.build import check_player_hold, verify_re3_release
+from tools.open_beta.beta_details import magazine_title
+from tools.open_beta.build import check_player_hold, verify_re3_release
 from tools.open_beta.verify import HERE, HOST, PRESET, digest, require
 from .plugins import PAYLOADS
 
-ROOT = HERE.parent
+ROOT = Path(__file__).resolve().parents[2]
 PLUGINS = ("re3.modules", "std.data", "std.fx", "std.movies", "std.scm", "std.sprites",
            "std.stream", "std.text")
 
@@ -81,8 +81,8 @@ def inputs(work, pair, *, target="player"):
             "Invalid build revision")
     if previous != commit:
         subprocess.run(["git", "merge-base", "--is-ancestor", previous, commit], cwd=ROOT, check=True)
-        require(not git("diff", "--name-only", previous, commit, "--", "src", "tools", "assets", "config",
-                        "mods", "dependencies", "cmake", "CMakeLists.txt", "tests/qa"),
+        require(not git("diff", "--name-only", previous, commit, "--", "src", "tools",
+                        "mods", "dependencies", "CMakeLists.txt", "tests/qa"),
                 "Engine inputs changed. Rebuild from the current revision")
     files = binaries(work)
     require(expected == {name: digest(path) for name, path in files.items()}, "Compiled outputs changed")

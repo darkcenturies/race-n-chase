@@ -7,56 +7,20 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from mods.open_beta import redux
-
-
-WIN_CPP = """LRESULT CALLBACK
-MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
-{
-    return DefWindowProc(window, message, wParam, lParam);
-}
-extern "C" __declspec(dllexport) int WINAPI CollectionPlay(char *args)
-{
-    runningProfile = true;
-    return RunGame(GetModuleHandle(nullptr), args, SW_SHOWNORMAL);
-}
-static int RunGame(HINSTANCE instance, CMDSTR cmdLine, int cmdShow)
-{
-    struct ModLoaderContext { ModLoaderContext() { ModLoader_Init(); } } modloader_ctx;
-    if( !InitApplication(instance) ) return FALSE;
-\tPSGLOBAL(window) = InitInstance(instance);
-\tif (!PSGLOBAL(window)) return FALSE;
-\tPSGLOBAL(instance) = instance;
-    RsEventHandler(rsRWINITIALIZE, PSGLOBAL(window));
-    switch (gGameState) {
-    case GS_FRONTEND:
-        if (FrontEndMenuManager.m_bWantToLoad) {
-            ModLoader_InitialiseGame();
-        }
-        break;
-    case GS_INIT_PLAYING_GAME:
-        ModLoader_InitialiseGame();
-        break;
-    }
-}
-"""
+from tests.engine import staged
 
 
 class ReduxWindowTests(unittest.TestCase):
-    def setUp(self):
-        with tempfile.TemporaryDirectory() as work:
-            src = Path(work)
-            win = src / "skel/win/win.cpp"
-            win.parent.mkdir(parents=True)
-            win.write_text(WIN_CPP, encoding="latin1")
-            redux.patch(src)
-            self.code = win.read_text("latin1")
+    @classmethod
+    def setUpClass(cls):
+        cls.code = staged()["skel/win/win.cpp"]
+        cls.startup = cls.code[cls.code.index("CollectionStartupWindow(int action)"):]
 
     def test_profile_window_survives_plugin_startup_and_renderer_handoff(self):
         markers = ("PSGLOBAL(window) = InitInstance(instance);", "reduxStartup.prepare()",
                    "runningProfile = true;", "ModLoader_Init();",
                    "SetWindowText(PSGLOBAL(window), RsGlobal.appName);", "rsRWINITIALIZE")
-        offsets = [self.code.index(marker) for marker in markers]
+        offsets = [self.startup.index(marker) for marker in markers]
         self.assertEqual(offsets, sorted(offsets))
         self.assertIn("!startingWindow && !InitApplication(instance)", self.code)
         self.assertIn("startingWindow = false;\n    } else {\n\t\tPSGLOBAL(window) = InitInstance(instance);", self.code)
@@ -78,25 +42,23 @@ class ReduxWindowTests(unittest.TestCase):
         self.assertNotIn("Sleep(", progress)
         steps = ("ModLoader_Init();", "UpdateStartupProgress(6000);", "UpdateStartupProgress(7000);",
                  "SetWindowText(PSGLOBAL(window), RsGlobal.appName);", "rsRWINITIALIZE")
-        offsets = [self.code.index(marker) for marker in steps]
+        offsets = [self.startup.index(marker) for marker in steps]
         self.assertEqual(offsets, sorted(offsets))
 
     def test_both_gameplay_paths_enter_redux_before_scripts(self):
         frontend, new_game = self.code.split("case GS_INIT_PLAYING_GAME:")
         for path in (frontend.split("case GS_FRONTEND:")[1], new_game):
             self.assertLess(path.index("if (!reduxStartup.load())"), path.index("ModLoader_InitialiseGame();"))
-        with self.assertRaisesRegex(ValueError, "both"):
-            redux.schedule_scripts(WIN_CPP.replace("ModLoader_InitialiseGame();", "", 1))
+        self.assertEqual(self.code.count("if (!reduxStartup.load())"), 2)
 
     def test_hidden_verifier_never_shows_or_resizes_the_window(self):
-        begin = self.code.index("    if (!CollectionVerifying()) {")
-        end = self.code.index("\n    }\n    return 0;", begin)
-        shown = self.code[begin:end]
+        startup = self.startup.split("\n}", 1)[0]
+        shown = startup.split("    if (!CollectionVerifying()) {", 1)[1].split("\n    }\n    return 0;", 1)[0]
         for action in ("ShowWindow(", "UpdateWindow(", "SetWindowPos(", "SetWindowLong("):
-            self.assertEqual(self.code.count(action), 1)
+            self.assertEqual(startup.count(action), 1)
             self.assertIn(action, shown)
         self.assertIn("WM_PAINT && !CollectionVerifying()", self.code)
-        self.assertNotIn("WritePrivateProfile", self.code)
+        self.assertNotIn("WritePrivateProfile", startup)
 
     @unittest.skipUnless(os.name == "nt" and shutil.which("cl"), "Requires the MSVC developer environment")
     def test_native_script_schedule_without_game_or_external_plugins(self):
@@ -105,6 +67,8 @@ class ReduxWindowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             probe = root / "probe.cpp"
+            begin = self.startup.index('#pragma comment(lib, "crypt32.lib")')
+            runtime = self.startup[begin:self.startup.index('extern "C"', begin)]
             probe.write_text("""#include <windows.h>
 #include <filesystem>
 #include <fstream>
@@ -114,7 +78,7 @@ static HMODULE ProbeLoad(const wchar_t*, HANDLE, DWORD) {
     ++loaded;
     return GetModuleHandle(nullptr);
 }
-""" + redux.script_runtime().replace("LoadLibraryExW(", "ProbeLoad(") + """
+""" + runtime.replace("LoadLibraryExW(", "ProbeLoad(") + """
 extern "C" __declspec(dllexport) int start() {
     loaded = 0;
     return reduxStartup.prepare() ? loaded : -1;

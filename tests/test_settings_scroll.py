@@ -1,6 +1,8 @@
 import unittest
 from pathlib import Path
 
+from tests.engine import staged
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -43,18 +45,17 @@ class SettingsScrollTests(unittest.TestCase):
         self.assertEqual(keep_visible(9, 0, 8, 10), 9)
 
     def test_engine_patch_wires_settings_scroll_input(self):
-        settings = (ROOT / "tools/source_val_settings.py").read_text(encoding="utf-8")
-        host = (ROOT / "src/mod_api/SettingsHost.cpp").read_text(encoding="utf-8")
-        header = (ROOT / "src/mod_api/SettingsScroll.h").read_text(encoding="utf-8")
-        patch = (ROOT / "tools/collection/iii-list.patch").read_text(encoding="utf-8")
-        self.assertIn("SettingsScroll.h", settings)
+        settings = staged()["core/Frontend.cpp"]
+        host = (ROOT / "src/engine/SettingsHost.cpp").read_text(encoding="utf-8")
+        header = (ROOT / "src/modloader/services/SettingsScroll.h").read_text(encoding="utf-8")
+        self.assertIn("SettingsScroll.h", host)
         self.assertIn("Re3SettingsScrollInput(*this)", settings)
         self.assertIn("!Re3SettingsPageActive()", settings)
         self.assertIn("bool Re3SettingsScrollInput", host)
         self.assertIn("GetMouseWheelUp()", host)
         self.assertIn("GetMouseWheelDown()", host)
-        self.assertLess(patch.index("if(CollectionModMenu::Scroll(m_nCurrScreen))return;"),
-                        patch.index("if(Re3SettingsScrollInput(*this))return;"))
+        self.assertLess(settings.index("if(CollectionModMenu::Scroll(m_nCurrScreen))return;"),
+                        settings.index("if(Re3SettingsScrollInput(*this))return;"))
         self.assertIn("CenteredMenuX", header)
         self.assertIn("NativeListScreen", host)
         self.assertNotIn("MENUPAGE_DISPLAY_SETTINGS?14:12", host)
@@ -62,8 +63,8 @@ class SettingsScrollTests(unittest.TestCase):
         self.assertEqual(maximum(14, 12), 2)
         self.assertNotIn("ScrollLeft*float(SCREEN_WIDTH)/640.f", host)
         self.assertIn("ScrollFromFraction", header)
-        self.assertIn("Re3SettingsVisibleRowsFor(screen, 12)", patch)
-        self.assertIn("if(Re3SettingsScrollInput(*this))return;", patch)
+        self.assertIn("Re3SettingsVisibleRowsFor(screen, 12)", settings)
+        self.assertIn("if(Re3SettingsScrollInput(*this))return;", settings)
         self.assertIn("ScrollMenuX(626)", host)
         self.assertIn("ScrollMenuY(64)", host)
 
