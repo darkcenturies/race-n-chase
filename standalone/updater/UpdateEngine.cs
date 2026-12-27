@@ -520,11 +520,8 @@ namespace RaceNChase.Updater
                 if (Names.Equals(name, "Player Motion") && files.ContainsKey(MotionNotes))
                     foreach (var key in Paths(root, "modloader/" + name))
                         if (Names.Equals(key, MotionLibrary)) keep(key);
-                if (oldFolders.Contains(name))
-                {
-                    if (!reserved.Contains(name)) warnings.Add("The new release retired or moved " + name + ".");
-                    continue;
-                }
+                // Bundled folders follow the release inventory. Only personal mods need review.
+                if (oldFolders.Contains(name)) continue;
                 if (reserved.Contains(name))
                 {
                     warnings.Add(name + " conflicts with a bundled mod. A separate install may be needed.");

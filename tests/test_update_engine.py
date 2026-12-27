@@ -234,7 +234,8 @@ class UpdateEngineTests(unittest.TestCase):
     def test_install_new_folder_and_keep_original(self):
         self.pack()
         output = self.probe("install")
-        self.assertIn("Retired", output)
+        self.assertNotIn("Retired", output)
+        self.assertNotIn("retired or moved", output)
         self.assertIn("Native", output)
         for path, data in self.before.items():
             self.assertEqual((self.old / path).read_bytes(), data, path)
