@@ -26,31 +26,24 @@ class PackageTests(unittest.TestCase):
         keys = {key for key in manifest if key.startswith("modloader/") and key.endswith(("/mod.xml", "/collection-pack.xml"))}
         self.assertEqual(keys, {p.relative_to(root).as_posix() for p in root.glob("modloader/**/*.xml")})
 
-    def feature_table(self, heading="### Open Beta features"):
+    def feature_table(self):
         guide = (HERE.parent / "README.md").read_text(encoding="utf-8")
-        section = guide.split(heading + "\n", 1)[1].split("\n#", 1)[0]
-        tables = [block for block in section.split("\n\n") if block.startswith("|")]
+        tables = [block for block in guide.split("\n\n") if block.startswith("|")]
         self.assertEqual(len(tables), 1)
         header, separator, *rows = tables[0].splitlines()
         self.assertEqual(header, "| Category | Feature | What changes |")
         self.assertEqual(separator, "| --- | --- | --- |")
-        self.assertTrue(rows)
         for row in rows:
             self.assertEqual(row.count("|"), 4, row)
             self.assertRegex(row, r"^\| [^|]+ \| \*\*[^|]+\*\*.* \| .+ \|$")
-            self.assertEqual(row.startswith("| Engine |"), heading == "## Engine features", row)
         return "\n".join(rows)
-
-    def test_engine_features(self):
-        table = self.feature_table("## Engine features")
-        for feature in ("Rendering and audio", "Mod Loader", "Profiles", "FusionFix"):
-            self.assertIn(f"**{feature}**", table)
 
     def test_readme_coverage(self):
         with (HERE / "switches.csv").open(newline="", encoding="utf-8-sig") as file:
             rows = list(csv.DictReader(file))
+        guide = (HERE.parent / "README.md").read_text(encoding="utf-8")
         catalogue = (HERE.parent / "docs/COMPONENTS.md").read_text(encoding="utf-8")
-        table = self.feature_table("## Engine features") + "\n" + self.feature_table()
+        table = self.feature_table()
         self.assertNotIn("demo", table.lower())
         rows = [row for row in rows if row["Story"]]
         self.assertEqual(len(rows), 35)

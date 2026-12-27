@@ -1,68 +1,63 @@
-Race'n'Chase with Open Beta | Private Windows x64 playtest
+RACE'N'CHASE
+============
+Windows x64  |  Private playtest
 
-Extract to a new writable folder outside classic GTA III.
-Keep re3.exe, modloader.asi, OpenAL32.dll, libmpg123-0.dll and the modloader folder together.
-Double-click re3.exe for the base game. Choose GTA III Beta for Story
-or Demo for the E3 mission.
-PixelGFX starts off in the base game. Turn MSAA off before enabling PixelGFX.
-Select the root folder of your clean classic PC GTA III installation.
-Keep that installation available. The game reads the original files in place
-and saves the path in race-n-chase.ini beside re3.exe. If the path becomes
-invalid, select the game folder again.
-The first launch rebuilds changed files and decodes the radio tracks. Allow
-several minutes and at least 4 GB of free space. Requires .NET Framework 4.
+Race'n'Chase is an engine and modding framework for classic Grand Theft
+Auto III. Play the original campaign, mix your own mods or launch one of
+the modpacks below. They share the same engine and Mod Loader.
 
-Updating the engine or a repacked mod collection
-Close the game. Use a complete player release so re3.exe, re3.pdb, libraries
-and bundled mods stay together. Keep the original folder for rollback.
-https://github.com/darkcenturies/race-n-chase/releases
+GETTING STARTED
+---------------
+1. Extract the whole ZIP to a new writable folder outside your original
+   GTA III installation. Keep the files and folders together.
+2. Open re3.exe for Classic or use a modpack shortcut below.
+3. When prompted, select the folder containing your clean classic PC copy
+   of GTA III. Keep it installed. Race'n'Chase reads the original files
+   in place and remembers the folder in race-n-chase.ini.
 
-Windows updater
-Open Race-n-Chase-Updater.exe to check GitHub Releases automatically.
-Private releases require a signed-in GitHub CLI account with read access.
+Allow several minutes and at least 4 GB of free space for the first launch.
+The game prepares modified files and decodes the radio tracks. Requires
+.NET Framework 4.
 
-The updater remembers your game folder and looks beside itself and in
-%USERPROFILE%\Games\Race-n-Chase. If prompted, select the folder containing
-re3.exe. Use Settings to change folders or include pre-releases.
+CLASSIC  |  re3.exe
+-------------------
+Play GTA III with all mods off on a fresh install. To build your own setup,
+open Options > Mod Loader > Modifications. Turn MSAA off before enabling
+PixelGFX. Classic and custom presets share saves in userfiles\classic.
 
-Select Update to download and verify the release. Review any warnings before
-installation. The updater creates a new folder next to the original, copies
-supported saves, settings and custom mods, and remembers the new folder.
-Select Open game folder when it finishes.
+MODPACKS
+========
+Each included pack has its own shortcut beside re3.exe. Open Alpha is
+a possible future addition and isn't part of this build.
 
-Manual update
-Download the matching .zip, .zip.sha256 and .manifest.json files from
-the same release. In PowerShell, use the actual ZIP name in this command
-and compare the result with the published SHA-256. Stop if it differs.
+Open Beta
+---------
+Explore Liberty City as it looked during development. Open Beta recreates
+early shopfronts in Portland, streets around Liberty Campus and scenery
+at the airport. It also brings back early pedestrians, cars and HUD artwork
+and reworks parts of the campaign using footage and screenshots as guides.
 
-   Get-FileHash .\Race-n-Chase-Open-Beta-Win64.zip -Algorithm SHA256
+  GTA III Beta   Play the Story campaign. Saves go in userfiles\story.
+  Demo           Play the E3 mission. Saves go in userfiles\demo.
 
-1. Extract the verified ZIP to a new writable folder outside classic GTA III.
-   Leave the existing installation intact.
-2. Copy your userfiles profile folders into the new userfiles folder. Keep
-   each save with its matching .darkel file if present. Copy re3.ini if
-   present. Merge settings and presets into the new race-n-chase.ini,
-   keeping new defaults.
-3. Copy individual custom mod folders into modloader. Keep the new bundled
-   files and the hidden .data folder. Check compatibility before reinstalling
-   scripts and plugins.
+Both shortcuts share the same mod selection. Each keeps its own settings
+and saves. In Demo, press Shift+Esc for the full menu.
 
-Launch re3.exe in the new folder and check your profiles. If missions or
-maps changed, use an empty slot. To roll back, quit and launch the old copy.
-New saves stay in the new folder.
+YOUR OWN MODS
+=============
+Put each compatible mod in its own new folder under modloader, for example
+modloader\My Cars. Keep it separate from the bundled folders. Enable it
+under Options > Mod Loader > Modifications.
 
-Save folders
-Look beside re3.exe in userfiles\classic, userfiles\demo or userfiles\story.
-The first time you play an older profile, missing saves are copied from
-%LOCALAPPDATA%\Race-n-Chase\Open Beta\profiles or the older Open Beta\profiles
-folder beside re3.exe. The original files stay there. If slots conflict,
-your current saves win. Check .import-*.txt in the save folder for details.
-Keep those files when moving the game so deleted saves stay deleted.
+Some bundled files end in .patch. They contain changes to existing assets.
+Race'n'Chase combines them with your original game files in a separate
+cache. Leave them and modloader\.data in place. You don't need to make
+patches for your own loose files.
 
 Mod presets
+-----------
 A preset lets you switch between lists of mods. Double-click re3.exe for
 your usual list ([Mods]). GTA III Beta and Demo share a separate mod list.
-In Demo, press Shift+Esc for the full menu.
 
 Options > Mod Loader > Skip Startup Videos is on by default for all profiles.
 It skips the logo and title videos before the menu. Turn it off to restore
@@ -70,13 +65,6 @@ normal startup on the next launch. This shared switch leaves mission scenes alon
 
 Mod switches and priorities apply during play. Large asset sets can take
 several seconds to reload. Start a new game to change the mission program.
-
-CLEO Redux 1.6.0 for re3 x64
-Keep cleo_redux64.asi, bass64.dll, re3.pdb and cleo beside re3.exe.
-Put trusted .js or .ts scripts in cleo. This build cannot run .cs scripts.
-https://github.com/cleolibrary/CLEO-Redux/releases/tag/1.6.0
-Command definitions from Sanny Builder Library, adapted for re3
-https://github.com/sannybuilder/library/tree/871aaf55ce3fe2cdaa8ed25029270bdefe5186e4
 
 Mod Loader is included. See the original guide for mod folder examples.
 https://github.com/thelink2012/modloader/blob/master/doc/readme/Readme.md#installing-modifications
@@ -102,6 +90,68 @@ Your usual list and all custom presets share save slots. If you change
 missions or the map, start a new game in an empty slot. Load older saves
 with the mods you used to create them. Story and Demo have separate saves.
 
+CLEO Redux 1.6.0 for re3 x64
+----------------------------
+CLEO Redux uses re3.pdb to locate functions in this build of the engine.
+Keep cleo_redux64.asi, bass64.dll, re3.pdb and cleo beside re3.exe.
+Put trusted .js or .ts scripts in cleo. This build cannot run .cs scripts.
+https://github.com/cleolibrary/CLEO-Redux/releases/tag/1.6.0
+Command definitions from Sanny Builder Library, adapted for re3
+https://github.com/sannybuilder/library/tree/871aaf55ce3fe2cdaa8ed25029270bdefe5186e4
+
+UPDATING RACE'N'CHASE
+=====================
+Close the game. Use a complete player release so re3.exe, re3.pdb, libraries
+and bundled mods stay together. Keep the original folder for rollback.
+https://github.com/darkcenturies/race-n-chase/releases
+
+Windows updater
+---------------
+Open Race-n-Chase-Updater.exe to check GitHub Releases automatically.
+Private releases require a signed-in GitHub CLI account with read access.
+
+The updater remembers your game folder and looks beside itself and in
+%USERPROFILE%\Games\Race-n-Chase. If prompted, select the folder containing
+re3.exe. Use Settings to change folders or include pre-releases.
+
+Select Update to download and verify the release. Review any warnings before
+installation. The updater creates a new folder next to the original, copies
+supported saves, settings and custom mods, and remembers the new folder.
+Select Open game folder when it finishes.
+
+Manual update
+-------------
+Download the matching .zip, .zip.sha256 and .manifest.json files from
+the same release. In PowerShell, use the actual ZIP name in this command
+and compare the result with the published SHA-256. Stop if it differs.
+
+   Get-FileHash .\Race-n-Chase-Open-Beta-Win64.zip -Algorithm SHA256
+
+1. Extract the verified ZIP to a new writable folder outside classic GTA III.
+   Leave the existing installation intact.
+2. Copy your userfiles profile folders into the new userfiles folder. Keep
+   each save with its matching .darkel file if present. Copy re3.ini if
+   present. Merge settings and presets into the new race-n-chase.ini,
+   keeping new defaults.
+3. Copy individual custom mod folders into modloader. Keep the new bundled
+   files and the hidden .data folder. Check compatibility before reinstalling
+   scripts and plugins.
+
+Launch re3.exe in the new folder and check your profiles. If missions or
+maps changed, use an empty slot. To roll back, quit and launch the old copy.
+New saves stay in the new folder.
+
+Save folders
+------------
+Each profile's save folder is under userfiles beside re3.exe.
+The first time you play an older profile, missing saves are copied from
+%LOCALAPPDATA%\Race-n-Chase\Open Beta\profiles or the older Open Beta\profiles
+folder beside re3.exe. The original files stay there. If slots conflict,
+your current saves win. Check .import-*.txt in the save folder for details.
+Keep those files when moving the game so deleted saves stay deleted.
+
+CREDITS AND NOTICES
+===================
 Based on Hezkore's re3 and x87's GTA Extended
 https://github.com/Hezkore/hez-gta-re3
 https://github.com/x87/gta-extended-2025
