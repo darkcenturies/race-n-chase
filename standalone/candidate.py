@@ -1,5 +1,6 @@
 """Build the private Windows candidate. No release, installer or personal data upload."""
 import argparse
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -8,11 +9,12 @@ import subprocess
 import sys
 import tempfile
 from zipfile import ZipFile
+from uuid import uuid4
 
 from .build import check_space
 from .source import revision, ROOT
 from tools.collection.build import scan_defender
-from verify import digest, require
+from verify import HOST, digest, require
 
 DXVK = "c126316f7478eaff1ad8087702eda5930f2400187b9c8b3592219c34f6632780"
 
@@ -23,6 +25,41 @@ def review_path():
 
 def require_clearance():
     require(not review_path().exists(), "Open Beta is on hold for local security review")
+
+
+def package_hashes(archive, updater, checksum):
+    """Bind the files tested to the files exported, including both sidecars."""
+    manifest = archive.with_suffix(".manifest.json")
+    hashes = {manifest.name: digest(manifest)}
+    for path in (archive, updater):
+        sidecar = path.with_suffix(path.suffix + ".sha256")
+        hashes[path.name] = digest(path)
+        hashes[sidecar.name] = digest(sidecar)
+        require(sidecar.read_text(encoding="ascii").split() == [hashes[path.name], path.name],
+                f"Checksum mismatch: {path.name}")
+    require(hashes[updater.name] == checksum, "Updater changed after scan")
+    return hashes
+
+
+def record_evidence(public, private, manifest, compiled, packages, inputs):
+    """Keep local hash evidence even when verification aborts and scratch is removed."""
+    require(compiled["source"] == public and compiled["files"][HOST] == manifest["re3.exe"]
+            and compiled["symbols"] == manifest["re3.pdb"], "Compiled player identity mismatch")
+    folder = review_path().parent / "build-evidence"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / (uuid4().hex + ".json")
+    with path.open("x", encoding="utf-8") as f:
+        json.dump(dict(recorded=datetime.now(timezone.utc).isoformat(),
+                       run=os.environ.get("GITHUB_RUN_ID"), attempt=os.environ.get("GITHUB_RUN_ATTEMPT"),
+                       framework=public, collection=private, compiled=compiled, files=manifest,
+                       packages=packages, inputs=inputs), f, indent=2, sort_keys=True)
+    return path
+
+
+def verify_export(release, extracted, packages, player):
+    require(all(digest(release / name) == expected for name, expected in packages.items()),
+            "Release files changed during gameplay checks")
+    require(digest(extracted / "re3.exe") == player, "Test player changed during gameplay checks")
 
 
 def check_runtime_detection(folder, player):
@@ -94,6 +131,9 @@ def candidate(config, output, reserve):
         (src / "standalone/.harbor-effects").write_text(str(config["effects"]), encoding="utf-8")
         collect(config, src, base / "assets")
         shutil.copytree(config["cache"], work / "cache")
+        inputs = {k: digest(config[k]) for k in ("effects", "pixel", "zip", "header", "dxvk")}
+        inputs.update({"cache/" + p.name: digest(p) for p in (work / "cache").iterdir()
+                       if p.is_file() and p.suffix.lower() in {".h", ".zip", ".ppm", ".mp3", ".json", ".txt"}})
         # compose.py exports the framework index plus the separately verified overlay.
         # Resolve source.py's Git checks against the actual framework checkout.
         git_dir = subprocess.check_output(["git", "rev-parse", "--absolute-git-dir"], cwd=ROOT, text=True).strip()
@@ -119,11 +159,17 @@ def candidate(config, output, reserve):
         run("-m", "standalone.build", config["zip"], config["game"], config["header"], base / "stage",
             archive, "--source-work", work, "--collection", base / "assets", "--pixel-module", config["pixel"],
             "--reserve-gb", str(reserve))
+        packages = package_hashes(archive, updater, checksum)
+        manifest = json.loads(archive.with_suffix(".manifest.json").read_bytes())
+        compiled = json.loads((work / "compiled.json").read_bytes())
+        evidence = record_evidence(public, private, manifest, compiled, packages, inputs)
+        print("Local build evidence", evidence.name, flush=True)
         extracted = base / "play"
         with ZipFile(archive) as z:
+            require(len(z.infolist()) == len(manifest) and set(z.namelist()) == set(manifest),
+                    "Archive file list mismatch")
             require(z.testzip() is None, "Archive CRC failure")
             z.extractall(extracted)
-        manifest = json.loads(archive.with_suffix(".manifest.json").read_bytes())
         require(all(digest(extracted / k) == v for k, v in manifest.items()), "Extraction mismatch")
         translator = extracted / "renderers/vulkan/d3d9.dll"
         translator.parent.mkdir(parents=True)
@@ -142,14 +188,20 @@ def candidate(config, output, reserve):
         require_clearance()
         require(revision() == public and private_revision(config["private"]) == private,
                 "Source changed during build")
-        shutil.copyfile(work / "compiled.json", release / "compiled.json")
+        (release / "compiled.json").write_text(json.dumps(compiled, indent=2), encoding="utf-8")
         (release / "build-info.json").write_text(json.dumps(dict(
             framework=public, collection=private, player_sha256=manifest["re3.exe"],
-            zip_sha256=digest(archive), updater_sha256=checksum, distribution="Private review"), indent=2))
+            zip_sha256=packages[archive.name], updater_sha256=checksum, distribution="Private review"), indent=2))
         allowed = {archive.name, archive.name+".sha256", archive.with_suffix(".manifest.json").name,
                    updater.name, updater.name+".sha256", "compiled.json", "startup.json", "slots.json",
                    "build-info.json"}
         require({f.name for f in release.iterdir()} == allowed, "Unexpected artifact contents")
+        try:
+            scan_defender(release)
+            verify_export(release, extracted, packages, manifest["re3.exe"])
+        finally:
+            check_runtime_detection(base, manifest["re3.exe"])
+        require_clearance()
         release.rename(output)
 
 

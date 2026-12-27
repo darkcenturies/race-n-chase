@@ -53,6 +53,17 @@ Real-time Defender detections during gameplay take precedence over a clean stagi
 scan. The runner records the player hash and stops new builds on that workstation
 while its local security review is pending. Follow the [security hold procedure](../PUBLISHING.md).
 
+Before gameplay, the builder writes a local JSON record under
+`%LOCALAPPDATA%\Race-n-Chase\build-evidence`. Match the run ID and attempt to the
+Actions log. The record includes source revisions, input hashes, compiled outputs,
+package hashes and the per-file manifest. It survives temporary directory cleanup.
+It contains no binaries or saves and stays outside the upload. A record documents
+what was built and does not establish that the candidate passed.
+
+After gameplay the builder scans the release directory again and checks the
+original ZIP, updater, manifest, both checksums and the extracted player against
+their pre-test digests. A changed file or a real-time detection blocks export.
+
 The workflow checks save handling and updater fixtures, compiles both targets, builds the
 updater, scans with Defender, validates all CRCs and extracted hashes, tests every profile
 and [restarts Story at three mission points](QA.md#startup-gate). Startup time is recorded
