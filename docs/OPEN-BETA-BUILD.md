@@ -41,6 +41,12 @@ Keep it private. Do not add saves, personal settings or game files to GitHub.
 | pixel | Paired PixelGFX module |
 | dxvk | Reviewed DXVK 3.1.1 x64 d3d9.dll for verification only |
 
+The candidate copies only approved cache entries after verifying their hashes.
+Supply the pinned title artwork locally. The dependency fetchers can fill in
+missing packages. The compiler receives a separate directory containing only
+the two verified .NET SDK headers. The builder checks the full set of resolved
+cache files and records their hashes before gameplay.
+
 Run the identical builder locally with a fresh external output path if needed.
 
 ```powershell

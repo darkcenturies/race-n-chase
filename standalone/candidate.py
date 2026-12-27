@@ -1,6 +1,7 @@
 """Build the private Windows candidate. No release, installer or personal data upload."""
 import argparse
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -12,11 +13,43 @@ from zipfile import ZipFile
 from uuid import uuid4
 
 from .build import check_space
+from . import redux
 from .source import revision, ROOT
+from tools.collection.beta_details import TITLE
 from tools.collection.build import scan_defender
 from verify import HOST, digest, require
 
 DXVK = "c126316f7478eaff1ad8087702eda5930f2400187b9c8b3592219c34f6632780"
+
+
+def cache_pins():
+    pins = json.loads((ROOT / "config/dependencies.json").read_bytes())
+    names = {name + ".zip": pins[name]["sha256"]
+             for name in ("engine", "librw", "modloader", "hez", "rw", "ancestor")}
+    names.update({name: pins[name]["sha256"] for name in ("metahost.h", "mscoree.h")})
+    names.update({name + ".mp3": pins[name]["sha256"] for name in ("thunder534023", "thunder581125")})
+    names.update({"title.ppm": TITLE, "redux.zip": redux.ARCHIVE, "redux-license.txt": redux.LICENSE})
+    names.update({key + ".json": value for key, value in redux.DEFINITIONS.items()})
+    return names
+
+
+def stage_cache(source, target):
+    target.mkdir(parents=True)
+    for name, pin in cache_pins().items():
+        path = source / name
+        if not path.exists() and name != "title.ppm":
+            continue  # The normal pinned fetchers can supply missing dependencies.
+        data = path.read_bytes()
+        require(sha256(data).hexdigest() == pin, "Unverified cache input " + name)
+        (target / name).write_bytes(data)
+
+
+def resolved_cache(folder):
+    pins = cache_pins()
+    require({p.name for p in folder.iterdir()} == set(pins), "Unexpected resolved cache contents")
+    hashes = {name: digest(folder / name) for name in pins}
+    require(hashes == pins, "Resolved dependency differs from its pin")
+    return {"cache/" + name: value for name, value in hashes.items()}
 
 
 def review_path():
@@ -130,10 +163,8 @@ def candidate(config, output, reserve):
                        check=True, cwd=ROOT)
         (src / "standalone/.harbor-effects").write_text(str(config["effects"]), encoding="utf-8")
         collect(config, src, base / "assets")
-        shutil.copytree(config["cache"], work / "cache")
+        stage_cache(config["cache"], work / "cache")
         inputs = {k: digest(config[k]) for k in ("effects", "pixel", "zip", "header", "dxvk")}
-        inputs.update({"cache/" + p.name: digest(p) for p in (work / "cache").iterdir()
-                       if p.is_file() and p.suffix.lower() in {".h", ".zip", ".ppm", ".mp3", ".json", ".txt"}})
         # compose.py exports the framework index plus the separately verified overlay.
         # Resolve source.py's Git checks against the actual framework checkout.
         git_dir = subprocess.check_output(["git", "rev-parse", "--absolute-git-dir"], cwd=ROOT, text=True).strip()
@@ -159,6 +190,7 @@ def candidate(config, output, reserve):
         run("-m", "standalone.build", config["zip"], config["game"], config["header"], base / "stage",
             archive, "--source-work", work, "--collection", base / "assets", "--pixel-module", config["pixel"],
             "--reserve-gb", str(reserve))
+        inputs.update(resolved_cache(work / "cache"))
         packages = package_hashes(archive, updater, checksum)
         manifest = json.loads(archive.with_suffix(".manifest.json").read_bytes())
         compiled = json.loads((work / "compiled.json").read_bytes())

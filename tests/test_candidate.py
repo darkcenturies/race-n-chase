@@ -6,11 +6,57 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import prepare
 from standalone import candidate
 from tools.collection.build import check_player_hold
 
 
 class CandidateReview(unittest.TestCase):
+    def test_only_pinned_cache_files_enter_the_candidate(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp)
+            target = source / "staged"
+            title = source / "title.ppm"
+            title.write_bytes(b"fixture")
+            (source / "unexpected.h").write_bytes(b"unexpected")
+            pins = {name: candidate.digest(title) for name in ("title.ppm", "engine.zip")}
+            with patch.object(candidate, "cache_pins", return_value=pins):
+                candidate.stage_cache(source, target)
+                self.assertEqual(list(target.iterdir()), [target / title.name])
+                with self.assertRaisesRegex(ValueError, "resolved cache contents"):
+                    candidate.resolved_cache(target)
+                # The normal pinned fetcher may have supplied a missing archive.
+                archive = target / "engine.zip"
+                archive.write_bytes(title.read_bytes())
+                self.assertEqual(candidate.resolved_cache(target),
+                                 {"cache/" + k: v for k, v in pins.items()})
+                archive.write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "differs from its pin"):
+                    candidate.resolved_cache(target)
+                title.write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "Unverified cache input"):
+                    candidate.stage_cache(source, source / "retry")
+
+    def test_compiler_include_directory_contains_only_verified_headers(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp)
+            target = source / "includes"
+            pins = {}
+            for name in ("metahost.h", "mscoree.h"):
+                path = source / name
+                path.write_bytes(name.encode())
+                pins[name] = {"sha256": candidate.digest(path)}
+            (source / "unrelated.h").write_bytes(b"unexpected")
+            with patch.object(prepare.json, "loads", return_value=pins):
+                prepare.stage_netfx(source, target)
+                self.assertEqual({p.name: {"sha256": candidate.digest(p)}
+                                  for p in target.iterdir()}, pins)
+                with self.assertRaises(FileExistsError):
+                    prepare.stage_netfx(source, target)
+                (source / "mscoree.h").write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "Unexpected SDK header"):
+                    prepare.stage_netfx(source, source / "retry")
+
     def test_evidence_survives_scratch_cleanup_without_binaries(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, LOCALAPPDATA=temp):
             with tempfile.TemporaryDirectory(dir=temp) as work:

@@ -2,7 +2,7 @@ from pathlib import Path
 import re
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import json
 from standalone import source, additions
 from verify import HOST, digest
@@ -175,3 +175,21 @@ class StandaloneTests(unittest.TestCase):
             self.assertEqual(recipes.literal, b"introedited")
             self.assertEqual(len(recipes.xml.findall("file/copy")), 2)
             self.assertEqual((root / "data/main.scm").read_bytes(), source)
+
+    def test_pixel_stages_the_bytes_it_verified(self):
+        from hashlib import sha256
+        from xml.etree import ElementTree as ET
+        from standalone import pixel
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            settings = root / "modloader/shared/PixelGFX/PixelGFX.ini"
+            settings.parent.mkdir(parents=True)
+            settings.write_bytes(b"settings")
+            original = Mock(spec=["read_bytes"])
+            original.read_bytes.side_effect = [b"reviewed", b"changed"]
+            manifest = ET.Element("layout")
+            with patch.object(pixel, "PIXEL", sha256(b"reviewed").hexdigest()), patch.object(
+                    pixel, "SETTINGS", digest(settings)):
+                pixel.add(root, manifest, root, original)
+            original.read_bytes.assert_called_once_with()
+            self.assertEqual((root / manifest[0].get("src")).read_bytes(), b"reviewed")

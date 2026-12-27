@@ -21,8 +21,9 @@ def add(root, manifest, collection, pixel_module=None):
     shared = collection / "modloader/shared/PixelGFX"
     for filename, expected in (("native/PixelGFX.val", PIXEL), ("PixelGFX.ini", SETTINGS)):
         source = pixel_module if filename == 'native/PixelGFX.val' and pixel_module else shared / filename
-        require(digest(source) == expected, "Use the reviewed Collection PixelGFX input " + filename)
-        put("shared/PixelGFX/" + filename, source.read_bytes())
+        payload = source.read_bytes()
+        require(sha256(payload).hexdigest() == expected, "Use the reviewed Collection PixelGFX input " + filename)
+        put("shared/PixelGFX/" + filename, payload)
     ET.SubElement(manifest, "mod", name="PixelGFX")
     data = b'<mod schema="1" id="pixelgfx" name="PixelGFX" engines="re3" feature="pixelgfx" />\n'
     entry = ET.SubElement(manifest, "metadata", path="modloader/shared/PixelGFX/mod.xml",

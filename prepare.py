@@ -1,9 +1,22 @@
 """Prepare the Windows Race'n'Chase engine without a game or the private Collection."""
 import argparse
+from hashlib import sha256
+import json
 from pathlib import Path
 import subprocess
 from tools.fetch import fetch, extract
 from tools.collection.prepare_gta2000 import prepare
+
+
+def stage_netfx(cache, target):
+    """Keep arbitrary cache entries out of the C++ include search path."""
+    pins = json.loads((Path(__file__).parent / "config/dependencies.json").read_bytes())
+    target.mkdir(parents=True)
+    for header in ("metahost.h", "mscoree.h"):
+        data = (cache / header).read_bytes()
+        if sha256(data).hexdigest() != pins[header]["sha256"]:
+            raise ValueError("Unexpected SDK header " + header)
+        (target / header).write_bytes(data)
 
 
 def main():
@@ -27,6 +40,8 @@ def main():
     print(f"Prepared Race'n'Chase in {tree}", flush=True)
     if args.compile:
         sdk = root / "sdk/vendor"
+        includes = root / "sdk/netfx"
+        stage_netfx(cache, includes)
         for project in ("engine", "modloader"):
             build = root / project
             flags = ["-G", args.generator] if args.generator else []
@@ -38,7 +53,7 @@ def main():
                           f"-DOPENAL_LIBRARY={sdk}/openal-soft/libs/Win64/OpenAL32.lib",
                           f"-Dmpg123_INCLUDE_DIR={sdk}/mpg123/include",
                           f"-Dmpg123_LIBRARIES={sdk}/mpg123/lib/Win64/libmpg123-0.lib",
-                          f"-DCOLLECTION_NETFX_INCLUDE={cache}"]
+                          f"-DCOLLECTION_NETFX_INCLUDE={includes}"]
             subprocess.run(["cmake", "-S", tree / project, "-B", build, "-A", "x64", *flags], check=True)
             subprocess.run(["cmake", "--build", build, "--config", "Release", "--parallel", "4"], check=True)
 
