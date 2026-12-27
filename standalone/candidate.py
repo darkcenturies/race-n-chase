@@ -70,15 +70,15 @@ def candidate(config, output, reserve):
                  "test_update_engine", "test_updater_preferences", "test_online_updater", "test_setup"]
         subprocess.run([*py, "-m", "unittest", *tests], cwd=ROOT, check=True,
                        env=dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, (ROOT, ROOT / "tests")))))
-        run("-m", "standalone.source", "--work", work)
-        run("missions.py", "--work", work, "--game", config["game"])
-        subprocess.run(["powershell.exe", "-NoProfile", "-File", ROOT / "standalone/updater/build.ps1",
+        subprocess.run(["pwsh.exe", "-NoProfile", "-File", ROOT / "standalone/updater/build.ps1",
                         "-OutputDirectory", release], check=True)
         updater = release / "Race-n-Chase-Updater.exe"
         checksum = digest(updater)
         scan_defender(release)
         require(digest(updater) == checksum, "Updater changed during scan")
         updater.with_suffix(".exe.sha256").write_text(f"{checksum}  {updater.name}\n", encoding="ascii")
+        run("-m", "standalone.source", "--work", work)
+        run("missions.py", "--work", work, "--game", config["game"])
         archive = release / "Race-n-Chase-Open-Beta-Win64.zip"
         run("-m", "standalone.build", config["zip"], config["game"], config["header"], base / "stage",
             archive, "--source-work", work, "--collection", base / "assets", "--pixel-module", config["pixel"],
