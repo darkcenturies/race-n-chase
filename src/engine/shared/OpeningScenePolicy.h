@@ -13,11 +13,8 @@ inline bool UsesRetailStory()
     }();
     return retail;
 }
-// The retail PC script also has a 108797-byte main section. Only enable
-// campaign mission hooks when the launcher actually selected a custom story.
-inline bool SupportedMainSize(uint32_t size){
-    return !UsesRetailStory() && (size==108797 || size==126304);
-}
+// The recovered world-script revision retains the original mission bodies.
+inline constexpr bool SupportedMainSize(uint32_t size){return size==108797 || size==126304;}
 // Set by the existing script-command observer and consumed on the engine thread.
 inline unsigned openingWeatherEvent=0;
 inline bool openingBankRain=false;
@@ -30,7 +27,7 @@ inline bool BankWorldEntityVisible(bool bank,int model,float x,float y,float z){
     return !(x>=-1200.f && x<=100.f && y>=400.f && y<=1800.f && z>80.f);
 }
 inline void ObserveOpeningCommand(const char* name,uint32_t mainSize,uint32_t missionBase,uint32_t ip){
-    if(!name || !SupportedMainSize(mainSize) || ip<missionBase)return;
+    if(UsesRetailStory() || !name || !SupportedMainSize(mainSize) || ip<missionBase)return;
     constexpr char eight[]="EIGHT";bool handoff=true;
     for(unsigned i=0;i<5;++i)if(std::toupper(static_cast<unsigned char>(name[i]))!=eight[i])handoff=false;
     if(handoff && name[5]==0 && openingBankRain && ip-missionBase<8639){openingWeatherEvent=2;return;}

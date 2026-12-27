@@ -179,50 +179,6 @@ namespace GtaCollection
             BetaAssets.SaveReceipt(registrations, previous, current);
         }
 
-        // Alpha payloads live under engine/ and are invisible to the other profiles.
-        // Reuse the base layout's registrations and files for shared mods.
-        internal static HashSet<string> AlphaMods { get; private set; }
-        internal static HashSet<string> AlphaDefaults { get; private set; }
-
-        internal static void SelectPack(XElement map, string mode)
-        {
-            AlphaMods = AlphaDefaults = null;
-            if (mode != "--alpha") return;
-            XElement pack = map.Elements("open-alpha").SingleOrDefault();
-            if (pack == null || (string)pack.Attribute("story") != "retail")
-                throw new InvalidDataException("This installation does not include Open Alpha.");
-            var ids = pack.Elements("include").Select(row => (string)row.Attribute("id")).ToArray();
-            var allowed = new HashSet<string>(ids, StringComparer.Ordinal);
-            if (allowed.Count != ids.Length || ids.Any(String.IsNullOrWhiteSpace) ||
-                !allowed.Contains("masks-campaign") || allowed.Overlaps(new[] {
-                    "g2k-story", "iii-alpha-demo", "iii-beta-demo", "beta-darkel", "valkyrie-darkel-missions" }))
-                throw new InvalidDataException("Invalid Open Alpha mod selection.");
-            var defaults = new HashSet<string>(pack.Elements("include")
-                .Where(e => (bool?)e.Attribute("enabled") == true).Select(e => (string)e.Attribute("id")));
-            if (!defaults.Contains("masks-campaign"))
-                throw new InvalidDataException("Open Alpha requires its world.");
-            var rows = pack.Elements().Where(e => e.Name != "include").ToList();
-            var targets = new HashSet<string>(map.Elements().Select(e => (string)e.Attribute("path")),
-                                               StringComparer.OrdinalIgnoreCase);
-            foreach (var row in rows)
-            {
-                string path = (string)row.Attribute("path") ?? "";
-                if ((row.Name != "file" && row.Name != "metadata" && row.Name != "directory") ||
-                    !path.StartsWith("modloader/GTA 2000/", StringComparison.Ordinal) || !targets.Add(path))
-                    throw new InvalidDataException("Invalid or duplicate Open Alpha resource " + path);
-                if (row.Name == "file")
-                {
-                    string source = (string)row.Attribute("src") ?? "";
-                    if (ProgramFile(source) != ProgramFile(path) ||
-                        (ProgramFile(path) && !(path.EndsWith(".val") && source.EndsWith(".val"))))
-                        throw new InvalidDataException("Invalid Open Alpha program " + path);
-                }
-            }
-            map.Add(rows);
-            AlphaMods = allowed;
-            AlphaDefaults = defaults;
-        }
-
         internal static void Stage(string cache, XElement map, Action<int> completed = null)
         {
             // Optional code stays with the mod in the installed library. Never
@@ -405,14 +361,14 @@ namespace GtaCollection
 
         public static string Cache(string[] args)
         {
-            return CacheFor(TestMode(args), args.Length > 0 && args[0] == "--alpha");
+            return CacheFor(TestMode(args));
         }
 
-        static string CacheFor(bool test, bool alpha)
+        static string CacheFor(bool test)
         {
-            return test ? BetaAssets.CheckedPath(Root, alpha ? ".test-alpha" : ".test") :
+            return test ? BetaAssets.CheckedPath(Root, ".test") :
                 BetaAssets.CheckedPath(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                                       alpha ? "Race-n-Chase/Open Alpha" : "Race-n-Chase/Open Beta");
+                                       "Race-n-Chase/Open Beta");
         }
 
         // Publish complete files only. A failed import can be retried without
@@ -524,10 +480,10 @@ namespace GtaCollection
             {
                 if (mode == "--icons" && args.Length == 1) { SetIcons(); return 0; }
                 if (mode == "--preset") RaceControl.CheckName(name);
-                if ((!Modes.Contains(mode) && mode != "--preset" && mode != "--stock" && mode != "--alpha") || (args.Length > 1 && !install && !test && !(session && args.Length == 2)) ||
+                if ((!Modes.Contains(mode) && mode != "--preset" && mode != "--stock") || (args.Length > 1 && !install && !test && !(session && args.Length == 2)) ||
                     (test && !new[] { "play", "verify", "prepare" }.Contains(args[3])))
                     throw new ArgumentException("Open re3.exe or use --preset followed by the preset name.");
-                cache = CacheFor(test, mode == "--alpha");
+                cache = CacheFor(test);
                 Directory.CreateDirectory(cache);
                 Plain(cache);
                 BetaAssets.CheckedPath(cache, "session.lock");
@@ -550,7 +506,6 @@ namespace GtaCollection
                     if (Hash(BetaAssets.CheckedPath(Root, "engine/Flac.dll")) != (string)map.Attribute("decoder"))
                         throw new InvalidDataException("The audio decoder does not match this build.");
                     SetupGuard.CheckEngine(engine, (string)map.Attribute("player"), Hash);
-                    SelectPack(map, mode);
                     if (!session && !test && !install) RefreshIcons(cache);
                     string profiles = BetaAssets.CheckedPath(cache, "profiles");
                     Directory.CreateDirectory(profiles);
@@ -669,9 +624,9 @@ namespace GtaCollection
             string ini = BetaAssets.CheckedPath(profiles, "Beta.ini");
             // An interrupted December tester setup left its untouched default preset behind.
             // Preserve settings whenever the user has edited them.
-            if (mode != "--alpha") RaceControl.ImportBeta(Root, ini);
+            RaceControl.ImportBeta(Root, ini);
             BetaAssets.Build(cache, original, cache, Root, recipes);
-            string profile = mode == "--alpha" ? "GTA 2000" : mode == "--stock" ? "Clean re3" :
+            string profile = mode == "--stock" ? "Clean re3" :
                 mode == "--demo" ? "GTA III Beta" : "GTA III Beta Story";
             var profileArgs = new List<string> { "-modprof", profile };
             if (test && args[3] == "prepare") profileArgs.Add("--prepare-only");
