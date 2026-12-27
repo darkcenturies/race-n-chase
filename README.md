@@ -2,19 +2,21 @@
 
 Race'n'Chase is a modding framework for the classic PC version of *Grand Theft Auto III*. Its first modpack, **Open Beta**, recreates an earlier Liberty City using footage, screenshots and community research.
 
-[Download Open Beta for Windows x64](https://github.com/darkcenturies/race-n-chase/releases/latest/download/Race-n-Chase-Open-Beta-Win64.zip) · [Watch the trailer](https://youtu.be/uPg8pPWMj1I) · [Changelog](CHANGELOG.md)
+## First time installing?
 
-## Play
+[**Download Open Beta for Windows x64**](https://github.com/darkcenturies/race-n-chase/releases/latest/download/Race-n-Chase-Open-Beta-Win64.zip)
 
-Extract the ZIP into a new folder. Choose how you want to play, then select your original GTA III installation when prompted.
+You need the classic PC version of GTA III. Extract the ZIP to a new folder outside your GTA III installation. Choose a mode below, then select your original GTA III folder when prompted.
 
-- **re3.exe** starts Classic with mods off on a fresh install.
-- **Demo** starts the E3 mission.
 - **GTA III Beta** starts the Story campaign.
+- **Demo** starts the E3 mission.
+- **re3.exe** starts Classic with mods off on a fresh install.
 
-Already playing? Close the game and run the [updater](https://github.com/darkcenturies/race-n-chase/releases/latest/download/Race-n-Chase-Updater.exe). Select the folder containing `re3.exe` if asked. The updater chooses the download and keeps your saves, settings and custom mods.
+## Already installed?
 
-**Using the 1.0, R2 or R3 updater?** Download the new updater once. It checks for future versions of itself and reopens automatically after updating.
+[**Download the Windows updater**](https://github.com/darkcenturies/race-n-chase/releases/latest/download/Race-n-Chase-Updater.exe)
+
+Close the game and run the updater. If asked, select the folder containing `re3.exe`. The updater detects your version and keeps your saves, settings and custom mods.
 
 <details>
 <summary>Update manually without running an installer</summary>
@@ -30,7 +32,7 @@ The manual steps only change your game folder. If Classic still lists a retired 
 
 </details>
 
-[Player guide](mods/open_beta/Read%20Me.txt) · [Mod source code](mods/open_beta/native)
+[Watch the trailer](https://youtu.be/uPg8pPWMj1I) · [Changelog](CHANGELOG.md) · [Player guide](mods/open_beta/Read%20Me.txt) · [Mod source code](mods/open_beta/native)
 
 <details>
 <summary>Settings, mod presets and saves</summary>
