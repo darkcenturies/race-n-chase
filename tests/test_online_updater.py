@@ -39,12 +39,17 @@ class OnlineProbe {
             Console.WriteLine(release.Tag);
             Console.WriteLine(release.Page);
             Console.WriteLine(release.Size);
+            if (args[2] == "self") {
+                Console.WriteLine(release.Updater == null ? "none" :
+                    release.UpdaterVersion.ToString() + " " + release.Updater.id);
+                return 0;
+            }
             if (args[2] == "recovery") {
                 foreach (var patch in release.Available)
                     if (patch.DirectRecovery) Console.WriteLine(patch.File.name);
                 return 0;
             }
-            if (args[2] == "patch") {
+            if (args[2] == "patch" || args[2] == "apply") {
                 string root = Path.GetFullPath("existing"), folder = Path.GetFullPath("download");
                 GitHubReleases.PlanUpdate(release, root);
                 Console.WriteLine("parts=" + release.Route.Length);
@@ -53,7 +58,8 @@ class OnlineProbe {
                     using (var stream = File.OpenRead(Path.Combine("responses", id.ToString())))
                         stream.CopyTo(output);
                 });
-                UpdateEngine.Inspect(root, Path.Combine(folder, release.Zip), null);
+                var plan = UpdateEngine.Inspect(root, Path.Combine(folder, release.Zip), null);
+                if (args[2] == "apply") UpdateEngine.InstallInPlace(plan, null, release.BaseHash);
                 return 0;
             }
             if (bool.Parse(args[2])) {
@@ -148,6 +154,28 @@ class OnlineUpdaterTests(unittest.TestCase):
             expected = "InvalidDataException" if failure is True else failure
             self.assertIn("System.IO." + expected, result.stderr)
         return result.stdout.splitlines()
+
+    def test_updater_asset_requires_unique_stable_release_metadata(self):
+        def row():
+            data = release(4, {**self.files, "Race-n-Chase-Updater.exe": b"updater"})
+            data.update(tag_name="open-beta-win64-1.0-R4", body="Updater version: 1.0.4.0\r\n")
+            return data
+
+        def selected(data):
+            return self.probe([data], previews=True, download="self")[-1]
+
+        self.assertEqual(selected(row()), "1.0.4.0 404")
+        for overrides in ({"body": ""}, {"body": row()["body"] * 2}, {"prerelease": True},
+                          {"body": "Updater version: 1.0"}, {"tag_name": "other"}):
+            self.assertEqual(selected({**row(), **overrides}), "none")
+        for changes in ({"url": "https://example.org/update"}, {"digest": None}, {"size": 0},
+                        {"id": 401}, {"state": "new"}, {"size": 17 << 20}):
+            data = row()
+            data["assets"][-1].update(changes)
+            self.assertEqual(selected(data), "none")
+        data = row()
+        data["assets"].append(dict(data["assets"][-1], id=405))
+        self.assertEqual(selected(data), "none")
 
     def test_compare_detects_repack_and_engine_changes_without_resetting_preferences(self):
         manifest = self.root / "release.manifest.json"
@@ -304,6 +332,117 @@ class OnlineUpdaterTests(unittest.TestCase):
             assets = item["assets"].copy()
             assets[1] = dict(assets[1], **invalid)
             self.assertEqual(direct(dict(item, assets=assets)), [second])
+
+    def test_cumulative_withdrawn_bases_must_match_known_pins(self):
+        source = "edefabcd9ac10439c3060c6751dafb8838b2c3b45951a73241b2e2fe1dbd217d"
+        second = "13340952a1ad4cab2343e38ef1cfd917b2b3c556bde095b06447402bd3667a4e"
+        patch = "Update-Race-n-Chase-1.0-R4.zip"
+        target = digest(b"R4")
+        item = release(4, {PREFIX + ".zip": bytes(16000), patch: b"patch"})
+        item["tag_name"] = "open-beta-win64-1.0-R4"
+        item["body"] = (f"Manifest SHA-256: {target}\r\n{patch}: 1.0 {source} {target}\r\n"
+                        f"{patch}: 1.0-R2 {second} {target}")
+        def direct(row):
+            return self.probe([row], previews=True, download="recovery")[3:]
+        self.assertEqual(direct(item), [patch, patch])
+        self.assertEqual(direct(dict(item, body=item["body"].replace(source, "0" * 64))), [patch])
+        self.assertEqual(direct(dict(item, body=item["body"].replace(source, second))), [])
+        self.assertEqual(direct(dict(item, tag_name="open-beta-win64-1.0-R5")), [])
+        self.assertEqual(direct(dict(item, prerelease=True)), [])
+
+    def cumulative(self, changes=None):
+        def inventory(files):
+            return json.dumps({k: digest(v) for k, v in files.items()}).encode()
+        name = "Update-Race-n-Chase-1.0-R4.zip"
+        manifest = "engine/manifest.json"
+        target = {**fixture(), "Read Me.txt": b"R4", "credits.txt": b"R3"}
+        target[manifest] = inventory(target)
+        end = digest(target[manifest])
+        lines = ["Manifest SHA-256: " + end]
+        content = {"Instructions.txt": b"Manual steps only"}
+        bases, releases = {}, []
+        for day, version in enumerate(("1.0", "1.0-R2", "1.0-R3"), 1):
+            old = {**fixture(), "Read Me.txt": version.encode(), "modloader/City/Old.dff": b"old"}
+            if day > 1:
+                old["credits.txt"] = target["credits.txt"]
+            old[manifest] = inventory(old)
+            bases[version] = old
+            start = digest(old[manifest])
+            row = release(day, {PREFIX + ".zip": bytes(16000)})
+            row["tag_name"] = "open-beta-win64-" + version
+            row["body"] = "Manifest SHA-256: " + start
+            releases.append(row)
+            lines.append(f"{name}: {version} {start} {end}")
+            # Deliberately bogus manual instructions must never affect automated removals.
+            content[f"Remove-{version}.txt"] = b"userfiles/story/GTA3sf1.b\r\n"
+        for path, data in target.items():
+            if path == "race-n-chase.ini" or path.endswith(".lnk"):
+                content["Defaults/" + path] = data
+            elif any(base.get(path) != data for base in bases.values()):
+                content["Files/" + path] = data
+        if changes:
+            changes(content)
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as z:
+            for path, data in content.items():
+                z.writestr(path, data)
+        payload = stream.getvalue()
+        row = release(4, {PREFIX + ".zip": bytes(16000), name: payload})
+        row["tag_name"] = "open-beta-win64-1.0-R4"
+        row["body"] = "\n".join(lines)
+        releases.append(row)
+        return bases, target, releases, payload
+
+    def stage_cumulative(self, old, payload):
+        root = self.root / "existing"
+        (self.root / "responses").mkdir()
+        (self.root / "download").mkdir()
+        (self.root / "responses/402").write_bytes(payload)
+        for key, data in old.items():
+            path = root / key
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        return root
+
+    def test_cumulative_updates_all_bases_with_one_asset(self):
+        bases, target, releases, payload = self.cumulative()
+        personal = {"race-n-chase.ini": b"[Game]\nDataPath=C:\\GTA\n", "Demo.lnk": b"local link",
+                    "userfiles/story/GTA3sf1.b": b"save", "modloader/Loose/Car.txd": b"mine"}
+        for version, old in bases.items():
+            with self.subTest(version=version), tempfile.TemporaryDirectory(dir=self.folder) as temp:
+                self.root = Path(temp)
+                root = self.stage_cumulative({**old, **personal}, payload)
+                self.assertIn("parts=1", self.probe(releases, download="apply"))
+                for path, data in {**target, **personal}.items():
+                    self.assertEqual((root / path).read_bytes(), data, path)
+                self.assertFalse((root / "modloader/City/Old.dff").exists())
+                self.assertFalse((root / "Instructions.txt").exists())
+
+    def test_cumulative_rejects_bad_entries_and_does_not_modify_source(self):
+        for change in (lambda d: d.update({"Files/../outside": b"bad"}),
+                       lambda d: d.update({"Files/re3.exe": fixture()["re3.exe"]}),
+                       lambda d: d.update({"Files/RACE-N-CHASE.INI": b"bad"}),
+                       lambda d: d.update({"Files/Other.txt": b"undeclared"}),
+                       lambda d: d.update({"Files/read me.txt": b"duplicate"}),
+                       lambda d: d.pop("Defaults/Demo.lnk"),
+                       lambda d: d.update({"Files/engine/manifest.json": b"wrong"})):
+            with self.subTest(change=change), tempfile.TemporaryDirectory(dir=self.folder) as temp:
+                self.root = Path(temp)
+                bases, _, releases, payload = self.cumulative(change)
+                root = self.stage_cumulative(bases["1.0-R3"], payload)
+                self.probe(releases, failure=True, download="apply")
+                self.assertEqual((root / "Read Me.txt").read_bytes(), b"1.0-R3")
+
+    def test_cumulative_rejects_ambiguous_or_unverified_routes(self):
+        bases, _, releases, payload = self.cumulative()
+        root = self.stage_cumulative(bases["1.0-R3"], payload)
+        row = releases[-1]
+        self.assertIn("parts=0", self.probe([row], download="patch"))
+        row["body"] += "\n" + row["body"].splitlines()[-1]
+        self.assertIn("parts=0", self.probe(releases, download="patch"))
+        row["body"] = row["body"].rsplit("\n", 1)[0]
+        (root / "Read Me.txt").write_bytes(b"edited")
+        self.assertIn("parts=0", self.probe(releases, download="patch"))
 
     def test_incremental_chain_and_fallback(self):
         existing = self.root / "existing"

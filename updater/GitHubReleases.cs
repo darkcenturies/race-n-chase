@@ -25,11 +25,13 @@ namespace RaceNChase.Updater
         internal bool Private;
         internal string ManifestHash;
         internal GitHubReleases.Asset[] Files;
+        internal GitHubReleases.Asset Updater;
+        internal Version UpdaterVersion;
         internal sealed class Patch
         {
             internal GitHubReleases.Asset File;
             internal string From, To, Versions;
-            internal bool DirectRecovery;
+            internal bool DirectRecovery, Cumulative;
         }
         internal readonly List<Patch> Available = new List<Patch>();
         internal readonly HashSet<string> Known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -50,6 +52,13 @@ namespace RaceNChase.Updater
         const string Login = "This release feed needs access. Sign in with GitHub CLI (gh auth login) using an account that can read " + Repo + ".";
         static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
         static readonly Regex Bundle = new Regex(@"\A" + Prefix + @"(?:-[a-zA-Z0-9][a-zA-Z0-9._-]{0,60})?\.zip\z", RegexOptions.IgnoreCase);
+        // A cumulative ZIP has one declaration for each supported starting inventory.
+        // Older releases identify the starting version in the filename instead.
+        static readonly Regex PatchLine = new Regex(
+            @"(?m)^(?:(?<file>Patch-Race-n-Chase-(?<start>" + VersionLabel + ")-(?<end>" + VersionLabel + @")\.zip):" +
+            @"|(?<file>Update-Race-n-Chase-(?<end>" + VersionLabel + @")\.zip): (?<start>" + VersionLabel + @"))" +
+            @" (?<source>[0-9a-f]{64}) (?<target>[0-9a-f]{64})\r?$");
+        static readonly Regex RemovalList = new Regex(@"\ARemove-" + VersionLabel + @"\.txt\z");
 
         internal sealed class Asset
         {
@@ -141,28 +150,62 @@ namespace RaceNChase.Updater
                 foreach (var row in items.Where(r => r.draft == false && r.prerelease.HasValue &&
                     (previews || !r.prerelease.Value) && r.published_at != null && r.assets != null))
                 {
-                    var hash = Regex.Match(row.body ?? "", @"(?im)^Manifest SHA-256: ([0-9a-f]{64})\r?$");
-                    if (!hash.Success || !row.assets.Any(a => a.name != null && Bundle.IsMatch(a.name))) continue;
-                    result.Known.Add(hash.Groups[1].Value);
-                    foreach (Match m in Regex.Matches(row.body ?? "",
-                        @"(?m)^(Patch-Race-n-Chase-(?<start>" + VersionLabel + ")-(?<end>" + VersionLabel +
-                        @")\.zip): (?<source>[0-9a-f]{64}) (?<target>[0-9a-f]{64})\r?$"))
+                    var hashes = Regex.Matches(row.body ?? "", @"(?im)^Manifest SHA-256: ([0-9a-f]{64})\r?$");
+                    if (hashes.Count != 1 || row.assets.Count(a => a.name != null && Bundle.IsMatch(a.name) &&
+                        a.state == "uploaded" && a.id > 0 && a.size > 0) != 1) continue;
+                    string hash = hashes[0].Groups[1].Value;
+                    result.Known.Add(hash);
+                    var lines = PatchLine.Matches(row.body).Cast<Match>().ToArray();
+                    var sources = lines.ToLookup(m => m.Groups["file"].Value + ":" + m.Groups["source"].Value);
+                    var versions = lines.ToLookup(m => m.Groups["file"].Value + ":" + m.Groups["start"].Value);
+                    foreach (Match m in lines)
                     {
-                        var matches = row.assets.Where(f => f.name == m.Groups[1].Value).ToArray();
+                        string name = m.Groups["file"].Value, start = m.Groups["start"].Value, end = m.Groups["end"].Value;
+                        string source = m.Groups["source"].Value;
+                        bool cumulative = name.StartsWith("Update-", StringComparison.Ordinal);
+                        if ((cumulative && row.tag_name != "open-beta-win64-" + end) ||
+                            versions[name + ":" + start].Count() != 1 || sources[name + ":" + source].Count() != 1 ||
+                            !Names.Equals(m.Groups["target"].Value, hash) || Names.Equals(source, hash)) continue;
+                        var matches = row.assets.Where(f => f.name == name).ToArray();
                         if (matches.Length != 1) continue;
                         var a = matches[0];
                         if (a == null || a.id <= 0 || a.state != "uploaded" || a.size <= 0 || a.size >= result.Size ||
                             row.assets.Count(f => f.id == a.id) != 1 ||
                             !Regex.IsMatch(a.digest ?? "", @"\Asha256:[0-9a-fA-F]{64}\z") ||
-                            (a.url != null && a.url != Api + PathFor(a.id)) || !Names.Equals(m.Groups["target"].Value, hash.Groups[1].Value)) continue;
-                        result.Available.Add(new Release.Patch {File=a, From=m.Groups["source"].Value, To=m.Groups["target"].Value,
-                            DirectRecovery = row == item && !result.Preview && result.Tag == "open-beta-win64-" + m.Groups["end"].Value &&
-                                WithdrawnBase(m.Groups["start"].Value, m.Groups["source"].Value),
-                            Versions=m.Groups["start"].Value + " → " + m.Groups["end"].Value});
+                            (a.url != null && a.url != Api + PathFor(a.id))) continue;
+                        result.Available.Add(new Release.Patch {File=a, From=source, To=hash, Cumulative=cumulative,
+                            DirectRecovery = row == item && !result.Preview && result.Tag == "open-beta-win64-" + end &&
+                                WithdrawnBase(start, source), Versions=start + " → " + end});
                     }
                 }
             }
+            // The updater is a separate, versioned asset. Older releases omit it.
+            // Ambiguous metadata must never authorize running a download.
+            var versionsFound = Regex.Matches(item.body ?? "", @"(?im)^Updater version: ([^\r\n]*)\r?$");
+            var installers = item.assets.Where(a => a.name == "Race-n-Chase-Updater.exe").ToArray();
+            if (!result.Preview && Regex.IsMatch(result.Tag, @"\Aopen-beta-win64-" + VersionLabel + @"\z") &&
+                versionsFound.Count == 1 && installers.Length == 1)
+            {
+                Version version;
+                var text = versionsFound[0].Groups[1].Value;
+                var asset = installers[0];
+                if (Version.TryParse(text, out version) && version.Revision >= 0 && version.ToString() == text &&
+                    asset.id > 0 && item.assets.Count(a => a.id == asset.id) == 1 && asset.state == "uploaded" &&
+                    asset.size > 0 && asset.size <= Limit && asset.url == Api + PathFor(asset.id) &&
+                    Regex.IsMatch(asset.digest ?? "", @"\Asha256:[0-9a-fA-F]{64}\z"))
+                {
+                    result.Updater = asset;
+                    result.UpdaterVersion = version;
+                }
+            }
             return result;
+        }
+
+        internal static void DownloadUpdater(Release release, string emptyFolder, Action<string,int> progress)
+        {
+            if (release.Updater == null) throw new InvalidDataException("No verified updater is available.");
+            Transfer(release, new[] { release.Updater }, emptyFolder, progress, (id, output) =>
+                Read(PathFor(id), release.Private, true, body => body.CopyTo(output, 131072)));
         }
 
         // Public players need no CLI. For a private repository the CLI owns
@@ -300,6 +343,27 @@ namespace RaceNChase.Updater
             }
         }
 
+        static bool Template(string name)
+        {
+            return Names.Equals(name, UpdateEngine.Control) || Names.Equals(name, UpdateEngine.Dynamics) ||
+                   name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static string PayloadPath(string name)
+        {
+            // Manual instructions are never commands for the installer. Only the
+            // verified source and target inventories determine retired paths.
+            if (name == "Instructions.txt" || RemovalList.IsMatch(name)) return null;
+            bool defaults = name.StartsWith("Defaults/", StringComparison.Ordinal);
+            if (!defaults && !name.StartsWith("Files/", StringComparison.Ordinal))
+                throw new InvalidDataException("Unexpected update entry: " + name);
+            string key = UpdateEngine.Relative(name.Substring(defaults ? "Defaults/".Length : "Files/".Length));
+            if (key.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Executable updates require the full package.");
+            if (defaults != Template(key)) throw new InvalidDataException("Misplaced update entry: " + name);
+            return key;
+        }
+
         // Recreate a complete local package for the existing installer. Only the last
         // inventory decides which files survive; never write a ZIP path into the game.
         internal static void Prepare(Release release, string installed, string folder,
@@ -321,19 +385,26 @@ namespace RaceNChase.Updater
                     var keys = new HashSet<string>(Names);
                     foreach (var e in part.Entries)
                     {
-                        string key = UpdateEngine.Relative(e.FullName);
-                        if (!keys.Add(key) || keys.Count > 50000 || e.Length < 0 || e.Length > 2L << 30 ||
+                        if (!keys.Add(e.FullName) || keys.Count > 50000 || e.Length < 0 || e.Length > 2L << 30 ||
                             (e.ExternalAttributes & (int)FileAttributes.ReparsePoint) != 0 ||
                             ((e.ExternalAttributes >> 16) & 0xF000) == 0xA000)
                             throw new InvalidDataException("Invalid patch entry.");
-                        entries[key] = e;
+                        string key = step.Cumulative ? PayloadPath(e.FullName) : UpdateEngine.Relative(e.FullName);
+                        if (key != null) entries[key] = e;
                     }
-                    var inventory = part.GetEntry(UpdateEngine.Inventory);
+                    var inventory = part.GetEntry((step.Cumulative ? "Files/" : "") + UpdateEngine.Inventory);
                     if (inventory == null || inventory.Length <= 0 || inventory.Length > Limit)
                         throw new InvalidDataException("Missing patch inventory.");
                     using (var input = inventory.Open())
                     using (var file = new Output(manifest, inventory.Length, delegate {})) input.CopyTo(file);
                     UpdateEngine.CompleteInventory(manifest, step.To);
+                    if (step.Cumulative)
+                    {
+                        var target = UpdateEngine.Manifest(manifest);
+                        if (keys.Select(PayloadPath).Any(k => k != null && !target.ContainsKey(k)) ||
+                            target.Keys.Any(k => Template(k) && !keys.Contains("Defaults/" + k)))
+                            throw new InvalidDataException("Update payload does not match its inventory.");
+                    }
                     if (step != release.Route.Last()) File.Delete(manifest);
                 }
                 var files = UpdateEngine.Manifest(manifest);

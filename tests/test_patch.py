@@ -1,6 +1,6 @@
 """Synthetic, independent release ZIPs. No user profile or installed game."""
 
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
 import io
 import json
@@ -152,3 +152,130 @@ class PatchTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "during Defender"):
             self.build()
         self.assertEqual(list(self.out.iterdir()), [])
+
+    def cumulative(self, bases=None, target="1.0-R4"):
+        with redirect_stdout(self.stdout):
+            return builder.build_cumulative({"1.0": self.previous} if bases is None else bases,
+                                            self.target, self.out, target, "Update Open Beta.")
+
+    def test_one_archive_reconstructs_three_inventories(self):
+        # R2 alone changed a mod, which reverted before R3. A diff from
+        # either the oldest or the latest release alone would miss this file.
+        mod = "modloader/Trainer/trainer-re3.dll"
+        self.files[mod] = b"original"
+        self.destination = release(self.target, self.files)
+        self.source = release(self.previous, {**self.files, OLD: b"old", "engine/layout.gz": b"old layout"})
+        versions = {
+            "1.0": self.previous,
+            "1.0-R2": self.root / "R2.zip",
+            "1.0-R3": self.root / "R3.zip",
+        }
+        sources = {
+            "1.0": self.source,
+            "1.0-R2": release(versions["1.0-R2"], {**self.files, mod: b"R2 only",
+                                                  "modloader/Retired/old.asi": b"R2 provider"}),
+            "1.0-R3": release(versions["1.0-R3"], {**self.files, BUILDING: b"R3 only"}),
+        }
+        result = self.cumulative(versions)
+        self.assertEqual(result.name, "Update-Race-n-Chase-1.0-R4.zip")
+        self.scan.assert_called_once()
+        with ZipFile(result) as patch:
+            self.assertEqual(set(patch.namelist()), {
+                "Instructions.txt", "Remove-1.0.txt", "Remove-1.0-R2.txt", "Remove-1.0-R3.txt",
+                "Files/engine/manifest.json", "Files/" + mod, "Files/engine/layout.gz", "Files/" + BUILDING,
+                "Defaults/race-n-chase.ini", "Defaults/Demo.lnk", "Defaults/GTA III Beta.lnk"})
+            self.assertEqual(patch.read("Remove-1.0.txt"), OLD.encode() + b"\r\n")
+            self.assertEqual(patch.read("Remove-1.0-R2.txt"), b"modloader/Retired/old.asi\r\n")
+            self.assertEqual(patch.read("Remove-1.0-R3.txt"), b"")
+            raw = patch.read("Files/" + builder.INVENTORY)
+            self.assertEqual(sha256(raw).hexdigest(), self.destination)
+            for label, path in versions.items():
+                self.assertIn(f"{result.name}: {label} {sources[label]} {self.destination}\n",
+                              self.stdout.getvalue())
+                self.assertIn(sources[label].encode(), patch.read("Instructions.txt"))
+                with ZipFile(path) as old:
+                    manual = {name: old.read(name) for name in old.namelist()}
+                for key in patch.read(f"Remove-{label}.txt").decode().splitlines():
+                    manual.pop(key)
+                for name in patch.namelist():
+                    if name.startswith("Files/"):
+                        manual[name[6:]] = patch.read(name)
+                self.assertEqual(manual.pop(builder.INVENTORY), raw)
+                self.assertEqual(manual, self.files)
+        self.out = self.root / "again"
+        self.assertEqual(result.read_bytes(), self.cumulative(dict(reversed(versions.items()))).read_bytes())
+
+    def test_manual_copy_preserves_preferences_and_only_retires_owned_files(self):
+        ini = "modloader/Vehicle Dynamics/VehicleDynamics.ini"
+        plugin = "modloader/Vehicle Dynamics/VehicleDynamics.asi"
+        release(self.previous, {**self.files, ini: b"default", plugin: b"old",
+                                "Race'n'Chase.lnk": b"old", "race-n-chase.ini": b"previous"})
+        with ZipFile(self.cumulative()) as patch:
+            self.assertEqual(patch.read("Remove-1.0.txt").decode().splitlines(), [plugin])
+            self.assertIn(ini, patch.read("Instructions.txt").decode())
+            self.assertIn("Race'n'Chase.lnk", patch.read("Instructions.txt").decode())
+            self.assertNotIn("Files/race-n-chase.ini", patch.namelist())
+            self.assertNotIn("Files/re3.exe", patch.namelist())
+            self.assertEqual(patch.read("Defaults/race-n-chase.ini"), self.files["race-n-chase.ini"])
+            self.assertFalse(any(k.endswith((".exe", ".ps1", ".cmd", ".bat")) for k in patch.namelist()))
+        release(self.target, {**self.files, ini: b"new default"})
+        self.out = self.root / "historical"
+        with ZipFile(self.cumulative()) as patch:
+            self.assertEqual(patch.read("Defaults/" + ini), b"new default")
+            self.assertNotIn("Files/" + ini, patch.namelist())
+
+    def test_cumulative_rejects_bad_base_or_target(self):
+        for bases in ({}, {"1.0": self.previous, "1.0-R1": self.previous},
+                      {"1.0-R2": self.previous, "1.0-R3": self.previous},
+                      {"1.0-R4": self.previous}, {"../1.0": self.previous}, {"1.0": self.target}):
+            with self.subTest(bases=bases), self.assertRaises(ValueError):
+                self.cumulative(bases)
+        corrupt = self.root / "bad.zip"
+        release(corrupt, self.files, extra="engine/extra")
+        with self.assertRaisesRegex(ValueError, "complete player ZIP"):
+            self.cumulative({"1.0": self.previous, "1.0-R2": corrupt})
+        for unsafe in ("userfiles/classic/GTA3sf1.b", "Apply Update.exe", "engine/tool.exe",
+                       "modloader/script.cmd", "modloader/../game", "engine/old\u2028fake.txt"):
+            with self.subTest(unsafe=unsafe), self.assertRaises(ValueError):
+                release(corrupt, {**self.files, unsafe: b"unexpected"})
+                self.cumulative({"1.0": corrupt})
+        release(self.target, {**self.files, OLD.upper().replace("MODLOADER", "modloader"): b"renamed"})
+        with self.assertRaisesRegex(ValueError, "Case-only path"):
+            self.cumulative()
+        self.scan.assert_not_called()
+
+    def test_cumulative_checks_scan_and_output(self):
+        self.scan.side_effect = lambda path: path.write_bytes(b"modified")
+        with self.assertRaisesRegex(ValueError, "during Defender"):
+            self.cumulative()
+        self.assertEqual(list(self.out.iterdir()), [])
+        self.scan.side_effect = None
+        self.cumulative()
+        with self.assertRaisesRegex(ValueError, "fresh output"):
+            self.cumulative()
+
+    def test_manual_copy_rejects_directory_replacement(self):
+        for key in ("engine/layout.gz/child", "engine/manifest.json/child", OLD + "/child"):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "directory"):
+                release(self.target, {**self.files, key: b"nested"})
+                self.cumulative()
+        self.scan.assert_not_called()
+
+    def test_cumulative_never_ships_an_executable(self):
+        release(self.target, {**self.files, "re3.exe": b"changed player"})
+        with self.assertRaisesRegex(ValueError, "full package"):
+            self.cumulative()
+        release(self.target, {**self.files, "engine/Apply Update.exe": b"extra executable"})
+        with self.assertRaisesRegex(ValueError, "Unexpected manual"):
+            self.cumulative()
+        self.scan.assert_not_called()
+
+    def test_cumulative_cli_and_legacy_syntax(self):
+        base = ["--base", f"1.0={self.previous}"]
+        common = [str(self.target), str(self.out), "--to-version", "1.0-R4"]
+        with redirect_stdout(self.stdout), redirect_stderr(self.stdout):
+            with self.assertRaises(SystemExit):
+                builder.main(common + base + base)
+            self.assertEqual(builder.main(common + base).name, "Update-Race-n-Chase-1.0-R4.zip")
+            old = builder.main([str(self.previous), *common, "--from-version", "1.0"])
+            self.assertEqual(old.name, "Patch-Race-n-Chase-1.0-1.0-R4.zip")

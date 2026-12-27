@@ -17,6 +17,7 @@ from tools.open_beta.build import scan_defender
 ROOT = Path(__file__).resolve().parents[1]
 LEGACY_SETTINGS = "modloader/Vehicle Dynamics/VehicleDynamics.ini"
 LEGACY_PROVIDER = "modloader/Vehicle Dynamics/VehicleDynamics.asi"
+RETIRED_SETTINGS = "userfiles/retired/VehicleDynamics.ini"
 CSC = Path(os.environ.get("SystemRoot", "C:/Windows")) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
 CLI = r'''
 using System;
@@ -228,10 +229,14 @@ class UpdateEngineTests(unittest.TestCase):
         for key in before.keys() - self.files.keys() - {"modloader/City/Removed.dff"}:
             self.assertEqual(after[key], before[key], key)
 
-    def check_legacy_retirement(self, custom):
+    def check_legacy_retirement(self, custom, collision=False):
         self.installed_release(mods_only=True, legacy=True)
         if custom:
             (self.old / LEGACY_SETTINGS).write_bytes(b"my tuning")
+        if collision:
+            previous = self.old / RETIRED_SETTINGS
+            previous.parent.mkdir(parents=True, exist_ok=True)
+            previous.write_bytes(b"previous tuning")
         before = self.snapshot()
         self.probe("install")
         self.assertEqual(self.snapshot(), before)
@@ -241,10 +246,15 @@ class UpdateEngineTests(unittest.TestCase):
         for root in (self.old, self.new):
             with self.subTest(root=root):
                 self.assertFalse((root / LEGACY_PROVIDER).exists())
+                self.assertFalse((root / LEGACY_SETTINGS).exists())
                 if custom:
-                    self.assertEqual((root / LEGACY_SETTINGS).read_bytes(), b"my tuning")
+                    saved = root / RETIRED_SETTINGS
+                    if collision:
+                        self.assertEqual(saved.read_bytes(), b"previous tuning")
+                        saved = saved.with_name("VehicleDynamics-2.ini")
+                    self.assertEqual(saved.read_bytes(), b"my tuning")
                 else:
-                    self.assertFalse((root / LEGACY_SETTINGS).exists())
+                    self.assertFalse((root / RETIRED_SETTINGS).exists())
                 inventory = json.loads((root / "engine/manifest.json").read_bytes())
                 self.assertNotIn(LEGACY_PROVIDER, inventory)
                 self.assertNotIn(LEGACY_SETTINGS, inventory)
@@ -254,6 +264,9 @@ class UpdateEngineTests(unittest.TestCase):
 
     def test_retired_vehicle_provider_removes_default_tuning(self):
         self.check_legacy_retirement(custom=False)
+
+    def test_retired_vehicle_settings_never_overwrite_an_earlier_copy(self):
+        self.check_legacy_retirement(custom=True, collision=True)
 
     def test_withdrawn_provider_retirement_only_removes_owned_files(self):
         prefix = "modloader/PixelGFX/"

@@ -23,7 +23,7 @@ namespace RaceNChase.Updater
         public string CurrentPlayerHash { get; internal set; }
         public int FileCount { get; internal set; }
         public long RequiredBytes { get; internal set; }
-        internal string Source, Zip, LayoutHash, InventoryHash;
+        internal string Source, Zip, LayoutHash, InventoryHash, RetiredTuning;
         internal Dictionary<string,string> Personal;
         internal HashSet<string> UserFiles;
         internal Plan() {}
@@ -507,12 +507,24 @@ namespace RaceNChase.Updater
                     warnings.Add("Vehicle Dynamics settings differ. In-place updates keep your custom VehicleDynamics.ini.");
                 else if (!files.ContainsKey(Dynamics) && oldFolders.Contains("Vehicle Dynamics"))
                 {
-                    // A retired provider is never copied. Carry only the player's edits
-                    // into a sibling install. In-place retirement checks the trusted base below.
+                    // The old player registers a mod from the INI alone. Preserve
+                    // edits outside modloader for both sibling and in-place installs.
                     string inventory = Path.Combine(root, Inventory);
                     string original;
                     if (!File.Exists(inventory) || !Manifest(Local(inventory)).TryGetValue(Dynamics, out original) ||
-                        Digest(tuning) != original) keep(Dynamics);
+                        Digest(tuning) != original)
+                    {
+                        keep(Dynamics);
+                        for (int i = 1; i <= 1000; i++)
+                        {
+                            string key = "userfiles/retired/VehicleDynamics" + (i == 1 ? "" : "-" + i) + ".ini";
+                            string path = ManagedPath(root, key);
+                            if (files.ContainsKey(key) || File.Exists(path) || Directory.Exists(path)) continue;
+                            plan.RetiredTuning = key;
+                            break;
+                        }
+                        Check(plan.RetiredTuning != null, "No free filename for your retired vehicle settings.");
+                    }
                 }
             }
             foreach (string dir in Directory.EnumerateDirectories(mods))
@@ -678,12 +690,15 @@ exit 0";
         // Classic discovers cached mod.xml files independently of the current
         // package. Retire only the exact generated copies from the old player.
         static void RetireCachedProvider(Dictionary<string,string> previous, Dictionary<string,string> next,
-                                         string backup, Stack<Action> undo, ref FileStream session)
+                                         string backup, Stack<Action> undo, ref FileStream session, Plan plan)
         {
             const string provider = "modloader/PixelGFX/PixelGFX.asi";
             const string binary = "157ca87feff99446a0acad47a6ebdee6f3eee59344f009ecbae4be8f63ffa8b1";
             string version;
-            if (!previous.TryGetValue(provider, out version) || version != binary || next.ContainsKey(provider)) return;
+            bool graphics = previous.TryGetValue(provider, out version) && version == binary && !next.ContainsKey(provider);
+            const string tuning = "74ae8d04f84fbe867352e5dc15e48a3561798b46e572f41f37ab5e59b6b775c8";
+            bool dynamics = previous.TryGetValue(Dynamics, out version) && version == tuning && !next.ContainsKey(Dynamics);
+            if (!graphics && !dynamics) return;
             string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             if (String.IsNullOrEmpty(local)) return;
             string cache = Path.Combine(local, "Race-n-Chase", "Open Beta", "modloader");
@@ -691,19 +706,29 @@ exit 0";
             cache = Local(cache);
             const string folder = "shared/PixelGFX/";
             const string registration = "d8758fc275084f420b8311ab3f71f53a82683289cdbad1b4d0a9a0222f11980a";
-            string manifest = ManagedPath(cache, folder + "mod.xml");
-            if (!File.Exists(manifest)) return;
+            string manifest = graphics ? ManagedPath(cache, folder + "mod.xml") : null;
+            string settings = dynamics ? ManagedPath(cache, Dynamics.Substring("modloader/".Length)) : null;
+            if (!File.Exists(manifest) && !File.Exists(settings)) return;
             // Use the player's own per-account lock, even across installations.
             string gate = ManagedPath(Path.GetDirectoryName(cache), "session.lock");
             try { session = File.Open(gate, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
             catch (IOException e) { throw new IOException("Close all Race'n'Chase windows before updating.", e); }
-            if (!File.Exists(manifest) || Digest(manifest) != registration) return;
-            var generated = new Dictionary<string,string> {
-                { folder + "mod.xml", registration },
-                { folder + "native/PixelGFX.val", binary },
-                { folder + "PixelGFX.ini", "4ae0c259a2f02f32bf6b6cd885087e08f15b0dca317e9d9a2e24f37e895934dc" },
-                { "valkyrie-pixelgfx/gta2k-pixelgfx.val", binary }
-            };
+            var generated = new Dictionary<string,string>();
+            if (File.Exists(manifest) && Digest(manifest) == registration)
+            {
+                generated.Add(folder + "mod.xml", registration);
+                generated.Add(folder + "native/PixelGFX.val", binary);
+                generated.Add(folder + "PixelGFX.ini", "4ae0c259a2f02f32bf6b6cd885087e08f15b0dca317e9d9a2e24f37e895934dc");
+                generated.Add("valkyrie-pixelgfx/gta2k-pixelgfx.val", binary);
+            }
+            if (File.Exists(settings))
+            {
+                // Only clear a stock copy or byte-identical settings already
+                // preserved by this update. Leave other installations' edits alone.
+                string hash = Digest(settings);
+                if (hash == tuning || (plan.RetiredTuning != null && hash == plan.Personal[Dynamics]))
+                    generated.Add(Dynamics.Substring("modloader/".Length), hash);
+            }
             foreach (var item in generated)
             {
                 string path = ManagedPath(cache, item.Key);
@@ -728,7 +753,7 @@ exit 0";
             string id = Guid.NewGuid().ToString("N");
             string stage = Path.Combine(parent, ".rnc-ready-" + id);
             string backup = Path.Combine(parent, ".rnc-rollback-" + id);
-            Install(plan, stage, (text, percent) => progress(text, percent * 9 / 10));
+            Install(plan, stage, (text, percent) => progress(text, percent * 9 / 10), true);
             bool keepBackup = false, created = false;
             try
             {
@@ -754,7 +779,13 @@ exit 0";
                             if (oldHash == newHash) continue;
                             newHash = Digest(Path.Combine(stage, key));
                         }
-                        else if (Names.Equals(key, Dynamics) && actual != oldHash) continue;
+                        else if (Names.Equals(key, Dynamics) && actual != oldHash)
+                        {
+                            if (wanted) continue;
+                            Check(plan.RetiredTuning != null && plan.Personal[Dynamics] == actual,
+                                "Vehicle settings changed during the update.");
+                            write.Add(plan.RetiredTuning, actual);
+                        }
                         else if (key.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && oldHash == newHash)
                             continue; // FirstLaunch resolves portable links locally.
                         else Check(actual == oldHash, "Locally modified release file: " + key);
@@ -788,7 +819,7 @@ exit 0";
                         File.Move(path, saved);
                         undo.Push(() => File.Move(saved, path));
                     }
-                    RetireCachedProvider(previous, next, backup, undo, ref session);
+                    RetireCachedProvider(previous, next, backup, undo, ref session, plan);
                     progress("Applying verified changes", 95);
                     foreach (var pair in write.OrderBy(x => Names.Equals(x.Key, player)))
                     {
@@ -825,6 +856,11 @@ exit 0";
 
         public static void Install(Plan plan, string destination, Action<string,int> progress)
         {
+            Install(plan, destination, progress, false);
+        }
+
+        static void Install(Plan plan, string destination, Action<string,int> progress, bool privateStage)
+        {
             if (plan == null) throw new ArgumentNullException("plan");
             progress = progress ?? delegate {};
             string parent = Path.GetDirectoryName(plan.Source);
@@ -839,7 +875,9 @@ exit 0";
                 "There is not enough free space for the new copy.");
             progress("Checking the original installation", 0);
             Unchanged(plan);
-            string stage = Path.Combine(parent, ".rnc-" + Guid.NewGuid().ToString("N"));
+            // In-place installation already supplied a unique private staging
+            // directory. Do not rename a just-scanned tree to a second temp name.
+            string stage = privateStage ? target : Path.Combine(parent, ".rnc-" + Guid.NewGuid().ToString("N"));
             Check(!Directory.Exists(stage) && !File.Exists(stage), "Unable to reserve the staging folder.");
             Directory.CreateDirectory(stage);
             bool installed = false;
@@ -858,7 +896,9 @@ exit 0";
                 foreach (var file in plan.Personal)
                 {
                     string src = Local(Path.Combine(plan.Source, file.Key));
-                    string dest = Path.Combine(stage, file.Key);
+                    string key = Names.Equals(file.Key, Dynamics) && plan.RetiredTuning != null
+                        ? plan.RetiredTuning : file.Key;
+                    string dest = Path.Combine(stage, key);
                     Directory.CreateDirectory(Path.GetDirectoryName(dest));
                     if (Names.Equals(file.Key, Control))
                     {
@@ -871,7 +911,7 @@ exit 0";
                         using (var input = File.OpenRead(src))
                         using (var output = new FileStream(dest, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                             input.CopyTo(output);
-                        expected.Add(file.Key, file.Value);
+                        expected.Add(key, file.Value);
                     }
                 }
                 progress("Scanning the new copy with Microsoft Defender", 80);
@@ -884,7 +924,7 @@ exit 0";
                     Check(Digest(Path.Combine(stage, file.Key)) == file.Value, "A staged file changed after verification.");
                 Unchanged(plan);
                 progress("Finishing installation", 99);
-                Directory.Move(stage, target);
+                if (!privateStage) Directory.Move(stage, target);
                 installed = true;
             }
             finally

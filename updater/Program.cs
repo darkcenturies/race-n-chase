@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Race’n’Chase Updater")]
+[assembly: AssemblyVersion("1.0.4.0")]
 [assembly: AssemblyProduct("Race’n’Chase")]
 
 namespace RaceNChase.Updater
@@ -35,8 +36,9 @@ namespace RaceNChase.Updater
         volatile bool cancelled;
 
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
+            if (SelfUpdate.HandleCommandLine(args)) return;
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             string state = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -323,6 +325,17 @@ namespace RaceNChase.Updater
             {
                 Status("No updates yet", "New releases will appear here.", ActionKind.Check, "Check again");
                 return;
+            }
+            if (SelfUpdate.Available(release))
+            {
+                Status("Updating the updater", "The updater will reopen automatically.", ActionKind.None, "");
+                if (await Task.Run(() => SelfUpdate.Start(release, Report)))
+                {
+                    closeAfter = true;
+                    return;
+                }
+                if (closeAfter) return;
+                Status("Checking for updates…", "", ActionKind.None, "");
             }
             message.Text = "Checking your game and mods";
             string temp = NewDownload();

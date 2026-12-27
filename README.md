@@ -12,7 +12,23 @@ Extract the ZIP into a new folder. Choose how you want to play, then select your
 - **Demo** starts the E3 mission.
 - **GTA III Beta** starts the Story campaign.
 
-Already playing? Close the game and run the [updater](https://github.com/darkcenturies/race-n-chase/releases/latest/download/Race-n-Chase-Updater.exe). Select the folder containing `re3.exe` if asked. The updater chooses a verified patch or the full package and keeps your saves, settings and custom mods. Leave the patch ZIPs to the updater.
+Already playing? Close the game and run the [updater](https://github.com/darkcenturies/race-n-chase/releases/latest/download/Race-n-Chase-Updater.exe). Select the folder containing `re3.exe` if asked. The updater chooses the download and keeps your saves, settings and custom mods.
+
+**When R4 ships**, anyone using the 1.0, R2 or R3 updater will need to download the new updater once. From then on it checks for newer versions of itself and reopens automatically after updating.
+
+<details>
+<summary>Update manually without running an installer</summary>
+
+For 1.0, 1.0-R2 or 1.0-R3, use the single `Update-Race-n-Chase-1.0-R4.zip` **when R4 is released**. Older `Patch-*.zip` downloads require the updater.
+
+1. Close the game. Extract the update to a separate folder and open `Instructions.txt`. Check your old `Read Me.txt` for the installed version. The first 1.0 release says “Private playtest”. If you see that label or you're unsure, run `Get-FileHash engine/manifest.json` in PowerShell from the game folder. Match the result to the list in the instructions. If there's no match, use the full ZIP in a fresh folder.
+2. Back up any bundled files you edited. Move any retired settings listed for your version outside the game folder. Remove only the files in the list for your installed version, such as `Remove-1.0-R2.txt` for R2. Paths start beside `re3.exe`. Skip missing files.
+3. Copy the **contents of `Files`** into the folder containing `re3.exe`. Merge folders and replace matching files. Leave `userfiles`, `race-n-chase.ini` and your custom mods alone. Use `Defaults` only to restore a missing shortcut or settings file.
+4. Check that `Read Me.txt` now says `1.0-R4`.
+
+The manual steps only change your game folder. If Classic still lists a retired mod, close the game and check `%LOCALAPPDATA%\Race-n-Chase\Open Beta\modloader`. Move the retired mod's cached registration or settings outside that folder. Keep your other mods and saves in place. The updater checks for matching cached files automatically.
+
+</details>
 
 [Player guide](mods/open_beta/Read%20Me.txt) · [Mod registrations](mods/open_beta/modloader)
 
@@ -192,13 +208,14 @@ Run `python -B -m unittest discover -s tests` in Developer PowerShell with Pytho
 
 Keep game data, private inputs, saves and builds out of Git. Check licenses, upstream links, attribution and distribution rights. Scan the staged player before testing and distribution. Stop on any detection. Verify launch, saves and updates separately for Classic, Demo and Story. Keep automation builds out of the download. Publish only tested main with the owner's approval.
 
-Build each patch from two complete release ZIPs. Run `python -B -m mods.open_beta.patch --help` for usage. Attach the full ZIP, updater and verified patches. Include the manifest hash once and one line per patch in the release description. Use the exact filenames and SHA-256 values from the generator.
+Use the full Windows ZIP for an engine change. For a pack update that keeps the same `re3.exe`, generate one cumulative ZIP from the verified full releases. Include every supported starting version.
 
-```text
-Manifest SHA-256: <target hash>
-Patch-Race-n-Chase-1.0-R3-1.0-R4.zip: <source hash> <target hash>
-Patch notes: Update the Open Beta mod files.
+```powershell
+python -B -m mods.open_beta.patch R4.zip output --to-version 1.0-R4 `
+  --base 1.0=original.zip --base 1.0-R2=R2.zip --base 1.0-R3=R3.zip
 ```
+
+Attach the full ZIP, the verified updater and the cumulative ZIP. Paste the manifest and update lines from the generator into the release description. Include `Updater version: 1.0.4.0` on its own line, using the exact assembly version of the uploaded updater. Increase that version whenever the updater changes. Keep previous public releases available for inventory checks.
 
 </details>
 

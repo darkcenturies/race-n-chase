@@ -2,11 +2,13 @@
 *.json text eol=lf
 *.csv text eol=lf
 *.cmd text eol=crlf
-# C++ include fragments with named namespaces can be mistaken for NASL.
+# Classify source by its build role. The mod service interfaces use the C ABI.
 *.inc linguist-language=C++
-# Engine and pack headers are C++. Keep automatic detection for the mixed C/C++ mod API.
-src/**/*.h linguist-language=C++
-src/modloader/services/**/*.h !linguist-language
+*.h linguist-language=C++
+src/modloader/services/*Service.h linguist-language=C
+src/modloader/services/Re3ModApi.h linguist-language=C
+*.hlsl linguist-language=HLSL
+*.patch linguist-language=Diff
 # Preserve the exact bytes recorded in the 1.0 payload.
 mods/open_beta/modloader/**/*.xml -text whitespace=cr-at-eol
 mods/open_beta/profiles/Beta.ini -text whitespace=cr-at-eol,-blank-at-eof
