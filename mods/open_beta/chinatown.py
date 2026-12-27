@@ -144,6 +144,9 @@ def upgrade_staging(root):
         compressed = gzip.compress(ET.tostring(tree, encoding="utf-8"), mtime=0)
         (root / name).write_bytes(compressed)
         hashes[name] = digest(compressed)
+    guide = Path(__file__).with_name("Read Me.txt").read_bytes()
+    (root / "Read Me.txt").write_bytes(guide)
+    hashes["Read Me.txt"] = digest(guide)
     inventory.write_text(json.dumps(hashes, indent=2, sort_keys=True), encoding="utf-8", newline="\n")
 
 

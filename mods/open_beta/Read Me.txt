@@ -1,6 +1,6 @@
 RACE'N'CHASE
 ============
-Windows x64  |  Private playtest
+Windows x64  |  Open Beta 1.0-R2
 
 Race'n'Chase is an engine and modding framework for classic Grand Theft
 Auto III. Play the original campaign, mix your own mods or launch one of
@@ -111,7 +111,7 @@ https://github.com/darkcenturies/race-n-chase/releases
 Windows updater
 ---------------
 Open Race-n-Chase-Updater.exe to check GitHub Releases automatically.
-Private releases require a signed-in GitHub CLI account with read access.
+For the first upgrade from 1.0, download the latest updater once.
 
 The updater remembers your game folder and looks beside itself and in
 %USERPROFILE%\Games\Race-n-Chase. If prompted, select the folder containing
@@ -164,4 +164,4 @@ https://github.com/Cowboy-69/modloader
 Special thanks to Alex Moreau, GTA3D, the re3 team and the mod authors.
 https://www.moddb.com/mods/grand-theft-auto-3d/downloads/build-1-back-to-the-streets
 https://github.com/FulGerNet/III-beta/tree/v0.2.0
-See credits.txt for individual credits and license notices. Keep this build private.
+See credits.txt for individual credits and license notices.

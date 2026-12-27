@@ -74,10 +74,12 @@ def _check_bytes(archive, expected):
 
 
 def _version(label):
-    require(re.fullmatch(r"(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){1,3}", label),
-            "Use two to four numeric version components")
-    parts = tuple(map(int, label.split(".")))
-    return parts + (0,) * (4 - len(parts))
+    base, _, revision = label.partition("-R")
+    require(re.fullmatch(r"(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){1,3}", base)
+            and (base == label or re.fullmatch(r"[1-9][0-9]{0,5}", revision)),
+            "Use two to four numeric components and an optional -R revision")
+    parts = tuple(map(int, base.split(".")))
+    return parts + (0,) * (4 - len(parts)) + (int(revision or "1"),)
 
 
 def build(previous, target, output, from_version, to_version, notes=None):

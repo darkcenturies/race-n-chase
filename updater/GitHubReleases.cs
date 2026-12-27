@@ -43,6 +43,7 @@ namespace RaceNChase.Updater
         public const string Repo = "darkcenturies/race-n-chase";
         const string Route = "/repos/" + Repo + "/releases";
         const string Api = "https://api.github.com";
+        const string VersionLabel = @"(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){1,3}(?:-R[1-9][0-9]{0,5})?";
         const string Prefix = "Race-n-Chase-Open-Beta-Win64";
         const int Limit = 16 * 1024 * 1024;
         const string Login = "This release feed needs access. Sign in with GitHub CLI (gh auth login) using an account that can read " + Repo + ".";
@@ -135,14 +136,15 @@ namespace RaceNChase.Updater
                     if (!hash.Success || !row.assets.Any(a => a.name != null && Bundle.IsMatch(a.name))) continue;
                     result.Known.Add(hash.Groups[1].Value);
                     foreach (Match m in Regex.Matches(row.body ?? "",
-                        @"(?m)^(Patch-Race-n-Chase-([0-9]{1,6}(?:\.[0-9]{1,6}){1,3}-[0-9]{1,6}(?:\.[0-9]{1,6}){1,3})\.zip): ([0-9a-f]{64}) ([0-9a-f]{64})\r?$"))
+                        @"(?m)^(Patch-Race-n-Chase-(?<start>" + VersionLabel + ")-(?<end>" + VersionLabel +
+                        @")\.zip): (?<source>[0-9a-f]{64}) (?<target>[0-9a-f]{64})\r?$"))
                     {
                         var a = row.assets.FirstOrDefault(f => f.name == m.Groups[1].Value);
                         if (a == null || a.id <= 0 || a.state != "uploaded" || a.size <= 0 || a.size >= result.Size ||
                             !Regex.IsMatch(a.digest ?? "", @"\Asha256:[0-9a-fA-F]{64}\z") ||
-                            (a.url != null && a.url != Api + PathFor(a.id)) || !Names.Equals(m.Groups[4].Value, hash.Groups[1].Value)) continue;
-                        result.Available.Add(new Release.Patch {File=a, From=m.Groups[3].Value, To=m.Groups[4].Value,
-                            Versions=m.Groups[2].Value.Replace("-", " → ")});
+                            (a.url != null && a.url != Api + PathFor(a.id)) || !Names.Equals(m.Groups["target"].Value, hash.Groups[1].Value)) continue;
+                        result.Available.Add(new Release.Patch {File=a, From=m.Groups["source"].Value, To=m.Groups["target"].Value,
+                            Versions=m.Groups["start"].Value + " → " + m.Groups["end"].Value});
                     }
                 }
             }

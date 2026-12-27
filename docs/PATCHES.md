@@ -7,6 +7,15 @@ player ZIP in each release for fresh installs, older updaters and fallback.
 Players should never extract a patch over a game manually. A patch can retire
 files and includes clean settings templates for the updater to merge.
 
+## Release numbers
+
+Follow the [SA-MP client release pattern](https://github.com/Struptos/sa-mp-archive/tree/ebdc9a94467a51fce69fdd285cf26af9b858b457).
+The original Open Beta package is the base release, `1.0`. Its first compatible
+public update is `1.0-R2`, followed by `1.0-R3`. Count published player packages,
+not commits, build attempts or updates to the source layout. Choose a new base
+for a new release line. Its first public build again has no suffix. Keep test
+candidates out of the public patch chain.
+
 ## Build a patch
 
 Start with the exact previous player ZIP and the complete new player ZIP from
@@ -20,13 +29,13 @@ From the repository root, run the following PowerShell command with your paths.
 ```powershell
 python -B -m mods.open_beta.patch `
   "D:\Releases\1.0\Race-n-Chase-Open-Beta-Win64.zip" `
-  "D:\Releases\1.0.1\Race-n-Chase-Open-Beta-Win64.zip" `
-  "D:\Candidates\1.0.1" `
-  --from-version 1.0 --to-version 1.0.1 `
+  "D:\Releases\1.0-R2\Race-n-Chase-Open-Beta-Win64.zip" `
+  "D:\Candidates\1.0-R2" `
+  --from-version 1.0 --to-version 1.0-R2 `
   --notes "Restore the Classic Chinatown corner and fire escapes."
 ```
 
-The command creates `Patch-Race-n-Chase-1.0-1.0.1.zip` locally. It verifies
+The command creates `Patch-Race-n-Chase-1.0-1.0-R2.zip` locally. It verifies
 both inventories and the actual bytes of every file, checks security holds,
 and verifies and scans the patch with Microsoft Defender before finalizing it.
 It refuses to overwrite an existing candidate.
@@ -57,7 +66,7 @@ player download.
 
 ```text
 Manifest SHA-256: <target inventory SHA-256>
-Patch-Race-n-Chase-1.0-1.0.1.zip: <source inventory SHA-256> <target inventory SHA-256>
+Patch-Race-n-Chase-1.0-1.0-R2.zip: <source inventory SHA-256> <target inventory SHA-256>
 Patch notes: Restore the Classic Chinatown corner and fire escapes.
 ```
 
@@ -91,7 +100,7 @@ update while recovery is pending.
 
 For the Chinatown fix, run `python -B -m mods.open_beta.chinatown <staging-folder>`
 on a fresh, verified extraction of the public 1.0 player to prepare a
-mods-only candidate. It rejects personal files and inputs that differ
+candidate with updated mod files and player instructions. It rejects personal files and inputs that differ
 from 1.0. Package the contents at the ZIP root and verify against the new
 inventory. Fresh source builds apply the same changes during staging.
 The game reconstructs the corner from the player's Classic installation.

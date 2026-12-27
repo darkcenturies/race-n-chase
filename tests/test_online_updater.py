@@ -288,7 +288,8 @@ class OnlineUpdaterTests(unittest.TestCase):
             item = release(day, payload)
             body = "Manifest SHA-256: " + target
             if previous:
-                patch = f"Patch-Race-n-Chase-1.{day - 1}-1.{day}.zip"
+                patch = ("Patch-Race-n-Chase-1.0-1.0-R2.zip" if day == 2 else
+                         "Patch-Race-n-Chase-1.0-R2-1.0-R3.zip")
                 stream = io.BytesIO()
                 with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as z:
                     z.writestr(key, files[key])

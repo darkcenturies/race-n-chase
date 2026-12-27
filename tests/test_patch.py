@@ -70,6 +70,15 @@ class PatchTests(unittest.TestCase):
         self.out = self.root / "rebuilt"
         self.assertEqual(self.build().read_bytes(), result.read_bytes())
 
+    def test_revisions(self):
+        self.assertEqual(self.build(end="1.0-R2").name, "Patch-Race-n-Chase-1.0-1.0-R2.zip")
+        self.assertEqual(builder._version("1.0"), builder._version("1.0-R1"))
+        self.assertLess(builder._version("1.0-R9"), builder._version("1.0-R10"))
+        self.assertLess(builder._version("1.0-R10"), builder._version("1.1"))
+        for end in ("1.0-R1", "1.0-R", "1.0-R0", "1.0-R02", "1.0-R2-R3", "1.0-RC2"):
+            with self.assertRaises(ValueError):
+                self.build(end=end)
+
     def test_only_retired_file(self):
         release(self.previous, {**self.files, OLD: b"old"})
         with ZipFile(self.build()) as delta:
