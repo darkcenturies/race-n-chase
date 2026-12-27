@@ -44,8 +44,11 @@ if __name__ == "__main__":
     args = cli.parse_args()
     root = Path(__file__).resolve().parents[2]
     manifest = json.loads((root / "mods/open_beta/baseline/manifest.json").read_bytes())
-    engine = args.work / "cache/hez.zip"
     pin = json.loads((root / "dependencies/dependencies.json").read_bytes())["hez"]["sha256"]
+    cache = args.work / "cache"
+    engine = cache / f"hez-{pin}.zip"
+    if not engine.exists():
+        engine = cache / "hez.zip"
     if sha256(engine.read_bytes()).hexdigest() != pin:
         raise ValueError("Unexpected engine archive")
     for name, data in generate(engine, args.game):

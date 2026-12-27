@@ -14,8 +14,10 @@ def staged(automation=None):
     cache_dir = os.environ.get("RNC_CACHE_DIR", ROOT / "build/cache")
     with TemporaryDirectory() as work:
         options = ["-DRNC_QA=ON", f"-DRNC_QA_ROOT={automation}"] if automation else []
+        # Windows drops empty Git config values when earlier tests restore
+        # the environment. Pass Python's complete snapshot to the build.
         subprocess.run(["cmake", "--preset", "open-beta", "-B", work, *options,
-                        f"-DRNC_CACHE_DIR={cache_dir}"], check=True, cwd=ROOT)
+                        f"-DRNC_CACHE_DIR={cache_dir}"], check=True, cwd=ROOT, env=os.environ.copy())
         tree = Path(work) / "source"
         src = tree / "engine/src"
         files = {path.relative_to(src).as_posix(): path.read_text(encoding="latin1")

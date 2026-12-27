@@ -33,9 +33,9 @@
   },
   "hez": {
     "repository": "Hezkore/hez-gta-re3",
-    "revision": "4b9007403805304b0c8eeb1f87a40b46ac99b9eb",
-    "url": "https://codeload.github.com/Hezkore/hez-gta-re3/zip/4b9007403805304b0c8eeb1f87a40b46ac99b9eb",
-    "sha256": "65e10953577e2ca2ddc6938d6d8830053b7eaae42f96e49c72a8175b28cf253a"
+    "revision": "5f84f8d3f1ee1c7a81f82dd0b325726a69c96aaf",
+    "url": "https://codeload.github.com/Hezkore/hez-gta-re3/zip/5f84f8d3f1ee1c7a81f82dd0b325726a69c96aaf",
+    "sha256": "6f38ac8194ea061afcaf26f305af8fa56c51d35dfbe96ce72db2498ee2985fec"
   },
   "rw": {
     "repository": "Hezkore/librw",

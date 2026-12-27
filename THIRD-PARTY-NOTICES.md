@@ -44,7 +44,7 @@ See `credits.txt` in your download for that release’s notices. The [full credi
 
 | Project | Contribution |
 | --- | --- |
-| [Hezkore’s hez-gta-re3](https://github.com/Hezkore/hez-gta-re3/tree/4b9007403805304b0c8eeb1f87a40b46ac99b9eb) | Direct3D 9 engine base by Hezkore and the re3 team, including aap, erorcun, Fire_Head, Nick007J and Serge. |
+| [Hezkore’s hez-gta-re3](https://github.com/Hezkore/hez-gta-re3/tree/5f84f8d3f1ee1c7a81f82dd0b325726a69c96aaf) | Direct3D 9 engine base by Hezkore and the re3 team, including aap, erorcun, Fire_Head, Nick007J and Serge. |
 | [x87’s GTA Extended](https://github.com/x87/gta-extended-2025/tree/f8142f1a7cefcfd6bcd778ed8802e21c93b97c91) | Engine changes since the [common ancestor with Hezkore’s branch](https://github.com/Hezkore/hez-gta-re3/tree/3233ffe1c4b99e8efb4c41c6794b4fce880cf503). Cowboy69 contributed Liberty Extended gameplay, camera, audio, input and photo mode changes. |
 | [aap’s librw](https://github.com/aap/librw/tree/5501c4fdc7425ff926be59369a13593bb6c81b54) and [Hezkore’s librw](https://github.com/Hezkore/librw/tree/e5e485b345b34557d5a4ae6020eaf848503edea4) | Rendering and the Direct3D backend. |
 | [LINK/2012’s Mod Loader](https://github.com/thelink2012/modloader) and [Cowboy-69’s port](https://github.com/Cowboy-69/modloader/tree/76c127e983069bcb1308b198c11ce8b81147b0bc) | Loader, plugins and the foundation for the in-game menu. |

@@ -208,6 +208,8 @@ Build the [updater](updater) separately with the .NET Framework 4 C# compiler. C
 
 Edit [src](src) or [mods/open_beta](mods/open_beta). Each subsystem's `sources.txt` maps files into the build tree. Edit upstream changes in the corresponding `upstream.patch`. CMake regenerates the files under `build`.
 
+[Check GTA III upstreams](https://github.com/darkcenturies/race-n-chase/actions/workflows/upstream.yml) runs every Monday and on demand. It flags changes for review and leaves the [pinned versions](dependencies/dependencies.json) unchanged. Check which project supplies each affected file before updating. For example, the build uses GTA Extended’s car code and Hezkore’s door hinges. Run the same check locally with `python tools/check_upstream.py` and an authenticated GitHub CLI.
+
 Run `python -B -m unittest discover -s tests` in Developer PowerShell with Python 3.11+ and CMake on PATH. To reuse downloaded dependencies, set `RNC_CACHE_DIR` for tests or pass `-DRNC_CACHE_DIR=C:/path/to/cache` when configuring CMake.
 
 </details>

@@ -1819,7 +1819,7 @@ index 85e53f6..0bb22a2 100644
  	CFire();
  	~CFire();
 diff --git a/engine/src/core/Frontend.cpp b/engine/src/core/Frontend.cpp
-index 28c52af..f784412 100644
+index 28c52af..9ab3c05 100644
 --- a/engine/src/core/Frontend.cpp
 +++ b/engine/src/core/Frontend.cpp
 @@ -1,12 +1,39 @@
@@ -1917,7 +1917,15 @@ index 28c52af..f784412 100644
  #elif defined(CIRCLE_BACK_BUTTON)
  #define GetBackJustUp GetCircleJustUp
  #define GetBackJustDown GetCircleJustDown
-@@ -174,7 +215,22 @@ int8 CMenuManager::m_PrefsUseVibration;
+@@ -132,6 +173,7 @@ bool CMenuManager::bMenuMapActive = false;
+ float CMenuManager::fMapSize;
+ float CMenuManager::fMapCenterY;
+ float CMenuManager::fMapCenterX;
++CVector2D mapCrosshair;
+ #endif
+ 
+ #ifdef PS2_LIKE_MENU
+@@ -174,7 +216,22 @@ int8 CMenuManager::m_PrefsUseVibration;
  int8 CMenuManager::m_DisplayControllerOnFoot;
  int8 CMenuManager::m_PrefsVsync = 1;
  int8 CMenuManager::m_PrefsVsyncDisp = 1;
@@ -1941,7 +1949,7 @@ index 28c52af..f784412 100644
  int8 CMenuManager::m_PrefsShowSubtitles = 1;
  int8 CMenuManager::m_PrefsSpeakers;
  int32 CMenuManager::m_ControlMethod;
-@@ -184,6 +240,7 @@ uint8 CMenuManager::m_PrefsStereoMono; // unused except restore settings
+@@ -184,6 +241,7 @@ uint8 CMenuManager::m_PrefsStereoMono; // unused except restore settings
  
  bool CMenuManager::m_PrefsAllowNastyGame = true;
  bool CMenuManager::m_bStartUpFrontEndRequested;
@@ -1949,7 +1957,7 @@ index 28c52af..f784412 100644
  bool CMenuManager::m_bShutDownFrontEndRequested;
  
  #ifdef ASPECT_RATIO_SCALE
-@@ -352,6 +409,19 @@ const char* FrontendRadioFilenames[][2] = {
+@@ -352,6 +410,19 @@ const char* FrontendRadioFilenames[][2] = {
  #define MENU_Y(y) StretchY(y)
  #endif
  
@@ -1969,7 +1977,7 @@ index 28c52af..f784412 100644
  #ifdef PS2_LIKE_MENU
  #define PAGE_NAME_X MENU_X_RIGHT_ALIGNED
  #else
-@@ -402,6 +472,7 @@ const char* FrontendRadioFilenames[][2] = {
+@@ -402,6 +473,7 @@ const char* FrontendRadioFilenames[][2] = {
  // value must be between 0.0-1.0
  #define ProcessSlider(value, increaseAction, decreaseAction, hoverStartX, hoverEndX) \
  	do { \
@@ -1977,7 +1985,7 @@ index 28c52af..f784412 100644
  		lastActiveBarX = DisplaySlider(MENU_X_RIGHT_ALIGNED(MENUSLIDER_X + columnWidth), MENU_Y(bitAboveNextItemY), MENU_Y(smallestSliderBar), MENU_Y(usableLineHeight), MENU_X(MENUSLIDER_UNK), value); \
  		if (i != m_nCurrOption || !itemsAreSelectable) \
  			break; \
-@@ -517,7 +588,7 @@ CMenuManager::ThingsToDoBeforeGoingBack()
+@@ -517,7 +589,7 @@ CMenuManager::ThingsToDoBeforeGoingBack()
  		if (m_nPrefsAudio3DProviderIndex != -1)
  			m_nPrefsAudio3DProviderIndex = DMAudio.GetCurrent3DProviderIndex();
  #ifdef TIDY_UP_PBP
@@ -1986,7 +1994,7 @@ index 28c52af..f784412 100644
  		OutputDebugString("FRONTEND AUDIO TRACK STOPPED");
  #endif
  
-@@ -594,6 +665,8 @@ CMenuManager::GetPreviousPageOption()
+@@ -594,6 +666,8 @@ CMenuManager::GetPreviousPageOption()
  void
  CMenuManager::ProcessList(bool &goBack, bool &optionSelected)
  {
@@ -1995,7 +2003,7 @@ index 28c52af..f784412 100644
  	if (m_nCurrScreen == MENUPAGE_SKIN_SELECT) {
  		m_nTotalListRow = m_nSkinsTotal;
  	}
-@@ -642,7 +715,7 @@ CMenuManager::ProcessList(bool &goBack, bool &optionSelected)
+@@ -642,7 +716,7 @@ CMenuManager::ProcessList(bool &goBack, bool &optionSelected)
  		lastTimeClickedScrollButton = CTimer::GetTimeInMillisecondsPauseMode();
  	}
  
@@ -2004,7 +2012,7 @@ index 28c52af..f784412 100644
  		DMAudio.PlayFrontEndSound(SOUND_FRONTEND_MENU_NAVIGATION, 0);
  		m_bShowMouse = false;
  		switch (m_nCurrExLayer) {
-@@ -785,7 +858,8 @@ CMenuManager::ProcessList(bool &goBack, bool &optionSelected)
+@@ -785,7 +859,8 @@ CMenuManager::ProcessList(bool &goBack, bool &optionSelected)
  				if (m_nSkinsTotal > 0) {
  					DMAudio.PlayFrontEndSound(SOUND_FRONTEND_MENU_SETTING_CHANGE, 0);
  					m_pSelectedSkin = m_pSkinListHead.nextSkin;
@@ -2014,7 +2022,7 @@ index 28c52af..f784412 100644
  					CWorld::Players[0].SetPlayerSkin(m_PrefsSkinFile);
  					SaveSettings();
  				}
-@@ -838,6 +912,7 @@ CMenuManager::ProcessList(bool &goBack, bool &optionSelected)
+@@ -838,6 +913,7 @@ CMenuManager::ProcessList(bool &goBack, bool &optionSelected)
  			}
  		}
  	}
@@ -2022,7 +2030,7 @@ index 28c52af..f784412 100644
  }
  // ------ Functions not in the game/inlined ends
  
-@@ -1007,11 +1082,7 @@ CMenuManager::CheckSliderMovement(int value)
+@@ -1007,11 +1083,7 @@ CMenuManager::CheckSliderMovement(int value)
  	case MENUACTION_MOUSESENS:
  		TheCamera.m_fMouseAccelHorzntl += value * 1.0f/200.0f/15.0f;	// probably because diving it to 15 instead of 16(MENUSLIDER_LOGICAL_BARS) had more accurate steps
  		TheCamera.m_fMouseAccelHorzntl = Clamp(TheCamera.m_fMouseAccelHorzntl, 1.0f/3200.0f, 1.0f/200.0f);
@@ -2034,7 +2042,7 @@ index 28c52af..f784412 100644
  		break;
  #ifdef EX_CONTROL // Menu: Sliders
  	case MENUACTION_LEFTDEADZONE:
-@@ -1127,6 +1198,7 @@ CMenuManager::CheckSliderMovement(int value)
+@@ -1127,6 +1199,7 @@ CMenuManager::CheckSliderMovement(int value)
  void
  CMenuManager::DisplayHelperText()
  {
@@ -2042,7 +2050,7 @@ index 28c52af..f784412 100644
  	// there was a unused static bool
  	static uint32 LastFlash = 0;
  	int32 alpha;
-@@ -1240,6 +1312,12 @@ CMenuManager::DoSettingsBeforeStartingAGame()
+@@ -1240,6 +1313,12 @@ CMenuManager::DoSettingsBeforeStartingAGame()
  void
  CMenuManager::Draw()
  {
@@ -2055,7 +2063,7 @@ index 28c52af..f784412 100644
  	CFont::SetBackgroundOff();
  	CFont::SetPropOn();
  	CFont::SetCentreOff();
-@@ -1254,7 +1332,7 @@ CMenuManager::Draw()
+@@ -1254,7 +1333,7 @@ CMenuManager::Draw()
  	CFont::SetRightJustifyWrap(0.0f);
  	strcpy(gString, "V1.1");
  	AsciiToUnicode(gString, gUString);
@@ -2064,7 +2072,7 @@ index 28c52af..f784412 100644
  #endif
  	CFont::SetWrapx(MENU_X_RIGHT_ALIGNED(MENU_X_MARGIN));
  	CFont::SetRightJustifyWrap(MENU_X_LEFT_ALIGNED(MENU_X_MARGIN - 2.0f));
-@@ -1274,16 +1352,30 @@ CMenuManager::Draw()
+@@ -1274,16 +1353,30 @@ CMenuManager::Draw()
  	}
  
  	// Header height isn't accounted, we will add that later.
@@ -2098,7 +2106,7 @@ index 28c52af..f784412 100644
  
  		// Weird place to put that.
  		nextYToUse += 24.0f + 10.0f;
-@@ -1294,6 +1386,8 @@ CMenuManager::Draw()
+@@ -1294,6 +1387,8 @@ CMenuManager::Draw()
  	CFont::SetRightJustifyOff();
  	CFont::SetColor(CRGBA(LABEL_COLOR.r, LABEL_COLOR.g, LABEL_COLOR.b, FadeIn(255)));
  
@@ -2107,7 +2115,7 @@ index 28c52af..f784412 100644
  	// Label
  	wchar *str;
  	if (aScreens[m_nCurrScreen].m_aEntries[0].m_Action == MENUACTION_LABEL) {
-@@ -1321,12 +1415,14 @@ CMenuManager::Draw()
+@@ -1321,12 +1416,14 @@ CMenuManager::Draw()
  			break;
  		}
  
@@ -2122,7 +2130,7 @@ index 28c52af..f784412 100644
  	}
  
  	// Not a bug, we just want HFoV+ on menu
-@@ -1419,7 +1515,8 @@ CMenuManager::Draw()
+@@ -1419,7 +1516,8 @@ CMenuManager::Draw()
  			break;
  		case MENUPAGE_PAUSE_MENU:
  			columnWidth = 320;
@@ -2132,7 +2140,7 @@ index 28c52af..f784412 100644
  			lineHeight = 24;
  			CFont::SetFontStyle(FONT_LOCALE(FONT_HEADING));
  			CFont::SetScale(MENU_X(MENU_TEXT_SIZE_X = BIGTEXT_X_SCALE), MENU_Y(MENU_TEXT_SIZE_Y = BIGTEXT_Y_SCALE));
-@@ -1486,6 +1583,11 @@ CMenuManager::Draw()
+@@ -1486,6 +1584,11 @@ CMenuManager::Draw()
  			break;
  	}
  
@@ -2144,7 +2152,7 @@ index 28c52af..f784412 100644
  	float usableLineHeight = lineHeight * 0.9f; // also height of biggest bar in slider
  	float smallestSliderBar = lineHeight * 0.1f;
  	bool foundTheHoveringItem = false;
-@@ -1520,7 +1622,9 @@ CMenuManager::Draw()
+@@ -1520,7 +1623,9 @@ CMenuManager::Draw()
  
  #ifdef SCROLLABLE_PAGES
  	int firstOption = SCREEN_HAS_AUTO_SCROLLBAR ? m_nFirstVisibleRowOnList : 0;
@@ -2155,7 +2163,7 @@ index 28c52af..f784412 100644
  #else
  	for (int i = 0; i < NUM_MENUROWS; ++i) {
  #endif
-@@ -1530,7 +1634,7 @@ CMenuManager::Draw()
+@@ -1530,7 +1635,7 @@ CMenuManager::Draw()
  #endif
  		// Hide back button
  #ifdef PS2_LIKE_MENU
@@ -2164,7 +2172,7 @@ index 28c52af..f784412 100644
  			break;
  #endif
  		if (aScreens[m_nCurrScreen].m_aEntries[i].m_Action != MENUACTION_LABEL && aScreens[m_nCurrScreen].m_aEntries[i].m_EntryName[0] != '\0') {
-@@ -1627,20 +1731,7 @@ CMenuManager::Draw()
+@@ -1627,20 +1732,7 @@ CMenuManager::Draw()
  					rightText = TheText.Get("FEM_OFF");
  				break;
  			case MENUACTION_CTRLCONFIG:
@@ -2186,7 +2194,7 @@ index 28c52af..f784412 100644
  				break;
  			case MENUACTION_CTRLDISPLAY:
  				if (m_DisplayControllerOnFoot)
-@@ -1652,7 +1743,7 @@ CMenuManager::Draw()
+@@ -1652,7 +1744,7 @@ CMenuManager::Draw()
  				rightText = TheText.Get(m_PrefsVsyncDisp ? "FEM_ON" : "FEM_OFF");
  				break;
  			case MENUACTION_FRAMELIMIT:
@@ -2195,7 +2203,7 @@ index 28c52af..f784412 100644
  				break;
  			case MENUACTION_TRAILS:
  				rightText = TheText.Get(CMBlur::BlurOn ? "FEM_ON" : "FEM_OFF");
-@@ -1697,6 +1788,9 @@ CMenuManager::Draw()
+@@ -1697,6 +1789,9 @@ CMenuManager::Draw()
  #endif
  				break;
  			case MENUACTION_RADIO:
@@ -2205,7 +2213,7 @@ index 28c52af..f784412 100644
  				if (m_PrefsRadioStation > USERTRACK)
  					break;
  
-@@ -1862,6 +1956,17 @@ CMenuManager::Draw()
+@@ -1862,6 +1957,17 @@ CMenuManager::Draw()
  			float bitAboveNextItemY = nextItemY - 2.0f;
  			int nextYToCheck = bitAboveNextItemY;
  			
@@ -2223,7 +2231,7 @@ index 28c52af..f784412 100644
  			if (!foundTheHoveringItem) {
  #ifdef SCROLLABLE_PAGES
  				for (int rowToCheck = firstOption + (aScreens[m_nCurrScreen].m_aEntries[firstOption].m_Action == MENUACTION_LABEL); rowToCheck < firstOption + MAX_VISIBLE_OPTION && rowToCheck < NUM_MENUROWS; ++rowToCheck) {
-@@ -1936,16 +2041,28 @@ CMenuManager::Draw()
+@@ -1936,16 +2042,28 @@ CMenuManager::Draw()
  #endif
  			}
  
@@ -2256,7 +2264,7 @@ index 28c52af..f784412 100644
  				if (rightText) {
  					if (!CFont::Details.centre)
  						CFont::SetRightJustifyOn();
-@@ -1958,20 +2075,20 @@ CMenuManager::Draw()
+@@ -1958,20 +2076,20 @@ CMenuManager::Draw()
  							)
  							CFont::SetColor(CRGBA(DARKMENUOPTION_COLOR.r, DARKMENUOPTION_COLOR.g, DARKMENUOPTION_COLOR.b, FadeIn(255)));
  
@@ -2283,7 +2291,7 @@ index 28c52af..f784412 100644
  			if (m_nPrefsAudio3DProviderIndex == DMAudio.GetCurrent3DProviderIndex()) {
  				if(!strcmp(aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_EntryName, "FEA_3DH") && m_nHelperTextMsgId == 1)
  					ResetHelperText();
-@@ -2089,10 +2206,12 @@ CMenuManager::Draw()
+@@ -2089,10 +2207,12 @@ CMenuManager::Draw()
  #endif
  
  			// 60.0 is silly
@@ -2297,7 +2305,7 @@ index 28c52af..f784412 100644
  #ifdef EX_RADIO_ICONS // Draw radio icons in the menu
  				ProcessRadioIcon(m_aFrontEndRadioSprites[HEAD_RADIO], MENU_X_LEFT_ALIGNED(30.0f), MENU_Y(nextYToUse), 0, HOVEROPTION_RADIO_0);
  				ProcessRadioIcon(m_aFrontEndRadioSprites[DOUBLE_CLEF], MENU_X_LEFT_ALIGNED(90.0f), MENU_Y(nextYToUse), 1, HOVEROPTION_RADIO_1);
-@@ -2121,6 +2240,7 @@ CMenuManager::Draw()
+@@ -2121,6 +2241,7 @@ CMenuManager::Draw()
  					ProcessRadioIcon(m_aMenuSprites[MENUSPRITE_MP3LOGO], MENU_X_LEFT_ALIGNED(540.0f), MENU_Y(nextYToUse), 9, HOVEROPTION_RADIO_9);
  #endif
  
@@ -2305,7 +2313,7 @@ index 28c52af..f784412 100644
  				nextYToUse += 70.0f;
  			}
  		}
-@@ -2132,11 +2252,11 @@ CMenuManager::Draw()
+@@ -2132,11 +2253,11 @@ CMenuManager::Draw()
  
  #ifdef SCROLLABLE_PAGES
  	#define SCROLLBAR_BOTTOM_Y 125.0f // only for background, scrollbar's itself is calculated
@@ -2320,7 +2328,7 @@ index 28c52af..f784412 100644
  		// Scrollbar background
  		CSprite2d::DrawRect(CRect(MENU_X_RIGHT_ALIGNED(SCROLLBAR_RIGHT_X - 2), MENU_Y(SCROLLBAR_TOP_Y),
  			MENU_X_RIGHT_ALIGNED(SCROLLBAR_RIGHT_X - 2 - SCROLLBAR_WIDTH), SCREEN_SCALE_FROM_BOTTOM(SCROLLBAR_BOTTOM_Y)), CRGBA(100, 100, 66, FadeIn(205)));
-@@ -2180,7 +2300,7 @@ CMenuManager::Draw()
+@@ -2180,7 +2301,7 @@ CMenuManager::Draw()
  	}
  
  	if (m_nCurrScreen == MENUPAGE_CONTROLLER_SETTINGS)
@@ -2329,7 +2337,7 @@ index 28c52af..f784412 100644
  	else if (m_nCurrScreen == MENUPAGE_SKIN_SELECT_OLD) {
  		CSprite2d::DrawRect(CRect(MENU_X_LEFT_ALIGNED(180), MENU_Y(98), MENU_X_LEFT_ALIGNED(230), MENU_Y(123)), CRGBA(255, 255, 255, FadeIn(255)));
  		CSprite2d::DrawRect(CRect(MENU_X_LEFT_ALIGNED(181), MENU_Y(99), MENU_X_LEFT_ALIGNED(229), MENU_Y(122)), CRGBA(m_PrefsPlayerRed, m_PrefsPlayerGreen, m_PrefsPlayerBlue, FadeIn(255)));
-@@ -2765,8 +2885,8 @@ CMenuManager::DrawControllerSetupScreen()
+@@ -2765,8 +2886,8 @@ CMenuManager::DrawControllerSetupScreen()
  	RESET_FONT_FOR_NEW_PAGE
  	SET_FONT_FOR_MENU_HEADER
  
@@ -2340,7 +2348,7 @@ index 28c52af..f784412 100644
  
  	wchar *actionTexts[19];
  	if (m_nCurrScreen == MENUPAGE_PC_FOOT_CONTROLS) {
-@@ -2910,7 +3030,7 @@ CMenuManager::DrawControllerSetupScreen()
+@@ -2910,7 +3031,7 @@ CMenuManager::DrawControllerSetupScreen()
  	CFont::SetRightJustifyOn();
  	CFont::SetColor(CRGBA(0, 0, 0, FadeIn(90)));
  	for (int i = 0; i < 2; i++) {
@@ -2349,7 +2357,7 @@ index 28c52af..f784412 100644
  			SCREEN_SCALE_FROM_BOTTOM(CONTSETUP_BACK_BOTTOM - 4.0f - i), TheText.Get("FEDS_TB"));
  
  		if (m_nHoverOption == HOVEROPTION_BACK)
-@@ -2936,11 +3056,11 @@ CMenuManager::DrawControllerSetupScreen()
+@@ -2936,11 +3057,11 @@ CMenuManager::DrawControllerSetupScreen()
  
  	switch (m_ControlMethod) {
  		case CONTROL_STANDARD:
@@ -2364,7 +2372,7 @@ index 28c52af..f784412 100644
  				TheText.Get("FET_CTI"));
  			break;
  		default:
-@@ -3102,7 +3222,7 @@ CMenuManager::DrawControllerSetupScreen()
+@@ -3102,7 +3223,7 @@ CMenuManager::DrawControllerSetupScreen()
  	CFont::SetRightJustifyOn();
  	CFont::SetColor(CRGBA(0, 0, 0, FadeIn(90)));
  	for (int i = 0; i < 2; i++) {
@@ -2373,7 +2381,7 @@ index 28c52af..f784412 100644
  			SCREEN_SCALE_FROM_BOTTOM(CONTSETUP_BACK_BOTTOM - 4.0f - i), TheText.Get("FEDS_TB"));
  
  		if (m_nHoverOption == HOVEROPTION_BACK)
-@@ -3113,9 +3233,37 @@ CMenuManager::DrawControllerSetupScreen()
+@@ -3113,9 +3234,37 @@ CMenuManager::DrawControllerSetupScreen()
  #endif
  }
  
@@ -2411,7 +2419,7 @@ index 28c52af..f784412 100644
  	CFont::SetAlphaFade(255.0f);
  
  #ifdef PS2_LIKE_MENU
-@@ -3159,6 +3307,9 @@ CMenuManager::DrawFrontEnd()
+@@ -3159,6 +3308,9 @@ CMenuManager::DrawFrontEnd()
  	}
  #endif
  
@@ -2421,7 +2429,7 @@ index 28c52af..f784412 100644
  	if (m_nCurrOption == 0 && aScreens[m_nCurrScreen].m_aEntries[0].m_Action == MENUACTION_LABEL)
  		m_nCurrOption = 1;
  
-@@ -3222,6 +3373,7 @@ CMenuManager::DrawFrontEndNormal()
+@@ -3222,6 +3374,7 @@ CMenuManager::DrawFrontEndNormal()
  {
  	CSprite2d::InitPerFrame();
  	CFont::InitPerFrame();
@@ -2429,7 +2437,7 @@ index 28c52af..f784412 100644
  	RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void*)rwFILTERLINEAR);
  
  	if (!m_bGameNotLoaded) {
-@@ -3427,8 +3579,17 @@ CMenuManager::DrawFrontEndNormal()
+@@ -3427,8 +3580,17 @@ CMenuManager::DrawFrontEndNormal()
  {
  	CSprite2d::InitPerFrame();
  	CFont::InitPerFrame();
@@ -2447,7 +2455,7 @@ index 28c52af..f784412 100644
  	LoadSplash(nil);
  	
  	eMenuSprites previousSprite;
-@@ -3490,7 +3651,9 @@ CMenuManager::DrawFrontEndNormal()
+@@ -3490,7 +3652,9 @@ CMenuManager::DrawFrontEndNormal()
  		if (m_nPrevScreen == m_nCurrScreen)
  			CSprite2d::DrawRect(CRect(0.0f, 0.0f, SCREEN_WIDTH, SCREEN_HEIGHT), CRGBA(0, 0, 0, 255 - m_nMenuFadeAlpha));
  		else
@@ -2458,7 +2466,7 @@ index 28c52af..f784412 100644
  	}
  
  	RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)FALSE);
-@@ -3596,11 +3759,13 @@ CMenuManager::DrawFrontEndNormal()
+@@ -3596,11 +3760,13 @@ CMenuManager::DrawFrontEndNormal()
  	RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDINVSRCALPHA);
  	if (m_nCurrScreen == MENUPAGE_START_MENU || m_nCurrScreen == MENUPAGE_PAUSE_MENU) {
  		if (CGame::frenchGame || CGame::germanGame || !CGame::nastyGame)
@@ -2474,7 +2482,7 @@ index 28c52af..f784412 100644
  	RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void*)rwFILTERNEAREST);
  	RwRenderStateSet(rwRENDERSTATETEXTUREADDRESS, (void*)rwTEXTUREADDRESSCLAMP);
  	RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)FALSE);
-@@ -3623,6 +3788,7 @@ CMenuManager::DrawFrontEndNormal()
+@@ -3623,6 +3789,7 @@ CMenuManager::DrawFrontEndNormal()
  
  	CFont::DrawFonts();
  
@@ -2482,7 +2490,7 @@ index 28c52af..f784412 100644
  	// Draw mouse
  	RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void*)rwFILTERLINEAR);
  	RwRenderStateSet(rwRENDERSTATETEXTUREADDRESS, (void*)rwTEXTUREADDRESSCLAMP);
-@@ -3656,7 +3822,7 @@ CMenuManager::DrawPlayerSetupScreen()
+@@ -3656,7 +3823,7 @@ CMenuManager::DrawPlayerSetupScreen()
  
  	SET_FONT_FOR_MENU_HEADER
  
@@ -2491,7 +2499,7 @@ index 28c52af..f784412 100644
  
  	// lstrcpy's changed with strcpy
  
-@@ -3664,20 +3830,34 @@ CMenuManager::DrawPlayerSetupScreen()
+@@ -3664,20 +3831,34 @@ CMenuManager::DrawPlayerSetupScreen()
  		OutputDebugString("Enumerating skin filenames from skins...");
  		m_pSkinListHead.nextSkin = nil;
  		m_pSelectedSkin = &m_pSkinListHead;
@@ -2529,7 +2537,7 @@ index 28c52af..f784412 100644
  				m_pSelectedSkin = m_pSelectedSkin->nextSkin;
  				m_pSelectedSkin->skinId = nextSkinId;
  				strcpy(m_pSelectedSkin->skinNameOriginal, FindFileData.cFileName);
-@@ -3692,6 +3872,7 @@ CMenuManager::DrawPlayerSetupScreen()
+@@ -3692,6 +3873,7 @@ CMenuManager::DrawPlayerSetupScreen()
  		m_nSkinsTotal = nextSkinId;
  		char nameTemp[256];
  		for (m_pSelectedSkin = m_pSkinListHead.nextSkin; m_pSelectedSkin; m_pSelectedSkin = m_pSelectedSkin->nextSkin) {
@@ -2537,7 +2545,7 @@ index 28c52af..f784412 100644
  			// Drop extension
  			int oldLength = (int)strlen(m_pSelectedSkin->skinNameDisplayed);
  			m_pSelectedSkin->skinNameDisplayed[oldLength - 4] = '\0';
-@@ -3738,9 +3919,26 @@ CMenuManager::DrawPlayerSetupScreen()
+@@ -3738,9 +3920,26 @@ CMenuManager::DrawPlayerSetupScreen()
  				}
  			}
  		}
@@ -2564,7 +2572,7 @@ index 28c52af..f784412 100644
  	CSprite2d::DrawRect(CRect(MENU_X_LEFT_ALIGNED(PLAYERSETUP_LIST_LEFT), MENU_Y(PLAYERSETUP_LIST_TOP),
  		MENU_X_RIGHT_ALIGNED(PLAYERSETUP_LIST_RIGHT), SCREEN_SCALE_FROM_BOTTOM(PLAYERSETUP_LIST_BOTTOM)),
  		CRGBA(LIST_BACKGROUND_COLOR.r, LIST_BACKGROUND_COLOR.g, LIST_BACKGROUND_COLOR.b, FadeIn(LIST_BACKGROUND_COLOR.a)));
-@@ -3780,7 +3978,7 @@ CMenuManager::DrawPlayerSetupScreen()
+@@ -3780,7 +3979,7 @@ CMenuManager::DrawPlayerSetupScreen()
  		for (int rowIdx = m_nFirstVisibleRowOnList; 
  			rowIdx < m_nFirstVisibleRowOnList + MAX_VISIBLE_LIST_ROW && m_pSelectedSkin; ) {
  
@@ -2573,7 +2581,7 @@ index 28c52af..f784412 100644
  				if (m_nMousePosY > MENU_Y(rowStartY) && m_nMousePosY < MENU_Y(rowEndY)) {
  					m_nOptionMouseHovering = rowIdx;
  					if (m_nMouseOldPosX != m_nMousePosX || m_nMouseOldPosY != m_nMousePosY) {
-@@ -3791,7 +3989,8 @@ CMenuManager::DrawPlayerSetupScreen()
+@@ -3791,7 +3990,8 @@ CMenuManager::DrawPlayerSetupScreen()
  							m_nHoverOption = HOVEROPTION_NOT_HOVERING;
  							if (m_nSkinsTotal > 0) {
  								DMAudio.PlayFrontEndSound(SOUND_FRONTEND_MENU_SETTING_CHANGE, 0);
@@ -2583,7 +2591,7 @@ index 28c52af..f784412 100644
  								CWorld::Players[0].SetPlayerSkin(m_PrefsSkinFile);
  								SaveSettings();
  							}
-@@ -3806,14 +4005,14 @@ CMenuManager::DrawPlayerSetupScreen()
+@@ -3806,14 +4006,14 @@ CMenuManager::DrawPlayerSetupScreen()
  			}
  
  			// Preview skin/change color of row when we focused on another row.
@@ -2602,7 +2610,7 @@ index 28c52af..f784412 100644
  			} else if (!strcmp(m_PrefsSkinFile, m_pSelectedSkin->skinNameOriginal)) {
  				CFont::SetColor(CRGBA(255, 255, 155, FadeIn(255)));
  			} else {
-@@ -3821,6 +4020,7 @@ CMenuManager::DrawPlayerSetupScreen()
+@@ -3821,6 +4021,7 @@ CMenuManager::DrawPlayerSetupScreen()
  			}
  			wchar unicodeTemp[80];
  			AsciiToUnicode(m_pSelectedSkin->skinNameDisplayed, unicodeTemp);
@@ -2610,7 +2618,7 @@ index 28c52af..f784412 100644
  			CFont::SetRightJustifyOff();
  			CFont::PrintString(MENU_X_LEFT_ALIGNED(PLAYERSETUP_SKIN_COLUMN_LEFT), MENU_Y(rowTextY), unicodeTemp);
  
-@@ -4027,7 +4227,7 @@ CMenuManager::DrawPlayerSetupScreen()
+@@ -4027,7 +4228,7 @@ CMenuManager::DrawPlayerSetupScreen()
  
  	// Back button
  	for (int i = 0; i < 2; i++) {
@@ -2619,7 +2627,7 @@ index 28c52af..f784412 100644
  		if (m_nHoverOption == HOVEROPTION_BACK) {
  			CFont::SetColor(CRGBA(SELECTEDMENUOPTION_COLOR.r, SELECTEDMENUOPTION_COLOR.g, SELECTEDMENUOPTION_COLOR.b, FadeIn(255)));
  		} else {
-@@ -4039,7 +4239,7 @@ CMenuManager::DrawPlayerSetupScreen()
+@@ -4039,7 +4240,7 @@ CMenuManager::DrawPlayerSetupScreen()
  
  	// Use skin button
  	for (int i = 0; i < 2; i++) {
@@ -2628,7 +2636,7 @@ index 28c52af..f784412 100644
  		if (!strcmp(m_aSkinName, m_PrefsSkinFile)) {
  			CFont::SetColor(CRGBA(DARKMENUOPTION_COLOR.r, DARKMENUOPTION_COLOR.g, DARKMENUOPTION_COLOR.b, FadeIn(255)));
  		} else if (m_nHoverOption == HOVEROPTION_USESKIN) {
-@@ -4119,6 +4319,7 @@ void
+@@ -4119,6 +4320,7 @@ void
  CMenuManager::InitialiseChangedLanguageSettings()
  {
  	if (m_bFrontEnd_ReloadObrTxtGxt) {
@@ -2636,7 +2644,7 @@ index 28c52af..f784412 100644
  		m_bFrontEnd_ReloadObrTxtGxt = false;
  #ifdef FIX_BUGS
  		if (gGameState > GS_INIT_ONCE)
-@@ -4213,9 +4414,9 @@ CMenuManager::LoadAllTextures()
+@@ -4213,9 +4415,9 @@ CMenuManager::LoadAllTextures()
  	printf("LOAD frontend\n");
  #ifdef LIBERTY_EX // LibertyExtended folder - frontend.txd
  #ifdef MODLOADER // frontend.txd
@@ -2648,7 +2656,7 @@ index 28c52af..f784412 100644
  #endif
  #else
  #ifdef MODLOADER // frontend.txd
-@@ -4246,11 +4447,14 @@ CMenuManager::LoadAllTextures()
+@@ -4246,11 +4448,14 @@ CMenuManager::LoadAllTextures()
  		menuTxdSlot = CTxdStore::AddTxdSlot("menu");
  
  	printf("LOAD sprite\n");
@@ -2665,7 +2673,7 @@ index 28c52af..f784412 100644
  #endif
  #else
  #ifdef MODLOADER // menu.txd
-@@ -4259,6 +4463,7 @@ CMenuManager::LoadAllTextures()
+@@ -4259,6 +4464,7 @@ CMenuManager::LoadAllTextures()
  	CTxdStore::LoadTxd(menuTxdSlot, "MODELS/MENU.TXD");
  #endif
  #endif
@@ -2673,7 +2681,7 @@ index 28c52af..f784412 100644
  	CTxdStore::AddRef(menuTxdSlot);
  	CTxdStore::SetCurrentTxd(menuTxdSlot);
  
-@@ -4268,6 +4473,8 @@ CMenuManager::LoadAllTextures()
+@@ -4268,6 +4474,8 @@ CMenuManager::LoadAllTextures()
  	}
  
  #ifdef EX_RADIO_ICONS // LoadAllTextures
@@ -2682,7 +2690,7 @@ index 28c52af..f784412 100644
  	CStreaming::MakeSpaceFor(350 * CDSTREAM_SECTOR_SIZE); // twice of it in mobile
  	CStreaming::ImGonnaUseStreamingMemory();
  	CGame::TidyUpMemory(false, true);
-@@ -4278,7 +4485,7 @@ CMenuManager::LoadAllTextures()
+@@ -4278,7 +4486,7 @@ CMenuManager::LoadAllTextures()
  		radioFrontendTxdSlot = CTxdStore::AddTxdSlot("radio");
  
  	printf("LOAD radio\n");
@@ -2691,7 +2699,7 @@ index 28c52af..f784412 100644
  	CTxdStore::AddRef(radioFrontendTxdSlot);
  	CTxdStore::SetCurrentTxd(radioFrontendTxdSlot);
  
-@@ -4289,11 +4496,37 @@ CMenuManager::LoadAllTextures()
+@@ -4289,11 +4497,37 @@ CMenuManager::LoadAllTextures()
  
  	CTxdStore::PopCurrentTxd();
  	CStreaming::IHaveUsedStreamingMemory();
@@ -2730,7 +2738,7 @@ index 28c52af..f784412 100644
  		RwTexture *firstTile;
  		if (!menuOptionAdded && (firstTile = RwTextureRead(MapFilenames[i][0], MapFilenames[i][1]))) {
  			RwTextureDestroy(firstTile);
-@@ -4304,6 +4537,7 @@ CMenuManager::LoadAllTextures()
+@@ -4304,6 +4538,7 @@ CMenuManager::LoadAllTextures()
  		m_aMapSprites[i].SetTexture(MapFilenames[i][0], MapFilenames[i][1]);
  		m_aMapSprites[i].SetAddressing(rwTEXTUREADDRESSBORDER);
  	}
@@ -2738,7 +2746,7 @@ index 28c52af..f784412 100644
  	fMapSize = SCREEN_HEIGHT * 2.0f;
  	fMapCenterX = 0.0f;
  	fMapCenterY = 0.0f;
-@@ -4312,6 +4546,7 @@ CMenuManager::LoadAllTextures()
+@@ -4312,6 +4547,7 @@ CMenuManager::LoadAllTextures()
  	CStreaming::IHaveUsedStreamingMemory();
  	CTimer::Update();
  #endif
@@ -2746,7 +2754,7 @@ index 28c52af..f784412 100644
  	m_bSpritesLoaded = true;
  	CTxdStore::PopCurrentTxd();
  }
-@@ -4320,13 +4555,13 @@ CMenuManager::LoadAllTextures()
+@@ -4320,13 +4556,13 @@ CMenuManager::LoadAllTextures()
  const char* controllerTypesPaths[] = {
  	nil,
  #ifdef LIBERTY_EX // LibertyExtended folder - Controller types
@@ -2766,7 +2774,7 @@ index 28c52af..f784412 100644
  #endif
  #else
  	"MODELS/FRONTEND_DS3.TXD",
-@@ -4346,34 +4581,34 @@ CMenuManager::LoadController(int8 type)
+@@ -4346,34 +4582,34 @@ CMenuManager::LoadController(int8 type)
  #ifdef EX_MORE_GAMEPAD_CONTROLLERS
  	case CONTROLLER_DUALSHOCK2:
  	case CONTROLLER_DUALSHOCK3:
@@ -2810,7 +2818,7 @@ index 28c52af..f784412 100644
  		break;
  #endif
  #else
-@@ -4402,8 +4637,9 @@ CMenuManager::LoadController(int8 type)
+@@ -4402,8 +4638,9 @@ CMenuManager::LoadController(int8 type)
  
  	// Find the new txd to load
  	bool bTxdMissing = true;
@@ -2822,7 +2830,7 @@ index 28c52af..f784412 100644
  			CFileMgr::CloseFile(file);
  			bTxdMissing = false;
  		}
-@@ -4418,7 +4654,7 @@ CMenuManager::LoadController(int8 type)
+@@ -4418,7 +4655,7 @@ CMenuManager::LoadController(int8 type)
  		txdSlot = frontend_controller;
  		if (txdSlot == -1)
  			txdSlot = CTxdStore::AddTxdSlot("frontend_controller");
@@ -2831,7 +2839,7 @@ index 28c52af..f784412 100644
  		CTxdStore::AddRef(txdSlot);
  	}
  
-@@ -4435,6 +4671,7 @@ CMenuManager::LoadController(int8 type)
+@@ -4435,6 +4672,7 @@ CMenuManager::LoadController(int8 type)
  void
  CMenuManager::LoadSettings()
  {
@@ -2839,7 +2847,7 @@ index 28c52af..f784412 100644
  	CFileMgr::SetDirMyDocuments();
  	int fileHandle = CFileMgr::OpenFile("gta3.set", "r");
  
-@@ -4514,6 +4751,9 @@ CMenuManager::LoadSettings()
+@@ -4514,6 +4752,9 @@ CMenuManager::LoadSettings()
  	}
  #endif
  
@@ -2849,7 +2857,7 @@ index 28c52af..f784412 100644
  	m_PrefsVsync = m_PrefsVsyncDisp;
  	CRenderer::ms_lodDistScale = m_PrefsLOD;
  
-@@ -4537,7 +4777,9 @@ CMenuManager::LoadSettings()
+@@ -4537,7 +4778,9 @@ CMenuManager::LoadSettings()
  
  	WIN32_FIND_DATA FindFileData;
  	char skinfile[256+16];	// Stack analysis shows 16 bits gap, but I don't trust it. It may very well be MAX_PATH(260).
@@ -2860,7 +2868,7 @@ index 28c52af..f784412 100644
  	HANDLE handle = FindFirstFile("skins\\*.bmp", &FindFileData);
  	for (int i = 1; handle != INVALID_HANDLE_VALUE && i; i = FindNextFile(handle, &FindFileData)) {
  		strcpy(skinfile, m_PrefsSkinFile);
-@@ -4726,9 +4968,9 @@ CMenuManager::PrintErrorMessage()
+@@ -4726,9 +4969,9 @@ CMenuManager::PrintErrorMessage()
  	CFont::SetBackGroundOnlyTextOn();
  	CFont::SetWrapx(SCREEN_SCALE_FROM_RIGHT(MENU_X_MARGIN));
  #ifdef FIX_BUGS
@@ -2872,7 +2880,7 @@ index 28c52af..f784412 100644
  #endif
  	CFont::DrawFonts();
  }
-@@ -4743,17 +4985,36 @@ CMenuManager::PrintStats()
+@@ -4743,17 +4986,36 @@ CMenuManager::PrintStats()
  	CFont::SetScale(MENU_X(MENU_TEXT_SIZE_X * 0.7), MENU_Y(MENU_TEXT_SIZE_Y * 0.9)); // second mulipliers are double, idk why
  	float nextYChange, y, alphaMult;
  
@@ -2914,7 +2922,7 @@ index 28c52af..f784412 100644
  #else
  	// MENU_Y(30.0f) per second
  	float scrollY = MENU_Y(STATS_SLIDE_Y_PER_SECOND) * (CTimer::GetTimeInMillisecondsPauseMode() - m_nScreenChangeDelayTimer) / 1000.0f;
-@@ -4762,7 +5023,7 @@ CMenuManager::PrintStats()
+@@ -4762,7 +5024,7 @@ CMenuManager::PrintStats()
  	for (int row = 0; row < rowNum; ++row) {
  		// Put just got hidden text at the top back to the bottom, in circular fashion
  		for (y = MENU_Y(STATS_ROW_HEIGHT - 1) * row + SCREEN_HEIGHT - scrollY; MENU_Y(STATS_PUT_BACK_TO_BOTTOM_Y) > y; y += nextYChange) {
@@ -2923,7 +2931,7 @@ index 28c52af..f784412 100644
  		}
  
  		// If it's still on screen
-@@ -4819,7 +5080,7 @@ CMenuManager::PrintStats()
+@@ -4819,7 +5081,7 @@ CMenuManager::PrintStats()
  	// ::Draw already does that.
  	/*
  	SET_FONT_FOR_MENU_HEADER
@@ -2932,7 +2940,7 @@ index 28c52af..f784412 100644
  	*/
  	CFont::SetScale(MENU_X(MENU_TEXT_SIZE_X), MENU_Y(MENU_TEXT_SIZE_Y));
  }
-@@ -4827,6 +5088,22 @@ CMenuManager::PrintStats()
+@@ -4827,6 +5089,22 @@ CMenuManager::PrintStats()
  void
  CMenuManager::Process(void)
  {
@@ -2955,7 +2963,7 @@ index 28c52af..f784412 100644
  	m_bMenuStateChanged = false;
  
  #ifndef EX_CONTROL // Possible to pause the game during screen fading
-@@ -4859,6 +5136,11 @@ CMenuManager::Process(void)
+@@ -4859,6 +5137,11 @@ CMenuManager::Process(void)
  
  		// Load frontend textures.
  		LoadAllTextures();
@@ -2967,7 +2975,7 @@ index 28c52af..f784412 100644
  
  		// Set save/delete game pages.
  		if (m_nCurrScreen == MENUPAGE_DELETING) {
-@@ -5008,6 +5290,8 @@ CMenuManager::Process(void)
+@@ -5008,6 +5291,8 @@ CMenuManager::Process(void)
  void
  CMenuManager::ProcessButtonPresses(void)
  {
@@ -2976,7 +2984,7 @@ index 28c52af..f784412 100644
  	if (pEditString || pControlEdit)
  		return;
  
-@@ -5047,6 +5331,12 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5047,6 +5332,12 @@ CMenuManager::ProcessButtonPresses(void)
  	if (m_nMousePosX > SCREEN_WIDTH) m_nMousePosX = SCREEN_WIDTH;
  	if (m_nMousePosY < 0) m_nMousePosY = 0;
  	if (m_nMousePosY > SCREEN_HEIGHT) m_nMousePosY = SCREEN_HEIGHT;
@@ -2989,7 +2997,7 @@ index 28c52af..f784412 100644
  
  	if (hasNativeList(m_nCurrScreen)) {
  		// Not split to seperate function in III as in VC, but we need it for scrollable pages :)
-@@ -5064,7 +5354,9 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5064,7 +5355,9 @@ CMenuManager::ProcessButtonPresses(void)
  		}
  #endif
  	} else {
@@ -3000,7 +3008,7 @@ index 28c52af..f784412 100644
  			m_bShowMouse = false;
  			DMAudio.PlayFrontEndSound(SOUND_FRONTEND_MENU_NAVIGATION, 0);
  			goDown = true;
-@@ -5100,12 +5392,15 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5100,12 +5393,15 @@ CMenuManager::ProcessButtonPresses(void)
  			}
  		} else if (CPad::GetPad(0)->GetLeftMouseJustDown()) {
  #ifdef TIDY_UP_PBP
@@ -3019,7 +3027,7 @@ index 28c52af..f784412 100644
  				OutputDebugString("FRONTEND RADIO STATION CHANGED");
  			} else if (m_nHoverOption == HOVEROPTION_RANDOM_ITEM
  				&& aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_Action != MENUACTION_RESUME) {
-@@ -5119,7 +5414,8 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5119,7 +5415,8 @@ CMenuManager::ProcessButtonPresses(void)
  				m_PrefsRadioStation = HEAD_RADIO;
  				SaveSettings();
  				DMAudio.SetRadioInCar(m_PrefsRadioStation);
@@ -3029,7 +3037,7 @@ index 28c52af..f784412 100644
  				OutputDebugString("FRONTEND RADIO STATION CHANGED");
  				break;
  			case HOVEROPTION_RADIO_1:
-@@ -5127,7 +5423,8 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5127,7 +5424,8 @@ CMenuManager::ProcessButtonPresses(void)
  				m_PrefsRadioStation = DOUBLE_CLEF;
  				SaveSettings();
  				DMAudio.SetRadioInCar(m_PrefsRadioStation);
@@ -3039,7 +3047,7 @@ index 28c52af..f784412 100644
  				OutputDebugString("FRONTEND RADIO STATION CHANGED");
  				break;
  			case HOVEROPTION_RADIO_2:
-@@ -5135,7 +5432,8 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5135,7 +5433,8 @@ CMenuManager::ProcessButtonPresses(void)
  				m_PrefsRadioStation = JAH_RADIO;
  				SaveSettings();
  				DMAudio.SetRadioInCar(m_PrefsRadioStation);
@@ -3049,7 +3057,7 @@ index 28c52af..f784412 100644
  				OutputDebugString("FRONTEND RADIO STATION CHANGED");
  				break;
  			case HOVEROPTION_RADIO_3:
-@@ -5143,7 +5441,8 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5143,7 +5442,8 @@ CMenuManager::ProcessButtonPresses(void)
  				m_PrefsRadioStation = RISE_FM;
  				SaveSettings();
  				DMAudio.SetRadioInCar(m_PrefsRadioStation);
@@ -3059,7 +3067,7 @@ index 28c52af..f784412 100644
  				OutputDebugString("FRONTEND RADIO STATION CHANGED");
  				break;
  			case HOVEROPTION_RADIO_4:
-@@ -5151,7 +5450,8 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5151,7 +5451,8 @@ CMenuManager::ProcessButtonPresses(void)
  				m_PrefsRadioStation = LIPS_106;
  				SaveSettings();
  				DMAudio.SetRadioInCar(m_PrefsRadioStation);
@@ -3069,7 +3077,7 @@ index 28c52af..f784412 100644
  				OutputDebugString("FRONTEND RADIO STATION CHANGED");
  				break;
  			case HOVEROPTION_RADIO_5:
-@@ -5159,7 +5459,8 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5159,7 +5460,8 @@ CMenuManager::ProcessButtonPresses(void)
  				m_PrefsRadioStation = GAME_FM;
  				SaveSettings();
  				DMAudio.SetRadioInCar(m_PrefsRadioStation);
@@ -3079,7 +3087,7 @@ index 28c52af..f784412 100644
  				OutputDebugString("FRONTEND RADIO STATION CHANGED");
  				break;
  			case HOVEROPTION_RADIO_6:
-@@ -5167,7 +5468,8 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5167,7 +5469,8 @@ CMenuManager::ProcessButtonPresses(void)
  				m_PrefsRadioStation = MSX_FM;
  				SaveSettings();
  				DMAudio.SetRadioInCar(m_PrefsRadioStation);
@@ -3089,7 +3097,7 @@ index 28c52af..f784412 100644
  				OutputDebugString("FRONTEND RADIO STATION CHANGED");
  				break;
  			case HOVEROPTION_RADIO_7:
-@@ -5175,7 +5477,8 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5175,7 +5478,8 @@ CMenuManager::ProcessButtonPresses(void)
  				m_PrefsRadioStation = FLASHBACK;
  				SaveSettings();
  				DMAudio.SetRadioInCar(m_PrefsRadioStation);
@@ -3099,7 +3107,7 @@ index 28c52af..f784412 100644
  				OutputDebugString("FRONTEND RADIO STATION CHANGED");
  				break;
  			case HOVEROPTION_RADIO_8:
-@@ -5183,7 +5486,8 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5183,7 +5487,8 @@ CMenuManager::ProcessButtonPresses(void)
  				m_PrefsRadioStation = CHATTERBOX;
  				SaveSettings();
  				DMAudio.SetRadioInCar(m_PrefsRadioStation);
@@ -3109,7 +3117,7 @@ index 28c52af..f784412 100644
  				OutputDebugString("FRONTEND RADIO STATION CHANGED");
  				break;
  			case HOVEROPTION_RADIO_9:
-@@ -5191,7 +5495,8 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5191,7 +5496,8 @@ CMenuManager::ProcessButtonPresses(void)
  				m_PrefsRadioStation = USERTRACK;
  				SaveSettings();
  				DMAudio.SetRadioInCar(m_PrefsRadioStation);
@@ -3119,7 +3127,7 @@ index 28c52af..f784412 100644
  				OutputDebugString("FRONTEND RADIO STATION CHANGED");
  				break;
  			case HOVEROPTION_RANDOM_ITEM:
-@@ -5281,21 +5586,13 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5281,21 +5587,13 @@ CMenuManager::ProcessButtonPresses(void)
  			case HOVEROPTION_INCREASE_MOUSESENS:
  				TheCamera.m_fMouseAccelHorzntl += 1.0f/200.0f/15.0f;	// probably because diving it to 15 instead of 16(MENUSLIDER_LOGICAL_BARS) had more accurate steps
  				TheCamera.m_fMouseAccelHorzntl = Clamp(TheCamera.m_fMouseAccelHorzntl, 1.0f / 3200, 1.0f / 200);
@@ -3141,7 +3149,7 @@ index 28c52af..f784412 100644
  				SaveSettings();
  				break;
  			}
-@@ -5475,16 +5772,18 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5475,16 +5773,18 @@ CMenuManager::ProcessButtonPresses(void)
  		bottomBarActive = false;
  		curBottomBarOption = hoveredBottomBarOption;
  		ChangeScreen(bbNames[curBottomBarOption].screenId, 0, true, false);
@@ -3164,7 +3172,7 @@ index 28c52af..f784412 100644
  
  			return;
  		} else if (CPad::GetPad(0)->GetLeftJustDown() || CPad::GetPad(0)->GetAnaloguePadLeft() || CPad::GetPad(0)->GetDPadLeftJustDown()
-@@ -5511,6 +5810,7 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5511,6 +5811,7 @@ CMenuManager::ProcessButtonPresses(void)
  #endif
  
  	int prevOption = m_nCurrOption;
@@ -3172,7 +3180,7 @@ index 28c52af..f784412 100644
  	if (goDown && (m_nCurrScreen != MENUPAGE_MULTIPLAYER_FIND_GAME)) {
  		m_nCurrOption++;
  		if (m_nCurrOption == NUM_MENUROWS || (aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_Action == MENUACTION_NOTHING)) {
-@@ -5530,7 +5830,7 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5530,7 +5831,7 @@ CMenuManager::ProcessButtonPresses(void)
  
  	// Hide back button
  #ifdef PS2_LIKE_MENU
@@ -3181,7 +3189,7 @@ index 28c52af..f784412 100644
  		m_nCurrOption = goUp ? m_nCurrOption - 1 : (aScreens[m_nCurrScreen].m_aEntries[0].m_Action == MENUACTION_LABEL);
  #endif
  
-@@ -5609,7 +5909,8 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5609,7 +5910,8 @@ CMenuManager::ProcessButtonPresses(void)
  						pControlEdit = &m_KeyPressedCode;
  					}
  					if (m_nCurrScreen == MENUPAGE_SKIN_SELECT) {
@@ -3191,7 +3199,7 @@ index 28c52af..f784412 100644
  						CWorld::Players[0].SetPlayerSkin(m_PrefsSkinFile);
  						m_nCurrExLayer = HOVEROPTION_BACK;
  						SaveSettings();
-@@ -5618,7 +5919,8 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5618,7 +5920,8 @@ CMenuManager::ProcessButtonPresses(void)
  					break;
  				case HOVEROPTION_USESKIN:
  					m_nHoverOption = HOVEROPTION_NOT_HOVERING;
@@ -3201,7 +3209,7 @@ index 28c52af..f784412 100644
  					CWorld::Players[0].SetPlayerSkin(m_PrefsSkinFile);
  					m_nCurrExLayer = HOVEROPTION_BACK;
  					SaveSettings();
-@@ -5632,6 +5934,7 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5632,6 +5935,7 @@ CMenuManager::ProcessButtonPresses(void)
  		} else if (m_nCurrScreen == MENUPAGE_SKIN_SELECT) {
  			if (m_nSkinsTotal > 0) {
  				m_pSelectedSkin = m_pSkinListHead.nextSkin;
@@ -3209,7 +3217,7 @@ index 28c52af..f784412 100644
  				strcpy(m_PrefsSkinFile, m_aSkinName);
  				CWorld::Players[0].SetPlayerSkin(m_PrefsSkinFile);
  				SaveSettings();
-@@ -5650,16 +5953,11 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5650,16 +5954,11 @@ CMenuManager::ProcessButtonPresses(void)
  #ifdef TIDY_UP_PBP
  					assumeIncrease = true;
  #else
@@ -3229,7 +3237,7 @@ index 28c52af..f784412 100644
  					OutputDebugString("FRONTEND RADIO STATION CHANGED");
  #endif
  					break;
-@@ -5882,15 +6180,16 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5882,15 +6181,16 @@ CMenuManager::ProcessButtonPresses(void)
  						DMAudio.SetMusicMasterVolume(102);
  						DMAudio.SetEffectsMasterVolume(m_PrefsSfxVolume);
  						DMAudio.SetRadioInCar(m_PrefsRadioStation);
@@ -3250,7 +3258,7 @@ index 28c52af..f784412 100644
  #ifdef ASPECT_RATIO_SCALE
  						m_PrefsUseWideScreen = AR_AUTO;
  #else
-@@ -5938,7 +6237,7 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5938,7 +6238,7 @@ CMenuManager::ProcessButtonPresses(void)
  						m_ControlMethod = CONTROL_STANDARD;
  #ifdef FIX_BUGS
  						MousePointerStateHelper.bInvertVertically = true;
@@ -3259,7 +3267,7 @@ index 28c52af..f784412 100644
  #else
  						MousePointerStateHelper.bInvertVertically = false;
  #endif
-@@ -5990,7 +6289,8 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -5990,7 +6290,8 @@ CMenuManager::ProcessButtonPresses(void)
  					break;
  				case MENUACTION_LOADRADIO:
  					ChangeScreen(MENUPAGE_SOUND_SETTINGS, 0, true, true);
@@ -3269,7 +3277,7 @@ index 28c52af..f784412 100644
  					OutputDebugString("STARTED PLAYING FRONTEND AUDIO TRACK");
  					break;
  #ifdef MISSION_REPLAY
-@@ -6008,6 +6308,7 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -6008,6 +6309,7 @@ CMenuManager::ProcessButtonPresses(void)
  #ifdef EX_PHOTO_MODE // Photo mode button in pause menu
  				case MENUACTION_PHOTO_MODE:
  					goBack = true;
@@ -3277,7 +3285,7 @@ index 28c52af..f784412 100644
  #endif
  #ifdef CUSTOM_FRONTEND_OPTIONS
  				case MENUACTION_CFO_SELECT:
-@@ -6091,7 +6392,8 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -6091,7 +6393,8 @@ CMenuManager::ProcessButtonPresses(void)
  #endif
  
  		int oldScreen = !m_bGameNotLoaded ? aScreens[m_nCurrScreen].m_PreviousPage[1] : aScreens[m_nCurrScreen].m_PreviousPage[0];
@@ -3287,7 +3295,7 @@ index 28c52af..f784412 100644
  
  		if (oldScreen != -1) {
  			ThingsToDoBeforeGoingBack();
-@@ -6127,13 +6429,13 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -6127,13 +6430,13 @@ CMenuManager::ProcessButtonPresses(void)
  #endif
  	if (CPad::GetPad(0)->GetLeft() || CPad::GetPad(0)->GetPedWalkLeftRight() < 0 || CPad::GetPad(0)->GetDPadLeft()) {
  		static uint32 lastSliderDecrease = 0;
@@ -3303,7 +3311,7 @@ index 28c52af..f784412 100644
  			CheckSliderMovement(1);
  			lastSliderIncrease = CTimer::GetTimeInMillisecondsPauseMode();
  		}
-@@ -6199,22 +6501,12 @@ CMenuManager::ProcessButtonPresses(void)
+@@ -6199,22 +6502,12 @@ CMenuManager::ProcessButtonPresses(void)
  				break;
  #endif
  			case MENUACTION_RADIO:
@@ -3330,7 +3338,7 @@ index 28c52af..f784412 100644
  				OutputDebugString("FRONTEND RADIO STATION CHANGED");
  				break;
  #ifdef ASPECT_RATIO_SCALE
-@@ -6351,8 +6643,8 @@ CMenuManager::ProcessOnOffMenuOptions()
+@@ -6351,8 +6644,8 @@ CMenuManager::ProcessOnOffMenuOptions()
  #ifndef FIX_BUGS
  	case MENUACTION_CTRLCONFIG:
  		CPad::GetPad(0)->Mode++;
@@ -3341,7 +3349,7 @@ index 28c52af..f784412 100644
  		DMAudio.PlayFrontEndSound(SOUND_FRONTEND_MENU_SETTING_CHANGE, 0);
  		break;
  #endif // !FIX_BUGS
-@@ -6366,7 +6658,7 @@ CMenuManager::ProcessOnOffMenuOptions()
+@@ -6366,7 +6659,7 @@ CMenuManager::ProcessOnOffMenuOptions()
  		SaveSettings();
  		break;
  	case MENUACTION_FRAMELIMIT:
@@ -3350,7 +3358,7 @@ index 28c52af..f784412 100644
  		DMAudio.PlayFrontEndSound(SOUND_FRONTEND_MENU_SETTING_CHANGE, 0);
  		SaveSettings();
  		break;
-@@ -6616,6 +6908,13 @@ CMenuManager::SwitchMenuOnAndOff()
+@@ -6616,6 +6909,13 @@ CMenuManager::SwitchMenuOnAndOff()
  		PcSaveHelper.PopulateSlotInfo();
  		m_nCurrOption = 0;
  	}
@@ -3364,7 +3372,7 @@ index 28c52af..f784412 100644
  /*	// PS2 leftover
  	if (m_nCurrScreen != MENUPAGE_SOUND_SETTINGS && gMusicPlaying)
  	{
-@@ -6644,7 +6943,10 @@ void CMenuManager::UnloadRadioTextures()
+@@ -6644,7 +6944,10 @@ void CMenuManager::UnloadRadioTextures()
  	for (int i = 0; i < NUM_RADIOS + 1; ++i)
  		m_aFrontEndRadioSprites[i].Delete();
  
@@ -3376,7 +3384,7 @@ index 28c52af..f784412 100644
  }
  #endif
  
-@@ -6710,9 +7012,8 @@ CMenuManager::WaitForUserCD()
+@@ -6710,9 +7013,8 @@ CMenuManager::WaitForUserCD()
  
  #ifdef GAMEPAD_MENU
  void
@@ -3387,7 +3395,7 @@ index 28c52af..f784412 100644
  	const float CONTROLLER_SIZE_X = 235.2f;
  	const float CONTROLLER_SIZE_Y = 175.2f;
  	const float CONTROLLER_POS_X = (DEFAULT_SCREEN_WIDTH - CONTROLLER_SIZE_X) / 2.0f;
-@@ -6721,8 +7022,20 @@ CMenuManager::PrintController(void)
+@@ -6721,8 +7023,20 @@ CMenuManager::PrintController(void)
  	float centerX = CONTROLLER_POS_X + CONTROLLER_SIZE_X / 2;
  	float centerY = CONTROLLER_POS_Y + CONTROLLER_SIZE_Y / 2;
  
@@ -3409,7 +3417,7 @@ index 28c52af..f784412 100644
  
  #ifdef EX_CONTROL
  	m_aFrontEndSprites[FE_CONTROLLER].Draw(MENU_X_LEFT_ALIGNED(X(-CONTROLLER_SIZE_X / 2)), MENU_Y(Y(-CONTROLLER_SIZE_Y / 2)), MENU_X(CONTROLLER_SIZE_X * scale), MENU_Y(CONTROLLER_SIZE_Y * scale), CRGBA(255, 255, 255, 255));
-@@ -6988,7 +7301,7 @@ CMenuManager::PrintController(void)
+@@ -6988,7 +7302,7 @@ CMenuManager::PrintController(void)
  
  	if (m_DisplayControllerOnFoot) {
  		switch (CPad::GetPad(0)->Mode) {
@@ -3418,7 +3426,7 @@ index 28c52af..f784412 100644
  				CFont::SetRightJustifyOn(); // X
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_L2_X)), MENU_Y(Y(TEXT_L2_Y)), TheText.Get("FEC_CWL"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_L1_X)), MENU_Y(Y(TEXT_L1_Y)), TheText.Get("FEC_LOF"));
-@@ -7009,7 +7322,7 @@ CMenuManager::PrintController(void)
+@@ -7009,7 +7323,7 @@ CMenuManager::PrintController(void)
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_R3_X)), MENU_Y(Y(TEXT_R3_Y)), TheText.Get("FEC_LB3"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_R3_X)), MENU_Y(Y(TEXT_R3_Y + 13.0f)), TheText.Get("FEC_R3"));
  				break;
@@ -3427,7 +3435,7 @@ index 28c52af..f784412 100644
  				CFont::SetRightJustifyOn(); // X
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_L2_X)), MENU_Y(Y(TEXT_L2_Y)), TheText.Get("FEC_CWL"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_L1_X)), MENU_Y(Y(TEXT_L1_Y)), TheText.Get("FEC_LOF"));
-@@ -7030,7 +7343,7 @@ CMenuManager::PrintController(void)
+@@ -7030,7 +7344,7 @@ CMenuManager::PrintController(void)
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_R3_X)), MENU_Y(Y(TEXT_R3_Y)), TheText.Get("FEC_LB3"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_R3_X)), MENU_Y(Y(TEXT_R3_Y + 13.0f)), TheText.Get("FEC_R3"));
  				break;
@@ -3436,7 +3444,7 @@ index 28c52af..f784412 100644
  				CFont::SetRightJustifyOn(); // X
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_L2_X)), MENU_Y(Y(TEXT_L2_Y)), TheText.Get("FEC_CWL"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_L1_X)), MENU_Y(Y(TEXT_L1_Y)), TheText.Get("FEC_ENV"));
-@@ -7051,7 +7364,7 @@ CMenuManager::PrintController(void)
+@@ -7051,7 +7365,7 @@ CMenuManager::PrintController(void)
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_R3_X)), MENU_Y(Y(TEXT_R3_Y)), TheText.Get("FEC_LB3"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_R3_X)), MENU_Y(Y(TEXT_R3_Y + 13.0f)), TheText.Get("FEC_R3"));
  				break;
@@ -3445,7 +3453,7 @@ index 28c52af..f784412 100644
  				CFont::SetRightJustifyOn(); // X
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_L2_X)), MENU_Y(Y(TEXT_L2_Y)), TheText.Get("FEC_CWL"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_L1_X)), MENU_Y(Y(TEXT_L1_Y)), TheText.Get("FEC_TAR"));
-@@ -7072,13 +7385,34 @@ CMenuManager::PrintController(void)
+@@ -7072,13 +7386,34 @@ CMenuManager::PrintController(void)
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_R3_X)), MENU_Y(Y(TEXT_R3_Y)), TheText.Get("FEC_LB3"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_R3_X)), MENU_Y(Y(TEXT_R3_Y + 13.0f)), TheText.Get("FEC_R3"));
  				break;
@@ -3482,7 +3490,7 @@ index 28c52af..f784412 100644
  				CFont::SetRightJustifyOn(); // X
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_L2_X)), MENU_Y(Y(TEXT_L2_Y)), TheText.Get("FEC_LL"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_L1_X)), MENU_Y(Y(TEXT_L1_Y_VEH)), TheText.Get("FEC_RSC"));
-@@ -7099,7 +7433,7 @@ CMenuManager::PrintController(void)
+@@ -7099,7 +7434,7 @@ CMenuManager::PrintController(void)
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_RSTICK_X)), MENU_Y(Y(TEXT_RSTICK_Y)), TheText.Get("FEC_TUC"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_R3_X)), MENU_Y(Y(TEXT_R3_Y)), TheText.Get("FEC_SM3"));
  				break;
@@ -3491,7 +3499,7 @@ index 28c52af..f784412 100644
  				CFont::SetRightJustifyOn(); // X
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_L2_X)), MENU_Y(Y(TEXT_L2_Y)), TheText.Get("FEC_LL"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_L1_X)), MENU_Y(Y(TEXT_L1_Y_VEH)), TheText.Get("FEC_HOR"));
-@@ -7120,7 +7454,7 @@ CMenuManager::PrintController(void)
+@@ -7120,7 +7455,7 @@ CMenuManager::PrintController(void)
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_RSTICK_X)), MENU_Y(Y(TEXT_RSTICK_Y)), TheText.Get("FEC_TUC"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_R3_X)), MENU_Y(Y(TEXT_R3_Y)), TheText.Get("FEC_SM3"));
  				break;
@@ -3500,7 +3508,7 @@ index 28c52af..f784412 100644
  				CFont::SetRightJustifyOn(); // X
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_L2_X)), MENU_Y(Y(TEXT_L2_Y)), TheText.Get("FEC_LL"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_L1_X)), MENU_Y(Y(TEXT_L1_Y_VEH)), TheText.Get("FEC_EXV"));
-@@ -7141,7 +7475,7 @@ CMenuManager::PrintController(void)
+@@ -7141,7 +7476,7 @@ CMenuManager::PrintController(void)
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_RSTICK_X)), MENU_Y(Y(TEXT_RSTICK_Y)), TheText.Get("FEC_TUC"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_R3_X)), MENU_Y(Y(TEXT_R3_Y)), TheText.Get("FEC_SM3"));
  				break;
@@ -3509,7 +3517,7 @@ index 28c52af..f784412 100644
  				CFont::SetRightJustifyOn(); // X
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_L2_X)), MENU_Y(Y(TEXT_L2_Y)), TheText.Get("FEC_LL"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_L1_X)), MENU_Y(Y(TEXT_L1_Y_VEH)), TheText.Get("FEC_HAB"));
-@@ -7162,6 +7496,26 @@ CMenuManager::PrintController(void)
+@@ -7162,6 +7497,26 @@ CMenuManager::PrintController(void)
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_RSTICK_X)), MENU_Y(Y(TEXT_RSTICK_Y)), TheText.Get("FEC_ACC"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_R3_X)), MENU_Y(Y(TEXT_R3_Y)), TheText.Get("FEC_BRA"));
  				break;
@@ -3536,7 +3544,7 @@ index 28c52af..f784412 100644
  			default:
  				return;
  		}
-@@ -7175,7 +7529,7 @@ CMenuManager::PrintController(void)
+@@ -7175,7 +7530,7 @@ CMenuManager::PrintController(void)
  }
  #else
  void
@@ -3545,7 +3553,7 @@ index 28c52af..f784412 100644
  {
  	// FIX: Originally this function doesn't have StretchX/Y, everything had constant pixel size (due to screen was abandoned early?)
  	//		Also texts and their alignment were very bad, so I tried to make them readable (commented out the original code, and marked the ones I added with X)
-@@ -7206,7 +7560,7 @@ CMenuManager::PrintController(void)
+@@ -7206,7 +7561,7 @@ CMenuManager::PrintController(void)
  
  	if (m_DisplayControllerOnFoot) {
  		switch (CPad::GetPad(0)->Mode) {
@@ -3554,7 +3562,7 @@ index 28c52af..f784412 100644
  				CFont::SetRightJustifyOn(); // X
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(210.0f), MENU_Y(146.0f), TheText.Get("FEC_CWL"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(156.0f), MENU_Y(185.0f), TheText.Get("FEC_LOF"));
-@@ -7227,7 +7581,7 @@ CMenuManager::PrintController(void)
+@@ -7227,7 +7582,7 @@ CMenuManager::PrintController(void)
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(398.0f), MENU_Y(269.0f), TheText.Get("FEC_LB3"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(398.0f), MENU_Y(282.0f), TheText.Get("FEC_R3"));
  				break;
@@ -3563,7 +3571,7 @@ index 28c52af..f784412 100644
  				CFont::SetRightJustifyOn(); // X
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(210.0f), MENU_Y(146.0f), TheText.Get("FEC_CWL"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(156.0f), MENU_Y(185.0f), TheText.Get("FEC_LOF"));
-@@ -7248,7 +7602,7 @@ CMenuManager::PrintController(void)
+@@ -7248,7 +7603,7 @@ CMenuManager::PrintController(void)
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(398.0f), MENU_Y(269.0f), TheText.Get("FEC_LB3"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(398.0f), MENU_Y(282.0f), TheText.Get("FEC_R3"));
  				break;
@@ -3572,7 +3580,7 @@ index 28c52af..f784412 100644
  				CFont::SetRightJustifyOn(); // X
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(210.0f), MENU_Y(146.0f), TheText.Get("FEC_CWL"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(156.0f), MENU_Y(185.0f), TheText.Get("FEC_ENV"));
-@@ -7269,7 +7623,7 @@ CMenuManager::PrintController(void)
+@@ -7269,7 +7624,7 @@ CMenuManager::PrintController(void)
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(398.0f), MENU_Y(269.0f), TheText.Get("FEC_LB3"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(398.0f), MENU_Y(282.0f), TheText.Get("FEC_R3"));
  				break;
@@ -3581,7 +3589,7 @@ index 28c52af..f784412 100644
  				CFont::SetRightJustifyOn(); // X
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(210.0f), MENU_Y(146.0f), TheText.Get("FEC_CWL"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(156.0f), MENU_Y(185.0f), TheText.Get("FEC_TAR"));
-@@ -7295,7 +7649,7 @@ CMenuManager::PrintController(void)
+@@ -7295,7 +7650,7 @@ CMenuManager::PrintController(void)
  		}
  	} else {
  		switch (CPad::GetPad(0)->Mode) {
@@ -3590,7 +3598,7 @@ index 28c52af..f784412 100644
  				CFont::SetRightJustifyOn(); // X
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(210.0f), MENU_Y(146.0f), TheText.Get("FEC_LL"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(156.0f), MENU_Y(185.0f), TheText.Get("FEC_RSC"));
-@@ -7318,7 +7672,7 @@ CMenuManager::PrintController(void)
+@@ -7318,7 +7673,7 @@ CMenuManager::PrintController(void)
  				// FIX: Coordinates of this line is undefined in PC...
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(398.0f), MENU_Y(304.0f), TheText.Get("FEC_SM3"));
  				break;
@@ -3599,7 +3607,7 @@ index 28c52af..f784412 100644
  				CFont::SetRightJustifyOn(); // X
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(210.0f), MENU_Y(146.0f), TheText.Get("FEC_LL"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(156.0f), MENU_Y(185.0f), TheText.Get("FEC_HOR"));
-@@ -7341,7 +7695,7 @@ CMenuManager::PrintController(void)
+@@ -7341,7 +7696,7 @@ CMenuManager::PrintController(void)
  				// FIX: Coordinates of this line is undefined in PC...
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(398.0f), MENU_Y(304.0f), TheText.Get("FEC_SM3"));
  				break;
@@ -3608,7 +3616,7 @@ index 28c52af..f784412 100644
  				CFont::SetRightJustifyOn(); // X
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(210.0f), MENU_Y(146.0f), TheText.Get("FEC_LL"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(156.0f), MENU_Y(185.0f), TheText.Get("FEC_EXV"));
-@@ -7364,7 +7718,7 @@ CMenuManager::PrintController(void)
+@@ -7364,7 +7719,7 @@ CMenuManager::PrintController(void)
  				// FIX: Coordinates of this line is undefined in PC...
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(398.0f), MENU_Y(304.0f), TheText.Get("FEC_SM3"));
  				break;
@@ -3617,7 +3625,7 @@ index 28c52af..f784412 100644
  				CFont::SetRightJustifyOn(); // X
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(210.0f), MENU_Y(146.0f), TheText.Get("FEC_LL"));
  				CFont::PrintString(MENU_X_LEFT_ALIGNED(156.0f), MENU_Y(185.0f), TheText.Get("FEC_HAB"));
-@@ -7398,11 +7752,12 @@ CMenuManager::PrintController(void)
+@@ -7398,11 +7753,12 @@ CMenuManager::PrintController(void)
  
  #ifdef MENU_MAP
  
@@ -3631,6 +3639,14 @@ index 28c52af..f784412 100644
  		fMapCenterX += (x - fMapCenterX) * (1.0f - z2); \
  		fMapCenterY += (y - fMapCenterY) * (1.0f - z2); \
  		\
+@@ -7485,7 +7841,6 @@ CMenuManager::PrintMap(void)
+ 	}
+ 
+ 	CRadar::DrawBlips();
+-	static CVector2D mapCrosshair;
+ 
+ 	if (m_nMenuFadeAlpha != 255 && !m_bShowMouse) {
+ 		mapCrosshair.x = SCREEN_WIDTH / 2;
 @@ -7521,31 +7876,37 @@ CMenuManager::PrintMap(void)
  		fMapCenterX += m_nMousePosX - m_nMouseOldPosX;
  		fMapCenterY += m_nMousePosY - m_nMouseOldPosY;
