@@ -26,6 +26,10 @@ using RaceNChase.Updater;
 class OnlineProbe {
     static int Main(string[] args) {
         try {
+            if (args[2] == "inventory") {
+                Console.WriteLine(UpdateEngine.MatchesInventory(Path.GetFullPath("existing"), args[0]));
+                return 0;
+            }
             if (args[2] == "compare") {
                 Console.WriteLine(UpdateEngine.MatchesRelease(Path.GetFullPath("existing"), args[0]));
                 return 0;
@@ -241,6 +245,53 @@ class OnlineUpdaterTests(unittest.TestCase):
         files = fixture()
         for key in ("re3.exe", "engine/layout.gz"):
             (existing / key).write_bytes(files[key])
+
+    def compact(self):
+        files = fixture()
+        inventory = json.dumps({name: digest(data) for name, data in files.items()}).encode()
+        files["engine/manifest.json"] = inventory
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for name, data in files.items():
+                z.writestr(name, data)
+        data = {PREFIX + ".zip": buf.getvalue(), "Race-n-Chase-Updater.exe": b"updater"}
+        item = release(9, data)
+        item["body"] = "Open Beta\r\nManifest SHA-256: " + digest(inventory) + "\r\n"
+        return item, data, files
+
+    def test_two_downloads_and_local_inventory_check(self):
+        item, data, files = self.compact()
+        self.installed_fixture()
+        for name, payload in files.items():
+            dest = self.root / "existing" / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(payload)
+        def matches():
+            return subprocess.check_output([self.app, digest(files["engine/manifest.json"]), "False", "inventory"],
+                                           cwd=self.root, text=True, creationflags=subprocess.CREATE_NO_WINDOW).strip()
+        self.assertEqual(matches(), "True")
+        (self.root / "existing/re3.exe").write_bytes(b"older")
+        self.assertEqual(matches(), "False")
+        (self.root / "existing/re3.exe").write_bytes(files["re3.exe"])
+        (self.root / "responses").mkdir()
+        (self.root / "responses/901").write_bytes(data[PREFIX + ".zip"])
+        folder = self.root / "download"
+        folder.mkdir()
+        lines = self.probe([item], download=True)
+        self.assertEqual(lines[-2:], ["downloaded", digest(data[PREFIX + ".zip"])])
+        self.assertEqual(json.loads((folder / (PREFIX + ".manifest.json")).read_bytes()),
+                         {k: digest(v) for k, v in files.items()})
+        self.assertFalse((folder / "Race-n-Chase-Updater.exe").exists())
+
+    def test_embedded_inventory_requires_both_digests(self):
+        item, data, _ = self.compact()
+        item["assets"][0].pop("digest")
+        self.probe([item], failure=True)
+        item, data, _ = self.compact()
+        item["body"] = ""
+        self.probe([item], failure=True)
+        item["body"] = "Manifest SHA-256: " + "1" * 64
+        self.download(item, data, failure=True)
 
     def test_download_by_id_then_inspect_the_bundle(self):
         self.installed_fixture()

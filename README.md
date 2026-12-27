@@ -28,7 +28,7 @@ Select **Update** to download and verify the release. Review any warnings before
 
 ### Manual update
 
-Download the matching `.zip`, `.zip.sha256` and `.manifest.json` from the same [release](https://github.com/darkcenturies/race-n-chase/releases). In PowerShell, run `Get-FileHash .\Race-n-Chase-Open-Beta-Win64.zip -Algorithm SHA256` using the actual ZIP name. Compare the result with the published SHA-256. Stop if it differs.
+Download the Windows ZIP from the [release](https://github.com/darkcenturies/race-n-chase/releases). In PowerShell, run `Get-FileHash .\Race-n-Chase-Open-Beta-Win64.zip -Algorithm SHA256` using the actual ZIP name. Compare the result with the published SHA-256. Stop if it differs.
 
 1. Extract the verified ZIP into a new writable folder outside classic GTA III. Leave the old installation intact.
 2. Copy your profile folders from `userfiles` into the new `userfiles`. Keep each save with its matching `.darkel` file if present. Bring over `re3.ini` if present and merge your settings and preset sections into the new `race-n-chase.ini`, keeping new defaults.

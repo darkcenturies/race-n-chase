@@ -315,7 +315,14 @@ def build(pair, base, header, root, output, source_work=None, collection=None, p
     verify_tree(root, player)
     verify_re3_release(root / "re3.exe", player)
     verify_re3_release(root / DATA / "Flac.dll", digest(root / DATA / "Flac.dll"))
+    # The download carries its own per-file inventory. Its digest is published
+    # with the release notes, so update checks need no extra download.
+    inventory = {f.relative_to(root).as_posix(): digest(f) for f in root.rglob("*") if f.is_file()}
+    with (root / DATA / "manifest.json").open("x", encoding="utf-8", newline="\n") as f:
+        json.dump(inventory, f, sort_keys=True, indent=2)
     files = scan_staging(root, player)
+    require(inventory == {k:v for k,v in files.items() if k != DATA + "manifest.json"},
+            "Staging changed after writing the package inventory")
     with ZipFile(output, "x", ZIP_DEFLATED, compresslevel=5) as z:
         for name in sorted(files):
             z.write(root / name, name)

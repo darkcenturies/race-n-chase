@@ -89,6 +89,24 @@ namespace RaceNChase.Updater
             using (var f = File.OpenRead(Local(path))) return Hash(f);
         }
 
+        internal const string Inventory = "engine/manifest.json";
+
+        internal static bool MatchesInventory(string installed, string expected)
+        {
+            string path = Path.Combine(Local(installed), Inventory);
+            return File.Exists(path) && Names.Equals(Digest(path), expected) && MatchesRelease(installed, path);
+        }
+
+        internal static void CompleteInventory(string path, string expected)
+        {
+            Check(Names.Equals(Digest(path), expected), "Incorrect package inventory digest.");
+            var files = Manifest(path);
+            Check(!files.ContainsKey(Inventory), "The package inventory cannot list itself.");
+            files.Add(Inventory, expected);
+            var serializer = new JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024 };
+            File.WriteAllText(path, serializer.Serialize(files));
+        }
+
         internal static bool MatchesRelease(string installed, string manifest)
         {
             string root = Local(installed);

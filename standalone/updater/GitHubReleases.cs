@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
@@ -18,10 +19,11 @@ namespace RaceNChase.Updater
         public string Tag { get; internal set; }
         public string Page { get; internal set; }
         public DateTimeOffset Published { get; internal set; }
-        public long Size { get { return Files[2].size; } }
-        public string Zip { get { return Files[2].name; } }
+        public long Size { get { return Files.Last().size; } }
+        public string Zip { get { return Files.Last().name; } }
         public bool Preview { get; internal set; }
         internal bool Private;
+        internal string ManifestHash;
         internal GitHubReleases.Asset[] Files;
         internal Release() {}
     }
@@ -51,6 +53,7 @@ namespace RaceNChase.Updater
         {
             public bool? draft { get; set; }
             public bool? prerelease { get; set; }
+            public string body { get; set; }
             public string tag_name { get; set; }
             public string published_at { get; set; }
             public Asset[] assets { get; set; }
@@ -88,7 +91,17 @@ namespace RaceNChase.Updater
             string[] names = { zip + ".sha256", Path.ChangeExtension(zip, ".manifest.json"), zip };
             long[] limits = { 2048, Limit, 8L << 30 };
             var files = new List<Asset>();
-            for (int i = 0; i < names.Length; i++)
+            string manifestHash = null;
+            bool embedded = !item.assets.Any(a => a.name != null && a.name.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)
+                && (a.name.EndsWith(".manifest.json", StringComparison.OrdinalIgnoreCase) || a.name.EndsWith(".zip.sha256", StringComparison.OrdinalIgnoreCase)));
+            if (embedded)
+            {
+                var lines = Regex.Matches(item.body ?? "", @"(?im)^Manifest SHA-256: ([0-9a-f]{64})\r?$");
+                if (lines.Count != 1 || !Regex.IsMatch(packages[0].digest ?? "", @"\Asha256:[0-9a-fA-F]{64}\z"))
+                    throw new InvalidDataException("The release needs a manifest hash and GitHub ZIP digest.");
+                manifestHash = lines[0].Groups[1].Value;
+            }
+            for (int i = embedded ? 2 : 0; i < names.Length; i++)
             {
                 var matches = item.assets.Where(a => Names.Equals(a.name, names[i])).ToList();
                 if (matches.Count != 1) throw new InvalidDataException("GitHub release is incomplete. Check " + names[i] + ".");
@@ -98,7 +111,7 @@ namespace RaceNChase.Updater
                     throw new InvalidDataException("The GitHub release has invalid or unfinished assets.");
                 files.Add(asset);
             }
-            return new Release { Tag = item.tag_name, Preview = item.prerelease.Value, Files = files.ToArray(),
+            return new Release { Tag = item.tag_name, Preview = item.prerelease.Value, Files = files.ToArray(), ManifestHash = manifestHash,
                 Published = DateTimeOffset.Parse(item.published_at, CultureInfo.InvariantCulture),
                 Page = "https://github.com/" + Repo + "/releases/tag/" + Uri.EscapeDataString(item.tag_name) };
         }
@@ -241,6 +254,23 @@ namespace RaceNChase.Updater
                     throw new InvalidDataException("The download does not match GitHub's release digest.");
                 if (asset.name == release.Zip)
                 {
+                    if (release.ManifestHash != null)
+                    {
+                        // Only the verified archive may supply the local installer inputs.
+                        string manifest = Path.ChangeExtension(path, ".manifest.json");
+                        using (var zip = ZipFile.OpenRead(path))
+                        {
+                            var entry = zip.GetEntry(UpdateEngine.Inventory);
+                            if (entry == null || entry.Length <= 0 || entry.Length > Limit)
+                                throw new InvalidDataException("Missing or invalid package inventory.");
+                            using (var input = entry.Open())
+                            using (var target = new Output(manifest, entry.Length, delegate {}))
+                                input.CopyTo(target);
+                        }
+                        UpdateEngine.CompleteInventory(manifest, release.ManifestHash);
+                        using (var stream = new FileStream(path + ".sha256", FileMode.CreateNew, FileAccess.Write))
+                        using (var writer = new StreamWriter(stream, Encoding.ASCII)) writer.WriteLine(hash);
+                    }
                     string checksum = File.ReadAllText(path + ".sha256").Trim();
                     if (!Names.Equals(checksum, hash) && !Names.Equals(checksum, hash + "  " + release.Zip))
                         throw new InvalidDataException("The downloaded ZIP does not match the release checksum.");
@@ -257,6 +287,8 @@ namespace RaceNChase.Updater
 
         internal static bool Matches(Release release, string folder, string installed)
         {
+            if (release.ManifestHash != null)
+                return UpdateEngine.MatchesInventory(installed, release.ManifestHash);
             Asset manifest = release.Files[1];
             Transfer(release, new[] { manifest }, folder, delegate {}, (id, output) =>
                 Read(PathFor(id), release.Private, true, body => body.CopyTo(output, 131072)));

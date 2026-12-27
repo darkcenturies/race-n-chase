@@ -124,8 +124,8 @@ Select Open game folder when it finishes.
 
 Manual update
 -------------
-Download the matching .zip, .zip.sha256 and .manifest.json files from
-the same release. In PowerShell, use the actual ZIP name in this command
+Download the Windows ZIP from GitHub Releases. The updater is optional.
+In PowerShell, use the actual ZIP name in this command
 and compare the result with the published SHA-256. Stop if it differs.
 
    Get-FileHash .\Race-n-Chase-Open-Beta-Win64.zip -Algorithm SHA256

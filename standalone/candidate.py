@@ -173,19 +173,12 @@ def candidate(config, output, reserve):
     py = [sys.executable, "-B"]
     with tempfile.TemporaryDirectory(prefix="rnc-", dir=scratch) as temp:
         base = Path(temp)
-        src, release = base / "src", base / "release"
-        subprocess.run([*py, config["private"] / "tools/rnc-packs/compose.py", "harbor", ROOT, src],
-                       check=True, cwd=ROOT)
-        (src / "standalone/.harbor-effects").write_text(str(config["effects"]), encoding="utf-8")
-        collect(config, src, base / "assets")
-        inputs = {k: digest(config[k]) for k in ("effects", "pixel", "zip", "header", "dxvk")}
-        # compose.py exports the framework index plus the separately verified overlay.
-        # Resolve source.py's Git checks against the actual framework checkout.
-        git_dir = subprocess.check_output(["git", "rev-parse", "--absolute-git-dir"], cwd=ROOT, text=True).strip()
-        env = dict(os.environ, GIT_DIR=git_dir, GIT_WORK_TREE=str(ROOT))
+        release = base / "release"
+        collect(config, ROOT, base / "assets")
+        inputs = {k: digest(config[k]) for k in ("pixel", "zip", "header", "dxvk")}
 
         def run(*args):
-            subprocess.run([*py, *args], cwd=src, env=env, check=True)
+            subprocess.run([*py, *args], cwd=ROOT, check=True)
 
         tests = ["test_candidate", "test_standalone", "test_portable_saves", "test_save_overwrite", "test_session_recovery",
                  "test_update_engine", "test_updater_preferences", "test_online_updater", "test_setup"]
@@ -278,5 +271,6 @@ if __name__ == "__main__":
     cli.add_argument("--reserve-gb", type=int, default=100)
     args = cli.parse_args()
     settings = json.loads(args.config.read_text(encoding="utf-8-sig"))
+    settings.pop("effects", None)  # Legacy runner setting for a separate modpack.
     candidate({k: Path(v).resolve(strict=True) for k, v in settings.items()},
               args.output.resolve(), args.reserve_gb)
