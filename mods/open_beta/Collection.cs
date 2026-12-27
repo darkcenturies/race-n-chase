@@ -278,7 +278,7 @@ namespace GtaCollection
                 for (int i = 2; i < args.Length; i++)
                 {
 #if RNC_STANDALONE
-                    if (args[i] == "--prepare-only" && edition.IsClean && !prepareOnly)
+                    if (args[i] == "--prepare-only" && (edition.IsClean || NativeGta2000.IsEdition(edition)) && !prepareOnly)
                     {
                         prepareOnly = true;
                         continue;
@@ -299,7 +299,7 @@ namespace GtaCollection
                     else if (args[i] == "--prepare-only" && edition.ContentPreset == "GTA III Beta" && !prepareOnly)
                         prepareOnly = true;
 #if INTEGRATED_BETA
-                    else if (args[i] == "--verify-beta" && (edition.ContentPreset == "GTA III Beta" || edition.IsClean))
+                    else if (args[i] == "--verify-beta" && (edition.ContentPreset == "GTA III Beta" || edition.IsClean || NativeGta2000.IsEdition(edition)))
                         continue;
 #endif
                     else if (args[i] == "--configure" && !configure)
@@ -327,7 +327,7 @@ namespace GtaCollection
 #if !PORTABLE_BETA
                 // Verify the selected game in parallel with discovering the mod
                 // library. Keep the picker and explicit imports on this thread.
-                var original = (edition.ContentPreset == "GTA III Beta" || (edition.IsClean && edition.Engine == "re3")) && source == null
+                var original = UseOriginalPath(edition) && source == null
                     ? BetaOriginal.CheckSaved() : null;
 #endif
                 var mods = stock ? new List<Mod>() :
@@ -399,11 +399,19 @@ namespace GtaCollection
             }
         }
 
+        static bool UseOriginalPath(Edition edition)
+        {
+#if RNC_STANDALONE
+            if (NativeGta2000.IsEdition(edition)) return true;
+#endif
+            return edition.ContentPreset == "GTA III Beta" || (edition.IsClean && edition.Engine == "re3");
+        }
+
         static bool EnsureOriginal(Edition edition, string engine, string source, string fontSource, bool unattended)
         {
             string destination = BasePath(engine);
 #if !PORTABLE_BETA
-            if (engine == "re3" && (edition.IsClean || edition.ContentPreset == "GTA III Beta") && BetaOriginal.UsePath(source, destination))
+            if (engine == "re3" && UseOriginalPath(edition) && BetaOriginal.UsePath(source, destination))
                 return BetaOriginal.SelectOriginal(source, unattended);
 #endif
             string key;
@@ -608,7 +616,7 @@ namespace GtaCollection
 
         static bool NativeModAsset(string relative)
         {
-            return BaseFile(relative) &&
+            return BaseFile(relative) && !Paths.Equals(relative, "mod.xml") &&
                 !new[] { ".exe", ".dll", ".asi", ".bat", ".cmd", ".ps1", ".lnk" }.Contains(Path.GetExtension(relative), Paths);
         }
 
@@ -788,6 +796,12 @@ namespace GtaCollection
                     var engines = ((string)xml.Attribute("engines") ?? "").Split(' ');
                     if (!engines.Contains(edition.Engine)) continue;
                     string id = (string)xml.Attribute("id") ?? "";
+#if RNC_STANDALONE
+                    // Ignore registrations owned only by the other profiles before
+                    // inspecting their assets or scheduling replacement scans.
+                    if (NativeGta2000.IsEdition(edition) && FirstLaunch.AlphaMods != null &&
+                        !FirstLaunch.AlphaMods.Contains(id)) continue;
+#endif
                     string name = (string)xml.Attribute("name") ?? "";
 #if PORTABLE_BETA
                     if (!edition.IsClean && ((id == StoryLoading.Id && !edition.IsBetaStory) ||
@@ -913,6 +927,12 @@ namespace GtaCollection
             }
             catch (AggregateException error) { throw error.GetBaseException(); }
             mods.RemoveAll(m => FirstLaunch.MissingPlugins.Contains(m.Id));
+            if (NativeGta2000.IsEdition(edition) && FirstLaunch.AlphaMods != null)
+            {
+                mods.RemoveAll(m => !FirstLaunch.AlphaMods.Contains(m.Id));
+                var missing = FirstLaunch.AlphaMods.Except(mods.Select(m => m.Id)).Except(FirstLaunch.MissingPlugins);
+                if (missing.Any()) throw new InvalidDataException("Missing Open Alpha mods: " + String.Join(", ", missing));
+            }
 #endif
             if (mods.Any(m => m.PackId != null && mods.Any(other => other.Id == m.PackId ||
                 (other.PackId == m.PackId && (other.PackName != m.PackName || other.Scope != m.Scope)))))
@@ -1230,6 +1250,13 @@ namespace GtaCollection
                 // Classic keeps empty defaults.
                 return firstLaunch;
             }
+#if RNC_STANDALONE
+            if (NativeGta2000.IsEdition(edition) && FirstLaunch.AlphaDefaults != null)
+            {
+                firstLaunch.Mods.UnionWith(available.Where(m => FirstLaunch.AlphaDefaults.Contains(m.Id)).Select(m => m.Id));
+                return firstLaunch;
+            }
+#endif
             EnableNewDropIns(firstLaunch, home.Where(m => m.Scope == edition.Name), new string[0]);
             var defaultMod = available.SingleOrDefault(item => item.Id == edition.DefaultMod);
             if (defaultMod != null)
@@ -1454,6 +1481,14 @@ namespace GtaCollection
             bool nativeGta2000 = gta2000Campaign != null;
             bool retailGta2000Story = nativeGta2000 && available.Any(mod => mod.Id == NativeGta2000.Story) &&
                 !active.Contains(NativeGta2000.Story);
+#if RNC_STANDALONE
+            if (NativeGta2000.IsEdition(edition))
+            {
+                if (!configure && !nativeGta2000)
+                    throw new InvalidDataException("Open Alpha requires its world and dependencies.");
+                retailGta2000Story = nativeGta2000;
+            }
+#endif
             if (retailGta2000Story) variant += "-retail-story";
             if (components && active.Contains("forever-campaign"))
                 foreach (var mode in new[] { "tommy", "claude", "duo" })
@@ -1494,7 +1529,7 @@ namespace GtaCollection
             // Mod Loader scans a top-level folder recursively. Including an
             // internal category for one saved choice would also install every
             // disabled sibling. Compose only the winners for file-bearing lists.
-            if (edition.IsClean && ClassicNeedsMount(enabled)) needsMount = true;
+            if (NativeGta2000.IsEdition(edition) || (edition.IsClean && ClassicNeedsMount(enabled))) needsMount = true;
 #endif
             bool direct = needsMount && !configure && !stock &&
                 BetaMount.Supported(Root, edition.Engine);
@@ -1517,6 +1552,7 @@ namespace GtaCollection
                 throw new InvalidOperationException("Preparing a Beta requires the streaming plugin and a normal profile.");
             if (direct) scratch = Path.Combine(Root, ".cache", "Beta", edition.IsBetaStory && !delivery ? "Story" : "Demo");
 #if RNC_STANDALONE
+            if (direct && NativeGta2000.IsEdition(edition)) scratch = Path.Combine(Root, ".cache", "Alpha");
             if (direct && edition.IsClean) scratch = Path.Combine(Root, ".cache", "Classic");
             if (!direct) scratch = Root;
 #endif
@@ -1837,6 +1873,10 @@ namespace GtaCollection
                 if (retailGta2000Story)
                 {
                     NativeGta2000.SelectRetailStory(baseline, gta2000Campaign, files);
+#if RNC_STANDALONE
+                    // Both lookups follow the shared Early Weather switch.
+                    files[@"modloader\valkyrie-base\shared\data\timecyc.dat"] = files[@"data\timecyc.dat"];
+#endif
                     reusedImages.Remove(@"anim\cuts.img");
                     reusedDirectories.Remove(@"anim\cuts.dir");
                 }
@@ -1865,9 +1905,10 @@ namespace GtaCollection
 #endif
                 string sessionSaves = Path.Combine(scratch, "userfiles");
 #if RNC_STANDALONE
-                sessionSaves = Path.Combine(package, "userfiles", stock || edition.IsClean ? "classic" :
+                sessionSaves = Path.Combine(package, "userfiles", NativeGta2000.IsEdition(edition) ? "alpha" :
+                    stock || edition.IsClean ? "classic" :
                     delivery ? "demo" : "story");
-                FirstLaunch.MigrateSaves(sessionSaves, saves, Root);
+                if (!NativeGta2000.IsEdition(edition)) FirstLaunch.MigrateSaves(sessionSaves, saves, Root);
                 saves = sessionSaves;
                 if (edition.IsClean && Path.GetFileName(sessionSaves) == "classic" && !configure && !DirectBeta.Verify &&
                     !ModPresets.ConfirmSaves(sessionSaves, enabled,
