@@ -3,7 +3,7 @@
 Each section covers one [Open Beta release](https://github.com/darkcenturies/race-n-chase/releases).
 Compatible updates use [revision numbers](docs/PATCHES.md#release-numbers).
 
-## 1.0-R2 — Unreleased
+## [1.0-R2](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.0-R2) — 2026-12-27
 
 ### Open Beta
 
