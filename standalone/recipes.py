@@ -1,6 +1,8 @@
 """Lossless derived-asset recipes for the paired private Beta export."""
 from collections import defaultdict
 import gzip
+import io
+import wave
 import hashlib
 from pathlib import Path
 import struct
@@ -58,6 +60,8 @@ class Recipes:
         self.xml = ET.Element("assets")
         self.sources, self.chunks, self.models = {}, {}, {}
         self.literal = bytearray()
+        self.pool = bytearray()
+        self.offsets = {}
         self.audio = {}
         self.delivered = {}
         self.counts = defaultdict(int)
@@ -205,7 +209,58 @@ class Recipes:
         self.xml.append(target)
         return True
 
-    def write(self, folder):
+    def publish(self, node, dest, save):
+        """Install full loose assets locally. Share identical import blocks across mods."""
+        if dest.startswith("modloader/") and Path(dest).suffix.lower() in {
+                ".txd", ".dff", ".cfg", ".ifp", ".scm", ".gxt"} and self.literal:
+            node.set("install", dest)
+        if dest.lower().endswith("/sfx.raw"):
+            self.samples(node, dest, save)
+        for block in node.findall("literal"):
+            start, size = int(block.get("start")), int(block.get("size"))
+            data = self.literal[start:start + size]
+            key = digest(data)
+            if key not in self.offsets:
+                self.offsets[key] = len(self.pool)
+                self.pool.extend(data)
+            block.set("start", str(self.offsets[key]))
+        self.literal.clear()
+
+    def samples(self, node, dest, save):
+        """Ship changed PCM slots as ordinary mono WAVs, including consecutive edits."""
+        index = self.archive.read(node.get("path")[:-3] + "SDT")
+        slots = {off: (i, length, rate) for i, (off, length, rate, _, _) in
+                 enumerate(struct.iter_unpack("<5I", index)) if length}
+        parts, pos = list(node), 0
+        del node[:]
+        for part in parts:
+            size = int(part.get("size"))
+            if part.tag != "literal":
+                node.append(part)
+                pos += size
+                continue
+            start = int(part.get("start"))
+            while size:
+                slot, length, rate = slots[pos]
+                if length > size or length % 2:
+                    raise ValueError("Invalid sound bank entry")
+                stream = io.BytesIO()
+                with wave.open(stream, "wb") as wav:
+                    wav.setparams((1, 2, rate, 0, "NONE", "not compressed"))
+                    wav.writeframes(self.literal[start:start + length])
+                data = stream.getvalue()
+                path = dest[:-7] + f"sfx/{slot:04}.wav"
+                save(path, data)
+                ET.SubElement(node, "sample", path=path, sha=digest(data),
+                              start=str(len(data) - length), size=str(length))
+                size -= length
+                start += length
+                pos += length
+
+    def write(self, folder, save):
+        if self.pool:
+            save("engine/import.bin", self.pool)
+            ET.SubElement(self.xml, "library", path="engine/import.bin", sha=digest(self.pool))
         required = {"models/gta3.img", "models/gta3.dir", "data/main.scm"}
         for k in sorted(required | {c.get("source") for c in self.xml.iter("copy")}):
             ET.SubElement(self.xml, "source", path=k, sha=digest(self.source(k)))

@@ -102,7 +102,7 @@ namespace GtaCollection
             }
         }
 
-        static void Mount(FileInfo source, FileInfo target, string expected)
+        internal static void Mount(FileInfo source, FileInfo target, string expected)
         {
             bool binary = ProgramFile(source.Name);
             if (binary && (expected == null || Hash(source.FullName) != expected))
@@ -143,7 +143,7 @@ namespace GtaCollection
             foreach (XElement item in map.Elements("metadata"))
             {
                 string path = (string)item.Attribute("path");
-                if (!new[] { "mod.xml", "collection-pack.xml", "bundled-mods.xml", "original-files.xml" }
+                if (!new[] { "mod.xml", "collection-pack.xml", "bundled-mods.xml", "original-files.xml", "story.scmpatch" }
                     .Contains(Path.GetFileName(path))) throw new InvalidDataException("Invalid registration " + path);
                 var target = cacheFiles.Resolve(path);
                 string expected = (string)item.Attribute("sha");
@@ -496,10 +496,10 @@ namespace GtaCollection
 #endif
 
                     XElement map;
-                    using (var stream = File.OpenRead(BetaAssets.CheckedPath(Root, "modloader/.data/layout.gz")))
+                    using (var stream = File.OpenRead(BetaAssets.CheckedPath(Root, "engine/layout.gz")))
                     using (var inflater = new GZipStream(stream, CompressionMode.Decompress))
                         map = XElement.Load(inflater);
-                    if (Hash(BetaAssets.CheckedPath(Root, "modloader/.data/Flac.dll")) != (string)map.Attribute("decoder"))
+                    if (Hash(BetaAssets.CheckedPath(Root, "engine/Flac.dll")) != (string)map.Attribute("decoder"))
                         throw new InvalidDataException("The audio decoder does not match this build.");
                     SetupGuard.CheckEngine(engine, (string)map.Attribute("player"), Hash);
                     if (!session && !test && !install) RefreshIcons(cache);

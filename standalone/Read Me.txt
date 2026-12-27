@@ -49,10 +49,13 @@ Put each compatible mod in its own new folder under modloader, for example
 modloader\My Cars. Keep it separate from the bundled folders. Enable it
 under Options > Mod Loader > Modifications.
 
-Some bundled files end in .patch. They contain changes to existing assets.
-Race'n'Chase combines them with your original game files in a separate
-cache. Leave them and modloader\.data in place. You don't need to make
-patches for your own loose files.
+First launch builds the remaining loose assets in their mod folders from
+your original GTA III data and the shared import library in engine. The
+sound packs contain WAV samples. The game assembles the sound banks and
+decodes radio audio in its cache. Leave the engine folder intact.
+
+To override bundled files, use a separate mod folder with higher priority.
+The updater keeps your custom folders separate from bundled content.
 
 Mod presets
 -----------
@@ -134,7 +137,7 @@ and compare the result with the published SHA-256. Stop if it differs.
    present. Merge settings and presets into the new race-n-chase.ini,
    keeping new defaults.
 3. Copy individual custom mod folders into modloader. Keep the new bundled
-   files and the hidden .data folder. Check compatibility before reinstalling
+   files and the engine folder. Check compatibility before reinstalling
    scripts and plugins.
 
 Launch re3.exe in the new folder and check your profiles. If missions or

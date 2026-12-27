@@ -73,8 +73,8 @@ class SetupTests(unittest.TestCase):
                             "$ErrorActionPreference='Stop'; New-Item -ItemType Junction -Path linked "
                             "-Target (Resolve-Path ../retail).Path | Out-Null"], cwd=root, check=True)
             recipe = '<assets><source path="data/main.scm" sha="' + digest(source / "data/main.scm") + '"/></assets>'
-            (root / "modloader/.data").mkdir(parents=True)
-            (root / "modloader/.data/recipes.gz").write_bytes(gzip.compress(recipe.encode()))
+            (root / "engine").mkdir(parents=True)
+            (root / "engine/recipes.gz").write_bytes(gzip.compress(recipe.encode()))
             probe = root / "StageTest.cs"
             probe.write_text(r"""
 using System;
@@ -265,9 +265,10 @@ class ProfileProbe {
             retail.mkdir()
             (retail / "fixture.dat").write_bytes(b"fixture")
             mods = root / "modloader"
-            (mods / ".data").mkdir(parents=True)
-            (mods / ".data/Beta-defaults.ini").write_bytes(preset((SOURCE.parent / "profiles/Beta.ini").read_bytes()))
-            decoder = mods / ".data/Flac.dll"
+            mods.mkdir()
+            (root / "engine").mkdir(parents=True)
+            (root / "engine/Beta-defaults.ini").write_bytes(preset((SOURCE.parent / "profiles/Beta.ini").read_bytes()))
+            decoder = root / "engine/Flac.dll"
             decoder.write_bytes(b"inert")
             asi = root / "modloader.asi"
             asi.write_bytes(b"inert")
@@ -275,7 +276,7 @@ class ProfileProbe {
                       f'<file path="runtime/re3/modloader.asi" src="modloader.asi" sha="{digest(asi)}"/></layout>')
             recipe = f'<assets><source path="fixture.dat" sha="{digest(retail / "fixture.dat")}"/></assets>'
             for name, value in (("layout.gz", layout), ("recipes.gz", recipe)):
-                (mods / ".data" / name).write_bytes(gzip.compress(value.encode()))
+                (root / "engine" / name).write_bytes(gzip.compress(value.encode()))
             shell = """$ErrorActionPreference='Stop'
 $shell = New-Object -ComObject Shell.Application
 $dir = $shell.Namespace((Get-Location).Path)

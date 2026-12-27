@@ -73,15 +73,15 @@ def fixture():
         "re3.exe": b"synthetic new engine", "re3.pdb": b"symbols",
         "race-n-chase.ini": b"; New header\n[Game]\nDataPath=\nSkipStartupVideos=1\n[Features]\nNewOption=1\n",
         "OpenAL32.dll": b"audio", "libmpg123-0.dll": b"decoder", "modloader.asi": b"loader",
-        "modloader/.data/Flac.dll": b"test flac", "modloader/.data/recipes.gz": xml(ET.Element("assets")),
-        "modloader/.data/Beta-defaults.ini": b"; new defaults", "cleo_redux64.asi": b"runtime",
+        "engine/Flac.dll": b"test flac", "engine/recipes.gz": xml(ET.Element("assets")),
+        "engine/Beta-defaults.ini": b"; new defaults", "cleo_redux64.asi": b"runtime",
         "bass64.dll": b"library", "cleo/tsconfig.json": b"{}", "GTA III Beta.lnk": shortcut("--story"),
         "Demo.lnk": shortcut("--demo"), "modloader/City/Building.dff": b"repacked",
         "modloader/Lighting/New.asi": b"new optional plugin",
         "modloader/Vehicle Dynamics/VehicleDynamics.asi": b"vehicle provider",
     }
     layout = ET.Element("layout", player=digest(files["re3.exe"]), symbols=digest(files["re3.pdb"]),
-                        decoder=digest(files["modloader/.data/Flac.dll"]))
+                        decoder=digest(files["engine/Flac.dll"]))
     ET.SubElement(layout, "mod", name="City")
     ET.SubElement(layout, "file", path="modloader/Beta/Building.dff", src="modloader/City/Building.dff",
                   sha=digest(files["modloader/City/Building.dff"]))
@@ -92,7 +92,7 @@ def fixture():
     registration = b'<mod id="lighting" />'
     ET.SubElement(layout, "metadata", path="modloader/Beta/Lighting/mod.xml",
                   sha=digest(registration)).text = base64.b64encode(registration).decode()
-    files["modloader/.data/layout.gz"] = xml(layout)
+    files["engine/layout.gz"] = xml(layout)
     return files
 
 
@@ -203,16 +203,16 @@ class UpdateEngineTests(unittest.TestCase):
                 self.probe(failure="different releases")
 
     def test_refuses_test_target_even_with_matching_hashes(self):
-        layout = ET.fromstring(gzip.decompress(self.files["modloader/.data/layout.gz"]))
+        layout = ET.fromstring(gzip.decompress(self.files["engine/layout.gz"]))
         layout.set("target", "qa")
-        self.files["modloader/.data/layout.gz"] = xml(layout)
+        self.files["engine/layout.gz"] = xml(layout)
         self.pack()
         self.probe(failure="not a player build")
 
     def test_pre_redux_package(self):
-        layout = ET.fromstring(gzip.decompress(self.files["modloader/.data/layout.gz"]))
+        layout = ET.fromstring(gzip.decompress(self.files["engine/layout.gz"]))
         del layout.attrib["symbols"]
-        self.files["modloader/.data/layout.gz"] = xml(layout)
+        self.files["engine/layout.gz"] = xml(layout)
         for key in ("cleo_redux64.asi", "re3.pdb", "bass64.dll", "cleo/tsconfig.json"):
             del self.files[key]
         self.files["GTA III Beta Demo.lnk"] = self.files.pop("Demo.lnk")
@@ -229,13 +229,13 @@ class UpdateEngineTests(unittest.TestCase):
         self.files[notes] = b"Instructions"
         self.pack()
         self.probe(failure="Missing mod implementation")
-        layout = ET.fromstring(gzip.decompress(self.files["modloader/.data/layout.gz"]))
+        layout = ET.fromstring(gzip.decompress(self.files["engine/layout.gz"]))
         registration = (b'<mod schema="1" id="harbor-player-motion" name="Player Motion" engines="re3" '
                         b'category="Gameplay" feature="harbor-player-motion" defaultEnabled="false" />')
         ET.SubElement(layout, "metadata", path=target + "mod.xml",
                       sha=digest(registration)).text = base64.b64encode(registration).decode()
         ET.SubElement(layout, "file", path=target + "Read Me.txt", src=notes, sha=digest(self.files[notes]))
-        self.files["modloader/.data/layout.gz"] = xml(layout)
+        self.files["engine/layout.gz"] = xml(layout)
         self.files[library] = b"replacement"
         self.pack()
         self.probe(failure="must be supplied by the player")
@@ -248,7 +248,9 @@ class UpdateEngineTests(unittest.TestCase):
         for name, data, message in (
             ("modloader/Lighting/mod.XML", b"<mod />", "obsolete loose XML"),
             ("modloader/Empty/mod.xml", b"<mod />", "obsolete loose XML"),
-            ("modloader/.data/packs/Legacy.xml", b"<pack />", "obsolete loose XML"),
+            ("modloader/City/test.txd.patch", b"bytes", "Obsolete release file"),
+            ("modloader/.data/config.ini", b"legacy", "Obsolete release file"),
+            ("engine/packs/Legacy.xml", b"<pack />", "obsolete loose XML"),
             ("modloader/Empty/Read Me.txt", b"notes", "Missing mod implementation"),
             ("modloader/Empty/settings.ini", b"enabled=1", "Missing mod implementation"),
             ("modloader/Empty/sub/config.cfg", b"enabled=1", "Missing mod implementation"),
@@ -262,8 +264,26 @@ class UpdateEngineTests(unittest.TestCase):
                 self.probe(failure=message)
                 self.assertFalse(self.new.exists())
 
+    def test_import_library_and_audio_are_verified(self):
+        recipes = ET.Element("assets")
+        asset = ET.SubElement(recipes, "file", path="modloader/shared/Sound/audio/sfx.RAW")
+        ET.SubElement(asset, "literal", start="0", size="5")
+        self.files["engine/recipes.gz"] = xml(recipes)
+        self.pack()
+        self.probe(failure="Missing engine import data")
+        for parent, kind, key in ((recipes, "library", "engine/import.bin"),
+                                  (asset, "sample", "modloader/Sound/0001.wav")):
+            ET.SubElement(parent, kind, path=key, sha=digest(b"bytes"))
+            self.files["engine/recipes.gz"] = xml(recipes)
+            self.files[key] = b"wrong"
+            self.pack()
+            self.probe(failure="different releases")
+            self.files[key] = b"bytes"
+        self.pack()
+        self.probe()
+
     def test_layout_requires_registered_providers_and_declared_groups(self):
-        key = "modloader/.data/layout.gz"
+        key = "engine/layout.gz"
         for case, message in (
             ("absent", "different releases"), ("empty", "Unregistered or empty"),
             ("unregistered", "Unregistered or empty"), ("no native", "missing bundled native"),
@@ -300,7 +320,7 @@ class UpdateEngineTests(unittest.TestCase):
                 self.probe(failure=message)
 
     def test_mounted_providers_and_native_game_tables(self):
-        key = "modloader/.data/layout.gz"
+        key = "engine/layout.gz"
         layout = ET.fromstring(gzip.decompress(self.files[key]))
         for folder, leaf, target in (
             ("PixelGFX", "PixelGFX.asi", "native/PixelGFX.val"),

@@ -224,7 +224,7 @@ def candidate(config, output, reserve):
                 require(z.testzip() is None, "Archive CRC failure")
                 z.extractall(extracted)
             require(all(digest(extracted / k) == v for k, v in manifest.items()), "Extraction mismatch")
-            layout = ET.fromstring(gzip.decompress((extracted / "modloader/.data/layout.gz").read_bytes()))
+            layout = ET.fromstring(gzip.decompress((extracted / "engine/layout.gz").read_bytes()))
             require(layout.get("target") == target and layout.get("player") == manifest["re3.exe"],
                     "Extracted target mismatch")
             return extracted, packages, manifest, compiled, dependencies

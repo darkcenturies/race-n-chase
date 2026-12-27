@@ -196,7 +196,7 @@ namespace GtaCollection
             if (lines.Any(l => l.Trim().Equals("[OpenBeta.Beta.IncludeMods]", StringComparison.OrdinalIgnoreCase))) return;
             if (lines.Any(l => l.TrimStart().StartsWith("[OpenBeta.Beta.", StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidDataException("Missing [OpenBeta.Beta.IncludeMods] in " + FileName);
-            string source = BetaAssets.CheckedPath(root, "modloader/.data/Beta-defaults.ini");
+            string source = BetaAssets.CheckedPath(root, "engine/Beta-defaults.ini");
             if (File.Exists(legacy))
             {
                 string hash = FirstLaunch.Hash(legacy);

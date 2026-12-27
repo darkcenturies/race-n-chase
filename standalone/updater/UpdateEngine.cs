@@ -33,8 +33,13 @@ namespace RaceNChase.Updater
     {
         const string Control = "race-n-chase.ini";
         const string Dynamics = "modloader/Vehicle Dynamics/VehicleDynamics.ini";
-        const string Layout = "modloader/.data/layout.gz";
-        const string Recipes = "modloader/.data/recipes.gz";
+        const string Layout = "engine/layout.gz";
+        static string InstalledLayout(string root)
+        {
+            string path = Path.Combine(root, Layout);
+            return Local(File.Exists(path) ? path : Path.Combine(root, "modloader/.data/layout.gz"));
+        }
+        const string Recipes = "engine/recipes.gz";
         const string Held = "7c11b4f279aeba6b7aa6d2ade5625a04d90ac3bb6322f37087cf8008892d65ca";
         static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
@@ -168,6 +173,9 @@ namespace RaceNChase.Updater
                 Check(!items.ContainsKey(name), "Duplicate manifest entry: " + name);
                 Check(!name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase),
                     "This release contains obsolete loose XML files. Choose a newer Open Beta release.");
+                Check(!name.StartsWith("modloader/.data/", StringComparison.OrdinalIgnoreCase) &&
+                    !name.EndsWith(".patch", StringComparison.OrdinalIgnoreCase) &&
+                    !name.EndsWith(".scmpatch", StringComparison.OrdinalIgnoreCase), "Obsolete release file: " + name);
                 items.Add(name, m.Groups[2].Value.ToLowerInvariant());
             }
             return items;
@@ -265,7 +273,7 @@ namespace RaceNChase.Updater
             Check(map.Attribute("target") == null || (string)map.Attribute("target") == "player",
                 "This package is not a player build.");
             match("re3.exe", (string)map.Attribute("player"));
-            match("modloader/.data/Flac.dll", (string)map.Attribute("decoder"));
+            match("engine/Flac.dll", (string)map.Attribute("decoder"));
             if (map.Attribute("symbols") != null || files.ContainsKey("re3.pdb") || files.ContainsKey("cleo_redux64.asi"))
             {
                 match("re3.pdb", (string)map.Attribute("symbols"));
@@ -300,7 +308,7 @@ namespace RaceNChase.Updater
                 else if (kind == "metadata")
                 {
                     Check(registrations.Add(path) && new[] { "mod.xml", "collection-pack.xml",
-                        "bundled-mods.xml", "original-files.xml" }.Contains(Path.GetFileName(path), Names),
+                        "bundled-mods.xml", "original-files.xml", "story.scmpatch" }.Contains(Path.GetFileName(path), Names),
                         "Invalid embedded mod registration: " + path);
                     using (var bytes = new MemoryStream(Convert.FromBase64String(row.Value)))
                         Check(bytes.Length > 0 && Names.Equals(Hash(bytes), digest), "Invalid embedded mod registration.");
@@ -309,12 +317,16 @@ namespace RaceNChase.Updater
             }
             Check(nativeIds.Count > 0, "This release is missing bundled native mod providers.");
             VerifyModFolders(map, files, providers);
+            Check(!recipes.Descendants("patch").Any(), "Obsolete asset recipe.");
+            if (recipes.Descendants("literal").Any())
+                Check(recipes.Elements("library").Count() == 1 &&
+                    (string)recipes.Element("library").Attribute("path") == "engine/import.bin", "Missing engine import data.");
             foreach (var row in recipes.Descendants())
             {
                 var path = (string)row.Attribute("path");
                 if (path != null) Relative(path);
                 if (row.Attribute("source") != null) Relative((string)row.Attribute("source"));
-                if (row.Name == "flac" || row.Name == "patch") match(path, (string)row.Attribute("sha"));
+                if (row.Name == "flac" || row.Name == "sample" || row.Name == "library") match(path, (string)row.Attribute("sha"));
             }
         }
 
@@ -355,7 +367,7 @@ namespace RaceNChase.Updater
         }
 
         static readonly string[] Required = { "re3.exe", Control, "modloader.asi", "OpenAL32.dll",
-            "libmpg123-0.dll", Layout, Recipes, "modloader/.data/Flac.dll", "modloader/.data/Beta-defaults.ini",
+            "libmpg123-0.dll", Layout, Recipes, "engine/Flac.dll", "engine/Beta-defaults.ini",
             "GTA III Beta.lnk" };
 
         static XElement Package(Plan plan, string stage, Action<string,int> progress,
@@ -392,7 +404,7 @@ namespace RaceNChase.Updater
                             ((e.ExternalAttributes >> 16) & 0xF000) != 0xA000, "Linked ZIP entries are unsupported.");
                         Check(e.Length >= 0 && e.Length <= 2L << 30 && (bytes += e.Length) <= 16L << 30, "Package is too large.");
                         if (key.Contains("/"))
-                            Check(key.StartsWith("modloader/") || key.StartsWith("cleo/"), "Unrecognized package folder: " + key);
+                            Check(key.StartsWith("modloader/") || key.StartsWith("engine/") || key.StartsWith("cleo/"), "Unrecognized package folder: " + key);
                         else Check(Required.Contains(key, Names) || new [] { "re3.pdb", "cleo_redux64.asi",
                             "bass64.dll", "credits.txt", "Read Me.txt", "Demo.lnk", "GTA III Beta Demo.lnk",
                             "GTA III Forever.lnk", "Race'n'Chase.lnk" }.Contains(key, Names),
@@ -523,7 +535,7 @@ namespace RaceNChase.Updater
             progress("Checking your existing installation", 0);
             var plan = new Plan { Source = Local(installed), Zip = Local(zip) };
             Idle(plan.Source);
-            string oldMap = Local(Path.Combine(plan.Source, Layout));
+            string oldMap = InstalledLayout(plan.Source);
             plan.LayoutHash = Digest(oldMap);
             plan.CurrentPlayerHash = Digest(Path.Combine(plan.Source, "re3.exe"));
             XElement before;
@@ -617,7 +629,7 @@ exit 0";
         {
             Idle(plan.Source);
             Check(Digest(Path.Combine(plan.Source, "re3.exe")) == plan.CurrentPlayerHash &&
-                Digest(Path.Combine(plan.Source, Layout)) == plan.LayoutHash,
+                Digest(InstalledLayout(plan.Source)) == plan.LayoutHash,
                 "The installation changed. Review it again.");
             Check(plan.UserFiles.SetEquals(Paths(plan.Source, "userfiles", true)),
                 "The list of saved games or user files changed. Review it again.");

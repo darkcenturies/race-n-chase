@@ -170,7 +170,7 @@ class Probe {
         File.Copy(Path.Combine(content, @"runtime\bundled-mods.xml"), Path.Combine(root, @"runtime\bundled-mods.xml"));
         string ini = Path.Combine(root, @"profiles\Beta.ini");
         string source = Path.Combine(content, @"profiles\Beta.ini");
-        if(!File.Exists(source))source=Path.Combine(content,@"..\modloader\.data\Beta-defaults.ini");
+        if(!File.Exists(source))source=Path.Combine(content,@"..\engine\Beta-defaults.ini");
         File.Copy(source, ini);
         var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (string folder in new[]{"data","text","anim","models","audio","txd"})

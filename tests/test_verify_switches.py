@@ -12,7 +12,7 @@ class LiveSwitchTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
         self.ini = self.root / "race-n-chase.ini"
-        shipped = self.root / "modloader/.data/Beta-defaults.ini"
+        shipped = self.root / "engine/Beta-defaults.ini"
         shipped.parent.mkdir(parents=True)
         self.keys = [f"row{i}" for i in range(53)]
         self.members = dict(zip(self.keys, self.keys))

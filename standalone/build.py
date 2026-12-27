@@ -35,7 +35,7 @@ LAUNCH = {
     "Demo.lnk": "--demo",
     "GTA III Beta.lnk": "--story",
 }
-DATA = "modloader/.data/"
+DATA = "engine/"
 
 
 def layout():
@@ -61,7 +61,7 @@ def destination(name, routes):
     if name.startswith("runtime/"):
         relative = name.removeprefix("runtime/").removeprefix("re3/")
         if relative.startswith("modloader/.data/"):
-            return relative
+            return DATA + relative.removeprefix("modloader/.data/")
         if relative.startswith("modloader/"):
             return DATA + "defaults/" + Path(relative).name
         if relative.endswith((".dll", ".exe", ".asi")):
@@ -79,7 +79,7 @@ def destination(name, routes):
 
 
 def _registration(node, data):
-    """Keep declarations in layout.gz. Mission bytes belong to their own mods."""
+    """Keep declarations and validated mission operations in the engine layout."""
     source, target = node.get("src"), node.get("path")
     require(sha(data) == node.get("sha"), "Modified registration " + source)
     if target.endswith("/story.xml"):
@@ -94,16 +94,17 @@ def _registration(node, data):
             payload.extend(struct.pack("<II", int(block.get("offset")), len(raw)))
             payload.extend(expected)
             payload.extend(raw)
-        node.set("src", source[:-4] + ".scmpatch")
+        node.tag = "metadata"
+        del node.attrib["src"]
+        node.text = base64.b64encode(payload).decode("ascii")
         node.set("path", target[:-4] + ".scmpatch")
         node.set("sha", sha(payload))
-        return payload
+        return
     require(Path(target).name in {"mod.xml", "collection-pack.xml", "bundled-mods.xml", "original-files.xml"},
             "Unclassified XML input " + source)
     node.tag = "metadata"
     del node.attrib["src"]
     node.text = base64.b64encode(data).decode("ascii")
-    return None
 
 
 def embed_registrations(root, manifest):
@@ -115,10 +116,7 @@ def embed_registrations(root, manifest):
             continue
         path = (root / node.get("src")).resolve()
         require(path.is_relative_to(root), "Registration outside package")
-        payload = _registration(node, path.read_bytes())
-        if payload is not None:
-            with path.with_suffix(".scmpatch").open("xb") as stream:
-                stream.write(payload)
+        _registration(node, path.read_bytes())
         converted.append(path)
     return converted
 
@@ -158,11 +156,7 @@ def stage(archive, base, root, work, compiled, player, extra, *, qa=False):
             data = archive.read(name)
         if not name.endswith((".exe", ".dll", ".asi", ".ini", ".xml")) and recipes.encode(name, name, data):
             node = recipes.xml[-1]
-            if recipes.literal:
-                patch = bytes(recipes.literal)
-                save(dest + ".patch", patch)
-                ET.SubElement(node, "patch", path=dest + ".patch", sha=sha(patch))
-                recipes.literal.clear()
+            recipes.publish(node, dest, save)
             for track in node.iter("flac"):
                 audio = recipes.audio.pop(track.get("path"))
                 track.set("path", dest[:-3] + "flac")
@@ -171,10 +165,8 @@ def stage(archive, base, root, work, compiled, player, extra, *, qa=False):
         if name != HOST:  # Never copy the running executable into the user cache.
             node = ET.SubElement(manifest, "file", path=name, src=dest, sha=sha(data))
             if dest.lower().endswith(".xml"):
-                data = _registration(node, data)
-                if data is None:
-                    continue
-                dest = node.get("src")
+                _registration(node, data)
+                continue
         save(dest, data)
     for group in GROUPS:
         ET.SubElement(manifest, "mod", name=group.split(" / ")[-1])
@@ -187,7 +179,7 @@ def stage(archive, base, root, work, compiled, player, extra, *, qa=False):
     save(DATA + "Beta-defaults.ini", additions.preset(compiled[PRESET].read_bytes()))
     save("Read Me.txt", (SOURCE / "Read Me.txt").read_bytes())
     save("race-n-chase.ini", (SOURCE / "race-n-chase.ini").read_bytes())
-    recipes.write(work)
+    recipes.write(work, save)
     (work / "layout.gz").write_bytes(gzip.compress(ET.tostring(manifest, encoding="utf-8"), mtime=0))
     print(len(recipes.xml.findall("file")), "reconstructed files", dict(recipes.counts), flush=True)
 
@@ -227,12 +219,12 @@ def write_links(root):
 def verify_tree(root, player):
     check_player_hold(player)
     require({p.name for p in root.iterdir()} == set(LAUNCH) | {
-                "Read Me.txt", "credits.txt", "re3.exe", "modloader", "modloader.asi",
+                "Read Me.txt", "credits.txt", "re3.exe", "engine", "modloader", "modloader.asi",
                 "OpenAL32.dll", "libmpg123-0.dll", "race-n-chase.ini",
                 "cleo_redux64.asi", "cleo", "bass64.dll", "re3.pdb"},
             "Unexpected standalone root")
     require(list(root.rglob("*.exe")) == [root / "re3.exe"], "Unexpected additional executable")
-    visible = {p.name for p in (root / "modloader").iterdir() if p.is_dir() and p.name != ".data"}
+    visible = {p.name for p in (root / "modloader").iterdir() if p.is_dir()}
     require(visible == {k.split(" / ")[-1] for k in GROUPS} | {"Vehicle Dynamics", "PixelGFX"}, "Mod folders differ from switches")
     check_mod_files(f.relative_to(root).as_posix() for f in root.rglob("*") if f.is_file())
     require(digest(root / "re3.exe") == player, "Game changed")
@@ -251,6 +243,8 @@ def verify_tree(root, player):
 def check_mod_files(names):
     # A registration or README by itself is never an implementation.
     names = set(names)
+    require(not any(n.lower().endswith((".patch", ".scmpatch")) or
+                    n.lower().startswith("modloader/.data/") for n in names), "Legacy package file")
     require(not any(n.lower().endswith(".xml") for n in names), "Unexpected standalone XML file")
     require("modloader/Vehicle Dynamics/VehicleDynamics.ini" in names, "Missing Vehicle Dynamics settings")
     for path in PAYLOADS:
@@ -260,7 +254,7 @@ def check_mod_files(names):
     for group in GROUPS:
         require(group.split(" / ")[-1] in content, "Missing mod implementation " + group)
     members = {n.split("/")[1] for n in names if n.startswith("modloader/") and n.count("/") >= 2}
-    require(members == {k.split(" / ")[-1] for k in GROUPS} | {".data", "Vehicle Dynamics", "PixelGFX"}, "Missing or unexpected archived mod folder")
+    require(members == {k.split(" / ")[-1] for k in GROUPS} | {"Vehicle Dynamics", "PixelGFX"}, "Missing or unexpected archived mod folder")
 
 
 def scan_staging(root, player):

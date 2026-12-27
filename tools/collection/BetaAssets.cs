@@ -14,7 +14,7 @@ namespace GtaCollection
     static class BetaAssets
     {
 #if STANDALONE
-        [DllImport(@"modloader\.data\Flac.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "BetaDecodeFlac")]
+        [DllImport(@"engine\Flac.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "BetaDecodeFlac")]
         [return: MarshalAs(UnmanagedType.I1)]
         static extern bool DecodeTrack([In] byte[] input, uint length, [Out] byte[] pcm, uint samples, uint channels, uint rate);
 #else
@@ -31,7 +31,7 @@ namespace GtaCollection
         {
 #if STANDALONE
             using (var stream = File.OpenRead(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
-                                                           "modloader", ".data", name + ".gz")))
+                                                           "engine", name + ".gz")))
 #else
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name + ".gz"))
 #endif
@@ -461,6 +461,8 @@ namespace GtaCollection
                 validatedAssets = null;
                 BindReceipt(xml, root, previous, current);
                 var outputs = new LayoutFiles(root);
+                var installed = new LayoutFiles(package);
+                var library = xml.Element("library");
 #endif
                 byte[] changes = null;
 #if RNC_STANDALONE
@@ -472,7 +474,19 @@ namespace GtaCollection
                     DirectBeta.Loading(DirectBeta.Step.Assets, assetIndex++, assetCount);
 #endif
 #if STANDALONE
-                    var target = outputs.Resolve((string)file.Attribute("path"));
+                    string relative = (string)file.Attribute("path");
+                    string install = (string)file.Attribute("install");
+                    var target = outputs.Resolve(relative);
+                    if (install != null)
+                    {
+                        string ext = Path.GetExtension(install).ToLowerInvariant();
+                        if (!install.StartsWith("modloader/", StringComparison.Ordinal) ||
+                            !relative.StartsWith("modloader/", StringComparison.Ordinal) ||
+                            !String.Equals(ext, Path.GetExtension(relative), StringComparison.OrdinalIgnoreCase) ||
+                            !new[] { ".txd", ".dff", ".cfg", ".ifp", ".scm", ".gxt" }.Contains(ext))
+                            throw new InvalidDataException("Invalid loose asset " + install);
+                        target = installed.Resolve(install);
+                    }
                     string path = target.FullName;
                     if (target.Exists)
 #else
@@ -481,11 +495,18 @@ namespace GtaCollection
 #endif
                     {
                         using (var existing = File.OpenRead(path)) CheckData(existing, file, previous, current);
+#if STANDALONE
+                        if (install != null) FirstLaunch.Mount(target, outputs.Resolve(relative), null);
+#endif
                         continue;
                     }
 #if STANDALONE
-                    XElement patch = file.Element("patch");
-                    changes = patch == null ? null : Read(package, patch);
+                    if (changes == null && file.Element("literal") != null)
+                    {
+                        if (library == null || (string)library.Attribute("path") != "engine/import.bin")
+                            throw new InvalidDataException("Missing engine import data.");
+                        changes = Read(package, library);
+                    }
 #else
                     if (changes == null) changes = Resource("changes");
 #endif
@@ -497,7 +518,6 @@ namespace GtaCollection
                         {
                             foreach (var part in file.Elements())
                             {
-                                if (part.Name == "patch") continue;
                                 int size = (int)part.Attribute("size");
                                 byte[] data = changes;
                                 if (part.Name == "copy")
@@ -512,6 +532,7 @@ namespace GtaCollection
                                     if (!inputs.TryGetValue("package/" + key, out data))
                                         inputs["package/" + key] = data = Read(root, part);
                                 }
+                                else if (part.Name == "sample") data = Read(package, part);
                                 else if (part.Name == "flac") data = Track(package, part, size);
                                 else if (part.Name != "literal") throw new InvalidDataException("Unknown Beta recipe.");
                                 output.Write(data, (int?)part.Attribute("start") ?? 0, size);
@@ -529,6 +550,7 @@ namespace GtaCollection
                         {
                             Verify(generated, file);
                             File.Move(temp, path);
+                            if (install != null) FirstLaunch.Mount(installed.Resolve(install), outputs.Resolve(relative), null);
                             string stamp = Stamp(generated, (string)file.Attribute("sha"));
                             if (stamp != null) current.Add(stamp);
                         }

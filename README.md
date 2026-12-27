@@ -32,7 +32,7 @@ Download the matching `.zip`, `.zip.sha256` and `.manifest.json` from the same [
 
 1. Extract the verified ZIP into a new writable folder outside classic GTA III. Leave the old installation intact.
 2. Copy your profile folders from `userfiles` into the new `userfiles`. Keep each save with its matching `.darkel` file if present. Bring over `re3.ini` if present and merge your settings and preset sections into the new `race-n-chase.ini`, keeping new defaults.
-3. Copy your own mod folders individually into `modloader`. Keep the release's bundled files and hidden `.data` folder. Check script and plugin compatibility before reinstalling them.
+3. Copy your own mod folders individually into `modloader`. Keep the release's bundled files and `engine` folder. Check script and plugin compatibility before reinstalling them.
 
 Launch `re3.exe` from the new folder and check your profiles. If maps or missions changed, test in an empty slot. To roll back, close the game and launch the original copy. Saves made after the update stay in the new folder.
 

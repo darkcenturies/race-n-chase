@@ -12,7 +12,11 @@ namespace RaceNChase.Updater
     // This history selects a folder and channel. Package verification is independent.
     internal sealed class Preferences
     {
-        const string Layout = @"modloader\.data\layout.gz";
+        static string LayoutFile(string root)
+        {
+            string path = Local(Path.Combine(root, @"engine\layout.gz"));
+            return File.Exists(path) ? path : Local(Path.Combine(root, @"modloader\.data\layout.gz"));
+        }
         static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
         readonly string file;
         readonly List<Entry> history = new List<Entry>();
@@ -75,7 +79,7 @@ namespace RaceNChase.Updater
         {
             string root = Local(folder);
             return root.Length != 0 && File.Exists(Local(Path.Combine(root, "re3.exe"))) &&
-                File.Exists(Local(Path.Combine(root, Layout)));
+                File.Exists(LayoutFile(root));
         }
 
         static string Family(string root)
@@ -101,7 +105,7 @@ namespace RaceNChase.Updater
         // A manual replacement at the same path invalidates the remembered release.
         static string Fingerprint(string root)
         {
-            using (var stream = File.OpenRead(Local(Path.Combine(root, Layout))))
+            using (var stream = File.OpenRead(LayoutFile(root)))
             using (var sha = SHA256.Create()) return Convert.ToBase64String(sha.ComputeHash(stream));
         }
 

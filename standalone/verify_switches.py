@@ -87,7 +87,7 @@ def _defaults(path):
 def verify_switches(root: Path, launch):
     """Cycle every catalog row in both directions inside each renderer process."""
     root = root.resolve(strict=True)
-    expected = _defaults(root / "modloader/.data/Beta-defaults.ini")
+    expected = _defaults(root / "engine/Beta-defaults.ini")
     baseline = None
     pids = set()
     for mode in MODES:

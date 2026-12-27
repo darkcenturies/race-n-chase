@@ -151,7 +151,7 @@ class OnlineUpdaterTests(unittest.TestCase):
         (existing / settings).unlink()
         self.assertFalse(matches())
         (existing / settings).write_bytes(b"custom handling")
-        for path in ("modloader/City/Building.dff", "re3.exe", "modloader/.data/layout.gz"):
+        for path in ("modloader/City/Building.dff", "re3.exe", "engine/layout.gz"):
             (existing / path).write_bytes(b"previous")
             self.assertFalse(matches(), path)
             (existing / path).write_bytes(files[path])
@@ -236,9 +236,10 @@ class OnlineUpdaterTests(unittest.TestCase):
 
     def installed_fixture(self):
         existing = self.root / "existing"
-        (existing / "modloader/.data").mkdir(parents=True)
+        (existing / "engine").mkdir(parents=True)
+        (existing / "modloader").mkdir()
         files = fixture()
-        for key in ("re3.exe", "modloader/.data/layout.gz"):
+        for key in ("re3.exe", "engine/layout.gz"):
             (existing / key).write_bytes(files[key])
 
     def test_download_by_id_then_inspect_the_bundle(self):

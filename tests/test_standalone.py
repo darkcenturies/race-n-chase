@@ -188,6 +188,18 @@ class StandaloneTests(unittest.TestCase):
             self.assertEqual(recipes.literal, b"introedited")
             self.assertEqual(len(recipes.xml.findall("file/copy")), 2)
             self.assertEqual((root / "data/main.scm").read_bytes(), source)
+            saved = {}
+            for name in ("Story", "Campus"):
+                node = recipes.xml[-1]
+                recipes.publish(node, f"modloader/{name}/main.scm", saved.__setitem__)
+                self.assertEqual(node.get("install"), f"modloader/{name}/main.scm")
+                if name == "Story":
+                    self.assertTrue(recipes.encode("mod/files/data/main.scm", "campus", edited))
+            recipes.write(root, saved.__setitem__)
+            self.assertEqual(saved, {"engine/import.bin": b"introedited"})
+            self.assertFalse(recipes.xml.findall(".//patch"))
+            self.assertEqual([x.get("start") for x in recipes.xml.findall("file/literal")],
+                             ["0", "5", "0", "5"])
 
     def test_pixel_stages_the_bytes_it_verified(self):
         from hashlib import sha256
