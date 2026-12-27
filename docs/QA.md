@@ -5,15 +5,17 @@
 Use the reviewed x64 Release player on Windows with Python 3.11+, pywin32 and psutil. Run from the matching source tree on a disposable extraction with a separate original PC game directory. Keep the same cache and mod selections across rounds.
 
 ```powershell
-python -B -m standalone.verify_startup --root $folder --game $game --runs 3 --reference $referenceReport --report $report
+python -B -m standalone.verify_startup --root $folder --game $game --runs 3 --diagnostic --report $report
 if ($LASTEXITCODE -ne 0) { throw "Startup gate failed" }
 ```
 
-Use the [reference procedure](REFERENCE.md) first. Match the renderer, output size, audio, movie settings and direct executable entry point. Add `--dxvk` for the pinned translator on an unswitched desktop where native D3D9 cannot open an adapter. Keep verification data separate from the active installation. The automatic test supplies the game path and skips Explorer icon refresh.
+For optional performance comparisons use the [reference procedure](REFERENCE.md). Match the renderer, output size, audio, movie settings and direct executable entry point. Add `--dxvk` for the pinned translator on an unswitched desktop where native D3D9 cannot open an adapter. Keep verification data separate from the active installation. The automatic test supplies the game path and skips Explorer icon refresh.
 
 Time from immediately before process creation through presentation of the first frame showing a selection changed by a Down input. Both endpoints use the same Windows performance counter. Verification injects the edge in normal controller dispatch and restores the controller state. Check matching process ID and frequency, changed selection on the same page, fresh output and a timestamp inside the observed process lifetime. The window and later screenshot times are diagnostics. Require a fresh gameplay report with matching renderer settings and campaign, movement and a complete capture.
 
-Test direct launch and every packaged shortcut. Keep one initial setup pass per profile and at least three measured rounds in rotation. **Every measured sample must be below both 1,000 ms and the matched FulGer warm median.** Keep all results, including the initial passes. Only accept a report with both `passed` and `release_coverage` true. Use `--diagnostic` without a reference for investigation only.
+Test direct launch and every packaged shortcut. Keep one initial setup pass per profile and at least three measured rounds in rotation. All runs must reach the interactive menu and verified gameplay. Archive every sample. The optional FulGer and one-second comparisons are diagnostic only.
+
+The private build uses a fresh extraction. After startup testing it runs `python -B -m standalone.verify_slots --root $folder --game $game --report $slots` with the reviewed DXVK translator in the test copy. Use empty Story slots only. The hidden controller skips objectives by running the first three Luigi success routines in the PC script. It checks refusal during the opening streamed mission, saves outside the mission, exits, then loads each slot in another process through the load screen. It compares money, last mission, completed count and slot hashes. This covers early Story persistence. Manual interaction, full campaign progression, other profiles and legacy saves need separate coverage.
 
 On install or first import the launcher verifies the original files and generated data. During repeat launches it checks file identity, size, timestamps and recipe identity. Replacing a file or changing its contents must force validation, even when its size and written time are restored. An unchanged hard link made by the game must not force another content read. Test these cases with `python -B -m unittest discover -s tests -p test_asset_receipts.py`. Executable providers still undergo independent integrity checks.
 

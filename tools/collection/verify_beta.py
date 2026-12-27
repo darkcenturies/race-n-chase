@@ -117,7 +117,8 @@ static int BetaVerificationHeight()
         ("void\nDoRWStuffEndOfFrame(void)", '#include "BetaVerification.inc"\n\nvoid\nDoRWStuffEndOfFrame(void)'),
         ("RwCameraEndUpdate(Scene.camera);\n\tRsCameraShowRaster(Scene.camera);",
          "RwCameraEndUpdate(Scene.camera);\n\tif (CollectionVerifying()) VerifyBetaFrame();\n\tRsCameraShowRaster(Scene.camera);")])
-    shutil.copyfile(Path(__file__).with_name("BetaVerification.inc"), root / "core/BetaVerification.inc")
+    for name in ("BetaVerification.inc", "VerifySlots.inc"):
+        shutil.copyfile(Path(__file__).with_name(name), root / "core" / name)
     change("core/BetaVerification.inc", [
         ('{ MENUPAGE_OPTIONS, "verify-options.ppm" },',
          '{ MENUPAGE_OPTIONS, "verify-options.ppm" },\n'

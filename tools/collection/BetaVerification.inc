@@ -236,6 +236,7 @@ static bool CaptureStoryTransition()
     return fclose(log) == 0;
 }
 
+#include "VerifySlots.inc"
 static void VerifyBetaFrame()
 {
     static unsigned menuFrames, totalFrames;
@@ -320,6 +321,12 @@ static void VerifyBetaFrame()
             if (more) return;
         }
         launched = true;
+        if (VerifySlotNumber() && CollectionFeatures::Enabled("RNC_SLOT_LOAD")) {
+            PcSaveHelper.PopulateSlotInfo();
+            menu.m_nCurrSaveSlot = VerifySlotNumber()-1;
+            menu.m_nCurrScreen = MENUPAGE_LOADING_IN_PROGRESS;
+            return;
+        }
         menu.DoSettingsBeforeStartingAGame();
         return;
     }
@@ -374,6 +381,7 @@ static void VerifyBetaFrame()
         if (CollectionFeatures::Enabled("BETA_VERIFY_TIMER"))
             CDarkel::StartFrenzy(WEAPONTYPE_UZI, 90000, 8, -1, nullptr, -1, -1, -1, false, false);
     }
+    if (VerifySlotNumber()) { VerifySlotFrame(VerifySlotNumber()); return; }
     if (CollectionFeatures::Enabled("BETA_CREDITS_CHECK")) {
         VerifyCredits();
         return;
