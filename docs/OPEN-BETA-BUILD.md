@@ -49,6 +49,10 @@ python -B -m standalone.candidate --config $config --output $output
 
 ## Acceptance and distribution
 
+Real-time Defender detections during gameplay take precedence over a clean staging
+scan. The runner records the player hash and stops new builds on that workstation
+while its local security review is pending. Follow the [security hold procedure](../PUBLISHING.md).
+
 The workflow checks save handling and updater fixtures, compiles both targets, builds the
 updater, scans with Defender, validates all CRCs and extracted hashes, tests every profile
 and [restarts Story at three mission points](QA.md#startup-gate). Startup time is recorded

@@ -5,6 +5,9 @@ param(
     [ValidateRange(20,100000)][int]$ReserveGB=100
 )
 $ErrorActionPreference='Stop'
+if (Test-Path -LiteralPath "$env:LOCALAPPDATA\Race-n-Chase\open-beta-review.json") {
+    throw 'Open Beta is on hold for local security review'
+}
 $root = (Resolve-Path "$PSScriptRoot\..").ProviderPath
 $listener = (Resolve-Path -LiteralPath (Join-Path $Runner 'bin\Runner.Listener.exe')).ProviderPath
 $env:RNC_BUILD_CONFIG = (Resolve-Path -LiteralPath $Config).ProviderPath

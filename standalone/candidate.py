@@ -17,6 +17,41 @@ from verify import digest, require
 DXVK = "c126316f7478eaff1ad8087702eda5930f2400187b9c8b3592219c34f6632780"
 
 
+def review_path():
+    return Path(os.environ["LOCALAPPDATA"]) / "Race-n-Chase/open-beta-review.json"
+
+
+def require_clearance():
+    require(not review_path().exists(), "Open Beta is on hold for local security review")
+
+
+def check_runtime_detection(folder, player):
+    # A real-time detection can arrive after the clean staging scan. Each build
+    # has its own new directory, so no clock or historical signature filter is needed.
+    command = """
+    $ErrorActionPreference = 'Stop'
+    $prefix = $env:RNC_REVIEW_FOLDER
+    foreach ($hit in Get-MpThreatDetection) {
+        foreach ($resource in $hit.Resources) {
+            if ($resource.IndexOf($prefix, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                Write-Output $hit.ThreatID
+            }
+        }
+    }
+    """
+    hits = subprocess.check_output(
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
+        env=dict(os.environ, RNC_REVIEW_FOLDER=str(folder) + os.sep), text=True, timeout=90).split()
+    if hits:
+        marker = review_path()
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        with marker.open("x", encoding="utf-8") as f:
+            json.dump(dict(player=player, detections=hits), f)
+        with (marker.parent / "held-players.txt").open("a", encoding="utf-8") as f:
+            f.write("\n" + player + "\n")
+        raise ValueError("Defender reported a runtime detection. Candidate held for security review.")
+
+
 def private_revision(repo):
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
@@ -41,6 +76,7 @@ def collect(config, src, dest):
 
 
 def candidate(config, output, reserve):
+    require_clearance()
     public = revision()
     require(os.environ.get("GITHUB_SHA", public) == public, "Unexpected dispatch revision")
     private = private_revision(config["private"])
@@ -66,7 +102,7 @@ def candidate(config, output, reserve):
         def run(*args):
             subprocess.run([*py, *args], cwd=src, env=env, check=True)
 
-        tests = ["test_portable_saves", "test_save_overwrite", "test_session_recovery",
+        tests = ["test_candidate", "test_portable_saves", "test_save_overwrite", "test_session_recovery",
                  "test_update_engine", "test_updater_preferences", "test_online_updater", "test_setup"]
         subprocess.run([*py, "-m", "unittest", *tests], cwd=ROOT, check=True,
                        env=dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, (ROOT, ROOT / "tests")))))
@@ -93,10 +129,17 @@ def candidate(config, output, reserve):
         translator.parent.mkdir(parents=True)
         shutil.copyfile(config["dxvk"], translator)
         require(digest(translator) == DXVK, "Verification translator changed")
-        run("-m", "standalone.verify_startup", "--root", extracted, "--game", config["game"],
-            "--dxvk", "--diagnostic", "--report", release / "startup.json")
-        run("-m", "standalone.verify_slots", "--root", extracted, "--game", config["game"],
-            "--report", release / "slots.json")
+        try:
+            run("-m", "standalone.verify_startup", "--root", extracted, "--game", config["game"],
+                "--dxvk", "--diagnostic", "--report", release / "startup.json")
+        finally:
+            check_runtime_detection(base, manifest["re3.exe"])
+        try:
+            run("-m", "standalone.verify_slots", "--root", extracted, "--game", config["game"],
+                "--report", release / "slots.json")
+        finally:
+            check_runtime_detection(base, manifest["re3.exe"])
+        require_clearance()
         require(revision() == public and private_revision(config["private"]) == private,
                 "Source changed during build")
         shutil.copyfile(work / "compiled.json", release / "compiled.json")
