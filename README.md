@@ -1,19 +1,60 @@
 # Race'n'Chase
 
-**Race'n'Chase** is a Windows x64 modding framework for classic *Grand Theft Auto III*. It combines [Hezkore’s re3][hez] and [x87’s GTA Extended][extended]. Double-click **re3.exe** to play the base game. A fresh install starts with all mods off. To try PixelGFX, turn MSAA off first, then enable PixelGFX under **Options → Mod Loader → Modifications**.
+**Race'n'Chase** is a Windows x64 engine and modding framework for classic *Grand Theft Auto III*. It brings together [Hezkore’s re3][hez] and [x87’s GTA Extended][extended] with a built-in Mod Loader. Play the original campaign, put together your own selection of mods or choose a modpack with its own take on Liberty City.
 
-The first phase of our rollout pairs Race'n'Chase with the **Open Beta** modpack. We plan to follow it with **Open Alpha** and **expansions for GTA III**, all built on the same framework.
+The engine handles rendering, controls, saves and mod loading. Modpacks can change everything from the people on the street to the missions you play. Modders can use the same [engine and build tools](docs/BUILDING.md) for new projects and re3 ports.
 
-I encourage **re3 modders** to adopt Race'n'Chase as a shared base for new mods and ports.
+[Getting started](#getting-started) · [Modpacks](#modpacks) · [Engine features](#engine-features) · [Mod presets](#mod-presets) · [Updates](#updating-racenchase) · [Credits](#credits)
+
+## Getting started
+
+Extract the Windows ZIP into a new writable folder outside your classic PC GTA III installation. On first launch, select the folder containing your original game. Keep it installed. Race'n'Chase reads the original files in place and builds the modified files in a separate cache.
+
+Open **re3.exe** for **Classic**. On a fresh install, Classic starts with all mods off. To play a modpack, use its shortcut in the same folder.
+
+## Modpacks
+
+### Open Beta modpack
+
+**Open Beta** recreates Liberty City as it appeared during GTA III’s development. Explore the early shopfronts of Portland, the rebuilt streets around Liberty Campus and the airport in Shoreside Vale. The pack also changes pedestrians, vehicles, weather, the HUD and parts of the campaign.
+
+The map builds on [Alex Moreau’s GTA 3 E3 2001 Edition 2.0][alex] and incorporates Portland scenery and pedestrians from [GTA3D’s *Back to the Streets*][gta3d]. We use footage and screenshots to reconstruct missing details and interpret unfinished ideas.
+
+- **GTA III Beta** starts Story, the full campaign with Open Beta’s changes.
+- **Demo** starts the E3 demonstration mission.
+
+Both shortcuts share your selection of mods. Each keeps its own settings and saves. [Explore Open Beta’s features](#open-beta-features).
+
+### GTA III Forever
+
+**Forever** gives Liberty City a different look with Harbor Nights lighting, weather and colour settings. New profiles start with PixelGFX, Harbor Night Menus and Harbor Night HUD enabled.
+
+In builds that include Forever, open **GTA III Forever**. It keeps its own settings and saves.
+
+### Future modpacks
+
+**Open Alpha** and other GTA III expansions are possible additions. Open Alpha is not included in the current build.
+
+## Engine features
+
+To try PixelGFX in Classic, turn MSAA off first, then enable PixelGFX under **Options → Mod Loader → Modifications**.
 
 **Options → Mod Loader → Skip Startup Videos** is on by default for all profiles, including empty presets. It skips only the logo and title videos before the main menu. Turn it off to restore each profile’s original startup behavior on the next launch. The setting is shared across profiles. In-game scenes still play normally.
 
 Under **Display**, **Vehicle Spawn Range** and **Ped Spawn Range** start at 1× and can be raised independently to 3×. They control how far away traffic and pedestrians can appear. The density sliders control how many appear. **Full Map LOD** keeps distant low-detail buildings visible by default. Switch it off to use each model’s original distance limit while keeping the same nearby detail and water horizon.
 
-## Open Beta modpack
-
-Open Beta recreates earlier versions of Liberty City from footage, screenshots and community work. Our map builds on [Alex Moreau’s GTA 3 E3 2001 Edition 2.0][alex] and incorporates Portland scenery and pedestrians from [GTA3D’s *Back to the Streets*][gta3d]. Our own additions include maps, characters, scripts and interpretations of unfinished ideas.
-
+| Category | Feature | What changes |
+| --- | --- | --- |
+| Engine | **Rendering and audio** | Race'n'Chase uses [librw][rw], [Hezkore’s Direct3D 9 backend](https://github.com/Hezkore/librw) and [OpenAL Soft](https://github.com/kcat/openal-soft). Game logic runs at 30 Hz independently of rendering. Moving headlights keep their glare aligned between frames, and motion blur follows frame timing. |
+| Engine | **Graphics options** | Native-resolution widescreen, windowed and borderless modes, frame limits, VSync, anti-aliasing, trails, PS2-style transparency, colour filters and vehicle rendering options. Pedestrian and traffic density can be adjusted separately. |
+| Engine | **Camera and controls** | First-person view, adjustable field of view, photo mode and gallery, key rebinding, automatic controller prompts, stick dead zones, vibration and separate aiming and look sensitivities. |
+| Engine | **Driving** | GPS routing, radar zoom, radio icons, burst tyres, breakable windscreens, melee damage to vehicles and the option to shut off the engine by holding the exit button. |
+| Engine | **Window focus** | Switching apps releases the mouse and mutes game audio until you return. The renderer restores vehicle lighting after a display reset. |
+| Engine | **Classic game defaults** | Health regenerates up to 50 after a pause in damage when standing still or in a vehicle. Distant lights are on. Set HealthRegenerationUpToHalf or EnableDistantLights to 0 in `race-n-chase.ini` beside `re3.exe` to turn either off. Open Beta keeps its own settings. |
+| Engine | **Mod Loader** | [LINK/2012’s Mod Loader][ml] and [Cowboy-69’s re3 port][loader] let you add loose folders, set priorities and switch mods under **Options → Mod Loader → Modifications**. Priority defaults to **50**. Higher numbers win file conflicts, and **0** disables the mod. At equal priority the last folder alphabetically wins for the same file or named texture. Texture patches apply after the full dictionary at that priority. Priority edits apply during play. Grouped switches remember which parts you selected. |
+| Engine | **Live changes** | Models, textures, collision, handling, weather, audio and compatible scripts can refresh during play. Active scripts and loaded objects may keep the previous version until they reload. The engine reads relocated models from their actual archive positions. |
+| Engine | **Profiles** | The framework keeps original game files intact, caches prepared assets and separates saves. **Race'n'Chase** starts with an empty mod list. Custom presets share Classic saves. |
+| Engine | **FusionFix** | Our adaptation of [ThirteenAG’s GTA III FusionFix][fusion] addresses timing, water rendering, visibility at steep camera angles, widescreen framing, display modes and input stalls with high-polling-rate mice. Options include subtitle size, menu frame rate, menu blur and a radio station lock.<br><sub>FusionFix for re3</sub> |
 ## Updating Race'n'Chase
 
 Close the game. Engine updates and repacked mods ship together in a complete player ZIP so `re3.exe`, `re3.pdb`, libraries and bundled mods stay in sync. Keep the original folder for rollback.
@@ -36,6 +77,10 @@ Download the matching `.zip`, `.zip.sha256` and `.manifest.json` from the same [
 
 Launch `re3.exe` from the new folder and check your profiles. If maps or missions changed, test in an empty slot. To roll back, close the game and launch the original copy. Saves made after the update stay in the new folder.
 
+### What are the `.patch` files?
+
+Some bundled mods share most of their data with the original game. For example, `menu.txd.patch` holds the extra data Race'n'Chase needs to rebuild the modified menu textures. The game combines it with existing assets automatically. Leave the `.patch` files and the hidden `modloader/.data` folder in place. You can still install your own loose mods through Mod Loader.
+
 ## Mod presets
 
 A preset lets you switch between lists of mods without changing your usual setup. Double-click **re3.exe** for your usual list (`[Mods]`). **GTA III Beta** and **Demo** share a separate mod list.
@@ -52,22 +97,16 @@ Run the same command to use or change the preset. Each named preset starts with 
 
 ## Changes from retail GTA III
 
-The **Engine** rows cover Race'n'Chase. The remaining rows cover **Open Beta**, with **53 switches** in the standalone build. These include the [original 35 switches and their 128 components and variants](docs/COMPONENTS.md) and [18 additional mods](standalone/additions.json).
+See [engine features](#engine-features) for changes shared across profiles.
+
+### Open Beta features
+
+The standalone Open Beta build includes **53 switches**. You’ll find [FusionFix](#engine-features) in the engine table. See the [original 35 switches and their 128 components and variants](docs/COMPONENTS.md) and [18 additional mods](standalone/additions.json).
 
 **†** marks further changes in the [Collection source][collection] outside this standalone build.
 
 | Category | Feature | What changes |
 | --- | --- | --- |
-| Engine | **Rendering and audio** | Race'n'Chase uses [librw][rw], [Hezkore’s Direct3D 9 backend](https://github.com/Hezkore/librw) and [OpenAL Soft](https://github.com/kcat/openal-soft). Game logic runs at 30 Hz independently of rendering. Moving headlights keep their glare aligned between frames, and motion blur follows frame timing. |
-| Engine | **Graphics options** | Native-resolution widescreen, windowed and borderless modes, frame limits, VSync, anti-aliasing, trails, PS2-style transparency, colour filters and vehicle rendering options. Pedestrian and traffic density can be adjusted separately. |
-| Engine | **Camera and controls** | First-person view, adjustable field of view, photo mode and gallery, key rebinding, automatic controller prompts, stick dead zones, vibration and separate aiming and look sensitivities. |
-| Engine | **Driving** | GPS routing, radar zoom, radio icons, burst tyres, breakable windscreens, melee damage to vehicles and the option to shut off the engine by holding the exit button. |
-| Engine | **Window focus** | Switching apps releases the mouse and mutes game audio until you return. The renderer restores vehicle lighting after a display reset. |
-| Engine | **Classic game defaults** | Health regenerates up to 50 after a pause in damage when standing still or in a vehicle. Distant lights are on. Set HealthRegenerationUpToHalf or EnableDistantLights to 0 in `race-n-chase.ini` beside `re3.exe` to turn either off. Open Beta keeps its own settings. |
-| Engine | **Mod Loader** | [LINK/2012’s Mod Loader][ml] and [Cowboy-69’s re3 port][loader] let you add loose folders, set priorities and switch mods under **Options → Mod Loader → Modifications**. Priority defaults to **50**. Higher numbers win file conflicts, and **0** disables the mod. At equal priority the last folder alphabetically wins for the same file or named texture. Texture patches apply after the full dictionary at that priority. Priority edits apply during play. Grouped switches remember which parts you selected. |
-| Engine | **Live changes** | Models, textures, collision, handling, weather, audio and compatible scripts can refresh during play. Active scripts and loaded objects may keep the previous version until they reload. The engine reads relocated models from their actual archive positions. |
-| Engine | **Profiles** | The framework keeps original game files intact, caches prepared assets and separates saves. **Race'n'Chase** starts with an empty mod list. Open Beta uses a shared mod selection in the current source. |
-| Engine | **FusionFix** | Our adaptation of [ThirteenAG’s GTA III FusionFix][fusion] addresses timing, water rendering, visibility at steep camera angles, widescreen framing, display modes and input stalls with high-polling-rate mice. Options include subtitle size, menu frame rate, menu blur and a radio station lock.<br><sub>FusionFix for re3</sub> |
 | Combat | **Police Door Cover** | At two or more wanted stars, officers leaving a stopped patrol car can hold the open front doors for up to 3.4 seconds while facing an armed player. The doors keep their normal collision. |
 | Combat | **Blood Splatter** | Larger, faster blood sprays and more frequent, wider marks on the ground. |
 | Combat | **Detached Heads** | Eligible pedestrian heads can tumble and roll after a headshot or explosion. Shooting a detached head moves it again and produces a short blood spurt and impact sound. Blood Splatter controls the spray independently. |
@@ -138,6 +177,8 @@ The **Engine** rows cover Race'n'Chase. The remaining rows cover **Open Beta**, 
 | Graphics | **E3 Light Glows** | Enlarges halos around lights, traffic signals and billboards while softening amber streetlamps. |
 | Graphics | **No Light Streaks** | Off by default. Removes light trails independently of glows and reflections. |
 | Graphics | **No Camera Shake** | Removes impact and explosion shake and its extra blur while preserving controller rumble, scripted cameras and ordinary motion blur. |
+
+## Credits
 
 Special thanks to **Norbi (restoredguy)**, **Alex Moreau**, **RomanianDavid**, the **re3** and **GTA3D** teams, and [everyone who contributed](CREDITS.md). [Full credits and notices](docs/credits.txt)
 
