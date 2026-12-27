@@ -1,6 +1,6 @@
 RACE'N'CHASE
 ============
-Windows x64  |  Open Beta 1.0-R4
+Windows x64  |  Open Beta 1.0-R5
 
 Race'n'Chase is an engine and modding framework for classic Grand Theft
 Auto III. Play the original campaign, mix your own mods or launch Open Beta.
@@ -104,33 +104,12 @@ https://github.com/darkcenturies/race-n-chase/releases
 
 Windows updater
 ---------------
-Run Race-n-Chase-Updater.exe. If you have an older updater, download the
-R4 updater once. It checks for newer versions of itself automatically.
-Select the folder containing re3.exe if prompted, then click Update.
-The updater checks your installation and picks a compatible update or the
-full download. It keeps saves, settings and custom mods.
+Download Race-n-Chase-Updater.exe and run it. If prompted, select the
+folder containing re3.exe. Click Update. The updater downloads the full
+Open Beta package for this release. It also checks for updates to itself.
 
-Manual update from 1.0, 1.0-R2 or 1.0-R3
----------------------------------------
-Download Update-Race-n-Chase-1.0-R4.zip. One download covers all three.
-No installer is needed. Leave older Patch-*.zip files to the updater.
-
-1. Extract the update to a separate folder. Open Instructions.txt. Check
-   the installed version in your old Read Me.txt. If unsure, compare the
-   engine/manifest.json hash as described there. For an unknown version,
-   use the full ZIP instead.
-2. Keep a copy of any bundled files you edited. Move retired settings
-   listed for your version outside the game folder. In the folder with
-   re3.exe, remove only the files on your version's Remove-*.txt list.
-   For example, use Remove-1.0-R2.txt for 1.0-R2. Skip missing files.
-3. Copy everything INSIDE Files into the folder with re3.exe. Merge folders
-   and replace matching files. Never delete an entire folder. Leave
-   userfiles, race-n-chase.ini and your own mods alone. Use Defaults only
-   to replace a missing shortcut or missing settings file.
-4. Check that Read Me.txt now says 1.0-R4.
-
-Full installation
------------------
+Manual installation
+-------------------
 Download Race-n-Chase-Open-Beta-Win64.zip from GitHub Releases.
 In PowerShell, use the actual ZIP name in this command
 and compare the result with the published SHA-256. Stop if it differs.

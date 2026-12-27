@@ -18,19 +18,7 @@ You need the classic PC version of GTA III. Extract the ZIP to a new folder outs
 
 Close the game and run the updater. If asked, select the folder containing `re3.exe`. The updater detects your version and keeps your saves, settings and custom mods.
 
-<details>
-<summary>Update manually without running an installer</summary>
-
-For 1.0, 1.0-R2 or 1.0-R3, download [Update-Race-n-Chase-1.0-R4.zip](https://github.com/darkcenturies/race-n-chase/releases/download/open-beta-win64-1.0-R4/Update-Race-n-Chase-1.0-R4.zip). Older `Patch-*.zip` downloads require the updater.
-
-1. Close the game. Extract the update to a separate folder and open `Instructions.txt`. Check your old `Read Me.txt` for the installed version. The first 1.0 release says “Private playtest”. If you see that label or you're unsure, run `Get-FileHash engine/manifest.json` in PowerShell from the game folder. Match the result to the list in the instructions. If there's no match, use the full ZIP in a fresh folder.
-2. Back up any bundled files you edited. Move any retired settings listed for your version outside the game folder. Remove only the files in the list for your installed version, such as `Remove-1.0-R2.txt` for R2. Paths start beside `re3.exe`. Skip missing files.
-3. Copy the **contents of `Files`** into the folder containing `re3.exe`. Merge folders and replace matching files. Leave `userfiles`, `race-n-chase.ini` and your custom mods alone. Use `Defaults` only to restore a missing shortcut or settings file.
-4. Check that `Read Me.txt` now says `1.0-R4`.
-
-The manual steps only change your game folder. If Classic still lists a retired mod, close the game and check `%LOCALAPPDATA%\Race-n-Chase\Open Beta\modloader`. Move the retired mod's cached registration or settings outside that folder. Keep your other mods and saves in place. The updater checks for matching cached files automatically.
-
-</details>
+Prefer a manual install? Extract the full ZIP to a new folder. Follow the [player guide](mods/open_beta/Read%20Me.txt) to copy your saves and custom mods. Keep your old folder until you’ve checked the new one.
 
 [Watch the trailer](https://youtu.be/uPg8pPWMj1I) · [Changelog](CHANGELOG.md) · [Player guide](mods/open_beta/Read%20Me.txt) · [Mod source code](mods/open_beta/native)
 
@@ -226,7 +214,7 @@ python -B -m mods.open_beta.patch R4.zip output --to-version 1.0-R4 `
   --base 1.0=original.zip --base 1.0-R2=R2.zip --base 1.0-R3=R3.zip
 ```
 
-Attach the full ZIP, the verified updater and the cumulative ZIP. Paste the manifest and update lines from the generator into the release description. Include `Updater version: 1.0.4.1` on its own line, using the exact assembly version of the uploaded updater. Increase that version whenever the updater changes. Keep previous public releases available for inventory checks.
+Attach the full ZIP and verified updater. Include `Manifest SHA-256:` followed by the hash of the ZIP’s `engine/manifest.json` in the release description. If a cumulative ZIP is available, attach it and include its generated update lines. Include `Updater version: 1.0.4.1` on its own line, using the exact assembly version of the uploaded updater. Increase that version whenever the updater changes. Keep previous public releases available for inventory checks.
 
 </details>
 

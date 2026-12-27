@@ -3,13 +3,14 @@
 Each section covers one [Open Beta release](https://github.com/darkcenturies/race-n-chase/releases).
 Following the [SA-MP revision convention](https://github.com/Struptos/sa-mp-archive/tree/ebdc9a94467a51fce69fdd285cf26af9b858b457), a release line starts with a bare version such as `1.0`. Compatible public updates continue with `1.0-R2`, `1.0-R3` and so on. Only a published player package advances the revision.
 
-## Unreleased
+## [1.0-R5](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.0-R5) — 2026-12-28
 
+- R5 includes every earlier fix, including the Chinatown building and Trainer input repairs. The Windows updater downloads the full package for this release.
 - Loose car doors now swing at the same speed across frame rates and settle at the correct angle when they stop. Replays also show smoother door movement. Adapted from [Hezkore’s GTA III fixes](https://github.com/Hezkore/hez-gta-re3/compare/4b9007403805304b0c8eeb1f87a40b46ac99b9eb...5f84f8d3f1ee1c7a81f82dd0b325726a69c96aaf).
 
 ## [1.0-R4](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.0-R4) — 2026-12-28
 
-- One update ZIP takes 1.0, 1.0-R2 or 1.0-R3 directly to R4. Use the Windows updater or [copy the files manually](README.md#already-installed). The game executable is unchanged.
+- One update ZIP takes 1.0, 1.0-R2 or 1.0-R3 directly to R4. Use the Windows updater or follow the manual instructions inside the R4 update ZIP. The game executable is unchanged.
 - The updater uses a compact Windows dialog and keeps the game closed after updating. Download this updater once. It checks for newer versions of itself automatically.
 - Removed the optional vehicle physics provider from Open Beta.
 
