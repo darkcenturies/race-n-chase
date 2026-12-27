@@ -38,7 +38,7 @@ class PatchTests(unittest.TestCase):
         self.previous = self.root / "previous.zip"
         self.target = self.root / "target.zip"
         self.out = self.root / "output"
-        self.files = {k: k.encode() for k in builder.REQUIRED | builder.TEMPLATES | {"Demo.lnk", OLD}}
+        self.files = {k: k.encode() for k in builder.REQUIRED | {"Demo.lnk", OLD}}
         self.source = release(self.previous, self.files)
         self.files.pop(OLD)
         self.files[BUILDING] = b"classic"
@@ -60,8 +60,8 @@ class PatchTests(unittest.TestCase):
         self.assertIn(f"{NAME}: {self.source} {self.destination}\nPatch notes: Restore Chinatown.",
                       self.stdout.getvalue())
         with ZipFile(result) as delta, ZipFile(self.target) as full:
-            self.assertEqual(set(delta.namelist()), builder.TEMPLATES | {
-                "GTA III Beta.lnk", "Demo.lnk", BUILDING, "engine/layout.gz", builder.INVENTORY})
+            self.assertEqual(set(delta.namelist()), {
+                "race-n-chase.ini", "GTA III Beta.lnk", "Demo.lnk", BUILDING, "engine/layout.gz", builder.INVENTORY})
             for name in delta.namelist():
                 self.assertEqual(delta.read(name), full.read(name))
             self.assertNotIn(OLD, json.loads(delta.read(builder.INVENTORY)))
@@ -85,6 +85,23 @@ class PatchTests(unittest.TestCase):
             self.assertNotIn(OLD, delta.namelist())
             self.assertNotIn(BUILDING, delta.namelist())
             self.assertNotIn(OLD, json.loads(delta.read(builder.INVENTORY)))
+
+    def test_retired_vehicle_files_stay_out_of_delta_and_inventory(self):
+        retired = {"modloader/Vehicle Dynamics/VehicleDynamics.ini": b"default",
+                   "modloader/Vehicle Dynamics/VehicleDynamics.asi": b"old provider"}
+        release(self.previous, {**self.files, **retired})
+        with ZipFile(self.build()) as delta:
+            self.assertTrue(retired.keys().isdisjoint(delta.namelist()))
+            self.assertTrue(retired.keys().isdisjoint(json.loads(delta.read(builder.INVENTORY))))
+            self.assertEqual(delta.read("race-n-chase.ini"), self.files["race-n-chase.ini"])
+
+    def test_historical_target_still_supplies_clean_settings(self):
+        settings = "modloader/Vehicle Dynamics/VehicleDynamics.ini"
+        files = {**self.files, settings: b"default"}
+        release(self.previous, {**files, OLD: b"old"})
+        release(self.target, files)
+        with ZipFile(self.build()) as delta:
+            self.assertEqual(delta.read(settings), b"default")
 
     def test_changed_engine(self):
         self.files["re3.exe"] = b"new"

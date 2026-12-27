@@ -107,6 +107,7 @@ void Reset(CEntity* entity)
 }
 void Toggle(bool enabled)
 {
+    enabled = enabled && CollectionFeatures::VehicleDynamicsAvailable();
     CollectionFeatures::VehicleDynamicsEnabled() = enabled;
     if(!enabled) while(!cars.empty()) Reset(cars.begin()->first);
 }

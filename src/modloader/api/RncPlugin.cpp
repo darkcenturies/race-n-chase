@@ -15,6 +15,7 @@ struct Entry {
 Entry entries[] = {
 #include "RncPlugins.inc"
     // Compatibility for separately installed providers outside the pack inventory.
+    {"VehicleDynamics", "vehicle-dynamics", L"modloader/Vehicle Dynamics/VehicleDynamics.asi"},
     {"ProjectedShadows", "pixelgfx", L"modloader/PixelGFX/ProjectedShadows.asi"},
 };
 

@@ -1302,6 +1302,12 @@ void CollectionModMenu::Install()
     if (configuration != MENUPAGE_NONE || !root || !*root) return;
     if (!menuApi) menuApi = LoadMenu();
     if (!menuApi || (profile.root.empty() && !profile.Read(root))) return;
+#ifdef INTEGRATED_BETA
+    if (!CollectionFeatures::VehicleDynamicsAvailable())
+        mods.erase(std::remove_if(mods.begin(), mods.end(), [](const auto& mod) {
+            return mod.id == "vehicle-dynamics";
+        }), mods.end());
+#endif
     OrderModList();
     if (lastOgScreen == MENUPAGES) {
 #ifdef COLLECTION_MENU_VICE
@@ -1408,7 +1414,8 @@ bool CollectionVerifyLiveSwitches(bool frontend)
         flag("e3-hud", BetaHud());
         flag("extended-manual-reload", ManualReload());
         flag("beta-scene-skip", BetaSceneSkip());
-        flag("vehicle-dynamics", VehicleDynamicsEnabled());
+        if (std::any_of(mods.begin(), mods.end(), [](const auto& m) { return m.id == "vehicle-dynamics"; }))
+            flag("vehicle-dynamics", VehicleDynamicsEnabled());
         cycle("valkyrie-buskers", [](bool expected) {
             const auto& owners = SkinSwitches().enabled;
             auto current = owners.find("valkyrie-buskers");

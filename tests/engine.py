@@ -1,4 +1,4 @@
-"""Inspect the actual Open Beta QA compiler inputs without launching a player."""
+"""Inspect the actual Open Beta compiler inputs without launching a player."""
 from functools import cache
 import os
 from pathlib import Path
@@ -9,11 +9,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @cache
-def staged():
+def staged(automation=None):
     """Configure once per suite and keep only the compiler inputs in memory."""
     cache_dir = os.environ.get("RNC_CACHE_DIR", ROOT / "build/cache")
     with TemporaryDirectory() as work:
-        subprocess.run(["cmake", "--preset", "open-beta-qa", "-B", work,
+        options = ["-DRNC_QA=ON", f"-DRNC_QA_ROOT={automation}"] if automation else []
+        subprocess.run(["cmake", "--preset", "open-beta", "-B", work, *options,
                         f"-DRNC_CACHE_DIR={cache_dir}"], check=True, cwd=ROOT)
         tree = Path(work) / "source"
         src = tree / "engine/src"

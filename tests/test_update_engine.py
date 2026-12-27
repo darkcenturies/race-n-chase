@@ -15,6 +15,8 @@ import zipfile
 from tools.open_beta.build import scan_defender
 
 ROOT = Path(__file__).resolve().parents[1]
+LEGACY_SETTINGS = "modloader/Vehicle Dynamics/VehicleDynamics.ini"
+LEGACY_PROVIDER = "modloader/Vehicle Dynamics/VehicleDynamics.asi"
 CSC = Path(os.environ.get("SystemRoot", "C:/Windows")) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
 CLI = r'''
 using System;
@@ -71,7 +73,7 @@ def shortcut(arg):
     return bytes(data) + bytes(4)
 
 
-def fixture():
+def fixture(legacy=False):
     files = {
         "re3.exe": b"synthetic new engine", "re3.pdb": b"symbols",
         "race-n-chase.ini": b"; New header\n[Game]\nDataPath=\nSkipStartupVideos=1\n[Features]\nNewOption=1\n",
@@ -81,7 +83,7 @@ def fixture():
         "bass64.dll": b"library", "cleo/tsconfig.json": b"{}", "GTA III Beta.lnk": shortcut("--story"),
         "Demo.lnk": shortcut("--demo"), "modloader/City/Building.dff": b"repacked",
         "modloader/Lighting/New.asi": b"new optional plugin",
-        "modloader/Vehicle Dynamics/VehicleDynamics.asi": b"vehicle provider",
+        "modloader/Scene Skip/SceneSkip.asi": b"scene skip provider",
     }
     layout = ET.Element("layout", player=digest(files["re3.exe"]), symbols=digest(files["re3.pdb"]),
                         decoder=digest(files["engine/Flac.dll"]))
@@ -90,8 +92,13 @@ def fixture():
                   sha=digest(files["modloader/City/Building.dff"]))
     ET.SubElement(layout, "native", path="modloader/Lighting/New.asi", id="lighting",
                   sha=digest(files["modloader/Lighting/New.asi"]))
-    ET.SubElement(layout, "native", path="modloader/Vehicle Dynamics/VehicleDynamics.asi", id="vehicle-dynamics",
-                  sha=digest(files["modloader/Vehicle Dynamics/VehicleDynamics.asi"]))
+    ET.SubElement(layout, "native", path="modloader/Scene Skip/SceneSkip.asi", id="beta-scene-skip",
+                  sha=digest(files["modloader/Scene Skip/SceneSkip.asi"]))
+    if legacy:
+        files[LEGACY_SETTINGS] = b"default"
+        files[LEGACY_PROVIDER] = b"vehicle provider"
+        ET.SubElement(layout, "native", path=LEGACY_PROVIDER, id="vehicle-dynamics",
+                      sha=digest(files[LEGACY_PROVIDER]))
     registration = b'<mod id="lighting" />'
     ET.SubElement(layout, "metadata", path="modloader/Beta/Lighting/mod.xml",
                   sha=digest(registration)).text = base64.b64encode(registration).decode()
@@ -161,9 +168,9 @@ class UpdateEngineTests(unittest.TestCase):
         self.assertFalse(list(self.root.glob(".rnc-*")))
         return result.stdout
 
-    def installed_release(self, mods_only=False, retired=None):
+    def installed_release(self, mods_only=False, retired=None, legacy=False):
         # An independently authenticated old inventory, then local play changes.
-        original = dict(self.files)
+        original = fixture(legacy=True) if legacy else dict(self.files)
         original["modloader/City/Building.dff"] = b"previous building"
         original["modloader/City/Removed.dff"] = b"retired asset"
         if retired:
@@ -182,15 +189,13 @@ class UpdateEngineTests(unittest.TestCase):
             original["race-n-chase.ini"] = b"[Game]\nDataPath=\n"
             original["re3.exe"] = b"original"
             original["engine/layout.gz"] = self.before["modloader/.data/layout.gz"]
-        dynamics = "modloader/Vehicle Dynamics/VehicleDynamics.ini"
-        original[dynamics] = self.files[dynamics] = b"default"
         self.files["modloader/City/New.dff"] = b"new asset"
         def inventory(items):
             return json.dumps({k: digest(v) for k, v in items.items()}).encode()
         original["engine/manifest.json"] = inventory(original)
         self.files["engine/manifest.json"] = inventory(self.files)
         self.base = digest(original["engine/manifest.json"])
-        original.update({"race-n-chase.ini": self.save, dynamics: b"my tuning",
+        original.update({"race-n-chase.ini": self.save,
                          "Demo.lnk": b"resolved link", "modloader/City/My.dff": b"local"})
         for key, data in original.items():
             path = self.old / key
@@ -216,12 +221,39 @@ class UpdateEngineTests(unittest.TestCase):
             if key == "race-n-chase.ini":
                 self.assertIn(b"Night=83", after[key])
                 self.assertIn(b"NewOption=1", after[key])
-            elif key in ("Demo.lnk", "modloader/Vehicle Dynamics/VehicleDynamics.ini"):
+            elif key == "Demo.lnk":
                 self.assertEqual(after[key], before[key])
             else:
                 self.assertEqual(after[key], data, key)
         for key in before.keys() - self.files.keys() - {"modloader/City/Removed.dff"}:
             self.assertEqual(after[key], before[key], key)
+
+    def check_legacy_retirement(self, custom):
+        self.installed_release(mods_only=True, legacy=True)
+        if custom:
+            (self.old / LEGACY_SETTINGS).write_bytes(b"my tuning")
+        before = self.snapshot()
+        self.probe("install")
+        self.assertEqual(self.snapshot(), before)
+        self.probe("inplace-abort", "Injected commit failure")
+        self.assertEqual(self.snapshot(), before)
+        self.probe("inplace")
+        for root in (self.old, self.new):
+            with self.subTest(root=root):
+                self.assertFalse((root / LEGACY_PROVIDER).exists())
+                if custom:
+                    self.assertEqual((root / LEGACY_SETTINGS).read_bytes(), b"my tuning")
+                else:
+                    self.assertFalse((root / LEGACY_SETTINGS).exists())
+                inventory = json.loads((root / "engine/manifest.json").read_bytes())
+                self.assertNotIn(LEGACY_PROVIDER, inventory)
+                self.assertNotIn(LEGACY_SETTINGS, inventory)
+
+    def test_retired_vehicle_provider_keeps_custom_tuning(self):
+        self.check_legacy_retirement(custom=True)
+
+    def test_retired_vehicle_provider_removes_default_tuning(self):
+        self.check_legacy_retirement(custom=False)
 
     def test_withdrawn_provider_retirement_only_removes_owned_files(self):
         prefix = "modloader/PixelGFX/"

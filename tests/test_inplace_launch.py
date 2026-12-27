@@ -96,7 +96,7 @@ class InPlaceLaunchTests(unittest.TestCase):
         self.assertIn("GTA_COLLECTION_ORIGINAL", source)
 
     def test_docs_name_the_global_control_file(self):
-        guide = (ROOT / "docs/BUILDING.md").read_text(encoding="utf-8")
+        guide = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("race-n-chase.ini", guide)
         self.assertNotIn("re3betamod.ini", guide)
 

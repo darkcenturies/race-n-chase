@@ -10,8 +10,7 @@ class SourceMapTests(unittest.TestCase):
     def test_native_inputs_are_accounted_for(self):
         destinations = {}
         inputs = set()
-        maps = [*ROOT.glob("src/*/sources.txt"), ROOT / "mods/open_beta/sources.txt",
-                ROOT / "tests/qa/sources.txt"]
+        maps = [*ROOT.glob("src/*/sources.txt"), ROOT / "mods/open_beta/sources.txt"]
         for manifest in maps:
             for entry in manifest.read_text(encoding="utf-8").splitlines():
                 if not entry or not entry[0].isalpha():
@@ -27,7 +26,7 @@ class SourceMapTests(unittest.TestCase):
 
         # CMake adds the native entry point directly to the plain re3 target.
         inputs.add(ROOT / "src/engine/NativeEntry.cpp")
-        for folder in ("src", "mods/open_beta/native", "tests/qa"):
+        for folder in ("src", "mods/open_beta/native"):
             for path in (ROOT / folder).rglob("*"):
                 if path.suffix in {".cpp", ".h", ".hpp", ".inc"}:
                     self.assertIn(path, inputs, f"No compiler input for {path}")

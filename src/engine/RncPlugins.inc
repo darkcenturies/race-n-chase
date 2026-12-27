@@ -31,7 +31,6 @@
     {"FusionFix", "fusionfix-re3", L"modloader/FusionFix/FusionFix.asi"},
     {"SceneSkip", "beta-scene-skip", L"modloader/Scene Skip/SceneSkip.asi"},
     {"StreetMusicians", "valkyrie-buskers", L"modloader/Street Musicians/StreetMusicians.asi"},
-    {"VehicleDynamics", "vehicle-dynamics", L"modloader/Vehicle Dynamics/VehicleDynamics.asi"},
     {"KeepOutfit", "beta-keep-outfit", L"modloader/Beta Cast/Keep Player Outfit/KeepOutfit.asi"},
     {"GrayRim", "e3-gray-radar-rim", L"modloader/Radar/Gray Radar Rim/GrayRim.asi"},
     {"GangSprint", "beta-gang-sprint", L"modloader/Character Animations/GTA III Gang Sprint/GangSprint.asi"},

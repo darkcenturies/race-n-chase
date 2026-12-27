@@ -14,6 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class NativePlugins(unittest.TestCase):
     def test_module_inventory(self):
+        self.assertEqual(len(MODULES), 38)
+        self.assertNotIn("VehicleDynamics", MODULES)
+        self.assertNotIn("vehicle-dynamics", PAYLOADS.values())
         self.assertEqual(len(PAYLOADS), len(set(PAYLOADS.values())))
         for stem, (folder, component) in MODULES.items():
             self.assertRegex(stem, r"^[A-Za-z][A-Za-z0-9]+$")

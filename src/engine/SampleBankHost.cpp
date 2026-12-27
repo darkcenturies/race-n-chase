@@ -47,12 +47,14 @@ void Re3SampleBankLoad(tSample* output) {
         }
     };
 
-    for(unsigned i=0; i<VehicleAudio::Count; ++i) {
-        const auto pcm = VehicleAudio::Render(VehicleAudio::Voice(i));
-        const auto* start = reinterpret_cast<const uint8_t*>(pcm.data());
-        const uint32_t size = uint32_t(pcm.size()*sizeof(int16_t));
-        const std::array<Re3SampleDescription,1> record{{{0,size,VehicleAudio::Rate,0,-1}}};
-        publish(SFX_DYNAMICS-NEW_SAMPLEBANK_START+i, record, std::vector<uint8_t>(start,start+size));
+    if (CollectionFeatures::VehicleDynamicsAvailable()) {
+        for(unsigned i=0; i<VehicleAudio::Count; ++i) {
+            const auto pcm = VehicleAudio::Render(VehicleAudio::Voice(i));
+            const auto* start = reinterpret_cast<const uint8_t*>(pcm.data());
+            const uint32_t size = uint32_t(pcm.size()*sizeof(int16_t));
+            const std::array<Re3SampleDescription,1> record{{{0,size,VehicleAudio::Rate,0,-1}}};
+            publish(SFX_DYNAMICS-NEW_SAMPLEBANK_START+i, record, std::vector<uint8_t>(start,start+size));
+        }
     }
     try {
         if (const auto* api = Service()) {

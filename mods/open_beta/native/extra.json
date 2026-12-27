@@ -6,6 +6,5 @@
   "LightGlows": ["E3 Light Glows", "e3-light-glows"],
   "FusionFix": ["FusionFix", "fusionfix-re3"],
   "SceneSkip": ["Scene Skip", "beta-scene-skip"],
-  "StreetMusicians": ["Street Musicians", "valkyrie-buskers"],
-  "VehicleDynamics": ["Vehicle Dynamics", "vehicle-dynamics"]
+  "StreetMusicians": ["Street Musicians", "valkyrie-buskers"]
 }

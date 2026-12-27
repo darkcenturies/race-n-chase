@@ -31,7 +31,7 @@ GROUPS.update({label: [item["path"]] for label, item in additions.EXTRA.items()}
 # Native-only folder. The switch lives on the shared Mod Loader page.
 GROUPS["Skip Startup Videos"] = []
 GROUPS["Scenery LODs"] = []
-MOD_FOLDERS = {key.split(" / ")[-1] for key in GROUPS} | {"Vehicle Dynamics"}
+MOD_FOLDERS = {key.split(" / ")[-1] for key in GROUPS}
 LAUNCH = {
     "Demo.lnk": "--demo",
     "GTA III Beta.lnk": "--story",
@@ -153,6 +153,11 @@ def stage(archive, base, root, work, compiled, player, extra, *, qa=False):
             data = compiled[name].read_bytes()
         elif name in extra:
             data = extra[name]
+        elif name.startswith("modloader/") and name.endswith(("/mod.xml", "/collection-pack.xml")):
+            # Only the input archive uses the old profile grouping.
+            registration = Path(name)
+            data = (SOURCE / "modloader" / registration.parent.name / registration.name).read_bytes()
+            require(data == archive.read(name), "Changed base registration " + name)
         else:
             data = archive.read(name)
         if not name.endswith((".exe", ".dll", ".asi", ".ini", ".xml")) and recipes.encode(name, name, data):
@@ -171,8 +176,6 @@ def stage(archive, base, root, work, compiled, player, extra, *, qa=False):
         save(dest, data)
     for group in GROUPS:
         ET.SubElement(manifest, "mod", name=group.split(" / ")[-1])
-    dynamics = "modloader/Vehicle Dynamics/VehicleDynamics.ini"
-    save(dynamics, (SOURCE / dynamics).read_bytes())
     for path, component in PAYLOADS.items():
         payload = compiled[path].read_bytes()
         save(path, payload)
@@ -191,7 +194,9 @@ def compile_support(root, work, header, notices):
     require(digest(header) == HEADER, "Use the pinned dr_flac.h")
     notice = header.read_text(encoding="utf-8").split("ALTERNATIVE 2 - MIT No Attribution")[-1].split("*/")[0]
     require("Permission is hereby granted" in notice and len(notice) < 3000, "Missing dr_flac notice")
-    notices += (SOURCE / "additions-notices.txt").read_bytes()
+    require(sha(notices) == json.loads((HERE / "manifest.json").read_bytes())["credits.txt"],
+            "Unexpected base notices")
+    notices = (SOURCE.parents[1] / "docs/credits.txt").read_bytes()
     (root / "credits.txt").write_bytes(notices + ("\r\n\r\ndr_flac (MIT No Attribution)\r\n" + notice).encode())
     vswhere = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
     vs = subprocess.check_output([vswhere, "-latest", "-products", "*", "-property", "installationPath"],
@@ -252,7 +257,7 @@ def verify_tree(root, player):
 def check_payload(names, manifest, recipes):
     """Every download must have a consumer, even inside a permitted folder."""
     from . import redux
-    require({n.get("name") for n in manifest.findall("mod")} == MOD_FOLDERS - {"Vehicle Dynamics"},
+    require({n.get("name") for n in manifest.findall("mod")} == MOD_FOLDERS,
             "Unexpected mod registration")
     expected = {row.attrib["src"] for row in manifest.findall("file")}
     expected.update(row.attrib["path"] for row in manifest.findall("native"))
@@ -261,7 +266,7 @@ def check_payload(names, manifest, recipes):
     expected.update(LAUNCH)
     expected.update({"Read Me.txt", "credits.txt", "re3.exe", "race-n-chase.ini",
                      "engine/Beta-defaults.ini", "engine/Flac.dll", "engine/import.bin",
-                     "engine/layout.gz", "engine/recipes.gz", "modloader/Vehicle Dynamics/VehicleDynamics.ini",
+                     "engine/layout.gz", "engine/recipes.gz",
                      "re3.pdb", "bass64.dll", "cleo_redux64.asi", "cleo/LICENSE.txt"})
     expected.update("cleo/cleo_plugins/" + name for name in redux.PLUGINS)
     expected.update("cleo/.config/" + name + ".json" for name in redux.DEFINITIONS)
@@ -275,7 +280,6 @@ def check_mod_files(names):
     require(not any(n.lower().endswith((".patch", ".scmpatch")) or
                     n.lower().startswith("modloader/.data/") for n in names), "Legacy package file")
     require(not any(n.lower().endswith(".xml") for n in names), "Unexpected standalone XML file")
-    require("modloader/Vehicle Dynamics/VehicleDynamics.ini" in names, "Missing Vehicle Dynamics settings")
     for path in PAYLOADS:
         require(path in names, "Missing native mod " + path)
     content = {n.split("/")[1] for n in names if n.startswith("modloader/") and n.count("/") >= 2

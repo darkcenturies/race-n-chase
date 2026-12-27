@@ -14,7 +14,7 @@ SOURCE = Path(__file__).resolve().parents[2] / 'mods/open_beta'
 def check_player_hold(expected):
     # A later real-time detection supersedes an earlier clean packaging scan.
     if expected.lower() == "7c11b4f279aeba6b7aa6d2ade5625a04d90ac3bb6322f37087cf8008892d65ca":
-        raise ValueError("Release held after Microsoft Defender quarantine. See docs/QA.md.")
+        raise ValueError("Release held after Microsoft Defender quarantine. Review this player before packaging.")
     # Private review records stay on the build machine. Check before any file access
     # to the engine, including when a previous packaging scan completed successfully.
     local = os.environ.get("LOCALAPPDATA")

@@ -1,3 +1,0 @@
-# Origin | destination in build tree | local source or LF normalization
-repo|engine/src/core/BetaVerification.inc|tests/qa/BetaVerification.inc
-repo|engine/src/core/VerifySlots.inc|tests/qa/VerifySlots.inc

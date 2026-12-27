@@ -115,9 +115,21 @@ inline bool LegacyMasks()
     return enabled;
 }
 
+// Only a host that registered the optional provider supplies its settings path.
+// Neither an old selection nor a leftover INI is enough to enable vehicle physics.
+inline bool VehicleDynamicsAvailable()
+{
+    static const bool available = [] {
+        const auto* path = std::getenv("GTA_COLLECTION_DYNAMICS_INI");
+        return path && *path && RncPlugin::procedure("VehicleDynamics", "RncSettings") &&
+               RncPlugin::procedure("VehicleDynamics", "RncTune");
+    }();
+    return available;
+}
+
 inline bool& VehicleDynamicsEnabled()
 {
-    static bool enabled = Enabled("GTA_COLLECTION_VEHICLE_DYNAMICS");
+    static bool enabled = VehicleDynamicsAvailable() && Enabled("GTA_COLLECTION_VEHICLE_DYNAMICS");
     return enabled;
 }
 

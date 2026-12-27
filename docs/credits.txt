@@ -27,13 +27,13 @@
   Norbi (restoredguy)                | Team member. Portland, north Staunton, zones, water,
                                        Upstate LODs and garage placement.
 
-  Alex Moreau (AlexMoreau888)        | Team member. Beta Claude, blue radar, Ammu-Nation
-                                       frontage, E3 build notes, southwest Staunton streets
-                                       and cull zones.
-
   RomanianDavid                      | Team member. Beta Recreations, early Maria and Luigi,
   (rebeldavid / rebeldavid2010)        cutscene faces and hair sources, trailer robber,
                                        prison and late Beta Claude, glasses and briefcase.
+
+  Alex Moreau (AlexMoreau888)        | Community contributor. Beta Claude, blue radar,
+                                       Ammu-Nation frontage, E3 build notes, southwest
+                                       Staunton streets and cull zones.
 
   1xSYS/HAYA                         | Upstate Liberty contributor.
 
@@ -2924,3 +2924,9 @@ The archive does not establish a separate author credit for Mafia Head Claude.
 Other Player Setup choices reuse installed pairs.
 Alex's Beta Claude remains the default with e3-player enabled.
 Beta Player Model by GrimRipper.
+
+Open Beta additions
+
+Alpha weapon models and Uzi artwork, Canopy Shadows, Cartel Summer D,
+Petrol Advertising and the reconstructed magazine title remain the property
+of their creators. Individual author credits are incomplete.

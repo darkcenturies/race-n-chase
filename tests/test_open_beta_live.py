@@ -188,7 +188,11 @@ class Probe {
         Reject(() => DirectBeta.ResolveFiles(session, "../unknown", files, both, true, null));
         Reject(() => new BetaMount(session, null));
     }
-    static void Main(string[] args) {
+    static int Main(string[] args) {
+        try { Run(args); return 0; }
+        catch (Exception e) { Console.Error.WriteLine(e); return 1; }
+    }
+    static void Run(string[] args) {
         Check(Collection.Root == args[0], "probe escaped the synthetic root");
         {
             string mount = Path.Combine(Collection.Root, "relaunch");
@@ -306,7 +310,9 @@ class Probe {
                     .Select(line => line.Split('\t')).ToDictionary(fields => fields[1], fields => fields[0]);
                 Check(new HashSet<string>(owners.Values).SetEquals(menu.Where(line =>
                     line.StartsWith("mod\t")).Select(line => line.Split('\t')[1])), "missing switch ownership");
-                Check(menu.Count(line => line.StartsWith("mod\t")) == int.Parse(args[3]), "wrong menu size");
+                var ids = menu.Where(line => line.StartsWith("mod\t")).Select(line => line.Split('\t')[1]).ToArray();
+                Check(!ids.Contains("vehicle-dynamics"), "retired provider still visible");
+                Check(ids.Length == int.Parse(args[3]), "wrong menu size: " + string.Join(", ", ids));
                 Check(menu.Count(line => line.StartsWith("priority\t")) == int.Parse(args[3]), "missing priority rows");
                 Check(menu.Contains("priority\te3-weather\t100") &&
                       mods.Single(m => m.Id == "beta-campus-heights").Priority > mods.Single(m => m.Id == "beta-story-cars").Priority,
@@ -525,12 +531,12 @@ class LiveProfileTest(unittest.TestCase):
                     from mods.open_beta.additions import preset
                     expanded = root / "complete.ini"
                     expanded.write_bytes(preset(defaults.read_bytes()))
-                    dynamics = content / "modloader/Vehicle Dynamics/VehicleDynamics.ini"
-                    inputs = [content, expanded, "54" if dynamics.is_file() else "53"]
+                    inputs = [content, expanded, "53"]
                 else:
                     inputs = [content, defaults, "35"]
-            subprocess.run([exe, root, *inputs], check=True, timeout=45, cwd=binary,
-                           creationflags=subprocess.CREATE_NO_WINDOW)
+            result = subprocess.run([exe, root, *inputs], timeout=45, cwd=binary, capture_output=True,
+                                    text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
 
 class LiveEngineTest(unittest.TestCase):
@@ -552,7 +558,7 @@ class LiveEngineTest(unittest.TestCase):
         self.assertEqual(stream.count("read->bLocked = true;"), 1)
 
     def test_live_data_does_not_start_a_session_or_commit_verification(self):
-        self.assertIn('#include "BetaVerification.inc"', self.files["core/main.cpp"])
+        self.assertNotIn('#include "BetaVerification.inc"', self.files["core/main.cpp"])
         self.assertRegex(self.menu, r'(?s)#ifdef INTEGRATED_BETA\n#include "RncPlugin.h".*?BetaSimpleSwitch.*?#include "BetaLive.inc"')
         launcher = source("Collection.cs")
         self.assertLess(launcher.index("if (DirectBeta.Verify) return 0;"),
@@ -704,8 +710,8 @@ int main() {
         self.assertIn("BetaLiveTranslation(key,", self.files["text/Text.cpp"])
         self.assertIn("memcmp(CTheScripts::ScriptSpace+code", script)
         self.assertIn("generation != betaScriptGeneration && BetaLiveScriptReady()", script)
-        self.assertIn("BetaLiveVerifyNewGame(GetCurrentProcessId())", self.files["core/BetaVerification.inc"])
-        self.assertIn("bool BetaLiveCapture(const char* path)", self.files["core/BetaVerification.inc"])
+        self.assertNotIn("core/BetaVerification.inc", self.files)
+        self.assertNotIn("core/VerifySlots.inc", self.files)
         self.assertIn("BetaLiveCapture(file.c_str())", self.menu)
         menu = re.sub(r"\s+", "", self.menu)
         self.assertIn('if(mod.id!="iii-beta-demo"||!BetaLiveScriptPending())mod.applied=mod.enabled;', menu)

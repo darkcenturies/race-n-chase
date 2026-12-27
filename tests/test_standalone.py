@@ -24,14 +24,14 @@ class StandaloneTests(unittest.TestCase):
         files = set(LAUNCH) | {
             "Read Me.txt", "credits.txt", "re3.exe", "race-n-chase.ini", "re3.pdb",
             "engine/Beta-defaults.ini", "engine/Flac.dll", "engine/import.bin", "engine/layout.gz",
-            "engine/recipes.gz", "modloader/Vehicle Dynamics/VehicleDynamics.ini", "bass64.dll",
+            "engine/recipes.gz", "bass64.dll",
             "cleo_redux64.asi", "cleo/LICENSE.txt", "modloader/Trainer/keys.ini",
             "modloader/Trainer/trainer-re3.dll", "modloader/Sound Effects/one.wav"}
         files.update("cleo/cleo_plugins/" + name for name in redux.PLUGINS)
         files.update("cleo/.config/" + name + ".json" for name in redux.DEFINITIONS)
         build.check_payload(files, layout, recipes)
         for path in ("modloader/Trainer/test.ini", "engine/dev.txt", "cleo/test.js",
-                     "modloader/Sound Effects/one.wav"):
+                     "modloader/Sound Effects/one.wav", "modloader/Vehicle Dynamics/VehicleDynamics.ini"):
             with self.assertRaisesRegex(ValueError, "Unreferenced or missing"):
                 build.check_payload(files ^ {path}, layout, recipes)
         ET.SubElement(layout, "mod", name="Preview")
@@ -146,7 +146,8 @@ class StandaloneTests(unittest.TestCase):
         folders = {target.split("/")[1] for target in routes.values()}
         self.assertEqual(folders | {"Skip Startup Videos","Scenery LODs"}, {g.split(" / ")[-1] for g in GROUPS})
         self.assertEqual(len(folders), 54)
-        self.assertTrue(folders.isdisjoint({"GTA 2000", "GTA III Beta", "GTA III Beta Story", "shared"}))
+        self.assertTrue(folders.isdisjoint({"GTA 2000", "GTA III Beta", "GTA III Beta Story", "shared",
+                                            "Vehicle Dynamics"}))
         for source, expected in {
             "modloader/shared/Trainer/trainer-re3.dll": "modloader/Trainer/trainer-re3.dll",
             "modloader/GTA 2000/Catalina TV Outfit/mod.xml": "modloader/Beta Cast/Catalina TV Outfit/mod.xml",
@@ -171,9 +172,6 @@ class StandaloneTests(unittest.TestCase):
         self.assertIn("modloader/Scenery LODs/SceneryLODs.asi", source.PAYLOADS)
         names = {"modloader/" + group.split(" / ")[-1] + "/Read Me.txt" for group in GROUPS}
         names.add(DATA + "Flac.dll")
-        with self.assertRaisesRegex(ValueError, "Vehicle Dynamics"):
-            check_mod_files(names)
-        names.add("modloader/Vehicle Dynamics/VehicleDynamics.ini")
         with self.assertRaisesRegex(ValueError, "Missing native mod"):
             check_mod_files(names)
         names.update(source.PAYLOADS)
@@ -181,15 +179,16 @@ class StandaloneTests(unittest.TestCase):
             check_mod_files(names)
         names.update("modloader/" + group.split(" / ")[-1] + "/asset.dff" for group in GROUPS)
         check_mod_files(names)
-        for file in ("PixelGFX.ini", "PixelGFX.asi", "ProjectedShadows.asi"):
-            with self.assertRaisesRegex(ValueError, "unexpected archived mod folder"):
-                check_mod_files(names | {"modloader/PixelGFX/" + file})
+        for path in ("PixelGFX/PixelGFX.ini", "PixelGFX/PixelGFX.asi", "PixelGFX/ProjectedShadows.asi",
+                     "Vehicle Dynamics/VehicleDynamics.ini", "Vehicle Dynamics/VehicleDynamics.asi"):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "unexpected archived mod folder"):
+                check_mod_files(names | {"modloader/" + path})
         check_mod_files(names | {"modloader/Trainer/trainer-re3.dll"})
         with self.assertRaisesRegex(ValueError, "Unexpected native mod provider"):
             check_mod_files(names | {"modloader/Beta HUD/other.ASI"})
-        names.remove("modloader/Beta HUD/BetaHud.asi")
-        with self.assertRaises(ValueError):
-            check_mod_files(names)
+        for path in source.PAYLOADS:
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "Missing native mod"):
+                check_mod_files(names - {path})
 
     def test_only_differences_in_script_patch(self):
         source = bytes(range(200))

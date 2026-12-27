@@ -11,9 +11,9 @@ import zipfile
 from tools.open_beta.build import scan_defender
 
 if __package__:
-    from .test_update_engine import CSC, ROOT, digest, fixture
+    from .test_update_engine import CSC, ROOT, LEGACY_SETTINGS, digest, fixture
 else:
-    from test_update_engine import CSC, ROOT, digest, fixture
+    from test_update_engine import CSC, ROOT, LEGACY_SETTINGS, digest, fixture
 
 REPO = "darkcenturies/race-n-chase"
 ASSETS = f"https://api.github.com/repos/{REPO}/releases/assets/"
@@ -152,16 +152,14 @@ class OnlineUpdaterTests(unittest.TestCase):
     def test_compare_detects_repack_and_engine_changes_without_resetting_preferences(self):
         manifest = self.root / "release.manifest.json"
         existing = self.root / "existing"
-        files = fixture()
-        settings = "modloader/Vehicle Dynamics/VehicleDynamics.ini"
-        files[settings] = b"defaults"
+        files = fixture(legacy=True)
         manifest.write_text(json.dumps({key: digest(value) for key, value in files.items()}))
         for path, data in files.items():
             dest = existing / path
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(data)
         (existing / "race-n-chase.ini").write_bytes(b"personal settings")
-        (existing / settings).write_bytes(b"custom handling")
+        (existing / LEGACY_SETTINGS).write_bytes(b"custom handling")
 
         def matches():
             output = subprocess.check_output([self.app, manifest, "False", "compare"], cwd=self.root,
@@ -169,9 +167,9 @@ class OnlineUpdaterTests(unittest.TestCase):
             return output.strip() == b"True"
 
         self.assertTrue(matches())
-        (existing / settings).unlink()
+        (existing / LEGACY_SETTINGS).unlink()
         self.assertFalse(matches())
-        (existing / settings).write_bytes(b"custom handling")
+        (existing / LEGACY_SETTINGS).write_bytes(b"custom handling")
         for path in ("modloader/City/Building.dff", "re3.exe", "engine/layout.gz"):
             (existing / path).write_bytes(b"previous")
             self.assertFalse(matches(), path)

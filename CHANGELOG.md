@@ -1,7 +1,7 @@
 # Race'n'Chase changelog
 
 Each section covers one [Open Beta release](https://github.com/darkcenturies/race-n-chase/releases).
-Compatible updates use [revision numbers](docs/PATCHES.md#release-numbers).
+Following the [SA-MP revision convention](https://github.com/Struptos/sa-mp-archive/tree/ebdc9a94467a51fce69fdd285cf26af9b858b457), a release line starts with a bare version such as `1.0`. Compatible public updates continue with `1.0-R2`, `1.0-R3` and so on. Only a published player package advances the revision.
 
 ## [1.0-R3](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.0-R3) — 2026-12-27
 
@@ -26,11 +26,11 @@ Compatible updates use [revision numbers](docs/PATCHES.md#release-numbers).
 ### Building from source
 
 - Separated the engine, Open Beta pack and updater. The native engine now
-  [builds directly with CMake](docs/BUILDING.md) without Python.
+  [builds directly with CMake](README.md#build-the-engine) without Python.
 
 ## 1.0 — 2026-12-27
 
 - First Windows x64 Open Beta release with Classic, the E3 Demo and Beta Story.
 - Included the Mod Loader, profile-specific settings and an updater for full releases.
 
-See [credits and upstream projects](CREDITS.md) and [third-party notices](THIRD-PARTY-NOTICES.md).
+See [credits and third-party notices](THIRD-PARTY-NOTICES.md).

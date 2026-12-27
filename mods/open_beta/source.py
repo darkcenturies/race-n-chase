@@ -1,6 +1,7 @@
 """Inputs for private standalone builds. Never fall back to a precompiled player."""
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 
@@ -82,7 +83,7 @@ def inputs(work, pair, *, target="player"):
     if previous != commit:
         subprocess.run(["git", "merge-base", "--is-ancestor", previous, commit], cwd=ROOT, check=True)
         require(not git("diff", "--name-only", previous, commit, "--", "src", "tools",
-                        "mods", "dependencies", "CMakeLists.txt", "tests/qa"),
+                        "mods", "dependencies", "CMakeLists.txt"),
                 "Engine inputs changed. Rebuild from the current revision")
     files = binaries(work)
     require(expected == {name: digest(path) for name, path in files.items()}, "Compiled outputs changed")
@@ -106,6 +107,8 @@ if __name__ == "__main__":
     flags = ["-G", args.generator] if args.generator else []
     flags += ["-DRNC_WITH_LAUNCHER=ON", "-DRNC_BUILD_MODLOADER=ON", "-DRNC_BUILD_MODS=ON",
               "-DRNC_QA=" + ("ON" if args.qa else "OFF")]
+    if args.qa:
+        flags.append("-DRNC_QA_ROOT=" + os.environ["RNC_QA_ROOT"])
     art = work / "cache/title.ppm"
     if art.exists():
         title = work / "BetaTitle.inc"

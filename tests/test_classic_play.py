@@ -11,7 +11,7 @@ class ClassicPlayTests(unittest.TestCase):
         launcher = (ROOT / "mods/open_beta/Collection.cs").read_text(encoding="utf-8")
         self.assertNotIn('edition.IsClean && scope != "shared"', launcher)
         self.assertNotIn('"Manual Reload", "FusionFix for re3", "Long RC Antennas"', launcher)
-        guide = (ROOT / "docs/BUILDING.md").read_text(encoding="utf-8")
+        guide = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("Modifications still lists the full catalog", guide)
         self.assertNotIn("bypass discovery", guide)
 
@@ -29,10 +29,7 @@ class ClassicPlayTests(unittest.TestCase):
         self.assertEqual(preset.splitlines().count("e3-hud"), 1)
         self.assertNotIn("e3-fonts", preset.splitlines())
 
-    def test_radio_fallback_and_camera_probe(self):
-        verify = staged()["core/BetaVerification.inc"]
-        self.assertIn("RwFrameGetMatrix(RwCameraGetFrame(Scene.camera))", verify)
-        self.assertIn("radios == 9", verify)
+    def test_radio_fallback(self):
         frontend = staged()["core/Frontend.cpp"]
         self.assertIn("FE_RADIO1, FE_RADIO2, FE_RADIO5, FE_RADIO7, FE_RADIO8", frontend)
         self.assertIn("RwTextureAddRef(logo)", frontend)

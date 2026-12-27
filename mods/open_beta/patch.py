@@ -15,8 +15,8 @@ from tools.open_beta.verify import digest, require
 
 
 INVENTORY = "engine/manifest.json"
-# Player settings can differ from release bytes. Shortcuts can be rewritten by
-# Windows. Ship clean templates so the installer can validate before migrating.
+# Include mutable settings only when the target ships them. Historical targets
+# used a separate vehicle INI. A newer target must never recreate that folder.
 TEMPLATES = {"race-n-chase.ini", "modloader/Vehicle Dynamics/VehicleDynamics.ini"}
 REQUIRED = {"re3.exe", "race-n-chase.ini", "engine/layout.gz", "engine/recipes.gz",
             "modloader.asi", "OpenAL32.dll", "libmpg123-0.dll", "engine/Flac.dll",

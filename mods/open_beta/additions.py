@@ -17,7 +17,7 @@ def files(collection):
         path = item["path"]
         if item["id"].startswith("loose-vehicle-"):
             continue
-        xml = (SOURCE / "mods" / label / "mod.xml").read_bytes()
+        xml = (SOURCE / "modloader" / label / "mod.xml").read_bytes()
         manifest = ET.fromstring(xml)
         require(manifest.get("id") == item["id"] and manifest.get("name") == label,
                 "Unexpected mod registration " + label)

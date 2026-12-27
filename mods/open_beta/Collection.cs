@@ -877,21 +877,6 @@ namespace GtaCollection
             }
             // User-created folders immediately below modloader are shared by both Betas.
             // Never scan the packaged categories, other games or loader internals as mods.
-#if INTEGRATED_BETA
-            // Opt-in native mod. A settings file installs the switch without
-            // auto-enabling a new drop-in or changing the save namespace.
-            string dynamics = Path.Combine(contentRoot, "modloader", "Vehicle Dynamics");
-            if (edition.Engine == "re3" && File.Exists(Path.Combine(dynamics, "VehicleDynamics.ini")))
-            {
-                if (mods.Any(m => m.Id == "vehicle-dynamics"))
-                    throw new InvalidDataException("Duplicate Vehicle Dynamics registration.");
-                mods.Add(new Mod {
-                    Id = "vehicle-dynamics", Name = "Vehicle Dynamics", Scope = "shared",
-                    NativeFeature = "vehicle-dynamics", AssetRoot = Path.Combine(dynamics, "files"),
-                    GameVariant = "", Dependencies = new string[0], NativeFolder = ""
-                });
-            }
-#endif
             string library = Path.Combine(contentRoot, "modloader");
             if ((edition.ContentPreset == "GTA III Beta" || edition.IsClean) && Directory.Exists(library))
             {
@@ -2271,18 +2256,6 @@ namespace GtaCollection
                         start.EnvironmentVariables["GTA_COLLECTION_ANTENNA_SETTINGS"] =
                             Path.Combine(antennas.AssetRoot, @"data\rcwhip.dat");
                     start.EnvironmentVariables["GTA_COLLECTION_MANUAL_RELOAD"] = useNativeReload ? "1" : "0";
-#if INTEGRATED_BETA
-                    start.EnvironmentVariables["GTA_COLLECTION_VEHICLE_DYNAMICS"] = active.Contains("vehicle-dynamics") ? "1" : "0";
-                    start.EnvironmentVariables.Remove("GTA_COLLECTION_DYNAMICS_INI");
-                    var dynamics = available.FirstOrDefault(m => m.NativeFeature == "vehicle-dynamics");
-                    if (dynamics != null)
-                        start.EnvironmentVariables["GTA_COLLECTION_DYNAMICS_INI"] = Path.Combine(
-#if RNC_STANDALONE
-                            AppDomain.CurrentDomain.BaseDirectory, "modloader", "Vehicle Dynamics", "VehicleDynamics.ini");
-#else
-                            Path.GetDirectoryName(dynamics.AssetRoot), "VehicleDynamics.ini");
-#endif
-#endif
                     start.EnvironmentVariables["GTA_COLLECTION_BETA_VEGETATION"] =
                         edition.ContentPreset == "GTA III Beta" && !stock && !configure &&
                         active.Contains("beta-no-vegetation") ? "1" : "0";

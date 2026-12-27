@@ -1,8 +1,0 @@
-
-Race'n'Chase standalone additions
-Engine and gameplay integration from Race'n'Chase Collection
-https://github.com/darkcenturies/race-n-chase-collection/tree/3c7a9792f67939570727e1d81ccf19ae400cb992/tools/collection
-Private inputs include Alpha weapon models and Uzi artwork, Canopy Shadows,
-Cartel Summer D, Petrol Advertising and the reconstructed magazine title.
-All original rights remain with their creators. Individual author credits
-and distribution terms for private inputs are still under review.

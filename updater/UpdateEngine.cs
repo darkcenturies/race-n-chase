@@ -500,9 +500,21 @@ namespace RaceNChase.Updater
             foreach (string path in files.Keys.Where(k => k.StartsWith("modloader/"))) reserved.Add(path.Split('/')[1]);
             reserved.UnionWith(new [] { "GTA 2000", "GTA III Beta", "GTA III Beta Story", "shared", "Oicho-Kabu Casino" });
             string mods = Path.Combine(root, "modloader");
-            if (File.Exists(Path.Combine(root, Dynamics)) && files.ContainsKey(Dynamics) &&
-                Digest(Path.Combine(root, Dynamics)) != files[Dynamics])
-                warnings.Add("Vehicle Dynamics settings differ. In-place updates keep your custom VehicleDynamics.ini.");
+            string tuning = Path.Combine(root, Dynamics);
+            if (File.Exists(tuning))
+            {
+                if (files.ContainsKey(Dynamics) && Digest(tuning) != files[Dynamics])
+                    warnings.Add("Vehicle Dynamics settings differ. In-place updates keep your custom VehicleDynamics.ini.");
+                else if (!files.ContainsKey(Dynamics) && oldFolders.Contains("Vehicle Dynamics"))
+                {
+                    // A retired provider is never copied. Carry only the player's edits
+                    // into a sibling install. In-place retirement checks the trusted base below.
+                    string inventory = Path.Combine(root, Inventory);
+                    string original;
+                    if (!File.Exists(inventory) || !Manifest(Local(inventory)).TryGetValue(Dynamics, out original) ||
+                        Digest(tuning) != original) keep(Dynamics);
+                }
+            }
             foreach (string dir in Directory.EnumerateDirectories(mods))
             {
                 Plain(dir);

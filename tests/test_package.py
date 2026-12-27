@@ -1,33 +1,42 @@
 import csv
 from hashlib import sha256
 import json
-import os
 import struct
-import subprocess
-from tempfile import TemporaryDirectory
 from pathlib import Path
 import unittest
 from xml.etree import ElementTree
 
-from tools.open_beta.package import candidate_preset
-from tools.open_beta.shortcuts import BASE, ICON, LINKS, SETUP, create_links
-from tools.open_beta.verify import ROOT, HERE, HOST, ICON_SOURCE, verify_link
+from mods.open_beta.additions import EXTRA
+from tools.open_beta.verify import ROOT, HERE
 
 
 class PackageTests(unittest.TestCase):
     def test_registered_mods_and_credits(self):
         manifest = json.loads((HERE / "manifest.json").read_bytes())
-        root = ROOT / "mods/open_beta"
-        for path in [*root.glob("modloader/**/*.xml"), ROOT / "docs/credits.txt"]:
-            key = path.relative_to(root).as_posix() if path.name != "credits.txt" else path.name
-            self.assertEqual(sha256(path.read_bytes()).hexdigest(), manifest[key], key)
-            if path.suffix == ".xml":
+        root = ROOT / "mods/open_beta/modloader"
+        expected = set()
+        for key, digest in manifest.items():
+            if key.startswith("modloader/") and key.endswith(("/mod.xml", "/collection-pack.xml")):
+                path = root / Path(key).parent.name / Path(key).name
+                self.assertNotIn(path, expected)
+                expected.add(path)
+                self.assertEqual(sha256(path.read_bytes()).hexdigest(), digest, key)
                 ElementTree.parse(path)
-        keys = {key for key in manifest if key.startswith("modloader/") and key.endswith(("/mod.xml", "/collection-pack.xml"))}
-        self.assertEqual(keys, {p.relative_to(root).as_posix() for p in root.glob("modloader/**/*.xml")})
+        for label, item in EXTRA.items():
+            if not item["id"].startswith("loose-vehicle-"):
+                path = root / label / "mod.xml"
+                self.assertNotIn(path, expected)
+                expected.add(path)
+                registration = ElementTree.parse(path).getroot()
+                self.assertEqual((registration.get("name"), registration.get("id")), (label, item["id"]))
+        self.assertEqual(expected, set(root.rglob("*.xml")))
+        credits = (ROOT / "docs/credits.txt").read_bytes()
+        self.assertIn(b"Alex Moreau (AlexMoreau888)        | Community contributor.", credits)
+        self.assertEqual(sha256(credits).hexdigest(),
+                         "6ab106d776c2c94c882fcbce5ce7bf2c7ea5288c0e169db029ed86ab19268919")
 
     def feature_table(self):
-        guide = (ROOT / "docs/FEATURES.md").read_text(encoding="utf-8")
+        guide = (ROOT / "README.md").read_text(encoding="utf-8")
         tables = [block for block in guide.split("\n\n") if block.startswith("|")]
         self.assertEqual(len(tables), 1)
         header, separator, *rows = tables[0].splitlines()
@@ -42,21 +51,20 @@ class PackageTests(unittest.TestCase):
         with (HERE / "switches.csv").open(newline="", encoding="utf-8-sig") as file:
             rows = list(csv.DictReader(file))
         guide = (ROOT / "README.md").read_text(encoding="utf-8")
-        for path in ("docs/FEATURES.md", "mods/open_beta/Read%20Me.txt", "docs/BUILDING.md"):
+        for path in ("mods/open_beta/modloader", "mods/open_beta/Read%20Me.txt", "THIRD-PARTY-NOTICES.md"):
             self.assertIn(f"({path})", guide)
-        catalogue = (ROOT / "docs/COMPONENTS.md").read_text(encoding="utf-8")
+        catalogue = json.loads((HERE / "components.json").read_bytes())
         table = self.feature_table()
         self.assertNotIn("demo", table.lower())
         rows = [row for row in rows if row["Story"]]
         self.assertEqual(len(rows), 35)
         for row in rows:
             self.assertIn("**" + row["Menu"].split(" / ")[-1] + "**", table)
-            self.assertIn("**" + row["Menu"] + "**", catalogue)
+            self.assertIn(row["Menu"], catalogue)
         listed = 0
-        for group, parts in json.loads((HERE / "components.json").read_bytes()).items():
+        for group, parts in catalogue.items():
             for component in parts:
                 name = component.split("/")[-1]
-                self.assertIn(name, catalogue)
                 if group == "E3 Demo Mission" or "/E3 Presentation/" in component:
                     continue
                 self.assertIn(name, table)
@@ -64,14 +72,14 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(listed, 128)
 
     def test_player_guides_cover_shared_slots_and_presets(self):
-        for path in ("docs/FEATURES.md", "mods/open_beta/Read Me.txt"):
+        for path in ("README.md", "mods/open_beta/Read Me.txt"):
             guide = (ROOT / path).read_text(encoding="utf-8")
             for term in ("[Mods]", "[Preset.City Lights]", 're3.exe --preset "City Lights"',
                          "race-n-chase.ini", "empty slot",
                          "https://github.com/thelink2012/modloader/blob/master/doc/readme/Readme.md#installing-modifications"):
                 self.assertIn(term, guide, path)
             self.assertNotIn("Beta Demo", guide, path)
-        details = (ROOT / "docs/BUILDING.md").read_text(encoding="utf-8")
+        details = (ROOT / "README.md").read_text(encoding="utf-8")
         for term in (r"userfiles\classic", r"userfiles\story", r"userfiles\demo",
                      "GTA3sf1.b", ".darkel", "My Sunset=70"):
             self.assertIn(term, details)
@@ -107,15 +115,6 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(data[offset:offset+8], bytes.fromhex("89504e470d0a1a0a"))
             self.assertEqual(struct.unpack_from(">II", data, offset + 16), (size, size))
 
-    def test_candidate_preset(self):
-        key = b"loose-vehicle-feb628078d9fbd6a89db\r\n"
-        start = b"[Profiles.Beta.IncludeMods]\r\nother\r\n"
-        rest = (b"[Profiles.Beta.Priority]\r\n[Profiles.Beta.KnownFolders]\r\n"
-                + key + b"[Profiles.Demo.Config]\r\n[Profiles.Story.Config]\r\n")
-        self.assertEqual(candidate_preset(start + key + rest), start + rest)
-        with self.assertRaises(ValueError):
-            candidate_preset(start + rest)
-
     def test_shared_preset(self):
         preset = (ROOT / "mods/open_beta/profiles/Beta.ini").read_text()
         self.assertNotIn("[Profiles.Demo.", preset)
@@ -127,43 +126,3 @@ class PackageTests(unittest.TestCase):
         self.assertNotIn("beta-menu-colours", preset)
         self.assertEqual(preset.splitlines().count(colours), 1)
         self.assertIn(colours, preset.split("[Profiles.Beta.KnownFolders]")[1].split("[")[0].splitlines())
-
-    @unittest.skipUnless(os.name == "nt", "Windows shell links")
-    def test_shortcuts(self):
-        links = create_links(Path.cwd().anchor)
-        self.assertEqual(len(links), 3)
-        self.assertEqual([name for name, args in LINKS.items() if "--stock" in args], [BASE])
-        for name, data in links.items():
-            verify_link(name, data)
-            with self.assertRaises(ValueError):
-                verify_link(name, data[:-6] + b"X" + data[-5:])
-        with self.assertRaises(ValueError):
-            verify_link(BASE, links["Open Beta - Story.lnk"])
-
-    @unittest.skipUnless(os.name == "nt", "Windows shell links")
-    def test_shortcut_setup_after_move(self):
-        with TemporaryDirectory() as temp:
-            folder = Path(temp) / "Race'n'Chase test"
-            (folder / HOST).parent.mkdir(parents=True)
-            (folder / HOST).touch()
-            (folder / ICON).write_bytes(ICON_SOURCE.read_bytes())
-            (folder / SETUP).write_bytes((HERE / SETUP).read_bytes())
-            for name, data in create_links(folder.anchor).items():
-                (folder / name).write_bytes(data)
-            for path in (folder, Path(temp) / "Moved & extracted"):
-                if folder != path:
-                    folder.rename(path)
-                subprocess.run([os.environ["ComSpec"], "/d", "/c", SETUP], cwd=path,
-                               check=True, stdin=subprocess.DEVNULL, timeout=30)
-                results = subprocess.check_output([
-                    "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", """
-                    $shell = New-Object -ComObject WScript.Shell
-                    $items = foreach ($file in Get-ChildItem -Filter *.lnk) {
-                        $link = $shell.CreateShortcut($file.FullName)
-                        @{$file.Name = @($link.TargetPath, $link.Arguments, $link.IconLocation)}
-                    }
-                    ConvertTo-Json -InputObject $items -Compress
-                    """], cwd=path)
-                found = {k: v for row in json.loads(results) for k, v in row.items()}
-                self.assertEqual(found, {name: [str(path / HOST), args, str(path / ICON) + ",0"]
-                                         for name, args in LINKS.items()})

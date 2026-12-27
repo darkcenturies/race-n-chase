@@ -50,11 +50,8 @@ repo|engine/plugins/SkipStartupVideos.cpp|mods/open_beta/native/SkipStartupVideo
 repo|engine/plugins/SpacePaint.cpp|mods/open_beta/native/SpacePaint.cpp
 repo|engine/plugins/StreetMusicians.cpp|mods/open_beta/native/StreetMusicians.cpp
 repo|engine/plugins/Trim.inc|mods/open_beta/native/Trim.inc
-repo|engine/plugins/VehicleConfiguration.inc|mods/open_beta/native/VehicleConfiguration.inc
-repo|engine/plugins/VehicleDynamics.cpp|mods/open_beta/native/VehicleDynamics.cpp
 repo|engine/plugins/VehicleLighting.cpp|mods/open_beta/native/VehicleLighting.cpp
 repo|engine/plugins/VehicleLivery.inc|mods/open_beta/native/VehicleLivery.inc
-repo|engine/plugins/VehiclePolicies.inc|mods/open_beta/native/VehiclePolicies.inc
 repo|engine/plugins/VehicleShaders.inc|src/engine/integration/BetaCarShaders.inc
 repo|engine/plugins/WeaponRecoil.cpp|mods/open_beta/native/WeaponRecoil.cpp
 repo|engine/plugins/YakuzaTrim.cpp|mods/open_beta/native/YakuzaTrim.cpp
