@@ -8,6 +8,15 @@
 int main()
 {
     using namespace pixel_fire;
+    static_assert(AttachedRows(10)==7);
+    for(int n=2;n<=64;++n){
+        const int rows=AttachedRows(n);
+        assert(rows>=2 && rows<=n);
+        for(int i=0;i<n;++i){
+            const auto energy=AttachedEnergy(float(i)/(n-1));
+            assert((energy>0)==(i<rows-1));
+        }
+    }
     for(auto source:{Source::Open,Source::Engine,Source::Pool,Source::Jet,Source::World,Source::Pedestrian}){
         const auto tuning=Tune(source);
         assert(tuning.radius>0 && tuning.height>0 && tuning.energy>0 && tuning.baseDrop<1);
@@ -133,7 +142,7 @@ int main()
     clear.solve(.1f,.1f,[](int,int,int,float,float){assert(false);});
     for(int i=-100;i<100;i++){
         float sum=0;
-        ScatterWake(std::sin(i),std::cos(i),.38f,[&](int bin,float mass){
+        ScatterWake(float(std::sin(i)),float(std::cos(i)),.38f,[&](int bin,float mass){
             assert(bin>=0 && bin<WakeBins && mass>=0);
             sum+=mass;
         });

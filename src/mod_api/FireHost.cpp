@@ -448,6 +448,7 @@ struct Lid {
     uint32 flashFrame;
     pixel_fire::Stage stage;
     std::vector<PanelFace> faces;
+    CVector panelMin,panelMax;
     std::vector<Cover> covers;
     uint32 frame;
     int id;
@@ -518,6 +519,13 @@ void RecordLid(CVehicle& car,Re3EngineOutlet& result,bool burning,float opening,
             const auto* k=tris[i].v;
             const auto a=pose*CVector(v[k[0]]);
             const auto ab=pose*CVector(v[k[1]])-a,ac=pose*CVector(v[k[2]])-a;
+            if(slot->faces.empty())slot->panelMin=slot->panelMax=a;
+            for(const auto& v:{a,a+ab,a+ac}){
+                auto& lo=slot->panelMin;
+                auto& hi=slot->panelMax;
+                lo.x=std::min(lo.x,v.x);lo.y=std::min(lo.y,v.y);lo.z=std::min(lo.z,v.z);
+                hi.x=std::max(hi.x,v.x);hi.y=std::max(hi.y,v.y);hi.z=std::max(hi.z,v.z);
+            }
             slot->faces.push_back({a,ab,ac});
             auto n=CrossProduct(ab,ac);
             const float winding=DotProduct(n,slot->up);
@@ -598,6 +606,17 @@ bool EngineDeck(CVehicle& car,CVector& centre,FireBed& bed)
 void PanelHit(const Lid& lid,const CVector& start,const CVector& delta,
               float& nearest,CVector& hit,CVector& normal)
 {
+    if(lid.faces.empty())return;
+    // Most rising parcels have cleared the panel. Keep a margin for
+    // rounding at city coordinates and retain the exact triangle test.
+    const auto end=start+delta;
+    const auto& lo=lid.panelMin;
+    const auto& hi=lid.panelMax;
+    auto outside=[](float a,float b,float lower,float upper){
+        return std::min(a,b)>upper+.005f || std::max(a,b)<lower-.005f;
+    };
+    if(outside(start.z,end.z,lo.z,hi.z) || outside(start.x,end.x,lo.x,hi.x) ||
+       outside(start.y,end.y,lo.y,hi.y))return;
     for(const auto& face:lid.faces){
         const auto p=CrossProduct(delta,face.ac);
         const float det=DotProduct(face.ab,p);
@@ -1898,13 +1917,36 @@ struct FireBatch {
             next.push_back(triangle);
         }
     }
-    void draw(const std::vector<Cover>& covers,const FireVertex* verticesIn,const RwImVertexIndex* indices,int size){
+    std::vector<const Cover*> nearby;
+    template<size_t N>
+    void draw(const std::vector<Cover>& covers,FireVertex (&verticesIn)[N],size_t used,const RwImVertexIndex* indices,int size){
+        if(!size || !used || used>N)return;
+        // Local coordinates preserve narrow seams. Transform each shared
+        // vertex once and bound the whole patch before testing triangles.
+        for(size_t i=0;i<used;++i)verticesIn[i].position-=origin;
+        CVector lo=verticesIn[0].position,hi=lo;
+        for(size_t i=1;i<used;++i){
+            const auto& p=verticesIn[i].position;
+            lo.x=std::min(lo.x,p.x);lo.y=std::min(lo.y,p.y);lo.z=std::min(lo.z,p.z);
+            hi.x=std::max(hi.x,p.x);hi.y=std::max(hi.y,p.y);hi.z=std::max(hi.z,p.z);
+        }
+        nearby.clear();
+        for(const auto& c:covers){
+            bool outside=false;
+            for(int j=Cover::planes-1;j>=0;--j){
+                const auto axis=j==4?-c.axis[0]:c.axis[j];
+                const CVector corner(axis.x>0?hi.x:lo.x,axis.y>0?hi.y:lo.y,axis.z>0?hi.z:lo.z);
+                if(c.inside(j,corner)<-.0001f){outside=true;break;}
+            }
+            if(!outside)nearby.push_back(&c);
+        }
         for(int i=0;i<size;i+=3){
+            const FireTriangle input{{verticesIn[indices[i]],verticesIn[indices[i+1]],verticesIn[indices[i+2]]}};
+            if(nearby.empty()){submit(input);continue;}
             pending.clear();
-            pending.push_back({{verticesIn[indices[i]],verticesIn[indices[i+1]],verticesIn[indices[i+2]]}});
-            // Clip near zero to preserve narrow seams at large world coordinates.
-            for(auto& p:pending.back().p)p.position-=origin;
-            for(const auto& cover:covers){
+            pending.push_back(input);
+            for(const auto* item:nearby){
+                const auto& cover=*item;
                 // Keep a disjoint batch in place. Copy a prefix only if this
                 // cover can actually split at least one pending triangle.
                 size_t first=0;
@@ -2047,6 +2089,8 @@ struct FirePlume {
         if(!elapsed || !used)return;
         const float dt=.001f*elapsed;
         const float momentum=1.f-std::exp(-dt*9.f),trail=1.f-std::exp(-dt*12.f);
+        int previousId=-1;
+        const Lid* owner=nullptr;
         for(unsigned i=0;i<used;++i){
             auto& p=particles[i];
             if(p.life<=0)continue;
@@ -2063,16 +2107,20 @@ struct FirePlume {
             // Keep sliding along a folding bonnet. Native particles
             // already handle world contact at their root.
             if(p.vehicle>=0){
-                for(const auto& lid:lids){
-                    if(!lid.valid || lid.id!=p.vehicle || CTimer::GetFrameCounter()-lid.frame>1)continue;
+                if(previousId!=p.vehicle){
+                    previousId=p.vehicle;
+                    owner=nullptr;
+                    for(const auto& lid:lids)if(lid.valid && lid.id==previousId &&
+                       CTimer::GetFrameCounter()-lid.frame<=1){owner=&lid;break;}
+                }
+                if(owner){
                     float t=1.001f;
                     CVector hit,normal;
-                    PanelHit(lid,p.pos,step,t,hit,normal);
+                    PanelHit(*owner,p.pos,step,t,hit,normal);
                     if(t<=1.f){
                         next+=normal*(.025f-DotProduct(next-hit,normal));
                         p.velocity-=normal*std::min(0.f,DotProduct(p.velocity,normal));
                     }
-                    break;
                 }
             }
             p.tail+=(p.pos-p.tail)*trail;
@@ -2099,6 +2147,8 @@ struct FirePlume {
     void draw(FireBatch& batch){
         batch.origin=TheCamera.GetPosition();
         const auto right=TheCamera.GetRight(),up=TheCamera.GetUp();
+        const Lid* cached=nullptr;
+        int previousId=-1;
         for(unsigned i=0;i<used;++i){
             const auto& p=particles[i];
             if(p.life<=0)continue;
@@ -2137,22 +2187,25 @@ struct FirePlume {
                 vertices[k]={centre+x*(i*(1.f-.22f*j))+y*float(j)+curve*float(j*j),k==4?colour:CVector(0,0,0),
                              .5f+.49f*i,.51f-.48f*j};
             }
-            if(p.vehicle>=0){
-                const Lid* owner=nullptr;
-                for(const auto& lid:lids)if(lid.valid && lid.id==p.vehicle &&
-                        CTimer::GetFrameCounter()-lid.frame<=1 && !lid.covers.empty()){owner=&lid;break;}
-                if(owner){
-                    for(auto& v:vertices)v.position+=batch.origin;
-                    static constexpr RwImVertexIndex order[]={0,1,3,3,1,4,1,2,4,4,2,5,3,4,6,6,4,7,4,5,7,7,5,8};
-                    batch.origin=owner->exit;
-                    batch.draw(owner->covers,vertices,order,24);
-                    batch.origin=TheCamera.GetPosition();
-                    continue;
-                }
+            // Only triangles incident to the luminous centre contribute.
+            // Retain their original order, including for clipped parcels.
+            static constexpr RwImVertexIndex order[]={3,1,4,1,2,4,4,2,5,3,4,6,6,4,7,4,5,7};
+            if(p.vehicle!=previousId){
+                previousId=p.vehicle;
+                cached=nullptr;
+                if(previousId>=0)for(const auto& lid:lids)
+                    if(lid.valid && lid.id==previousId && CTimer::GetFrameCounter()-lid.frame<=1 &&
+                       !lid.covers.empty()){cached=&lid;break;}
             }
-            for(int a:{0,1,3,4}){
-                batch.submit({{vertices[a],vertices[a+1],vertices[a+3]}});
-                batch.submit({{vertices[a+3],vertices[a+1],vertices[a+4]}});
+            if(cached){
+                for(auto& v:vertices)v.position+=batch.origin;
+                const auto eye=batch.origin;
+                batch.origin=cached->exit;
+                batch.draw(cached->covers,vertices,std::size(vertices),order,int(std::size(order)));
+                batch.origin=eye;
+            }else{
+                for(size_t k=0;k<std::size(order);k+=3)
+                    batch.submit({{vertices[order[k]],vertices[order[k+1]],vertices[order[k+2]]}});
             }
         }
     }
@@ -2203,7 +2256,10 @@ void DrawFlame(FireBatch& batch,const FlameInput& fire,const Lid* lid=nullptr,co
     const auto middle=curl(mid),tip=curl(high);
     if(batch.haze)batch.haze->add(start+rise*.83f+tip*.7f,fire.radius*1.25f,
                                     fire.height*.94f,fire.energy);
-    for(int row=0;row<rows+extra;++row){
+    // Keep the first black row as the interpolation endpoint. The
+    // remaining rows have zero energy under the additive blend.
+    constexpr int visibleRows=pixel_fire::AttachedRows(rows);
+    for(int row=0;row<visibleRows+extra;++row){
         const float h=float(std::max(0,row-extra))/(rows-1);
         const float s=extra?std::min(1.f,float(row)/extra):1.f;
         const float lift=std::min(1.f,s*2.f);
@@ -2214,7 +2270,7 @@ void DrawFlame(FireBatch& batch,const FlameInput& fire,const Lid* lid=nullptr,co
         // The connected foot feeds the moving combustion volume.
         // Transfer brightness to it above the opening.
         float heat=fold.energy*(.91f+.25f*std::min(1.f,local));
-        heat*=std::clamp(1.37f-2.23f*h,0.f,1.f);
+        heat*=pixel_fire::AttachedEnergy(h);
         float width=fire.radius*fold.width;
         if(guided && row<extra){
             const auto& path=stream->path;
@@ -2267,9 +2323,9 @@ void DrawFlame(FireBatch& batch,const FlameInput& fire,const Lid* lid=nullptr,co
                 indices[count++]=RwImVertexIndex(j);
         }
     }
-    if(lid && !lid->covers.empty())batch.draw(lid->covers,vertices,indices,count);
+    if(lid && !lid->covers.empty())batch.draw(lid->covers,vertices,(visibleRows+extra)*cols,indices,count);
     else{
-        for(int i=0;i<(rows+extra)*cols;++i)vertices[i].position-=batch.origin;
+        for(int i=0;i<(visibleRows+extra)*cols;++i)vertices[i].position-=batch.origin;
         for(int i=0;i<count;i+=3)
             batch.submit({{vertices[indices[i]],vertices[indices[i+1]],vertices[indices[i+2]]}});
     }

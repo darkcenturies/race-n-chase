@@ -98,6 +98,12 @@ inline RefractionSample Refraction(float x,float y,float u,float v,float seconds
     const float mask=std::max(0.f,1.f-u*u-v*v);
     return {3.6f*a+2.25f*b,2.4f*b-1.6f*a,mask*mask*(3.f-2.f*mask)};
 }
+// Include the first unlit row to preserve the final interpolated band.
+constexpr float AttachedEnergy(float h){return std::clamp(1.37f-2.23f*h,0.f,1.f);}
+constexpr int AttachedRows(int rows){
+    for(int i=1;i<rows;++i)if(AttachedEnergy(float(i)/(rows-1))==0.f)return i+1;
+    return rows;
+}
 struct Fold { float width, sway, energy; };
 inline Fold FlameFold(float t,float phase)
 {
