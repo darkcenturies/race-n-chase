@@ -1,7 +1,7 @@
 # Open Beta patch archives
 
 The Windows updater can download a smaller ZIP when an installed release matches
-the source of a published patch. Players who still have the original 1.0 updater
+the source of a published patch. Players with the 1.0 or 1.0-R2 updater
 need the new updater executable once to use patch downloads. Keep one complete
 player ZIP in each release for fresh installs, older updaters and fallback.
 Players should never extract a patch over a game manually. A patch can retire
@@ -18,7 +18,16 @@ candidates out of the public patch chain.
 
 ## Build a patch
 
-For 1.0-R2, extract the published 1.0 player ZIP to a clean staging directory.
+For 1.0-R3 use the verified, archived 1.0-R2 ZIP as input. Run
+`python -B -m mods.open_beta.public_scope R2_ZIP NEW_STAGING_FOLDER` to
+stage the corrected inventory. It refuses any other base. Verify the player
+and scan the staging folder and full ZIP before making the two direct patches.
+The original 1.0 and R2 downloads have been withdrawn. Keep them offline.
+The updater recognizes their two inventory digests only for direct patches
+advertised by the selected stable release. It verifies the installed files
+before removal and retires matching generated cache entries with rollback.
+
+For the historical 1.0-R2 patch, extract the published 1.0 player ZIP to a clean staging directory.
 Run `python -B -m mods.open_beta.chinatown STAGING --trainer PATH_TO_TRAINER_DLL`
 with the reviewed R2 module before packaging. The staging tool checks the original
 inventory and the Trainer digest before updating the layout. Omitting the Trainer

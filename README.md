@@ -19,11 +19,11 @@ The native player and its two audio DLLs are in **build/engine/src/Release**. Co
 
 ## Playing the packaged release
 
-Double-click **re3.exe** to play the base game. A fresh install starts with all mods off. To try PixelGFX, turn MSAA off first, then enable PixelGFX under **Options → Mod Loader → Modifications**.
+Extract the [Windows ZIP](https://github.com/darkcenturies/race-n-chase/releases/latest) to a new folder. Select your clean classic GTA III PC installation when prompted.
 
-The first phase of our rollout pairs Race'n'Chase with the **Open Beta** modpack. We plan to follow it with **Open Alpha** and **expansions for GTA III**, all built on the same framework.
-
-I encourage **re3 modders** to adopt Race'n'Chase as a shared base for new mods and ports.
+- **re3.exe** starts Classic with mods off on a fresh install.
+- **Demo** starts the Open Beta E3 mission.
+- **GTA III Beta** starts the Open Beta Story campaign.
 
 **Options → Mod Loader → Skip Startup Videos** is on by default for all profiles, including empty presets. It skips only the logo and title videos before the main menu. Turn it off to restore each profile’s original startup behavior on the next launch. The setting is shared across profiles. In-game scenes still play normally.
 
@@ -35,27 +35,9 @@ Open Beta recreates earlier versions of Liberty City from footage, screenshots a
 
 ## Updating Race'n'Chase
 
-Close the game. Engine updates and repacked mods ship together in a complete player ZIP so `re3.exe`, `re3.pdb`, libraries and bundled mods stay in sync. Keep the original folder for rollback.
+Download the latest [Windows updater](https://github.com/darkcenturies/race-n-chase/releases/latest), close the game and run it. Choose **Update only** or **Update & play Story**. The updater selects a matching patch automatically and preserves saves, settings and custom mods. Versions 1.0 and 1.0-R2 need this newer updater for the small download.
 
-### Windows updater
-
-Open **Race-n-Chase-Updater.exe**. It checks [GitHub Releases](https://github.com/darkcenturies/race-n-chase/releases) automatically. Private releases require a signed-in GitHub CLI account with read access.
-
-The updater remembers your game folder and looks beside itself and in `%USERPROFILE%\Games\Race-n-Chase`. If prompted, select the folder containing `re3.exe`. Use **Settings** to change folders or include pre-releases.
-
-If you're using the original 1.0 updater, download the new updater once when it's available. Choose **Update & play Story** to start Beta Story after installation, or **Update only** to keep the game closed. Review any warnings before continuing.
-
-The patch-capable updater checks which release you have, then downloads the smallest compatible [patch set](docs/PATCHES.md) or the full ZIP. It updates a verified installation in place and preserves saves, settings and custom mods. Older or unrecognized installations get a separate folder. Never extract a patch by hand.
-
-### Manual update
-
-Download the Windows ZIP from the [release](https://github.com/darkcenturies/race-n-chase/releases). In PowerShell, run `Get-FileHash .\Race-n-Chase-Open-Beta-Win64.zip -Algorithm SHA256` using the actual ZIP name. Compare the result with the published SHA-256. Stop if it differs.
-
-1. Extract the verified ZIP into a new writable folder outside classic GTA III. Leave the old installation intact.
-2. Copy your profile folders from `userfiles` into the new `userfiles`. Keep each save with its matching `.darkel` file if present. Bring over `re3.ini` if present and merge your settings and preset sections into the new `race-n-chase.ini`, keeping new defaults.
-3. Copy your own mod folders individually into `modloader`. Keep the release's bundled files and `engine` folder. Check script and plugin compatibility before reinstalling them.
-
-Launch `re3.exe` from the new folder and check your profiles. If maps or missions changed, test in an empty slot. To roll back, close the game and launch the original copy. Saves made after the update stay in the new folder.
+For a manual update, use the full ZIP and follow the [player guide](mods/open_beta/Read%20Me.txt).
 
 ## Mod presets
 

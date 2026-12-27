@@ -14,6 +14,8 @@ struct Entry {
 };
 Entry entries[] = {
 #include "RncPlugins.inc"
+    // Compatibility for separately installed providers outside the pack inventory.
+    {"ProjectedShadows", "pixelgfx", L"modloader/PixelGFX/ProjectedShadows.asi"},
 };
 
 // A session may toggle a provider many times. Keep the code mapped until

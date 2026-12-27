@@ -161,11 +161,23 @@ class UpdateEngineTests(unittest.TestCase):
         self.assertFalse(list(self.root.glob(".rnc-*")))
         return result.stdout
 
-    def installed_release(self, mods_only=False):
+    def installed_release(self, mods_only=False, retired=None):
         # An independently authenticated old inventory, then local play changes.
         original = dict(self.files)
         original["modloader/City/Building.dff"] = b"previous building"
         original["modloader/City/Removed.dff"] = b"retired asset"
+        if retired:
+            original.update(retired)
+            layout = ET.fromstring(gzip.decompress(original["engine/layout.gz"]))
+            ET.SubElement(layout, "mod", name="PixelGFX")
+            for path, data in retired.items():
+                if path.endswith("ProjectedShadows.asi"):
+                    ET.SubElement(layout, "native", path=path, id="pixelgfx", sha=digest(data))
+                else:
+                    target = "native/PixelGFX.val" if path.endswith(".asi") else "PixelGFX.ini"
+                    ET.SubElement(layout, "file", path="modloader/shared/PixelGFX/" + target,
+                                  src=path, sha=digest(data))
+            original["engine/layout.gz"] = xml(layout)
         if not mods_only:
             original["race-n-chase.ini"] = b"[Game]\nDataPath=\n"
             original["re3.exe"] = b"original"
@@ -210,6 +222,29 @@ class UpdateEngineTests(unittest.TestCase):
                 self.assertEqual(after[key], data, key)
         for key in before.keys() - self.files.keys() - {"modloader/City/Removed.dff"}:
             self.assertEqual(after[key], before[key], key)
+
+    def test_withdrawn_provider_retirement_only_removes_owned_files(self):
+        prefix = "modloader/PixelGFX/"
+        retired = {prefix + name: name.encode() for name in
+                   ("PixelGFX.asi", "ProjectedShadows.asi", "PixelGFX.ini")}
+        self.installed_release(mods_only=True, retired=retired)
+        (self.old / prefix / "User.ini").write_bytes(b"personal")
+        for key in retired:
+            with self.subTest(key=key):
+                (self.old / key).write_bytes(b"locally modified")
+                before = self.snapshot()
+                self.probe("inplace", "Locally modified release file")
+                self.assertEqual(self.snapshot(), before)
+                (self.old / key).write_bytes(retired[key])
+        before = self.snapshot()
+        self.probe("inplace-abort", "Injected commit failure")
+        self.assertEqual(self.snapshot(), before)
+        self.assertNotIn("PixelGFX", self.probe("inplace"))
+        after = self.snapshot()
+        self.assertEqual(before.keys() - after.keys(), set(retired) | {"modloader/City/Removed.dff"})
+        for key in before.keys() & after.keys():
+            if key not in {"modloader/City/Building.dff", "engine/layout.gz", "engine/manifest.json"}:
+                self.assertEqual(after[key], before[key], key)
 
     def test_inplace_rejects_untrusted_inventory_and_custom_collision(self):
         self.installed_release()
@@ -293,30 +328,14 @@ class UpdateEngineTests(unittest.TestCase):
         self.pack()
         self.assertIn("Review this CLEO file", self.probe())
 
-    def test_forever_motion_keeps_user_library_only_with_verified_registration(self):
-        prefix = "modloader/Player Motion/"
-        target = "modloader/GTA III Forever/Player Motion/"
-        library = prefix + "player.hpm"
-        notes = prefix + "Read Me.txt"
-        (self.old / library).parent.mkdir()
-        (self.old / library).write_bytes(b"personal")
-        self.files[notes] = b"Instructions"
-        self.pack()
-        self.probe(failure="Missing mod implementation")
-        layout = ET.fromstring(gzip.decompress(self.files["engine/layout.gz"]))
-        registration = (b'<mod schema="1" id="harbor-player-motion" name="Player Motion" engines="re3" '
-                        b'category="Gameplay" feature="harbor-player-motion" defaultEnabled="false" />')
-        ET.SubElement(layout, "metadata", path=target + "mod.xml",
-                      sha=digest(registration)).text = base64.b64encode(registration).decode()
-        ET.SubElement(layout, "file", path=target + "Read Me.txt", src=notes, sha=digest(self.files[notes]))
-        self.files["engine/layout.gz"] = xml(layout)
-        self.files[library] = b"replacement"
-        self.pack()
-        self.probe(failure="must be supplied by the player")
-        del self.files[library]
-        self.pack()
-        self.probe("install")
-        self.assertEqual((self.new / library).read_bytes(), b"personal")
+    def test_rejects_unreleased_profiles_and_motion_data(self):
+        for key, data in (("GTA III Forever.lnk", shortcut("--forever")),
+                          ("modloader/Player Motion/player.hpm", b"private")):
+            with self.subTest(key=key):
+                self.files[key] = data
+                self.pack()
+                self.probe(failure="Unrecognized release file")
+                del self.files[key]
 
     def test_incoming_release_requires_mod_payloads(self):
         for name, data, message in (
@@ -397,8 +416,7 @@ class UpdateEngineTests(unittest.TestCase):
         key = "engine/layout.gz"
         layout = ET.fromstring(gzip.decompress(self.files[key]))
         for folder, leaf, target in (
-            ("PixelGFX", "PixelGFX.asi", "native/PixelGFX.val"),
-            ("Harbor Night HUD", "harbor-hud.asi", "native/harbor-hud.val"),
+            ("Legacy", "Legacy.asi", "native/Legacy.val"),
             ("Vehicle Handling", "data/handling.cfg", "files/data/handling.cfg"),
             ("Night Spray", "data/particle.cfg", "files/data/particle.cfg"),
         ):

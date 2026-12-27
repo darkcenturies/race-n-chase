@@ -39,6 +39,11 @@ class OnlineProbe {
             Console.WriteLine(release.Tag);
             Console.WriteLine(release.Page);
             Console.WriteLine(release.Size);
+            if (args[2] == "recovery") {
+                foreach (var patch in release.Available)
+                    if (patch.DirectRecovery) Console.WriteLine(patch.File.name);
+                return 0;
+            }
             if (args[2] == "patch") {
                 string root = Path.GetFullPath("existing"), folder = Path.GetFullPath("download");
                 GitHubReleases.PlanUpdate(release, root);
@@ -270,6 +275,37 @@ class OnlineUpdaterTests(unittest.TestCase):
         item = release(9, data)
         item["body"] = "Open Beta\r\nManifest SHA-256: " + digest(inventory) + "\r\n"
         return item, data, files
+
+    def test_withdrawn_bases_require_a_pinned_direct_patch(self):
+        bases = {
+            "1.0": "edefabcd9ac10439c3060c6751dafb8838b2c3b45951a73241b2e2fe1dbd217d",
+            "1.0-R2": "13340952a1ad4cab2343e38ef1cfd917b2b3c556bde095b06447402bd3667a4e",
+        }
+        target = digest(b"new inventory")
+        payload = {PREFIX + ".zip": bytes(16000)}
+        lines = [f"Manifest SHA-256: {target}"]
+        for version, source in bases.items():
+            name = f"Patch-Race-n-Chase-{version}-1.0-R3.zip"
+            payload[name] = version.encode()
+            lines.append(f"{name}: {source} {target}")
+        item = release(4, payload)
+        item["tag_name"] = "open-beta-win64-1.0-R3"
+        item["body"] = "\r\n".join(lines)
+        def direct(*items):
+            return self.probe(items, previews=True, download="recovery")[3:]
+        first, second = list(payload)[1:]
+        self.assertEqual(direct(item), [first, second])
+        self.assertEqual(direct(dict(item, assets=item["assets"][:1])), [])
+        self.assertEqual(direct(dict(item, prerelease=True)), [])
+        self.assertEqual(direct(dict(item, tag_name="open-beta-win64-1.0-R4")), [])
+        self.assertEqual(direct(item, self.compact()[0]), [])
+        for old, new in ((bases["1.0"], "0" * 64), (bases["1.0"], bases["1.0-R2"]),
+                         (lines[1], lines[1].replace(target, "1" * 64))):
+            self.assertEqual(direct(dict(item, body=item["body"].replace(old, new))), [second])
+        for invalid in ({"state": "new"}, {"digest": None}, {"size": 0}, {"url": ASSETS + "99"}):
+            assets = item["assets"].copy()
+            assets[1] = dict(assets[1], **invalid)
+            self.assertEqual(direct(dict(item, assets=assets)), [second])
 
     def test_incremental_chain_and_fallback(self):
         existing = self.root / "existing"

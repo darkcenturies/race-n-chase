@@ -36,6 +36,12 @@ class Probe {
             File.Delete("modloader/PixelGFX/PixelGFX.asi");
             FirstLaunch.Stage(root,layout);
             if (!FirstLaunch.MissingPlugins.SetEquals(new[]{"example","pixelgfx"}) || File.ReadAllText(xml)!="<mod />") return 3;
+            string stale = Path.Combine(root,"modloader/shared/PixelGFX/mod.xml");
+            File.WriteAllText(stale,"<mod />");
+            var cleanLayout = new XElement(layout);
+            cleanLayout.Elements("file").Where(x => ((string)x.Attribute("src")).StartsWith("modloader/PixelGFX/")).Remove();
+            FirstLaunch.Stage(root,cleanLayout);
+            if (!FirstLaunch.MissingPlugins.Contains("pixelgfx") || !File.Exists(stale)) return 7;
             string scm = Path.Combine(root, "data/main.scm");
             Directory.CreateDirectory(Path.GetDirectoryName(scm));
             File.WriteAllText(scm,"abcde");

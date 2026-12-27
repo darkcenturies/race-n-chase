@@ -4,7 +4,6 @@
     {"LuigisGirls", "beta-luigis-girls", L"modloader/Story Mission Revisions/Luigi's Girls/LuigisGirls.asi"},
     {"Butler", "beta-love-butler", L"modloader/Story Mission Revisions/Donald Love's Butler/Butler.asi"},
     {"Appearance", "e3-player", L"modloader/Beta Claude/Appearance.asi"},
-    {"ProjectedShadows", "pixelgfx", L"modloader/PixelGFX/ProjectedShadows.asi"},
     {"BetaHud", "e3-hud", L"modloader/Beta HUD/BetaHud.asi"},
     {"BasicMoneyFont", "e3-fonts", L"modloader/Basic Money Font/BasicMoneyFont.asi"},
     {"ManualReload", "extended-manual-reload", L"modloader/Manual Reload/ManualReload.asi"},

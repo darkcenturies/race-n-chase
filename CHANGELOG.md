@@ -3,7 +3,13 @@
 Each section covers one [Open Beta release](https://github.com/darkcenturies/race-n-chase/releases).
 Compatible updates use [revision numbers](docs/PATCHES.md#release-numbers).
 
-## [1.0-R2](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.0-R2) — 2026-12-27
+## [1.0-R3](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.0-R3) — 2026-12-27
+
+- Removed an unrelated graphics add-on and its settings from the Open Beta download.
+- Added direct updates from 1.0 and 1.0-R2. Download the latest updater once.
+  Both earlier downloads have been withdrawn. The game executable is unchanged.
+
+## 1.0-R2 — 2026-12-27
 
 ### Open Beta
 
@@ -22,7 +28,7 @@ Compatible updates use [revision numbers](docs/PATCHES.md#release-numbers).
 - Separated the engine, Open Beta pack and updater. The native engine now
   [builds directly with CMake](docs/BUILDING.md) without Python.
 
-## [1.0](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-0c7876c) — 2026-12-27
+## 1.0 — 2026-12-27
 
 - First Windows x64 Open Beta release with Classic, the E3 Demo and Beta Story.
 - Included the Mod Loader, profile-specific settings and an updater for full releases.

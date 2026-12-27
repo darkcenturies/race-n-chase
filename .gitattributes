@@ -2,6 +2,12 @@
 *.json text eol=lf
 *.csv text eol=lf
 *.cmd text eol=crlf
+# C++ include fragments with named namespaces can be mistaken for NASL.
+*.inc linguist-language=C++
+# Engine and pack headers are C++. Keep automatic detection for the mixed C/C++ mod API.
+src/**/*.h linguist-language=C++
+src/mod_api/**/*.h !linguist-language
+tools/collection/*.h linguist-language=C++
 # Preserve the exact bytes recorded in the 1.0 payload.
 "release/Read Me.txt" -text whitespace=cr-at-eol
 mods/open_beta/modloader/**/*.xml -text whitespace=cr-at-eol

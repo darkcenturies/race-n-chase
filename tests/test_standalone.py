@@ -2,7 +2,7 @@ from pathlib import Path
 import re
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 import json
 from mods.open_beta import source, additions
 from tools.open_beta.verify import HOST, digest
@@ -12,6 +12,32 @@ from mods.open_beta.recipes import Recipes, spans
 
 
 class StandaloneTests(unittest.TestCase):
+    def test_only_referenced_files_in_approved_folders(self):
+        from xml.etree import ElementTree as ET
+        from mods.open_beta import build, redux
+        layout = ET.Element("layout")
+        for group in GROUPS:
+            ET.SubElement(layout, "mod", name=group.split(" / ")[-1])
+        ET.SubElement(layout, "file", src="modloader/Trainer/keys.ini")
+        ET.SubElement(layout, "native", path="modloader/Trainer/trainer-re3.dll")
+        recipes = ET.fromstring('<assets><file><sample path="modloader/Sound Effects/one.wav"/></file></assets>')
+        files = set(LAUNCH) | {
+            "Read Me.txt", "credits.txt", "re3.exe", "race-n-chase.ini", "re3.pdb",
+            "engine/Beta-defaults.ini", "engine/Flac.dll", "engine/import.bin", "engine/layout.gz",
+            "engine/recipes.gz", "modloader/Vehicle Dynamics/VehicleDynamics.ini", "bass64.dll",
+            "cleo_redux64.asi", "cleo/LICENSE.txt", "modloader/Trainer/keys.ini",
+            "modloader/Trainer/trainer-re3.dll", "modloader/Sound Effects/one.wav"}
+        files.update("cleo/cleo_plugins/" + name for name in redux.PLUGINS)
+        files.update("cleo/.config/" + name + ".json" for name in redux.DEFINITIONS)
+        build.check_payload(files, layout, recipes)
+        for path in ("modloader/Trainer/test.ini", "engine/dev.txt", "cleo/test.js",
+                     "modloader/Sound Effects/one.wav"):
+            with self.assertRaisesRegex(ValueError, "Unreferenced or missing"):
+                build.check_payload(files ^ {path}, layout, recipes)
+        ET.SubElement(layout, "mod", name="Preview")
+        with self.assertRaisesRegex(ValueError, "registration"):
+            build.check_payload(files, layout, recipes)
+
     def test_redux_command_definitions_preserve_host_and_signatures(self):
         from mods.open_beta import redux
         with tempfile.TemporaryDirectory() as work:
@@ -35,25 +61,11 @@ class StandaloneTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Unverified command definitions"):
                     redux.definitions(cache)
 
-    def test_pixel_module_override_still_requires_pin(self):
-        from mods.open_beta import pixel
-        from xml.etree import ElementTree as ET
-        with tempfile.TemporaryDirectory() as work:
-            folder = Path(work)
-            shared = folder / "modloader/shared/PixelGFX"
-            shared.mkdir(parents=True)
-            ini = shared / "PixelGFX.ini"
-            ini.write_bytes(b"settings")
-            module = folder / "candidate.val"
-            module.write_bytes(b"reviewed")
-            with patch.object(pixel, "PIXEL", digest(module)), patch.object(
-                    pixel, "SETTINGS", digest(ini)):
-                manifest = ET.Element("layout")
-                pixel.add(folder, manifest, folder, module)
-                self.assertEqual(digest(folder / manifest[0].get("src")), digest(module))
-                module.write_bytes(b"changed")
-                with self.assertRaises(ValueError):
-                    pixel.add(folder, manifest, folder, module)
+    def test_only_public_native_mods_are_packaged(self):
+        self.assertNotIn("pixelgfx", source.PAYLOADS.values())
+        self.assertFalse(any("ProjectedShadows" in path for path in source.PAYLOADS))
+        with self.assertRaisesRegex(ValueError, "Unassigned mod file"):
+            destination("modloader/shared/PixelGFX/PixelGFX.ini", layout())
 
     def test_profile_names_match_icon_setup(self):
         self.assertEqual(LAUNCH, {
@@ -169,6 +181,12 @@ class StandaloneTests(unittest.TestCase):
             check_mod_files(names)
         names.update("modloader/" + group.split(" / ")[-1] + "/asset.dff" for group in GROUPS)
         check_mod_files(names)
+        for file in ("PixelGFX.ini", "PixelGFX.asi", "ProjectedShadows.asi"):
+            with self.assertRaisesRegex(ValueError, "unexpected archived mod folder"):
+                check_mod_files(names | {"modloader/PixelGFX/" + file})
+        check_mod_files(names | {"modloader/Trainer/trainer-re3.dll"})
+        with self.assertRaisesRegex(ValueError, "Unexpected native mod provider"):
+            check_mod_files(names | {"modloader/Beta HUD/other.ASI"})
         names.remove("modloader/Beta HUD/BetaHud.asi")
         with self.assertRaises(ValueError):
             check_mod_files(names)
@@ -201,21 +219,3 @@ class StandaloneTests(unittest.TestCase):
             self.assertFalse(recipes.xml.findall(".//patch"))
             self.assertEqual([x.get("start") for x in recipes.xml.findall("file/literal")],
                              ["0", "5", "0", "5"])
-
-    def test_pixel_stages_the_bytes_it_verified(self):
-        from hashlib import sha256
-        from xml.etree import ElementTree as ET
-        from mods.open_beta import pixel
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            settings = root / "modloader/shared/PixelGFX/PixelGFX.ini"
-            settings.parent.mkdir(parents=True)
-            settings.write_bytes(b"settings")
-            original = Mock(spec=["read_bytes"])
-            original.read_bytes.side_effect = [b"reviewed", b"changed"]
-            manifest = ET.Element("layout")
-            with patch.object(pixel, "PIXEL", sha256(b"reviewed").hexdigest()), patch.object(
-                    pixel, "SETTINGS", digest(settings)):
-                pixel.add(root, manifest, root, original)
-            original.read_bytes.assert_called_once_with()
-            self.assertEqual((root / manifest[0].get("src")).read_bytes(), b"reviewed")

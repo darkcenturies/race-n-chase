@@ -233,8 +233,6 @@ namespace RaceNChase.Updater
         }
 
         static readonly string EmptyHash = Hash(Stream.Null);
-        const string MotionLibrary = "modloader/Player Motion/player.hpm";
-        const string MotionNotes = "modloader/Player Motion/Read Me.txt";
         static readonly HashSet<string> SettingsAndNotes = new HashSet<string>(
             ".ini .txt .md .json .log .toml .yaml .yml .nfo .url .html .pdf".Split(' '), Names);
 
@@ -250,14 +248,6 @@ namespace RaceNChase.Updater
                     "Invalid or duplicate release mod folder: " + name);
             }
             var implemented = new HashSet<string>(Names);
-            // Forever implements this optional feature in the player. Its motion data belongs to the user.
-            Check(!files.ContainsKey(MotionLibrary), "Player Motion data must be supplied by the player.");
-            const string motion = "modloader/GTA III Forever/Player Motion/";
-            if (map.Elements("metadata").Any(e => (string)e.Attribute("path") == motion + "mod.xml" &&
-                    (string)e.Attribute("sha") == "c5a55111d4ca87e1b000f01fb54f7f55a7219e6b4c90461d5ca43051b32948e0") &&
-                map.Elements("file").Any(e => (string)e.Attribute("path") == motion + "Read Me.txt" &&
-                    (string)e.Attribute("src") == MotionNotes && (string)e.Attribute("sha") != EmptyHash))
-                implemented.Add("Player Motion");
             foreach (var file in files)
             {
                 string path = file.Key;
@@ -311,7 +301,7 @@ namespace RaceNChase.Updater
                 {
                     string source = (string)row.Attribute("src");
                     match(source, digest);
-                    // PixelGFX and Harbor providers mount through a .val target.
+                    // Legacy providers can mount through a .val target.
                     if (Names.Equals(Path.GetExtension(source), ".asi")) providers.Add(source);
                 }
                 else if (kind == "native")
@@ -425,7 +415,9 @@ namespace RaceNChase.Updater
                             Check(key.StartsWith("modloader/") || key.StartsWith("engine/") || key.StartsWith("cleo/"), "Unrecognized package folder: " + key);
                         else Check(Required.Contains(key, Names) || new [] { "re3.pdb", "cleo_redux64.asi",
                             "bass64.dll", "credits.txt", "Read Me.txt", "Demo.lnk", "GTA III Beta Demo.lnk",
-                            "GTA III Forever.lnk", "Race'n'Chase.lnk" }.Contains(key, Names),
+                            "Race'n'Chase.lnk" }.Contains(key, Names),
+                            "Unrecognized release file: " + key);
+                        Check(!key.EndsWith(".hpm", StringComparison.OrdinalIgnoreCase),
                             "Unrecognized release file: " + key);
                         if (key.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                             Check(Names.Equals(key, "re3.exe"), "Unexpected additional player.");
@@ -445,7 +437,6 @@ namespace RaceNChase.Updater
                     foreach (var pair in found.Where(p => p.Key.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)))
                     {
                         string mode = Names.Equals(pair.Key, "GTA III Beta.lnk") ? "--story" :
-                            Names.Equals(pair.Key, "GTA III Forever.lnk") ? "--forever" :
                             Names.Equals(pair.Key, "Race'n'Chase.lnk") ? "--stock" : "--demo";
                         VerifyLink(pair.Value, mode);
                     }
@@ -517,9 +508,6 @@ namespace RaceNChase.Updater
                 Plain(dir);
                 string name = Path.GetFileName(dir);
                 if (name.StartsWith(".")) continue;
-                if (Names.Equals(name, "Player Motion") && files.ContainsKey(MotionNotes))
-                    foreach (var key in Paths(root, "modloader/" + name))
-                        if (Names.Equals(key, MotionLibrary)) keep(key);
                 // Bundled folders follow the release inventory. Only personal mods need review.
                 if (oldFolders.Contains(name)) continue;
                 if (reserved.Contains(name))
@@ -675,6 +663,47 @@ exit 0";
             return path;
         }
 
+        // Classic discovers cached mod.xml files independently of the current
+        // package. Retire only the exact generated copies from the old player.
+        static void RetireCachedProvider(Dictionary<string,string> previous, Dictionary<string,string> next,
+                                         string backup, Stack<Action> undo, ref FileStream session)
+        {
+            const string provider = "modloader/PixelGFX/PixelGFX.asi";
+            const string binary = "157ca87feff99446a0acad47a6ebdee6f3eee59344f009ecbae4be8f63ffa8b1";
+            string version;
+            if (!previous.TryGetValue(provider, out version) || version != binary || next.ContainsKey(provider)) return;
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (String.IsNullOrEmpty(local)) return;
+            string cache = Path.Combine(local, "Race-n-Chase", "Open Beta", "modloader");
+            if (!Directory.Exists(cache)) return;
+            cache = Local(cache);
+            const string folder = "shared/PixelGFX/";
+            const string registration = "d8758fc275084f420b8311ab3f71f53a82683289cdbad1b4d0a9a0222f11980a";
+            string manifest = ManagedPath(cache, folder + "mod.xml");
+            if (!File.Exists(manifest)) return;
+            // Use the player's own per-account lock, even across installations.
+            string gate = ManagedPath(Path.GetDirectoryName(cache), "session.lock");
+            try { session = File.Open(gate, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException e) { throw new IOException("Close all Race'n'Chase windows before updating.", e); }
+            if (!File.Exists(manifest) || Digest(manifest) != registration) return;
+            var generated = new Dictionary<string,string> {
+                { folder + "mod.xml", registration },
+                { folder + "native/PixelGFX.val", binary },
+                { folder + "PixelGFX.ini", "4ae0c259a2f02f32bf6b6cd885087e08f15b0dca317e9d9a2e24f37e895934dc" },
+                { "valkyrie-pixelgfx/gta2k-pixelgfx.val", binary }
+            };
+            foreach (var item in generated)
+            {
+                string path = ManagedPath(cache, item.Key);
+                if (!File.Exists(path) || Digest(path) != item.Value) continue;
+                string saved = Path.Combine(backup, "generated", item.Key);
+                Directory.CreateDirectory(Path.GetDirectoryName(saved));
+                File.Move(path, saved);
+                undo.Push(() => File.Move(saved, path));
+                Check(Digest(saved) == item.Value, "Cached mod changed during update.");
+            }
+        }
+
         // Commit only verified release members. Leave all unrelated files in
         // place, including the running updater, userfiles, and external mods.
         public static void InstallInPlace(Plan plan, Action<string,int> progress, string expectedBaseHash)
@@ -727,6 +756,7 @@ exit 0";
                 Directory.CreateDirectory(backup);
                 created = true;
                 var undo = new Stack<Action>();
+                FileStream session = null;
                 try
                 {
                     // Keep the game unavailable until every other file is in place.
@@ -746,6 +776,7 @@ exit 0";
                         File.Move(path, saved);
                         undo.Push(() => File.Move(saved, path));
                     }
+                    RetireCachedProvider(previous, next, backup, undo, ref session);
                     progress("Applying verified changes", 95);
                     foreach (var pair in write.OrderBy(x => Names.Equals(x.Key, player)))
                     {
@@ -770,6 +801,7 @@ exit 0";
                     }
                     throw;
                 }
+                finally { if (session != null) session.Dispose(); }
             }
             finally
             {

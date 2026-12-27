@@ -12,6 +12,22 @@ from tools.collection.build import check_player_hold
 
 
 class CandidateReview(unittest.TestCase):
+    def test_collection_inputs_are_restricted_to_the_asset_list(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "mods/open_beta"
+            source.mkdir(parents=True)
+            (source / "additions.json").write_text(json.dumps({"assets": ["modloader/test.dat"]}))
+            for name in ("data/timecyc.dat", "data/particle.cfg", "modloader/test.dat",
+                         "modloader/shared/PixelGFX/PixelGFX.ini"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_bytes(b"fixture")
+            staged = root / "staged"
+            candidate.collect({"collection": root, "game": root}, root, staged)
+            self.assertEqual({p.relative_to(staged).as_posix() for p in staged.rglob("*") if p.is_file()},
+                             {"modloader/test.dat", "shared/GTA III/data/timecyc.dat",
+                              "shared/GTA III/data/particle.cfg"})
+
     def test_export_requires_a_distinct_player_and_no_qa_payloads(self):
         manifest = {"re3.exe": "release", "re3.pdb": "required-by-redux"}
         compiled = {"target": "player", "files": {candidate.HOST: "release"}}

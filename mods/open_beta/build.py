@@ -14,7 +14,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 from .source import binaries, inputs
 from .plugins import PAYLOADS
-from . import additions, chinatown, pixel
+from . import additions, chinatown
 from tools.collection.build import check_player_hold, scan_defender, verify_re3_release, write_profile_shortcuts
 from tools.open_beta.verify import HERE, HOST, PRESET, digest, require
 from .recipes import Recipes, digest as sha
@@ -31,6 +31,7 @@ GROUPS.update({label: [item["path"]] for label, item in additions.EXTRA.items()}
 # Native-only folder. The switch lives on the shared Mod Loader page.
 GROUPS["Skip Startup Videos"] = []
 GROUPS["Scenery LODs"] = []
+MOD_FOLDERS = {key.split(" / ")[-1] for key in GROUPS} | {"Vehicle Dynamics"}
 LAUNCH = {
     "Demo.lnk": "--demo",
     "GTA III Beta.lnk": "--story",
@@ -227,8 +228,14 @@ def verify_tree(root, player):
             "Unexpected standalone root")
     require(list(root.rglob("*.exe")) == [root / "re3.exe"], "Unexpected additional executable")
     visible = {p.name for p in (root / "modloader").iterdir() if p.is_dir()}
-    require(visible == {k.split(" / ")[-1] for k in GROUPS} | {"Vehicle Dynamics", "PixelGFX"}, "Mod folders differ from switches")
-    check_mod_files(f.relative_to(root).as_posix() for f in root.rglob("*") if f.is_file())
+    require(visible == MOD_FOLDERS, "Mod folders differ from switches")
+    names = {f.relative_to(root).as_posix() for f in root.rglob("*") if f.is_file()}
+    check_mod_files(names)
+    with gzip.open(root / DATA / "layout.gz") as stream:
+        manifest = ET.parse(stream).getroot()
+    with gzip.open(root / DATA / "recipes.gz") as stream:
+        recipes = ET.parse(stream).getroot()
+    check_payload(names, manifest, recipes)
     require(digest(root / "re3.exe") == player, "Game changed")
     require(not any(p.name.lower() in OMIT for p in root.rglob("*.dll")), "Unused runtime dependency")
     for name, args in LAUNCH.items():
@@ -240,6 +247,26 @@ def verify_tree(root, player):
             require(raw.startswith(field, offset), name)
             offset += len(field)
         require(raw[offset:] == bytes(4), name)
+
+
+def check_payload(names, manifest, recipes):
+    """Every download must have a consumer, even inside a permitted folder."""
+    from . import redux
+    require({n.get("name") for n in manifest.findall("mod")} == MOD_FOLDERS - {"Vehicle Dynamics"},
+            "Unexpected mod registration")
+    expected = {row.attrib["src"] for row in manifest.findall("file")}
+    expected.update(row.attrib["path"] for row in manifest.findall("native"))
+    expected.update(row.attrib["path"] for row in recipes.iter() if row.tag in ("sample", "flac"))
+    # Read directly by the launcher, Mod Loader and CLEO rather than mounted.
+    expected.update(LAUNCH)
+    expected.update({"Read Me.txt", "credits.txt", "re3.exe", "race-n-chase.ini",
+                     "engine/Beta-defaults.ini", "engine/Flac.dll", "engine/import.bin",
+                     "engine/layout.gz", "engine/recipes.gz", "modloader/Vehicle Dynamics/VehicleDynamics.ini",
+                     "re3.pdb", "bass64.dll", "cleo_redux64.asi", "cleo/LICENSE.txt"})
+    expected.update("cleo/cleo_plugins/" + name for name in redux.PLUGINS)
+    expected.update("cleo/.config/" + name + ".json" for name in redux.DEFINITIONS)
+    difference = expected ^ (set(names) - {"engine/manifest.json"})
+    require(not difference, "Unreferenced or missing package files: " + ", ".join(sorted(difference)[:8]))
 
 
 def check_mod_files(names):
@@ -256,7 +283,12 @@ def check_mod_files(names):
     for group in GROUPS:
         require(group.split(" / ")[-1] in content, "Missing mod implementation " + group)
     members = {n.split("/")[1] for n in names if n.startswith("modloader/") and n.count("/") >= 2}
-    require(members == {k.split(" / ")[-1] for k in GROUPS} | {"Vehicle Dynamics", "PixelGFX"}, "Missing or unexpected archived mod folder")
+    require(members == MOD_FOLDERS, "Missing or unexpected archived mod folder")
+    # A provider must not bypass the inventory by hiding in an approved folder.
+    providers = {n for n in names if n.lower().startswith("modloader/") and
+                 n.lower().endswith((".asi", ".dll", ".val", ".cleo"))}
+    require(providers <= PAYLOADS.keys() | {"modloader/Trainer/trainer-re3.dll"},
+            "Unexpected native mod provider")
 
 
 def scan_staging(root, player):
@@ -282,7 +314,7 @@ def check_space(parent, reserve_gb=100):
             f"Keep {reserve_gb} GB free plus 4 GB for staging")
 
 
-def build(pair, base, header, root, output, source_work=None, collection=None, pixel_module=None,
+def build(pair, base, header, root, output, source_work=None, collection=None,
           *, reserve_gb=100, qa=False):
     if source_work is None:
         # Legacy tester-only invocations remain blocked before any file access.
@@ -309,7 +341,6 @@ def build(pair, base, header, root, output, source_work=None, collection=None, p
         stage(archive, base, root, work, compiled, player, extra, qa=qa)
         layout_file = work / "layout.gz"
         manifest = ET.fromstring(gzip.decompress(layout_file.read_bytes()))
-        pixel.add(root, manifest, collection, pixel_module)
         runtime = redux.stage(root, source_work)
         manifest.set("symbols", runtime["re3.pdb"])
         layout_file.write_bytes(gzip.compress(ET.tostring(manifest, encoding="utf-8"), mtime=0))
@@ -344,7 +375,6 @@ if __name__ == "__main__":
         cli.add_argument(key, type=Path)
     cli.add_argument("--source-work", type=Path)
     cli.add_argument("--collection", type=Path)
-    cli.add_argument("--pixel-module", type=Path)
     cli.add_argument("--reserve-gb", type=int, default=100,
                      help="Free space to retain beyond 4 GB staging space (default 100, minimum 20)")
     cli.add_argument("--qa", action="store_true")

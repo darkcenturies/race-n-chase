@@ -136,7 +136,7 @@ def private_revision(repo):
 def collect(config, src, dest):
     # Copy only the allowlisted inputs. The packager verifies their digests.
     names = json.loads((src / "mods/open_beta/additions.json").read_bytes())["assets"]
-    for name in [*names, "modloader/shared/PixelGFX/PixelGFX.ini"]:
+    for name in names:
         target = dest / name
         require(target.resolve().is_relative_to(dest), "Invalid asset destination")
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -175,7 +175,7 @@ def candidate(config, output, reserve):
         base = Path(temp)
         release = base / "release"
         collect(config, ROOT, base / "assets")
-        inputs = {k: digest(config[k]) for k in ("pixel", "zip", "header", "dxvk")}
+        inputs = {k: digest(config[k]) for k in ("zip", "header", "dxvk")}
 
         def run(*args):
             subprocess.run([*py, *args], cwd=ROOT, check=True)
@@ -201,7 +201,7 @@ def candidate(config, output, reserve):
             run("-m", "mods.open_beta.source", "--work", work, *flags)
             run("-m", "tools.open_beta.missions", "--work", work, "--game", config["game"])
             run("-m", "mods.open_beta.build", config["zip"], config["game"], config["header"], folder / "stage",
-                archive, "--source-work", work, "--collection", base / "assets", "--pixel-module", config["pixel"],
+                archive, "--source-work", work, "--collection", base / "assets",
                 "--reserve-gb", str(reserve), *flags)
             dependencies = resolved_cache(work / "cache")
             packages = package_hashes(archive, updater, checksum)
@@ -271,6 +271,6 @@ if __name__ == "__main__":
     cli.add_argument("--reserve-gb", type=int, default=100)
     args = cli.parse_args()
     settings = json.loads(args.config.read_text(encoding="utf-8-sig"))
-    settings.pop("effects", None)  # Legacy runner setting for a separate modpack.
-    candidate({k: Path(v).resolve(strict=True) for k, v in settings.items()},
+    keys = ("cache", "collection", "dxvk", "game", "header", "private", "scratch", "zip")
+    candidate({k: Path(settings[k]).resolve(strict=True) for k in keys},
               args.output.resolve(), args.reserve_gb)

@@ -41,7 +41,6 @@ repo|engine/plugins/Paint.inc|mods/open_beta/native/Paint.inc
 repo|engine/plugins/Plates.inc|mods/open_beta/native/Plates.inc
 repo|engine/plugins/PlayerWalk.cpp|mods/open_beta/native/PlayerWalk.cpp
 repo|engine/plugins/PoliceDoorCover.cpp|mods/open_beta/native/PoliceDoorCover.cpp
-repo|engine/plugins/ProjectedShadows.cpp|mods/open_beta/native/ProjectedShadows.cpp
 repo|engine/plugins/SceneSkip.cpp|mods/open_beta/native/SceneSkip.cpp
 repo|engine/plugins/SceneryLODs.cpp|mods/open_beta/native/SceneryLODs.cpp
 repo|engine/plugins/SceneryRoof.h|mods/open_beta/native/SceneryRoof.h

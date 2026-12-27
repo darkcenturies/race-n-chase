@@ -188,8 +188,12 @@ namespace GtaCollection
             var options = new ParallelOptions { MaxDegreeOfParallelism = 4 };
             var binaries = new List<KeyValuePair<string,string>>();
             const string pixel = "modloader/PixelGFX/PixelGFX.asi";
-            if (map.Elements("file").Any(row => (string)row.Attribute("src") == pixel) &&
-                !File.Exists(BetaAssets.CheckedPath(Root, pixel))) MissingPlugins.Add("pixelgfx");
+            // Older players leave a registration in the per-account cache.
+            // It must never advertise a provider absent from this installation.
+            if (!File.Exists(BetaAssets.CheckedPath(Root, pixel)) &&
+                (map.Elements("file").Any(row => (string)row.Attribute("src") == pixel) ||
+                 File.Exists(BetaAssets.CheckedPath(cache, "modloader/shared/PixelGFX/mod.xml"))))
+                MissingPlugins.Add("pixelgfx");
             foreach (var plugin in map.Elements("native"))
             {
                 string path = BetaAssets.CheckedPath(Root, (string)plugin.Attribute("path"));

@@ -29,6 +29,7 @@ namespace RaceNChase.Updater
         {
             internal GitHubReleases.Asset File;
             internal string From, To, Versions;
+            internal bool DirectRecovery;
         }
         internal readonly List<Patch> Available = new List<Patch>();
         internal readonly HashSet<string> Known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -85,6 +86,14 @@ namespace RaceNChase.Updater
             return Choose(Parse(json), includePreviews);
         }
 
+        // These two inventories predate withdrawal of the original downloads.
+        // A patch declaration alone must never authorize deleting local files.
+        static bool WithdrawnBase(string version, string digest)
+        {
+            return (version == "1.0" && Names.Equals(digest, "edefabcd9ac10439c3060c6751dafb8838b2c3b45951a73241b2e2fe1dbd217d")) ||
+                   (version == "1.0-R2" && Names.Equals(digest, "13340952a1ad4cab2343e38ef1cfd917b2b3c556bde095b06447402bd3667a4e"));
+        }
+
         static Release Choose(IEnumerable<Item> items, bool previews)
         {
             var item = items.Where(i => i.draft == false && i.prerelease.HasValue && (previews || !i.prerelease.Value)
@@ -139,11 +148,16 @@ namespace RaceNChase.Updater
                         @"(?m)^(Patch-Race-n-Chase-(?<start>" + VersionLabel + ")-(?<end>" + VersionLabel +
                         @")\.zip): (?<source>[0-9a-f]{64}) (?<target>[0-9a-f]{64})\r?$"))
                     {
-                        var a = row.assets.FirstOrDefault(f => f.name == m.Groups[1].Value);
+                        var matches = row.assets.Where(f => f.name == m.Groups[1].Value).ToArray();
+                        if (matches.Length != 1) continue;
+                        var a = matches[0];
                         if (a == null || a.id <= 0 || a.state != "uploaded" || a.size <= 0 || a.size >= result.Size ||
+                            row.assets.Count(f => f.id == a.id) != 1 ||
                             !Regex.IsMatch(a.digest ?? "", @"\Asha256:[0-9a-fA-F]{64}\z") ||
                             (a.url != null && a.url != Api + PathFor(a.id)) || !Names.Equals(m.Groups["target"].Value, hash.Groups[1].Value)) continue;
                         result.Available.Add(new Release.Patch {File=a, From=m.Groups["source"].Value, To=m.Groups["target"].Value,
+                            DirectRecovery = row == item && !result.Preview && result.Tag == "open-beta-win64-" + m.Groups["end"].Value &&
+                                WithdrawnBase(m.Groups["start"].Value, m.Groups["source"].Value),
                             Versions=m.Groups["start"].Value + " → " + m.Groups["end"].Value});
                     }
                 }
@@ -254,7 +268,16 @@ namespace RaceNChase.Updater
             string path = Path.Combine(installed, UpdateEngine.Inventory);
             if (release.ManifestHash == null || !File.Exists(path)) return;
             string start = UpdateEngine.Digest(path);
-            if (!release.Known.Contains(start) || Names.Equals(start, release.ManifestHash)) return;
+            if (Names.Equals(start, release.ManifestHash)) return;
+            // A withdrawn base may use only the selected release's direct patch.
+            if (!release.Known.Contains(start))
+            {
+                var direct = release.Available.Where(p => p.DirectRecovery && Names.Equals(p.From, start)).ToArray();
+                if (direct.Length != 1 || !UpdateEngine.MatchesInventory(installed, start)) return;
+                release.BaseHash = start;
+                release.Route = direct;
+                return;
+            }
             if (!UpdateEngine.MatchesInventory(installed, start)) return;
             release.BaseHash = start;
             var routes = new Dictionary<string,Release.Patch[]>(Names) { { start, release.Route } };

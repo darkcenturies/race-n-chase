@@ -10,7 +10,7 @@ Do not register a runner as a background service on a noninteractive desktop.
 
 Extract a verified [GitHub Actions runner](https://github.com/actions/runner/releases)
 outside the checkout. Use a short path. With both repositories on clean fetched main,
-run the following in PowerShell with a GitHub account that administers this private repository.
+run the following in PowerShell with a GitHub account that administers the private build repository.
 
 ```powershell
 ./mods/open_beta/run_candidate.ps1 -Config $config -Runner $runner
@@ -36,8 +36,7 @@ Keep it private. Do not add saves, personal settings or game files to GitHub.
 | cache | Dedicated source cache including title.ppm and pinned dependencies |
 | zip | Locked 1.0 asset archive |
 | header | Pinned dr_flac.h |
-| collection | Collection input root with the approved mod assets and shared PixelGFX configuration |
-| pixel | Paired PixelGFX module |
+| collection | Collection input root with the approved mod assets |
 | dxvk | Reviewed DXVK 3.1.1 x64 d3d9.dll for verification only |
 
 The candidate copies only approved cache entries after verifying their hashes.

@@ -24,7 +24,7 @@ cmake --preset open-beta
 cmake --build --preset open-beta
 ```
 
-The **open-beta** preset builds the managed player, loader, eight loader plugins and 40 native mods. The **open-beta-qa** preset builds an isolated test variant in another directory. Both use the same CMake targets. The preset builds binaries only. For a verified pack with its private content, use the [packaging workflow](OPEN-BETA-BUILD.md) and its fresh work directories. Python 3.11+ is used for packaging, mission generation and regression tests.
+The **open-beta** preset builds the managed player, loader, eight loader plugins and the [Open Beta native modules](../mods/open_beta/native/modules.json). The **open-beta-qa** preset builds an isolated test variant in another directory. Both use the same CMake targets. The preset builds binaries only. For a verified pack with its private content, use the [packaging workflow](OPEN-BETA-BUILD.md) and its fresh work directories. Python 3.11+ is used for packaging, mission generation and regression tests.
 
 ## Editing the source
 
@@ -60,11 +60,9 @@ python -B -m tools.open_beta.missions --work $work --game $game
 python -B -m mods.open_beta.build $assets $game $header $folder $zip --source-work $work --collection $collection
 ```
 
-If the local Collection predates the airflow update, append `--pixel-module $pixel` to the build command. Set `$pixel` to the reviewed `PixelGFX.val`. Both input paths require the same pinned SHA-256.
+Use the reviewed Open Beta asset inputs for **$collection** and the generated magazine title for **$title**. The [supplement](../mods/open_beta/additions.json) pins the model and texture inputs. The player archive includes only the approved Open Beta mod folders.
 
-Use the private Collection installation for **$collection** and the [pinned title artwork](https://github.com/darkcenturies/race-n-chase-collection/blob/3c7a9792f67939570727e1d81ccf19ae400cb992/assets/editions/iii-beta/magazine/title.ppm) for **$title**. The private builder requires the generated magazine title. Ordinary source builds without the artwork omit that replacement. The [supplement](../mods/open_beta/additions.json) names the 148 permitted model and texture inputs and pins each hash. [PixelGFX staging](../mods/open_beta/pixel.py) checks the module and settings against pinned hashes. The Collection executable and profiles are excluded.
-
-[Source preparation](../mods/open_beta/source.py) compiles the game, Mod Loader and eight plugins and records their hashes and source revision in **compiled.json**. Keep this local record with the ZIP, SHA-256 sidecar and per-file manifest. The [packager](../mods/open_beta/build.py) requires the host, the loader and its eight plugins, and all 40 ASIs. It uses the repository preset and reads mod assets, the trainer and required runtime libraries from the locked archive. It checks Defender Antivirus and real-time protection before and after each scan, scans the complete staging folder and compares its contents before ZIP creation. A passing build is only a private candidate. Follow the [release checklist](../PUBLISHING.md) and stop on any detection.
+[Source preparation](../mods/open_beta/source.py) compiles the game, Mod Loader and eight plugins and records their hashes and source revision in **compiled.json**. Keep this local record with the ZIP, SHA-256 sidecar and per-file manifest. The [packager](../mods/open_beta/build.py) requires the host, the loader and its eight plugins, and every listed ASI. It uses the repository preset and reads mod assets, the trainer and required runtime libraries from the locked archive. It checks Defender Antivirus and real-time protection before and after each scan, scans the complete staging folder and compares its contents before ZIP creation. A passing build is only a private candidate. Follow the [release checklist](../PUBLISHING.md) and stop on any detection.
 
 ### Windows updater
 
@@ -141,7 +139,7 @@ foreach ($mode in '--stock', '--story', '--demo', '--stock', '--story', '--demo'
 }
 ```
 
-Check fresh `verify-result.txt` reports under `.test` for Classic and `.test/.cache/Beta/Story` and `.test/.cache/Beta/Demo` for the two Beta modes. Expect 80 missions for each campaign, one for Demo, matching settings, a captured frame and movement over 0.5 units. Graphics logs should appear in the corresponding `userfiles/classic`, `userfiles/story` and `userfiles/demo` folders beside the player. Check `verify-scroll.txt` for two steps down and one up, `verify-settings.txt` for each overflowing settings page and `verify-pixel.txt` for live switching. With MSAA off, expect PixelGFX off by default on Classic.
+Check fresh `verify-result.txt` reports under `.test` for Classic and `.test/.cache/Beta/Story` and `.test/.cache/Beta/Demo` for the two Beta modes. Expect 80 missions for each campaign, one for Demo, matching settings, a captured frame and movement over 0.5 units. Graphics logs should appear in the corresponding `userfiles/classic`, `userfiles/story` and `userfiles/demo` folders beside the player. Check `verify-scroll.txt` for two steps down and one up and `verify-settings.txt` for each overflowing settings page.
 
 ### Mod priorities
 

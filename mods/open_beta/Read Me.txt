@@ -1,16 +1,16 @@
 RACE'N'CHASE
 ============
-Windows x64  |  Open Beta 1.0-R2
+Windows x64  |  Open Beta 1.0-R3
 
 Race'n'Chase is an engine and modding framework for classic Grand Theft
-Auto III. Play the original campaign, mix your own mods or launch one of
-the modpacks below. They share the same engine and Mod Loader.
+Auto III. Play the original campaign, mix your own mods or launch Open Beta.
+They share the same engine and Mod Loader.
 
 GETTING STARTED
 ---------------
 1. Extract the whole ZIP to a new writable folder outside your original
    GTA III installation. Keep the files and folders together.
-2. Open re3.exe for Classic or use a modpack shortcut below.
+2. Open re3.exe for Classic or use an Open Beta shortcut below.
 3. When prompted, select the folder containing your clean classic PC copy
    of GTA III. Keep it installed. Race'n'Chase reads the original files
    in place and remembers the folder in race-n-chase.ini.
@@ -22,16 +22,11 @@ The game prepares modified files and decodes the radio tracks. Requires
 CLASSIC  |  re3.exe
 -------------------
 Play GTA III with all mods off on a fresh install. To build your own setup,
-open Options > Mod Loader > Modifications. Turn MSAA off before enabling
-PixelGFX. Classic and custom presets share saves in userfiles\classic.
+open Options > Mod Loader > Modifications.
+Classic and custom presets share saves in userfiles\classic.
 
-MODPACKS
-========
-Each included pack has its own shortcut beside re3.exe. Open Alpha is
-a possible future addition and isn't part of this build.
-
-Open Beta
----------
+OPEN BETA
+=========
 Explore Liberty City as it looked during development. Open Beta recreates
 early shopfronts in Portland, streets around Liberty Campus and scenery
 at the airport. It also brings back early pedestrians, cars and HUD artwork
@@ -111,7 +106,7 @@ https://github.com/darkcenturies/race-n-chase/releases
 Windows updater
 ---------------
 Open Race-n-Chase-Updater.exe to check GitHub Releases automatically.
-For the first upgrade from 1.0, download the latest updater once.
+If you have 1.0 or 1.0-R2, download the latest updater once.
 
 The updater remembers your game folder and looks beside itself and in
 %USERPROFILE%\Games\Race-n-Chase. If prompted, select the folder containing
