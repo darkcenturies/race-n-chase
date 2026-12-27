@@ -14,7 +14,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 from .source import binaries, inputs
 from .plugins import PAYLOADS
-from . import additions, pixel
+from . import additions, chinatown, pixel
 from tools.collection.build import check_player_hold, scan_defender, verify_re3_release, write_profile_shortcuts
 from verify import HERE, HOST, PRESET, digest, require
 from .recipes import Recipes, digest as sha
@@ -179,6 +179,8 @@ def stage(archive, base, root, work, compiled, player, extra, *, qa=False):
     save(DATA + "Beta-defaults.ini", additions.preset(compiled[PRESET].read_bytes()))
     save("Read Me.txt", (SOURCE / "Read Me.txt").read_bytes())
     save("race-n-chase.ini", (SOURCE / "race-n-chase.ini").read_bytes())
+    chinatown.restore(root, manifest)
+    chinatown.add_classic_recipes(recipes.xml, recipes.source)
     recipes.write(work, save)
     (work / "layout.gz").write_bytes(gzip.compress(ET.tostring(manifest, encoding="utf-8"), mtime=0))
     print(len(recipes.xml.findall("file")), "reconstructed files", dict(recipes.counts), flush=True)

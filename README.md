@@ -24,7 +24,9 @@ Open **Race-n-Chase-Updater.exe**. It checks [GitHub Releases](https://github.co
 
 The updater remembers your game folder and looks beside itself and in `%USERPROFILE%\Games\Race-n-Chase`. If prompted, select the folder containing `re3.exe`. Use **Settings** to change folders or include pre-releases.
 
-Select **Update** to download and verify the release. Review any warnings before installation. The updater creates a new folder alongside the original, carries over supported saves, settings and custom mods, and remembers the new folder. Select **Open game folder** when it finishes.
+If you're using the original 1.0 updater, download the new updater once when it's available. Choose **Update & play Story** to start Beta Story after installation, or **Update only** to keep the game closed. Review any warnings before continuing.
+
+The patch-capable updater checks which release you have, then downloads the smallest compatible [patch set](docs/PATCHES.md) or the full ZIP. It updates a verified installation in place and preserves saves, settings and custom mods. Older or unrecognized installations get a separate folder. Never extract a patch by hand.
 
 ### Manual update
 

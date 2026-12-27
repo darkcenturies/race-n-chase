@@ -32,6 +32,7 @@ class Probe {
                 if (value < last || value > 100 || value < 0 || text.Length == 0) throw new Exception("Invalid progress");
                 last = value;
                 if (args[0] == "abort" && text.StartsWith("Preparing")) throw new IOException("Injected interruption");
+                if (args[0] == "inplace-abort" && value == 98) throw new IOException("Injected commit failure");
             };
             var plan = UpdateEngine.Inspect(args[1],args[2],progress);
             if (last != 100 || plan.FileCount < 1 || plan.PackageHash.Length != 64) return 7;
@@ -42,7 +43,9 @@ class Probe {
                 if (args[0] == "swap") File.AppendAllText(args[2],"modified");
                 if (args[0] == "newsave") File.WriteAllText(Path.Combine(args[1],"userfiles/story/GTA3sf2.b"),"save");
                 last = -1;
-                UpdateEngine.Install(plan,args[3],progress);
+                if (args[0].StartsWith("inplace"))
+                    UpdateEngine.InstallInPlace(plan,progress,args[4]);
+                else UpdateEngine.Install(plan,args[3],progress);
             }
             return last == 100 ? 0 : 6;
         } catch(Exception e) { Console.WriteLine(e.Message); return 2; }
@@ -150,13 +153,83 @@ class UpdateEngineTests(unittest.TestCase):
         self.package.with_suffix(".manifest.json").write_text(json.dumps({k: digest(v) for k,v in self.files.items()}))
 
     def probe(self, mode="inspect", failure=None):
-        result = subprocess.run([self.app, mode, self.old, self.package, self.new],
+        result = subprocess.run([self.app, mode, self.old, self.package, self.new, getattr(self, "base", "")],
             capture_output=True, text=True, timeout=180, creationflags=subprocess.CREATE_NO_WINDOW)
         self.assertEqual(result.returncode, 2 if failure else 0, result.stdout + result.stderr)
         if failure:
             self.assertIn(failure, result.stdout)
         self.assertFalse(list(self.root.glob(".rnc-*")))
         return result.stdout
+
+    def installed_release(self, mods_only=False):
+        # An independently authenticated old inventory, then local play changes.
+        original = dict(self.files)
+        original["modloader/City/Building.dff"] = b"previous building"
+        original["modloader/City/Removed.dff"] = b"retired asset"
+        if not mods_only:
+            original["race-n-chase.ini"] = b"[Game]\nDataPath=\n"
+            original["re3.exe"] = b"original"
+            original["engine/layout.gz"] = self.before["modloader/.data/layout.gz"]
+        dynamics = "modloader/Vehicle Dynamics/VehicleDynamics.ini"
+        original[dynamics] = self.files[dynamics] = b"default"
+        self.files["modloader/City/New.dff"] = b"new asset"
+        def inventory(items):
+            return json.dumps({k: digest(v) for k, v in items.items()}).encode()
+        original["engine/manifest.json"] = inventory(original)
+        self.files["engine/manifest.json"] = inventory(self.files)
+        self.base = digest(original["engine/manifest.json"])
+        original.update({"race-n-chase.ini": self.save, dynamics: b"my tuning",
+                         "Demo.lnk": b"resolved link", "modloader/City/My.dff": b"local"})
+        for key, data in original.items():
+            path = self.old / key
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        app = self.old / "Race-n-Chase-Updater.exe"
+        app.write_bytes(self.app.read_bytes())
+        self.app = app
+        self.pack()
+
+    def snapshot(self):
+        return {p.relative_to(self.old).as_posix(): p.read_bytes() for p in self.old.rglob("*") if p.is_file()}
+
+    def test_inplace_update_and_commit_rollback(self):
+        self.installed_release()
+        before = self.snapshot()
+        self.probe("inplace-abort", "Injected commit failure")
+        self.assertEqual(self.snapshot(), before)
+        self.probe("inplace")
+        after = self.snapshot()
+        self.assertNotIn("modloader/City/Removed.dff", after)
+        for key, data in self.files.items():
+            if key == "race-n-chase.ini":
+                self.assertIn(b"Night=83", after[key])
+                self.assertIn(b"NewOption=1", after[key])
+            elif key in ("Demo.lnk", "modloader/Vehicle Dynamics/VehicleDynamics.ini"):
+                self.assertEqual(after[key], before[key])
+            else:
+                self.assertEqual(after[key], data, key)
+        for key in before.keys() - self.files.keys() - {"modloader/City/Removed.dff"}:
+            self.assertEqual(after[key], before[key], key)
+
+    def test_inplace_rejects_untrusted_inventory_and_custom_collision(self):
+        self.installed_release()
+        trusted = self.base
+        self.base = "0" * 64
+        self.probe("inplace", "inventory changed")
+        self.base = trusted
+        (self.old / "modloader/City/New.dff").write_bytes(b"personal")
+        before = self.snapshot()
+        self.probe("inplace", "local file conflicts")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_inplace_mod_patch_keeps_original_player_and_controls(self):
+        self.installed_release(mods_only=True)
+        player = self.old / "re3.exe"
+        identity = player.stat().st_ino
+        self.probe("inplace")
+        self.assertEqual(player.stat().st_ino, identity)
+        self.assertEqual((self.old / "race-n-chase.ini").read_bytes(), self.save)
+        self.assertEqual((self.old / "modloader/City/Building.dff").read_bytes(), b"repacked")
 
     def test_install_new_folder_and_keep_original(self):
         self.pack()

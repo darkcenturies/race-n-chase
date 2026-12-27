@@ -39,6 +39,18 @@ class OnlineProbe {
             Console.WriteLine(release.Tag);
             Console.WriteLine(release.Page);
             Console.WriteLine(release.Size);
+            if (args[2] == "patch") {
+                string root = Path.GetFullPath("existing"), folder = Path.GetFullPath("download");
+                GitHubReleases.PlanUpdate(release, root);
+                Console.WriteLine("parts=" + release.Route.Length);
+                if (release.Route.Length == 0) return 0;
+                GitHubReleases.Prepare(release, root, folder, delegate {}, (id, output) => {
+                    using (var stream = File.OpenRead(Path.Combine("responses", id.ToString())))
+                        stream.CopyTo(output);
+                });
+                UpdateEngine.Inspect(root, Path.Combine(folder, release.Zip), null);
+                return 0;
+            }
             if (bool.Parse(args[2])) {
                 int previous = -1;
                 GitHubReleases.Download(release, Path.GetFullPath("download"), (label, value) => {
@@ -258,6 +270,52 @@ class OnlineUpdaterTests(unittest.TestCase):
         item = release(9, data)
         item["body"] = "Open Beta\r\nManifest SHA-256: " + digest(inventory) + "\r\n"
         return item, data, files
+
+    def test_incremental_chain_and_fallback(self):
+        existing = self.root / "existing"
+        (self.root / "responses").mkdir()
+        folder = self.root / "download"
+        folder.mkdir()
+        files = fixture()
+        items = []
+        previous = None
+        for day in (1, 2, 3):
+            key = "credits.txt" if day == 2 else "Read Me.txt"
+            files[key] = str(day).encode()
+            inventory = json.dumps({k: digest(v) for k, v in files.items()}).encode()
+            target = digest(inventory)
+            payload = {PREFIX + ".zip": bytes(16000)}
+            item = release(day, payload)
+            body = "Manifest SHA-256: " + target
+            if previous:
+                patch = f"Patch-Race-n-Chase-1.{day - 1}-1.{day}.zip"
+                stream = io.BytesIO()
+                with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as z:
+                    z.writestr(key, files[key])
+                    z.writestr("engine/manifest.json", inventory)
+                payload[patch] = stream.getvalue()
+                (self.root / "responses" / str(100 * day + 2)).write_bytes(payload[patch])
+                item = release(day, payload)
+                body += f"\n{patch}: {previous} {target}"
+            else:
+                for k, v in {**files, "engine/manifest.json": inventory}.items():
+                    dest = existing / k
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(v)
+            previous = target
+            item["body"] = body
+            items.append(item)
+        self.assertIn("parts=0", self.probe(items[1:], download="patch"))
+        self.assertIn("parts=0", self.probe(items[::2], download="patch"))
+        self.assertIn("parts=2", self.probe(items, download="patch"))
+        with zipfile.ZipFile(folder / (PREFIX + ".zip")) as result:
+            for k, v in files.items():
+                self.assertEqual(result.read(k), v)
+        for f in folder.iterdir():
+            f.unlink()
+        (self.root / "responses/302").write_bytes(bytes(len(payload[patch])))
+        self.probe(items, failure=True, download="patch")
+        self.assertEqual((existing / "Read Me.txt").read_bytes(), b"1")
 
     def test_two_downloads_and_local_inventory_check(self):
         item, data, files = self.compact()

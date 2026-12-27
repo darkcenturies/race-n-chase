@@ -1,4 +1,4 @@
-// Side-by-side installation. Sidecars establish consistency, not publisher identity.
+// Verified staging for both side-by-side and in-place installation. Sidecars establish consistency, not publisher identity.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -23,7 +23,7 @@ namespace RaceNChase.Updater
         public string CurrentPlayerHash { get; internal set; }
         public int FileCount { get; internal set; }
         public long RequiredBytes { get; internal set; }
-        internal string Source, Zip, LayoutHash;
+        internal string Source, Zip, LayoutHash, InventoryHash;
         internal Dictionary<string,string> Personal;
         internal HashSet<string> UserFiles;
         internal Plan() {}
@@ -31,8 +31,8 @@ namespace RaceNChase.Updater
 
     public static class UpdateEngine
     {
-        const string Control = "race-n-chase.ini";
-        const string Dynamics = "modloader/Vehicle Dynamics/VehicleDynamics.ini";
+        internal const string Control = "race-n-chase.ini";
+        internal const string Dynamics = "modloader/Vehicle Dynamics/VehicleDynamics.ini";
         const string Layout = "engine/layout.gz";
         static string InstalledLayout(string root)
         {
@@ -52,7 +52,7 @@ namespace RaceNChase.Updater
             if (!ok) throw new InvalidDataException(error);
         }
 
-        static string Relative(string name)
+        internal static string Relative(string name)
         {
             Check(!String.IsNullOrEmpty(name) && name.Length < 240 &&
                 name.Split('/').All(p => p.Length != 0 && p.Trim() == p && !p.EndsWith(".") &&
@@ -67,7 +67,7 @@ namespace RaceNChase.Updater
                 "Update from a local folder without links or junctions: " + path);
         }
 
-        static string Local(string path)
+        internal static string Local(string path)
         {
             Check(!String.IsNullOrWhiteSpace(path) && Regex.IsMatch(path, @"^[A-Za-z]:[\\/]") &&
                 path.IndexOf(':', 2) < 0, "Choose an absolute path on a local drive.");
@@ -84,7 +84,7 @@ namespace RaceNChase.Updater
                 return BitConverter.ToString(h.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
         }
 
-        static string Digest(string path)
+        internal static string Digest(string path)
         {
             using (var f = File.OpenRead(Local(path))) return Hash(f);
         }
@@ -173,7 +173,7 @@ namespace RaceNChase.Updater
 
         // The build emits a flat JSON object, one path and digest per member. Match
         // members individually to detect duplicate names before a parser folds them.
-        static Dictionary<string,string> Manifest(string path)
+        internal static Dictionary<string,string> Manifest(string path)
         {
             string body = ReadText(path, 16 * 1024 * 1024).Trim();
             var items = new Dictionary<string,string>(Names);
@@ -453,6 +453,7 @@ namespace RaceNChase.Updater
                     using (var stream = found[Layout].Open()) map = Document(stream, "layout");
                     using (var stream = found[Recipes].Open()) VerifyLayout(map, Document(stream, "assets"), files);
                     plan.PlayerHash = files["re3.exe"];
+                    files.TryGetValue(Inventory, out plan.InventoryHash);
                     plan.FileCount = files.Count;
                     if (stage == null) plan.RequiredBytes = bytes;
                     return map;
@@ -510,7 +511,7 @@ namespace RaceNChase.Updater
             string mods = Path.Combine(root, "modloader");
             if (File.Exists(Path.Combine(root, Dynamics)) && files.ContainsKey(Dynamics) &&
                 Digest(Path.Combine(root, Dynamics)) != files[Dynamics])
-                warnings.Add("Vehicle Dynamics settings differ. Review your previous VehicleDynamics.ini for custom values.");
+                warnings.Add("Vehicle Dynamics settings differ. In-place updates keep your custom VehicleDynamics.ini.");
             foreach (string dir in Directory.EnumerateDirectories(mods))
             {
                 Plain(dir);
@@ -526,7 +527,7 @@ namespace RaceNChase.Updater
                 }
                 if (reserved.Contains(name))
                 {
-                    warnings.Add(name + " conflicts with a bundled mod. It stays in the old folder.");
+                    warnings.Add(name + " conflicts with a bundled mod. A separate install may be needed.");
                     continue;
                 }
                 var entries = Paths(root, "modloader/" + name).ToArray();
@@ -569,7 +570,7 @@ namespace RaceNChase.Updater
             plan.Personal = Personal(plan, before, after, files, warnings);
             Check(!Holds().Overlaps(plan.Personal.Values), "A personal file is on security hold.");
             plan.Warnings = warnings.ToArray();
-            plan.Summary = String.Format("{0:N0} release files and {1:N0} personal files. Allow {2:N0} MB in the new folder.",
+            plan.Summary = String.Format("{0:N0} release files and {1:N0} personal files. Allow {2:N0} MB for staging.",
                 plan.FileCount, plan.Personal.Count, Math.Ceiling(plan.RequiredBytes / 1048576.0));
             progress("Ready for review", 100);
             return plan;
@@ -655,6 +656,132 @@ exit 0";
                 Check(Digest(Path.Combine(plan.Source, file.Key)) == file.Value, "Your settings or saves changed. Review again.");
         }
 
+        // Only a release digest obtained independently of the local folder may
+        // authorize replacement or retirement of files from a previous build.
+        static Dictionary<string,string> InventoryFiles(string root, string digest)
+        {
+            string path = Path.Combine(root, Inventory);
+            Check(Names.Equals(Digest(path), digest), "The installed release inventory changed.");
+            var files = Manifest(path);
+            Check(Names.Equals(Digest(path), digest) && !files.ContainsKey(Inventory),
+                "The release inventory changed during verification.");
+            files.Add(Inventory, digest);
+            return files;
+        }
+
+        static string ManagedPath(string root, string key)
+        {
+            string path = Path.Combine(root, Relative(key));
+            for (string p = Path.GetDirectoryName(path); !Names.Equals(p, root); p = Path.GetDirectoryName(p))
+                if (Directory.Exists(p)) Plain(p);
+            if (File.Exists(path) || Directory.Exists(path)) Plain(path);
+            return path;
+        }
+
+        // Commit only verified release members. Leave all unrelated files in
+        // place, including the running updater, userfiles, and external mods.
+        public static void InstallInPlace(Plan plan, Action<string,int> progress, string expectedBaseHash)
+        {
+            if (plan == null) throw new ArgumentNullException("plan");
+            progress = progress ?? delegate {};
+            string root = Local(plan.Source);
+            var previous = InventoryFiles(root, expectedBaseHash);
+            string parent = Path.GetDirectoryName(root);
+            string id = Guid.NewGuid().ToString("N");
+            string stage = Path.Combine(parent, ".rnc-ready-" + id);
+            string backup = Path.Combine(parent, ".rnc-rollback-" + id);
+            Install(plan, stage, (text, percent) => progress(text, percent * 9 / 10));
+            bool keepBackup = false, created = false;
+            try
+            {
+                Check(plan.InventoryHash != null, "In-place updates require a release inventory.");
+                var next = InventoryFiles(stage, plan.InventoryHash);
+                var remove = new Dictionary<string,string>(Names);
+                var write = new Dictionary<string,string>(Names);
+                progress("Checking for local changes", 91);
+                foreach (string key in previous.Keys.Union(next.Keys, Names))
+                {
+                    string path = ManagedPath(root, key);
+                    string oldHash, newHash;
+                    bool owned = previous.TryGetValue(key, out oldHash);
+                    bool wanted = next.TryGetValue(key, out newHash);
+                    if (File.Exists(path))
+                    {
+                        Check(owned, "A local file conflicts with this release: " + key);
+                        string actual = Digest(path);
+                        if (Names.Equals(key, Control))
+                        {
+                            // Install staged the merged control file. Avoid rewriting
+                            // player preferences when the default template is unchanged.
+                            if (oldHash == newHash) continue;
+                            newHash = Digest(Path.Combine(stage, key));
+                        }
+                        else if (Names.Equals(key, Dynamics) && actual != oldHash) continue;
+                        else if (key.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && oldHash == newHash)
+                            continue; // FirstLaunch resolves portable links locally.
+                        else Check(actual == oldHash, "Locally modified release file: " + key);
+                        if (actual == newHash) continue;
+                        remove.Add(key, actual);
+                    }
+                    if (wanted) write.Add(key, newHash);
+                }
+                Unchanged(plan);
+                Check(!Directory.Exists(backup) && !File.Exists(backup), "Cannot reserve rollback folder.");
+                Directory.CreateDirectory(backup);
+                created = true;
+                var undo = new Stack<Action>();
+                try
+                {
+                    // Keep the game unavailable until every other file is in place.
+                    const string player = "re3.exe";
+                    bool retainPlayer = !remove.ContainsKey(player);
+                    if (retainPlayer)
+                    {
+                        remove.Add(player, previous[player]);
+                        write.Add(player, next[player]);
+                    }
+                    foreach (var pair in remove.OrderByDescending(x => Names.Equals(x.Key, player)))
+                    {
+                        string path = ManagedPath(root, pair.Key);
+                        string saved = Path.Combine(backup, pair.Key);
+                        Directory.CreateDirectory(Path.GetDirectoryName(saved));
+                        Check(Digest(path) == pair.Value, "Local file changed during update: " + pair.Key);
+                        File.Move(path, saved);
+                        undo.Push(() => File.Move(saved, path));
+                    }
+                    progress("Applying verified changes", 95);
+                    foreach (var pair in write.OrderBy(x => Names.Equals(x.Key, player)))
+                    {
+                        string path = ManagedPath(root, pair.Key);
+                        string input = ManagedPath(retainPlayer && Names.Equals(pair.Key, player) ? backup : stage, pair.Key);
+                        Directory.CreateDirectory(Path.GetDirectoryName(path));
+                        Check(Digest(input) == pair.Value, "Staged file changed during update: " + pair.Key);
+                        File.Move(input, path);
+                        undo.Push(() => File.Move(path, input));
+                    }
+                    progress("Verifying the updated installation", 98);
+                    Check(MatchesInventory(root, plan.InventoryHash), "Final installation verification failed.");
+                }
+                catch (Exception failure)
+                {
+                    try { while (undo.Count > 0) undo.Pop()(); }
+                    catch (Exception rollback)
+                    {
+                        keepBackup = true;
+                        throw new IOException("Rollback interrupted. Keep the previous files at " + backup,
+                            new AggregateException(failure, rollback));
+                    }
+                    throw;
+                }
+            }
+            finally
+            {
+                if (created && !keepBackup) Directory.Delete(backup, true);
+                if (Directory.Exists(stage)) Directory.Delete(stage, true);
+            }
+            progress("Update complete", 100);
+        }
+
         public static void Install(Plan plan, string destination, Action<string,int> progress)
         {
             if (plan == null) throw new ArgumentNullException("plan");
@@ -679,6 +806,13 @@ exit 0";
             {
                 Dictionary<string,string> expected;
                 Package(plan, stage, progress, out expected);
+                if (plan.InventoryHash != null)
+                {
+                    var inventory = InventoryFiles(stage, plan.InventoryHash);
+                    Check(inventory.Count == expected.Count && inventory.All(x =>
+                        expected.ContainsKey(x.Key) && expected[x.Key] == x.Value),
+                        "The embedded inventory differs from the release manifest.");
+                }
                 progress("Bringing over saves and preferences", 73);
                 foreach (var file in plan.Personal)
                 {

@@ -117,10 +117,10 @@ The updater remembers your game folder and looks beside itself and in
 %USERPROFILE%\Games\Race-n-Chase. If prompted, select the folder containing
 re3.exe. Use Settings to change folders or include pre-releases.
 
-Select Update to download and verify the release. Review any warnings before
-installation. The updater creates a new folder next to the original, copies
-supported saves, settings and custom mods, and remembers the new folder.
-Select Open game folder when it finishes.
+Choose Update only or Update & play Story. Review warnings before continuing.
+The updater uses smaller patches when available. It updates a verified copy
+in place and keeps saves, settings and custom mods. Older or unrecognized
+installations use a separate folder. Never extract a patch ZIP by hand.
 
 Manual update
 -------------

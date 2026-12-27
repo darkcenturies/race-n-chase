@@ -27,6 +27,7 @@ namespace RaceNChase.Updater
         readonly Font strong = new Font("Segoe UI Semibold", 10.5f);
         readonly Font large = new Font("Segoe UI Semibold", 18);
         ActionKind action;
+        bool playAfter;
         Release release;
         Plan plan;
         string download, chosen, destination;
@@ -127,7 +128,7 @@ namespace RaceNChase.Updater
 
             review = Put(this, new Panel { Visible = false }, 0, 0, 440, 213);
             Line(review, "Before you update", 26, 14, 400, 40, large);
-            Line(review, "Your current game folder will stay intact.", 28, 56, 390, 27, Font);
+            Line(review, "Review these changes before continuing.", 28, 56, 390, 27, Font);
             warnings = Put(review, new TextBox { ReadOnly = true, Multiline = true, BorderStyle = BorderStyle.None,
                 ScrollBars = ScrollBars.Vertical, BackColor = Ink, ForeColor = Soft, AccessibleName = "Update warnings" },
                 30, 98, 380, 106);
@@ -138,7 +139,11 @@ namespace RaceNChase.Updater
             primary.FlatAppearance.MouseOverBackColor = Color.FromArgb(255, 205, 103);
             primary.Click += async delegate { await Advance(); };
             secondary = Link(this, "Cancel", 24, 228, 90);
-            secondary.Click += async delegate { Reset(); await Check(); };
+            secondary.Click += async delegate {
+                if (busy) return;
+                if (action == ActionKind.Update) { playAfter = false; await Run(DownloadAndInstall); }
+                else { Reset(); await Check(); }
+            };
             track = Put(this, new Panel { BackColor = Field, Visible = false }, 56, 213, 328, 4);
             fill = new Panel { Dock = DockStyle.Left, Width = 0, BackColor = Gold };
             track.Controls.Add(fill);
@@ -158,10 +163,12 @@ namespace RaceNChase.Updater
             home.Visible = panel == home;
             settings.Visible = panel == settings;
             review.Visible = panel == review;
-            secondary.Visible = panel != home;
+            secondary.Visible = panel != home || next == ActionKind.Update;
+            secondary.Text = next == ActionKind.Update ? "Update only" : "Cancel";
             options.Visible = !busy;
             track.Visible = false;
             primary.Visible = next != ActionKind.None;
+            primary.UseMnemonic = false;
             primary.Text = button;
             primary.Top = ClientSize.Height - primary.Height * 7 / 4;
             primary.Left = (ClientSize.Width - primary.Width) / 2;
@@ -224,7 +231,7 @@ namespace RaceNChase.Updater
                     break;
                 case ActionKind.Open: Open(destination); break;
                 case ActionKind.Check: await Check(); break;
-                case ActionKind.Update: await Run(DownloadAndInstall); break;
+                case ActionKind.Update: playAfter = true; await Run(DownloadAndInstall); break;
                 case ActionKind.Continue: await Run(Install); break;
             }
         }
@@ -275,6 +282,11 @@ namespace RaceNChase.Updater
                         throw new IOException("Download folder changed.");
                     foreach (var asset in release.Files)
                         File.Delete(Path.Combine(download, asset.name));
+                    foreach (var patch in release.Route)
+                        File.Delete(Path.Combine(download, patch.File.name));
+                    string zip = Path.Combine(download, release.Zip);
+                    File.Delete(zip + ".sha256");
+                    File.Delete(Path.ChangeExtension(zip, ".manifest.json"));
                     Directory.Delete(download);
                 }
             }
@@ -324,13 +336,19 @@ namespace RaceNChase.Updater
             }
             if (prefs.IsOlder(release))
             {
-                Status("You have a newer version", "Switching from " + prefs.InstalledTag + " to " + release.Tag +
-                    " will keep your current copy.", ActionKind.Update, "Install older version");
+                Status("You have a newer version", "Install " + release.Tag + " in a separate folder?",
+                    ActionKind.Update, "Install older & play");
                 return;
             }
-            string size = String.Format("{0:N0} MB", Math.Ceiling(release.Size / 1048576.0));
-            Status("Update available", (release.Preview ? "Pre-release " : "") + release.Tag + "   ·   " + size +
-                "\r\nYour current copy stays in place.", ActionKind.Update, "Update");
+            await Task.Run(() => GitHubReleases.PlanUpdate(release, prefs.Folder));
+            long bytes = release.DownloadSize;
+            string size = bytes < 1048576 ? String.Format("{0:N0} KB", Math.Ceiling(bytes / 1024.0)) :
+                String.Format("{0:N1} MB", bytes / 1048576.0);
+            string label = release.Route.Length == 1 ? "Patch " + release.Route[0].Versions :
+                release.Route.Length > 1 ? release.Route.Length + " patches" : "Full package";
+            string notes = release.Notes ?? (release.BaseHash == null ? "Installs in a separate folder." : "Updates your existing game folder.");
+            Status(release.Preview ? "Preview available" : "Update available", label + "   ·   " + size +
+                "\r\n" + notes, ActionKind.Update, "Update & play Story");
         }
 
         void Report(string text, int percent)
@@ -343,15 +361,15 @@ namespace RaceNChase.Updater
 
         async Task DownloadAndInstall()
         {
-            destination = Preferences.Destination(prefs.Folder);
+            destination = release.BaseHash == null ? Preferences.Destination(prefs.Folder) : prefs.Folder;
             if (String.IsNullOrEmpty(destination)) throw new IOException("Choose a game folder with room for a new copy.");
             string temp = NewDownload();
             Status("Getting your update", "", ActionKind.Cancel, "Cancel");
             canCancel = true;
             Report("Downloading " + release.Tag, 0);
-            await Task.Run(() => GitHubReleases.Download(release, temp, (text, value) => {
+            await Task.Run(() => GitHubReleases.Prepare(release, prefs.Folder, temp, (text, value) => {
                 if (cancelled) throw new OperationCanceledException();
-                Report("Downloading " + release.Tag, value / 2);
+                Report(text, value / 2);
             }));
             if (cancelled) throw new OperationCanceledException();
             plan = await Task.Run(() => UpdateEngine.Inspect(prefs.Folder, Path.Combine(temp, release.Zip),
@@ -373,12 +391,23 @@ namespace RaceNChase.Updater
         async Task Install()
         {
             Status("Installing update", "", ActionKind.None, "");
-            Report("Preparing your new copy", 70);
-            await Task.Run(() => UpdateEngine.Install(plan, destination, (text, value) => Report(text, 70 + value * 3 / 10)));
+            Report("Preparing your update", 70);
+            Action<string,int> progress = (text, value) => Report(text, 70 + value * 3 / 10);
+            if (release.BaseHash == null) await Task.Run(() => UpdateEngine.Install(plan, destination, progress));
+            else await Task.Run(() => UpdateEngine.InstallInPlace(plan, progress, release.BaseHash));
             bool saved = prefs.Save(destination, prefs.Previews, release);
             Reset();
-            Status("Update complete", saved ? "Your new copy is ready to play." :
+            Status("Update complete", saved ? "Your game is ready to play." :
                 "Your game is ready. Choose the new folder next time you check for updates.", ActionKind.Open, "Open game folder");
+            if (playAfter && !closeAfter)
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo(Path.Combine(destination, "re3.exe"), "--story")
+                        { WorkingDirectory = destination, UseShellExecute = false });
+                }
+                catch (Exception ex) { Status("Updated, launch failed", ex.Message, ActionKind.Open, "Open game folder"); }
+            }
         }
     }
 }

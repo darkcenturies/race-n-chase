@@ -72,14 +72,14 @@ python -B -m unittest discover -s tests -p "test*update*.py"
 
 Distribute `Race-n-Chase-Updater.exe` separately from the player ZIP. It checks [GitHub Releases](https://github.com/darkcenturies/race-n-chase/releases) automatically on launch and skips drafts. Private releases require a signed-in GitHub CLI account with read access. The updater checks the remembered game folder, its own directory and `%USERPROFILE%\Games\Race-n-Chase` before prompting for a folder. **Settings** lets players change folders or opt into pre-releases.
 
-Attach only the player ZIP and the Windows updater to an approved release.
+Attach the player ZIP and the Windows updater to an approved release. Include verified [patch archives](PATCHES.md) when available.
 
 - `Race-n-Chase-Open-Beta-Win64.zip`
 - `Race-n-Chase-Updater.exe`
 
 An optional version suffix such as `-v1.1` follows `Win64`. Keep the build sidecars locally. Include a plain line `Manifest SHA-256: <64 hex digits>` in the release notes using the `engine/manifest.json` entry in the local per-file manifest. The updater uses that hash to compare an existing installation without downloading the ZIP. It verifies the complete download against GitHub’s ZIP digest, then checks the inventory and every file before installing. Older releases with both verification sidecars remain supported.
 
-**Update** downloads and verifies the ZIP. Any warnings require review before installation. The updater remembers the new sibling folder and offers **Open game folder** on success. The original remains available for rollback.
+**Update only** leaves the game closed. **Update & play Story** starts the updated player with `--story` after verification. Both actions require review of any warnings. A recognized, unchanged installation can update in place. Older formats and unrecognized installations use a new sibling folder.
 
 ### Standalone startup
 

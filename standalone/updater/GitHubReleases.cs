@@ -25,6 +25,16 @@ namespace RaceNChase.Updater
         internal bool Private;
         internal string ManifestHash;
         internal GitHubReleases.Asset[] Files;
+        internal sealed class Patch
+        {
+            internal GitHubReleases.Asset File;
+            internal string From, To, Versions;
+        }
+        internal readonly List<Patch> Available = new List<Patch>();
+        internal readonly HashSet<string> Known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        internal Patch[] Route = new Patch[0];
+        internal string BaseHash, Notes;
+        internal long DownloadSize { get { return Route.Length == 0 ? Size : Route.Sum(p => p.File.size); } }
         internal Release() {}
     }
 
@@ -111,9 +121,32 @@ namespace RaceNChase.Updater
                     throw new InvalidDataException("The GitHub release has invalid or unfinished assets.");
                 files.Add(asset);
             }
-            return new Release { Tag = item.tag_name, Preview = item.prerelease.Value, Files = files.ToArray(), ManifestHash = manifestHash,
+            var result = new Release { Tag = item.tag_name, Preview = item.prerelease.Value, Files = files.ToArray(), ManifestHash = manifestHash,
                 Published = DateTimeOffset.Parse(item.published_at, CultureInfo.InvariantCulture),
                 Page = "https://github.com/" + Repo + "/releases/tag/" + Uri.EscapeDataString(item.tag_name) };
+            if (embedded)
+            {
+                var note = Regex.Match(item.body ?? "", @"(?m)^Patch notes: ([^\r\n]{1,60})\r?$");
+                if (note.Success) result.Notes = note.Groups[1].Value;
+                foreach (var row in items.Where(r => r.draft == false && r.prerelease.HasValue &&
+                    (previews || !r.prerelease.Value) && r.published_at != null && r.assets != null))
+                {
+                    var hash = Regex.Match(row.body ?? "", @"(?im)^Manifest SHA-256: ([0-9a-f]{64})\r?$");
+                    if (!hash.Success || !row.assets.Any(a => a.name != null && Bundle.IsMatch(a.name))) continue;
+                    result.Known.Add(hash.Groups[1].Value);
+                    foreach (Match m in Regex.Matches(row.body ?? "",
+                        @"(?m)^(Patch-Race-n-Chase-([0-9]{1,6}(?:\.[0-9]{1,6}){1,3}-[0-9]{1,6}(?:\.[0-9]{1,6}){1,3})\.zip): ([0-9a-f]{64}) ([0-9a-f]{64})\r?$"))
+                    {
+                        var a = row.assets.FirstOrDefault(f => f.name == m.Groups[1].Value);
+                        if (a == null || a.id <= 0 || a.state != "uploaded" || a.size <= 0 || a.size >= result.Size ||
+                            !Regex.IsMatch(a.digest ?? "", @"\Asha256:[0-9a-fA-F]{64}\z") ||
+                            (a.url != null && a.url != Api + PathFor(a.id)) || !Names.Equals(m.Groups[4].Value, hash.Groups[1].Value)) continue;
+                        result.Available.Add(new Release.Patch {File=a, From=m.Groups[3].Value, To=m.Groups[4].Value,
+                            Versions=m.Groups[2].Value.Replace("-", " → ")});
+                    }
+                }
+            }
+            return result;
         }
 
         // Public players need no CLI. For a private repository the CLI owns
@@ -209,6 +242,113 @@ namespace RaceNChase.Updater
             var release = Choose(items, includePreviews);
             if (release != null) release.Private = cli;
             return release;
+        }
+
+        // Find the least expensive verified route. Never infer compatibility from a version label.
+        internal static void PlanUpdate(Release release, string installed)
+        {
+            release.Route = new Release.Patch[0];
+            release.BaseHash = null;
+            string path = Path.Combine(installed, UpdateEngine.Inventory);
+            if (release.ManifestHash == null || !File.Exists(path)) return;
+            string start = UpdateEngine.Digest(path);
+            if (!release.Known.Contains(start) || Names.Equals(start, release.ManifestHash)) return;
+            if (!UpdateEngine.MatchesInventory(installed, start)) return;
+            release.BaseHash = start;
+            var routes = new Dictionary<string,Release.Patch[]>(Names) { { start, release.Route } };
+            var pending = new HashSet<string>(Names) { start };
+            while (pending.Count != 0)
+            {
+                string key = pending.OrderBy(k => routes[k].Sum(p => p.File.size)).First();
+                pending.Remove(key);
+                var route = routes[key];
+                if (Names.Equals(key, release.ManifestHash)) { release.Route = route; return; }
+                if (route.Length >= 32) continue;
+                foreach (var next in release.Available.Where(p => Names.Equals(p.From, key)))
+                {
+                    long size = route.Sum(p => p.File.size) + next.File.size;
+                    if (size >= release.Size || route.Any(p => Names.Equals(p.File.name, next.File.name)) ||
+                        (routes.ContainsKey(next.To) && routes[next.To].Sum(p => p.File.size) <= size)) continue;
+                    routes[next.To] = route.Concat(new[] {next}).ToArray();
+                    pending.Add(next.To);
+                }
+            }
+        }
+
+        // Recreate a complete local package for the existing installer. Only the last
+        // inventory decides which files survive; never write a ZIP path into the game.
+        internal static void Prepare(Release release, string installed, string folder,
+            Action<string,int> progress, Action<long,Stream> fetch)
+        {
+            if (release.Route.Length == 0) { Download(release, folder, progress, fetch); return; }
+            Transfer(release, release.Route.Select(p => p.File).ToArray(), folder,
+                (text, value) => progress(text, value * 7 / 10), fetch);
+            string output = Path.Combine(folder, release.Zip);
+            string manifest = Path.ChangeExtension(output, ".manifest.json");
+            var parts = new List<ZipArchive>();
+            var entries = new Dictionary<string,ZipArchiveEntry>(Names);
+            try
+            {
+                foreach (var step in release.Route)
+                {
+                    var part = ZipFile.OpenRead(UpdateEngine.Local(Path.Combine(folder, step.File.name)));
+                    parts.Add(part);
+                    var keys = new HashSet<string>(Names);
+                    foreach (var e in part.Entries)
+                    {
+                        string key = UpdateEngine.Relative(e.FullName);
+                        if (!keys.Add(key) || keys.Count > 50000 || e.Length < 0 || e.Length > 2L << 30 ||
+                            (e.ExternalAttributes & (int)FileAttributes.ReparsePoint) != 0 ||
+                            ((e.ExternalAttributes >> 16) & 0xF000) == 0xA000)
+                            throw new InvalidDataException("Invalid patch entry.");
+                        entries[key] = e;
+                    }
+                    var inventory = part.GetEntry(UpdateEngine.Inventory);
+                    if (inventory == null || inventory.Length <= 0 || inventory.Length > Limit)
+                        throw new InvalidDataException("Missing patch inventory.");
+                    using (var input = inventory.Open())
+                    using (var file = new Output(manifest, inventory.Length, delegate {})) input.CopyTo(file);
+                    UpdateEngine.CompleteInventory(manifest, step.To);
+                    if (step != release.Route.Last()) File.Delete(manifest);
+                }
+                var files = UpdateEngine.Manifest(manifest);
+                if (files.Count > 50000 || !Names.Equals(files[UpdateEngine.Inventory],release.ManifestHash))
+                    throw new InvalidDataException("Incorrect target inventory.");
+                int done = 0, last = -1;
+                long total = 0;
+                using (var zip = ZipFile.Open(output, ZipArchiveMode.Create))
+                foreach (string key in files.Keys)
+                {
+                    int value = 70 + 29 * done++ / files.Count;
+                    if (value != last) progress("Reusing installed files", last = value);
+                    ZipArchiveEntry entry;
+                    bool changed = entries.TryGetValue(key, out entry);
+                    using (var input = changed ? entry.Open() : File.OpenRead(UpdateEngine.Local(Path.Combine(installed, key))))
+                    using (var target = zip.CreateEntry(key, CompressionLevel.NoCompression).Open())
+                    {
+                        long length = changed ? entry.Length : input.Length;
+                        if (length > 2L << 30 || (total += length) > 16L << 30)
+                            throw new InvalidDataException("Update is too large.");
+                        var buffer = new byte[81920];
+                        int n;
+                        while ((n = input.Read(buffer, 0, buffer.Length)) != 0)
+                        {
+                            if ((length -= n) < 0) throw new InvalidDataException("Invalid file length.");
+                            target.Write(buffer, 0, n);
+                        }
+                        if (length != 0) throw new InvalidDataException("Incomplete update file.");
+                    }
+                }
+                File.WriteAllText(output + ".sha256", UpdateEngine.Digest(output), Encoding.ASCII);
+                progress("Ready to verify", 100);
+            }
+            finally { foreach (var part in parts) part.Dispose(); }
+        }
+
+        internal static void Prepare(Release release, string installed, string folder, Action<string,int> progress)
+        {
+            Prepare(release, installed, folder, progress, (id, output) =>
+                Read(PathFor(id), release.Private, true, body => body.CopyTo(output, 131072)));
         }
 
         sealed class Output : FileStream
