@@ -71,7 +71,9 @@ class ReduxWindowTests(unittest.TestCase):
         self.assertIn("value < startupProgress", progress)
         self.assertIn("if (CollectionVerifying())", progress)
         self.assertIn("CaptureStartupStep", progress)
-        self.assertIn("else if (value != previous)", progress)
+        self.assertIn("#ifdef RNC_QA", progress)
+        self.assertIn("return;", progress.split("CaptureStartupStep", 1)[1].split("#endif", 1)[0])
+        self.assertIn("if (value != previous)", progress.split("#endif", 1)[1])
         self.assertIn("InvalidateRect", progress)
         self.assertNotIn("Sleep(", progress)
         steps = ("ModLoader_Init();", "UpdateStartupProgress(6000);", "UpdateStartupProgress(7000);",

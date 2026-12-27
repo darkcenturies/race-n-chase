@@ -55,7 +55,7 @@ void ListInput(bool searched)
 }
 }
 
-#ifdef INTEGRATED_BETA
+#if defined(INTEGRATED_BETA) && defined(RNC_QA)
 bool CollectionVerifyPixelSwitch()
 {
     auto entry = std::find_if(mods.begin(), mods.end(), [](const auto& m){return m.id=="pixelgfx";});

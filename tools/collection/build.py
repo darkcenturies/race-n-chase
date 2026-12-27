@@ -117,7 +117,7 @@ foreach ($entry in $shortcuts.PSObject.Properties) {
             (Path(temp) / name).replace(destination / name)
 
 
-def build_profile_library(destination, metadata=None, *, portable=False, integrated=False, standalone=False):
+def build_profile_library(destination, metadata=None, *, portable=False, integrated=False, standalone=False, player=False):
     compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     setup = []
     setup_sources = []
@@ -127,6 +127,8 @@ def build_profile_library(destination, metadata=None, *, portable=False, integra
         setup = ["/define:RNC_STANDALONE", "/define:STANDALONE",
                  "/reference:System.Windows.Forms.dll", "/reference:System.IO.Compression.dll",
                  "/reference:Microsoft.CSharp.dll"]
+        if player:
+            setup.append("/define:RNC_PLAYER")
         repo = SOURCE.parents[1]
         setup_sources = [str(repo / "standalone/FirstLaunch.cs"), str(repo / "standalone/SetupGuard.cs"),
                          str(repo / "standalone/RaceControl.cs"), str(repo / "standalone/ModPresets.cs"),

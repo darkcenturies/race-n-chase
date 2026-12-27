@@ -24,6 +24,7 @@ def main():
     parser.add_argument("--work", type=Path, default=Path("build"))
     parser.add_argument("--compile", action="store_true", help="Configure and build with CMake and MSVC")
     parser.add_argument("--generator", help="Visual Studio CMake generator (defaults to the installed version)")
+    parser.add_argument("--qa", action="store_true", help="Include the private gameplay test harness")
     args = parser.parse_args()
     root = args.work.resolve()
     cache = root / "cache"
@@ -36,7 +37,7 @@ def main():
         fetch(header, cache / header)
     extract(deps["engine"], root / "sdk", ["vendor/openal-soft/", "vendor/mpg123/"])
     prepare(cache, deps["hez"], deps["rw"], deps["ancestor"], tree,
-            collection_host=True, integrated_beta=True)
+            collection_host=True, integrated_beta=True, qa=args.qa)
     print(f"Prepared Race'n'Chase in {tree}", flush=True)
     if args.compile:
         sdk = root / "sdk/vendor"

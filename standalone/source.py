@@ -37,23 +37,41 @@ def revision():
     return commit
 
 
-def record(work, commit):
+def check_target(work, target):
+    """Reject missing, stale or mixed source trees before packaging."""
+    require(target in ("player", "qa"), "Unknown build target")
+    tree = work / "source"
+    receipt = json.loads((tree / "Port Sources.json").read_bytes())
+    require(receipt.get("target") == target and receipt.get("integrated_beta") is True,
+            "Wrong source target. Prepare a fresh work directory")
+    src = tree / "engine/src"
+    qa = target == "qa"
+    for name in ("BetaVerification.inc", "VerifySlots.inc"):
+        require((src / "core" / name).is_file() == qa, "Unexpected test controller " + name)
+    require(("PRIVATE RNC_QA" in (src / "CMakeLists.txt").read_text(encoding="latin1")) == qa,
+            "Unexpected QA compile settings")
+
+
+def record(work, commit, *, target="player"):
     """Call only after both Release targets have finished in a fresh work directory."""
+    check_target(work, target)
     require(revision() == commit, "Source revision changed during compilation")
     files = binaries(work)
     hashes = {name: digest(path) for name, path in files.items()}
     verify_re3_release(files[HOST], hashes[HOST])
     with (work / "compiled.json").open("x", encoding="utf-8") as f:
-        json.dump({"source": commit, "files": hashes,
+        json.dump({"source": commit, "target": target, "files": hashes,
                    "symbols": digest(files[HOST].with_suffix(".pdb"))}, f, indent=2, sort_keys=True)
 
 
-def inputs(work, pair):
+def inputs(work, pair, *, target="player"):
     lock = json.loads((HERE / "source-lock.json").read_bytes())
     require(digest(pair) == lock["archive"], "Expected the locked 1.0 asset archive")
     recorded = json.loads((work / "compiled.json").read_bytes())
     expected = recorded["files"]
     check_player_hold(expected[HOST])
+    require(recorded.get("target") == target, "Compiled target mismatch")
+    check_target(work, target)
     commit = revision()
     # Packaging-only changes do not require another engine build.
     previous = recorded["source"]
@@ -77,10 +95,13 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--work", type=Path, required=True)
     cli.add_argument("--generator")
+    cli.add_argument("--qa", action="store_true")
     args = cli.parse_args()
     work = args.work.resolve()
     commit = revision()
     flags = ["--generator", args.generator] if args.generator else []
+    if args.qa:
+        flags.append("--qa")
     subprocess.run([sys.executable, "-B", ROOT / "prepare.py", "--work", work, "--compile", *flags],
                    cwd=ROOT, check=True)
-    record(work, commit)
+    record(work, commit, target="qa" if args.qa else "player")

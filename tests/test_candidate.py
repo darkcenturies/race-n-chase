@@ -12,6 +12,43 @@ from tools.collection.build import check_player_hold
 
 
 class CandidateReview(unittest.TestCase):
+    def test_export_requires_a_distinct_player_and_no_qa_payloads(self):
+        manifest = {"re3.exe": "release", "re3.pdb": "required-by-redux"}
+        compiled = {"target": "player", "files": {candidate.HOST: "release"}}
+        candidate.check_player_export(compiled, manifest, "qa")
+        for target in ("qa", None):
+            with self.assertRaisesRegex(ValueError, "Only the player"):
+                candidate.check_player_export(dict(compiled, target=target), manifest, "qa")
+        with self.assertRaisesRegex(ValueError, "QA or mismatched"):
+            candidate.check_player_export(compiled, manifest, "release")
+        for path in ("slot-test.enabled", "qa.zip", "modloader/test.pdb", "verify-play.ppm", "test.OBJ"):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "developer file"):
+                candidate.check_player_export(compiled, {**manifest, path: "extra"}, "qa")
+
+    @unittest.skipUnless(os.name == "nt", "Windows profile launcher")
+    def test_player_launcher_rejects_automation_before_opening_a_window(self):
+        from tools.collection.build import build_profile_library
+        compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            build_profile_library(root, integrated=True, standalone=True, player=True)
+            probe = root / "Probe.cs"
+            probe.write_text("""
+using GtaCollection;
+class Probe {
+    static int Main(string[] args) {
+        return FirstLaunch.Run(args, profile => 9, action => { throw new System.Exception(); });
+    }
+}
+""")
+            subprocess.run([compiler, "/nologo", "/addmodule:Collection.netmodule", probe.name],
+                           cwd=root, check=True)
+            for mode in ("--stock", "--demo", "--story", "--forever"):
+                for flags in (["--test", "fixture", "verify"], ["--verify-beta"]):
+                    result = subprocess.run([root / "Probe.exe", mode, *flags], cwd=root, timeout=10)
+                    self.assertEqual(result.returncode, 2)
+            self.assertFalse((root / ".test").exists())
+
     def test_only_pinned_cache_files_enter_the_candidate(self):
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp)

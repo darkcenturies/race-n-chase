@@ -6,6 +6,32 @@ import shutil
 from .prepare_re3 import replace_once
 
 
+def player_runtime(engine: Path):
+    """Keep normal profile paths and window handling independent of the test harness."""
+    root = engine / "src"
+    win = root / "skel/win/win.cpp"
+    code = win.read_text(encoding="latin-1")
+    begin = code.index("\tSystemParametersInfo(SPI_SETSCREENSAVEACTIVE, FALSE")
+    end = code.index("\tUpdateWindow(PSGLOBAL(window));", begin)
+    code = code[:begin] + "\tShowWindow(PSGLOBAL(window), cmdShow);\n" + code[end:]
+    begin = code.index("\tShowCursor(TRUE);")
+    end = code.index("\tSetErrorMode(0);", begin)
+    code = code[:begin] + "\tShowCursor(TRUE);\n" + code[end:]
+    code = replace_once(code, "\tSystemParametersInfo(SPI_SETFOREGROUNDLOCKTIMEOUT, 0, nil, SPIF_SENDCHANGE);", "")
+    mouse = "HRESULT _InputInitialiseMouse()\n{"
+    code = replace_once(code, mouse, mouse + "\n\tif (!PSGLOBAL(dinterface)) return E_FAIL;")
+    win.write_bytes(code.encode("latin-1"))
+    for name, old, new in (
+        ("ModHost", 'std::filesystem::path(executable).parent_path()/"modloader/required.vals"',
+         'std::filesystem::current_path()/"modloader/required.vals"'),
+        ("MenuHost", "std::filesystem::path(path).parent_path()", "std::filesystem::current_path()"),
+        ("GraphicsBackend", "const bool vulkan=_wcsicmp(",
+         "constexpr bool testVulkan=false;\n    const bool vulkan=_wcsicmp("),
+    ):
+        target = root / "extras" / (name + ".cpp")
+        target.write_bytes(replace_once(target.read_text(encoding="latin-1"), old, new).encode("latin-1"))
+
+
 def add_verification(engine: Path):
     root = engine / "src"
 

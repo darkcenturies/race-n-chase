@@ -1,5 +1,7 @@
 """Build the private Windows candidate. No release, installer or personal data upload."""
 import argparse
+import gzip
+from xml.etree import ElementTree as ET
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
@@ -91,8 +93,8 @@ def record_evidence(public, private, manifest, compiled, packages, inputs):
 
 def verify_export(release, extracted, packages, player):
     require(all(digest(release / name) == expected for name, expected in packages.items()),
-            "Release files changed during gameplay checks")
-    require(digest(extracted / "re3.exe") == player, "Test player changed during gameplay checks")
+            "Release files changed before export")
+    require(digest(extracted / "re3.exe") == player, "Extracted player changed before export")
 
 
 def check_runtime_detection(folder, player):
@@ -145,6 +147,19 @@ def collect(config, src, dest):
         shutil.copyfile(config["game"] / "data" / name, data / name)
 
 
+def check_player_export(compiled, manifest, qa_player):
+    require(compiled.get("target") == "player", "Only the player target can be exported")
+    require(manifest["re3.exe"] == compiled["files"][HOST] and manifest["re3.exe"] != qa_player,
+            "QA or mismatched executable in player package")
+    for path in manifest:
+        name = Path(path).name.lower()
+        require(not (name in {"slot-test.enabled", "slot-test.txt", "qa.zip"} or
+                     name.startswith(("verify-", "slot-loaded.", "slot-saved.")) or
+                     name.endswith((".ilk", ".obj", ".exp", ".map", ".dmp")) or
+                     (name.endswith(".pdb") and path != "re3.pdb")),
+                "Unexpected developer file " + path)
+
+
 def candidate(config, output, reserve):
     require_clearance()
     public = revision()
@@ -158,12 +173,11 @@ def candidate(config, output, reserve):
     py = [sys.executable, "-B"]
     with tempfile.TemporaryDirectory(prefix="rnc-", dir=scratch) as temp:
         base = Path(temp)
-        src, work, release = base / "src", base / "work", base / "release"
+        src, release = base / "src", base / "release"
         subprocess.run([*py, config["private"] / "tools/rnc-packs/compose.py", "harbor", ROOT, src],
                        check=True, cwd=ROOT)
         (src / "standalone/.harbor-effects").write_text(str(config["effects"]), encoding="utf-8")
         collect(config, src, base / "assets")
-        stage_cache(config["cache"], work / "cache")
         inputs = {k: digest(config[k]) for k in ("effects", "pixel", "zip", "header", "dxvk")}
         # compose.py exports the framework index plus the separately verified overlay.
         # Resolve source.py's Git checks against the actual framework checkout.
@@ -173,7 +187,7 @@ def candidate(config, output, reserve):
         def run(*args):
             subprocess.run([*py, *args], cwd=src, env=env, check=True)
 
-        tests = ["test_candidate", "test_portable_saves", "test_save_overwrite", "test_session_recovery",
+        tests = ["test_candidate", "test_standalone", "test_portable_saves", "test_save_overwrite", "test_session_recovery",
                  "test_update_engine", "test_updater_preferences", "test_online_updater", "test_setup"]
         subprocess.run([*py, "-m", "unittest", *tests], cwd=ROOT, check=True,
                        env=dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, (ROOT, ROOT / "tests")))))
@@ -184,48 +198,68 @@ def candidate(config, output, reserve):
         scan_defender(release)
         require(digest(updater) == checksum, "Updater changed during scan")
         updater.with_suffix(".exe.sha256").write_text(f"{checksum}  {updater.name}\n", encoding="ascii")
-        run("-m", "standalone.source", "--work", work)
-        run("missions.py", "--work", work, "--game", config["game"])
+
+        def package(folder, archive, target):
+            require_clearance()
+            check_space(folder, reserve)
+            work = folder / "work"
+            stage_cache(config["cache"], work / "cache")
+            flags = ["--qa"] if target == "qa" else []
+            run("-m", "standalone.source", "--work", work, *flags)
+            run("missions.py", "--work", work, "--game", config["game"])
+            run("-m", "standalone.build", config["zip"], config["game"], config["header"], folder / "stage",
+                archive, "--source-work", work, "--collection", base / "assets", "--pixel-module", config["pixel"],
+                "--reserve-gb", str(reserve), *flags)
+            dependencies = resolved_cache(work / "cache")
+            packages = package_hashes(archive, updater, checksum)
+            manifest = json.loads(archive.with_suffix(".manifest.json").read_bytes())
+            compiled = json.loads((work / "compiled.json").read_bytes())
+            require(compiled.get("target") == target, "Wrong compiled target")
+            evidence = record_evidence(public, private, manifest, compiled, packages, {**inputs, **dependencies})
+            print("Local build evidence", target, evidence.name, flush=True)
+            extracted = folder / "play"
+            with ZipFile(archive) as z:
+                require(len(z.infolist()) == len(manifest) and set(z.namelist()) == set(manifest),
+                        "Archive file list mismatch")
+                require(z.testzip() is None, "Archive CRC failure")
+                z.extractall(extracted)
+            require(all(digest(extracted / k) == v for k, v in manifest.items()), "Extraction mismatch")
+            layout = ET.fromstring(gzip.decompress((extracted / "modloader/.data/layout.gz").read_bytes()))
+            require(layout.get("target") == target and layout.get("player") == manifest["re3.exe"],
+                    "Extracted target mismatch")
+            return extracted, packages, manifest, compiled, dependencies
+
+        # No QA file shares a player build directory or enters the export directory.
+        with tempfile.TemporaryDirectory(dir=base) as qa_dir:
+            qa = Path(qa_dir)
+            test_root, _, test_manifest, _, qa_inputs = package(qa, qa / "qa.zip", "qa")
+            qa_player = test_manifest["re3.exe"]
+            translator = test_root / "renderers/vulkan/d3d9.dll"
+            translator.parent.mkdir(parents=True)
+            shutil.copyfile(config["dxvk"], translator)
+            require(digest(translator) == DXVK, "Verification translator changed")
+            for module, report, options in (("verify_startup", "qa-startup.json", ("--dxvk", "--diagnostic")),
+                                            ("verify_slots", "qa-slots.json", ())):
+                try:
+                    run("-m", "standalone." + module, "--root", test_root, "--game", config["game"],
+                        *options, "--report", release / report)
+                    require(digest(test_root / "re3.exe") == qa_player, "QA player changed during testing")
+                finally:
+                    check_runtime_detection(qa, qa_player)
+                require_clearance()
         archive = release / "Race-n-Chase-Open-Beta-Win64.zip"
-        run("-m", "standalone.build", config["zip"], config["game"], config["header"], base / "stage",
-            archive, "--source-work", work, "--collection", base / "assets", "--pixel-module", config["pixel"],
-            "--reserve-gb", str(reserve))
-        inputs.update(resolved_cache(work / "cache"))
-        packages = package_hashes(archive, updater, checksum)
-        manifest = json.loads(archive.with_suffix(".manifest.json").read_bytes())
-        compiled = json.loads((work / "compiled.json").read_bytes())
-        evidence = record_evidence(public, private, manifest, compiled, packages, inputs)
-        print("Local build evidence", evidence.name, flush=True)
-        extracted = base / "play"
-        with ZipFile(archive) as z:
-            require(len(z.infolist()) == len(manifest) and set(z.namelist()) == set(manifest),
-                    "Archive file list mismatch")
-            require(z.testzip() is None, "Archive CRC failure")
-            z.extractall(extracted)
-        require(all(digest(extracted / k) == v for k, v in manifest.items()), "Extraction mismatch")
-        translator = extracted / "renderers/vulkan/d3d9.dll"
-        translator.parent.mkdir(parents=True)
-        shutil.copyfile(config["dxvk"], translator)
-        require(digest(translator) == DXVK, "Verification translator changed")
-        try:
-            run("-m", "standalone.verify_startup", "--root", extracted, "--game", config["game"],
-                "--dxvk", "--diagnostic", "--report", release / "startup.json")
-        finally:
-            check_runtime_detection(base, manifest["re3.exe"])
-        try:
-            run("-m", "standalone.verify_slots", "--root", extracted, "--game", config["game"],
-                "--report", release / "slots.json")
-        finally:
-            check_runtime_detection(base, manifest["re3.exe"])
-        require_clearance()
+        extracted, packages, manifest, compiled, dependencies = package(base, archive, "player")
+        require(dependencies == qa_inputs, "Dependencies changed between targets")
+        check_player_export(compiled, manifest, qa_player)
         require(revision() == public and private_revision(config["private"]) == private,
                 "Source changed during build")
         (release / "compiled.json").write_text(json.dumps(compiled, indent=2), encoding="utf-8")
         (release / "build-info.json").write_text(json.dumps(dict(
             framework=public, collection=private, player_sha256=manifest["re3.exe"],
+            qa_player_sha256=qa_player, player_gameplay_verified=False,
             zip_sha256=packages[archive.name], updater_sha256=checksum, distribution="Private review"), indent=2))
         allowed = {archive.name, archive.name+".sha256", archive.with_suffix(".manifest.json").name,
-                   updater.name, updater.name+".sha256", "compiled.json", "startup.json", "slots.json",
+                   updater.name, updater.name+".sha256", "compiled.json", "qa-startup.json", "qa-slots.json",
                    "build-info.json"}
         require({f.name for f in release.iterdir()} == allowed, "Unexpected artifact contents")
         try:

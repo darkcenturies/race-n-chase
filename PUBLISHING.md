@@ -4,6 +4,11 @@
 
 Build privately from verified main. The owner controls publication. Keep the GitHub repository private and the ZIP a review candidate until explicitly cleared.
 
+Only the player target is eligible for publication. Check its SHA-256 against
+the player entry in `build-info.json`. Test the extracted player itself with
+ordinary launch and save controls before release. QA reports cover a separate
+executable and cannot sign off gameplay for the player.
+
 **Required startup checks** — Run the [startup check](docs/QA.md#startup-gate) on every shipped profile. Require interactive menus and successful gameplay. Retain all launch timings for comparison. The owner accepts the current startup times. Neither the one-second target nor the FulGer median blocks release.
 
 1. Prepare the engine in a clean checkout using [the build guide](docs/BUILDING.md). Check the original [upstream links and special thanks](CREDITS.md), per-component authors, notices, license terms and source obligations. Track each third-party file as cleared, locally reconstructed, separately obtained or excluded. Resolve missing authors and private-only assets before distribution. Review the full Git history before any visibility change.

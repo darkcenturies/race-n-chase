@@ -511,11 +511,14 @@ namespace GtaCollection
                 foreach (string key in settings.EnvironmentVariables.Keys)
                     if (key.StartsWith("GTA_COLLECTION_", StringComparison.OrdinalIgnoreCase))
                         Environment.SetEnvironmentVariable(key, settings.EnvironmentVariables[key]);
+#if !RNC_PLAYER
                 if (Verify)
                 {
                     Environment.SetEnvironmentVariable("ALSOFT_DRIVERS", "null");
                     return play("re3.exe --verify-beta");
                 }
+#endif
+
                 string state = Path.Combine(Collection.Root, ".cache", "audio-" + Path.GetFileName(settings.WorkingDirectory) + ".txt");
                 using (var stop = new ManualResetEvent(false))
                 using (var self = Process.GetCurrentProcess())

@@ -39,6 +39,12 @@ Source preparation copies [the game icon](../assets/race-n-chase.ico) into the i
 
 ## Standalone Windows package
 
+The default target is the player. For disposable automation, use a separate
+fresh work directory, pass `--qa` to both `standalone.source` and
+`standalone.build`, and name the scratch archive `qa.zip`. Only this target
+accepts the campaign smoke test below. Keep the matching player PDB for CLEO
+Redux. See [the two-target workflow](OPEN-BETA-BUILD.md#acceptance-and-distribution).
+
 The December 23 tester [remains on hold](QA.md#standalone-build-on-hold). Its ZIP and player are excluded from this workflow. Build a private candidate on clean, fetched main with the locked 1.0 asset archive, a clean classic PC installation and [the pinned dr_flac header](https://github.com/mackron/dr_libs/blob/dfbebc36e7a17a0f9511798c1bd77d96f0e74413/dr_flac.h). Install FFmpeg on PATH and use fresh output paths outside the game.
 
 ```powershell
@@ -115,7 +121,7 @@ On the next launch of a mode, an interrupted older session returns its saves to 
 
 Set \`RNC_VERIFY_PHOTO_RADIO=1\` during the campaign smoke test to move the photo camera with simulated W input and check the nine station textures after leaving the menu. Check \`verify-photo-radio.txt\` alongside each result. A loaded texture does not establish that the station was selected or displayed. Check station changes in a vehicle as well.
 
-### Campaign smoke test
+### Campaign smoke test for the QA target
 
 Use an isolated, Defender-checked staging folder. Run each profile twice on the same cache to exercise first launch and restart. Verification uses the hidden D3D9 renderer, silent audio and internal controller input. The supplied classic installation is used only for the test session.
 

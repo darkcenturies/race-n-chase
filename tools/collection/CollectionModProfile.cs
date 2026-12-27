@@ -474,7 +474,7 @@ namespace GtaCollection
             }
             return scratch => {
                 File.WriteAllLines(Path.Combine(scratch, "collection-mod-catalog.txt"), catalog);
-#if INTEGRATED_BETA
+#if INTEGRATED_BETA && !RNC_PLAYER
                 // A menu row can own many independently mounted IDs.
                 if (linked && DirectBeta.Verify && Environment.GetEnvironmentVariable("BETA_LIVE_CHECK") == "1")
                     File.WriteAllLines(Path.Combine(scratch, "verify-owners.txt"),

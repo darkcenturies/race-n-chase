@@ -88,7 +88,7 @@ static RpClump* StoryActor(const char* skin, const char* model) try
     return actor.release();
 } catch (...) { return nil; }
 
-#ifdef INTEGRATED_BETA
+#if defined(INTEGRATED_BETA) && defined(RNC_QA)
 #include "PlayerPed.h"
 #include <fstream>
 extern bool CollectionVerifying();

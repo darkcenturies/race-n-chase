@@ -258,7 +258,7 @@ def early_window(code):
     # engine services. Only the game thread owns this HWND, including on error.
     proc = "LRESULT CALLBACK\nMainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)\n{"
     progress = Path(__file__).with_name("StartupProgress.inc").read_text(encoding="ascii")
-    replace(proc, progress + r'''
+    replace(proc, "extern bool CollectionVerifying();\n" + progress + r'''
 static bool startingWindow, startupCancelled;
 
 static bool ServiceStartupWindow()
@@ -317,7 +317,11 @@ extern "C" __declspec(dllexport) int WINAPI CollectionStartupWindow(int action)
     }
     if (action == 2) return startingWindow && !ServiceStartupWindow();
     if (startingWindow || runningProfile) return 1;
+#ifdef RNC_QA
     verifyBeta = action == 1;
+#else
+    if (action == 1) return 1;
+#endif
     HINSTANCE instance = GetModuleHandle(nullptr);
     RsGlobal.ps = &PsGlobal;
     RsGlobal.appName = "Race'n'Chase";

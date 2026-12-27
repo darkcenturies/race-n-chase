@@ -35,19 +35,20 @@ def patch(engine: Path):
     edit("control/Script.cpp", anchor, '#include "BetaLiveScript.inc"\n\n' + anchor)
     anchor = "\tReadMultiScriptFileOffsetsFromScript();"
     edit("control/Script.cpp", anchor, anchor + "\n    BetaLiveScriptStarted();")
-    # The retail interval has no E3 startup flag and did not visit a title
-    # screen. The verifier still checks all the regular gameplay/controls gates.
-    anchor = "const bool ready = CollectionFeatures::IiiDemo() || menuFrames >= 30;"
-    edit("core/BetaVerification.inc", anchor, """const bool checkNewGame = CollectionFeatures::Enabled("BETA_LIVE_NEWGAME_CHECK");
-    const bool ready = CollectionFeatures::IiiDemo() || menuFrames >= 30 || checkNewGame;""")
-    anchor = "    static CVector start;\n    if (++betaPlayFrames == 1) {"
-    edit("core/BetaVerification.inc", anchor, """    if (checkNewGame) {
-        extern int BetaLiveVerifyNewGame(unsigned long);
-        const int result = BetaLiveVerifyNewGame(GetCurrentProcessId());
-        if (result < 0) RsGlobal.quit = true;
-        if (result != 1) return;
-    }
-""" + anchor)
+    if (src / "core/BetaVerification.inc").is_file():
+        # The retail interval has no E3 startup flag and did not visit a title
+        # screen. The verifier still checks all the regular gameplay/controls gates.
+        anchor = "const bool ready = CollectionFeatures::IiiDemo() || menuFrames >= 30;"
+        edit("core/BetaVerification.inc", anchor, """const bool checkNewGame = CollectionFeatures::Enabled("BETA_LIVE_NEWGAME_CHECK");
+        const bool ready = CollectionFeatures::IiiDemo() || menuFrames >= 30 || checkNewGame;""")
+        anchor = "    static CVector start;\n    if (++betaPlayFrames == 1) {"
+        edit("core/BetaVerification.inc", anchor, """    if (checkNewGame) {
+            extern int BetaLiveVerifyNewGame(unsigned long);
+            const int result = BetaLiveVerifyNewGame(GetCurrentProcessId());
+            if (result < 0) RsGlobal.quit = true;
+            if (result != 1) return;
+        }
+    """ + anchor)
     anchor = "CFileMgr::Read(mainf, (char*)ScriptSpace, SIZE_MAIN_SCRIPT);"
     edit("control/Script.cpp", anchor, """if (BetaScript::current.empty()) {
         """ + anchor + """

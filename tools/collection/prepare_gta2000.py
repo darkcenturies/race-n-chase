@@ -184,7 +184,7 @@ def patch_optional_radio_atlas(engine):
     music.write_text(text, encoding="latin-1")
 
 
-def prepare(cache, engine, librw, ancestor, output, *, collection_host=False, integrated_beta=None):
+def prepare(cache, engine, librw, ancestor, output, *, collection_host=False, integrated_beta=None, qa=False):
     if integrated_beta is None:
         integrated_beta = collection_host
     if integrated_beta and not collection_host:
@@ -317,10 +317,13 @@ def prepare(cache, engine, librw, ancestor, output, *, collection_host=False, in
                 for unit, transform in (('Boat', patch_boat), ('Floater', patch_buoyancy)):
                     vehicle = engine_root / f'src/vehicles/{unit}.cpp'
                     vehicle.write_bytes(transform(vehicle.read_bytes().replace(b'\r\n', b'\n')))
-                from tools.collection.verify_beta import add_verification
-                integrate(engine_root)
+                from tools.collection.verify_beta import add_verification, player_runtime
+                integrate(engine_root, qa=qa)
                 defer_profile_settings(engine_root)
-                add_verification(engine_root)
+                if qa:
+                    add_verification(engine_root)
+                else:
+                    player_runtime(engine_root)
                 from tools.collection.beta_live import patch as patch_live
                 patch_live(engine_root)
                 from tools.collection.vehicle_dynamics import patch as patch_dynamics
@@ -339,7 +342,7 @@ def prepare(cache, engine, librw, ancestor, output, *, collection_host=False, in
                 install(engine_root)
         receipt = {"hezkore": ENGINE, "librw": LIBRW, "engine_ancestor": ANCESTOR,
                    "extended": revision, "backend": "D3D9", "integrated_beta": integrated_beta,
-                   "runtime_acceptance": False}
+                   "runtime_acceptance": False, "target": "qa" if qa else "player"}
         (tree / "Port Sources.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
         tree.rename(output)
 

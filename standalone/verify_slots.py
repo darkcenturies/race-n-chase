@@ -16,6 +16,7 @@ from verify import digest, require
 def verify(root, game, report, points=(1, 2, 3)):
     player = root / "re3.exe"
     layout = ElementTree.fromstring(gzip.decompress((root / "modloader/.data/layout.gz").read_bytes()))
+    require(layout.get("target") == "qa", "Run automation only on a disposable QA package")
     expected = layout.attrib["player"]
     scan_staging(root, expected)
     cache = root / ".test/.cache/Beta/Story"

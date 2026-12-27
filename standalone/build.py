@@ -123,13 +123,13 @@ def embed_registrations(root, manifest):
     return converted
 
 
-def stage(archive, base, root, work, compiled, player, extra):
+def stage(archive, base, root, work, compiled, player, extra, *, qa=False):
     check_player_hold(player)
     require(set(compiled) == set(binaries(Path())) | {PRESET}, "Incomplete source build")
     require(set(compiled) - PAYLOADS.keys() <= set(archive.namelist()), "Source components missing from layout")
     routes = layout()
     recipes = Recipes(base, archive)
-    manifest = ET.Element("layout", player=player)
+    manifest = ET.Element("layout", player=player, target="qa" if qa else "player")
     used = set()
 
     def save(name, data):
@@ -287,7 +287,7 @@ def check_space(parent, reserve_gb=100):
 
 
 def build(pair, base, header, root, output, source_work=None, collection=None, pixel_module=None,
-          *, reserve_gb=100):
+          *, reserve_gb=100, qa=False):
     if source_work is None:
         # Legacy tester-only invocations remain blocked before any file access.
         check_player_hold(HELD_TESTER)
@@ -296,7 +296,8 @@ def build(pair, base, header, root, output, source_work=None, collection=None, p
             "Choose a fresh manifest and checksum name")
     require(collection is not None, "Supply the local Collection assets")
     from . import redux
-    compiled, player = inputs(source_work, pair)
+    require(not qa or output.name == "qa.zip", "QA builds require the scratch name qa.zip")
+    compiled, player = inputs(source_work, pair, target="qa" if qa else "player")
     redux.fetch(source_work / "cache")
     require(digest(source_work / "source/engine/src/modelinfo/BetaTitle.inc") ==
             "1bca639edf8cec4a77fde3d30d3514324c9f04c2d003fa47f782a2bb57643b77",
@@ -309,7 +310,7 @@ def build(pair, base, header, root, output, source_work=None, collection=None, p
     root.mkdir()
     with TemporaryDirectory(dir=root.parent) as temp, ZipFile(pair) as archive:
         work = Path(temp)
-        stage(archive, base, root, work, compiled, player, extra)
+        stage(archive, base, root, work, compiled, player, extra, qa=qa)
         layout_file = work / "layout.gz"
         manifest = ET.fromstring(gzip.decompress(layout_file.read_bytes()))
         pixel.add(root, manifest, collection, pixel_module)
@@ -343,6 +344,8 @@ if __name__ == "__main__":
     cli.add_argument("--pixel-module", type=Path)
     cli.add_argument("--reserve-gb", type=int, default=100,
                      help="Free space to retain beyond 4 GB staging space (default 100, minimum 20)")
+    cli.add_argument("--qa", action="store_true")
     args = vars(cli.parse_args())
+    qa = args.pop("qa")
     reserve = args.pop("reserve_gb")
-    build(**{k: p.resolve() if p else None for k, p in args.items()}, reserve_gb=reserve)
+    build(**{k: p.resolve() if p else None for k, p in args.items()}, reserve_gb=reserve, qa=qa)

@@ -136,6 +136,8 @@ def patch(engine: Path):
     from . import beta_live_audio, beta_live_animation, beta_live_placement, beta_live_script
     for adapter in (beta_live_audio, beta_live_animation, beta_live_placement, beta_live_script):
         adapter.patch(engine)
+    if not (root / "core/BetaVerification.inc").is_file():
+        return
     edit("core/BetaVerification.inc", [
         ("static unsigned betaPlayFrames;", """bool BetaLiveCapture(const char* path)
 {

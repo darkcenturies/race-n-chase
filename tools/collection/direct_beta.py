@@ -6,7 +6,7 @@ from .build import SOURCE, build_profile_library
 from .prepare_re3 import replace_once
 
 
-def integrate(engine: Path):
+def integrate(engine: Path, *, qa=False):
     win = engine / "src/skel/win/win.cpp"
     text = win.read_text(encoding="latin-1")
     text = replace_once(text, "int PASCAL\nWinMain(HINSTANCE instance,",
@@ -32,12 +32,15 @@ extern "C" __declspec(dllexport) int WINAPI CollectionPlay(char *args)
         if (!_strnicmp(entry, "GTA_COLLECTION_", 15)) _putenv(entry);
     FreeEnvironmentStringsA(block);
     CollectionFeatures::InvalidateProfile();
+#ifdef RNC_QA
     verifyBeta = strcmp(args, "re3.exe --verify-beta") == 0;
     if (verifyBeta) {
         SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
         const char* wave = getenv("BETA_CREDITS_WAVE");
         _putenv_s("ALSOFT_DRIVERS", wave && !strcmp(wave, "1") ? "wave" : "null");
     }
+#endif
+
     runningProfile = true;
     return RunGame(GetModuleHandle(nullptr), args, SW_SHOWNORMAL);
 }
@@ -56,11 +59,13 @@ static int RunGame(HINSTANCE instance, CMDSTR cmdLine, int cmdShow)
     startup.write_bytes(("extern bool CollectionProfileRunning();\n" + code).encode("latin-1"))
     folder = engine / "src/profile"
     folder.mkdir(exist_ok=True)
-    build_profile_library(folder, integrated=True, standalone=True)
+    build_profile_library(folder, integrated=True, standalone=True, player=not qa)
     shutil.copyfile(SOURCE / "menu-labels.xml", folder / "menu-labels.xml")
     # Minimal Build Tools installations may only have the CLR hosting headers.
     (folder / "mscoree.def").write_text("LIBRARY mscoree.dll\nEXPORTS\n_CorExeMain\n_CorDllMain\n", encoding="ascii")
     with (engine / "src/CMakeLists.txt").open("a", encoding="ascii") as output:
+        if qa:
+            output.write("\ntarget_compile_definitions(${EXECUTABLE} PRIVATE RNC_QA)\n")
         output.write(r"""
 if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "Integrated Collection profiles require Windows MSVC x64")

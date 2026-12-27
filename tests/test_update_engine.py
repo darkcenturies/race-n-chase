@@ -202,6 +202,13 @@ class UpdateEngineTests(unittest.TestCase):
                 self.pack()
                 self.probe(failure="different releases")
 
+    def test_refuses_test_target_even_with_matching_hashes(self):
+        layout = ET.fromstring(gzip.decompress(self.files["modloader/.data/layout.gz"]))
+        layout.set("target", "qa")
+        self.files["modloader/.data/layout.gz"] = xml(layout)
+        self.pack()
+        self.probe(failure="not a player build")
+
     def test_pre_redux_package(self):
         layout = ET.fromstring(gzip.decompress(self.files["modloader/.data/layout.gz"]))
         del layout.attrib["symbols"]

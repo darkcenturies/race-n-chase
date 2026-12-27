@@ -133,14 +133,21 @@ bool BetaLiveScriptReady()
     return !std::memcmp(CTheScripts::ScriptSpace+code, current.data()+code, CTheScripts::MainScriptSize-code);
 }
 
+#ifdef RNC_QA
 static unsigned betaScriptGeneration;
+#endif
+
 static void BetaLiveScriptStarted()
 {
+#ifdef RNC_QA
     ++betaScriptGeneration;
+#endif
+
     if (!CollectionFeatures::BetaStory() && BetaLiveScriptReady())
         BetaLiveMenuScript(false, BetaScript::Demo(BetaScript::current));
 }
 
+#ifdef RNC_QA
 // Hidden verification only. Wait for playable frames after each transition,
 // assert the loaded script and modal state, then run the ordinary live tests.
 // The return value is -1 on failure, 0 while running and 1 when complete.
@@ -183,6 +190,7 @@ int BetaLiveVerifyNewGame(unsigned long processId)
     menu.DoSettingsBeforeStartingAGame();
     return 0;
 }
+#endif
 
 // Called only by the full new-game path, never by loading a save or a menu close.
 void BetaLiveBeginGame()

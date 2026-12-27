@@ -46,27 +46,35 @@ static bool aligned(CEntity* a,CEntity* b){
            (a->GetForward()-b->GetForward()).MagnitudeSqr()<.000001f &&
            (a->GetUp()-b->GetUp()).MagnitudeSqr()<.000001f;
 }
+#ifdef RNC_QA
 static int reduced,roofs,drawn;
 static bool verify;
+#endif
 
 static void reset(){
     for(auto& row:models)row.second.clear();
     models.clear();
     buildings.clear();
     surfaces.clear();
+#ifdef RNC_QA
     reduced=roofs=0;
+#endif
+
     ready=false;
 }
 
 static void prepare(){
     if(ready)return;
     ready=true;
-    verify=CollectionVerifying();
     enabled=ScenerySetting(-1);
+#ifdef RNC_QA
+    verify=CollectionVerifying();
     if(verify)if(auto* log=fopen("verify-scenery.txt","w")){
         fprintf(log,"enabled=%d\n",int(enabled));
         fclose(log);
     }
+#endif
+
     if(!enabled)return;
     auto range=RncPlugin::resolve<float(*)(const char*,float,float)>("SceneryLODs","Range");
     auto roof=RncPlugin::resolve<int(*)(const char*)>("SceneryLODs","Roof");
@@ -142,10 +150,14 @@ static void prepare(){
         e.roof=cap;
         if(dist)buildings.push_back(i);
     }
+#ifdef RNC_QA
     if(verify)if(auto* log=fopen("verify-scenery.txt","a")){
         fprintf(log,"models=%zu placements=%zu linked=%zu\n",models.size(),buildings.size(),linked.size());
         fclose(log);
     }
+#endif
+
+
 }
 static float range(Model* mi){
     if(!enabled)return 0;
@@ -175,6 +187,7 @@ static RpAtomic* select(Model* mi,float d){
             cache.variant=RpAtomicCreate();
             if(cache.variant){
                 RpAtomicSetGeometry(cache.variant,g,0);
+#ifdef RNC_QA
                 if(far && g->numTriangles<base->numTriangles)reduced++;
                 if(added)roofs++;
                 if(verify){
@@ -184,10 +197,14 @@ static RpAtomic* select(Model* mi,float d){
                         fclose(log);
                     }
                 }
+#endif
+
+
             }
             g->destroy();
         }
     }
+#ifdef RNC_QA
     if(far && ++drawn==1 && verify && reduced==0 && roofs==0){
         static int samples;
         if(samples++<5)if(auto* log=fopen("verify-scenery.txt","a")){
@@ -195,6 +212,8 @@ static RpAtomic* select(Model* mi,float d){
             fclose(log);
         }
     }
+#endif
+
     return cache.variant?cache.variant:a;
 }
 static RpAtomic* shell(Model* mi,float d,CEntity* ent){

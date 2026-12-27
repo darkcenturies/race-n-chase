@@ -54,6 +54,7 @@ static void PaintStartup(HDC dc, int w, int h)
     if (font) { SelectObject(dc, oldFont); DeleteObject(font); }
 }
 
+#ifdef RNC_QA
 // The hidden verifier never shows a window. Exercise the same GDI drawing
 // into an off-screen bitmap when explicitly requested by a verification run.
 static void CaptureStartupStep(int step)
@@ -94,16 +95,21 @@ static void CaptureStartupStep(int step)
     }
     DeleteDC(dc);
 }
+#endif
 
 static void UpdateStartupProgress(int value)
 {
     if (value < 0 || value > 7000 || value < startupProgress) return;
     const int previous = startupProgress;
     startupProgress = value;
+#ifdef RNC_QA
     if (CollectionVerifying()) {
         if (previous < 0 || value / 1000 != previous / 1000)
             CaptureStartupStep(value / 1000);
-    } else if (value != previous) {
+        return;
+    }
+#endif
+    if (value != previous) {
         // ServiceStartupWindow dispatches the pending paint on the same thread.
         InvalidateRect(PSGLOBAL(window), nullptr, FALSE);
     }

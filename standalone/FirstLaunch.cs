@@ -346,9 +346,13 @@ namespace GtaCollection
 
         static bool TestMode(string[] args)
         {
+#if RNC_PLAYER
+            return false;
+#else
             int offset = args.Length == 0 || args[0] == "--test" ? 0 : args[0] == "--preset" ? 2 : 1;
             return args.Length == offset + 3 && (args[offset] == "--test" ||
                 (args[offset] == "--session" && args[offset + 1] == "--test"));
+#endif
         }
 
         public static string Cache(string[] args)
@@ -452,6 +456,9 @@ namespace GtaCollection
                               Func<string[], Task> discover = null)
         {
             Directory.SetCurrentDirectory(Root);
+#if RNC_PLAYER
+            if (args.Contains("--test") || args.Contains("--verify-beta")) return 2;
+#endif
             bool test = TestMode(args);
             if (args.Length == 0 || args[0] == "--test")
                 args = new[] { "--stock" }.Concat(args).ToArray();
@@ -481,10 +488,13 @@ namespace GtaCollection
                 string engine = BetaAssets.CheckedPath(Root, "re3.exe");
                 using (SetupGuard.OpenSession(cache))
                 {
+#if !RNC_PLAYER
                     // Resolve the pinned verification translator concurrently with
                     // the data layout. No library loads before both checks finish.
                     bool dxvk = test && args[3] == "verify" && Environment.GetEnvironmentVariable("RNC_VERIFY_DXVK") == "1";
                     var renderer = dxvk ? Task.Run(() => Hash(BetaAssets.CheckedPath(Root, "renderers/vulkan/d3d9.dll"))) : null;
+#endif
+
                     XElement map;
                     using (var stream = File.OpenRead(BetaAssets.CheckedPath(Root, "modloader/.data/layout.gz")))
                     using (var inflater = new GZipStream(stream, CompressionMode.Decompress))
@@ -497,6 +507,7 @@ namespace GtaCollection
                     Directory.CreateDirectory(profiles);
                     if (name != null) mode = RaceControl.Select(Root, name);
                     string supplied = null;
+#if !RNC_PLAYER
                     if (test)
                     {
                         // Explicit --session is retained for existing test callers.
@@ -504,6 +515,8 @@ namespace GtaCollection
                             File.ReadAllText(BetaAssets.CheckedPath(profiles, "GTA III.path")).Trim() : Path.GetFullPath(args[2]);
                         if (String.IsNullOrWhiteSpace(supplied)) throw new InvalidDataException("Missing test game path.");
                     }
+#endif
+
                     if (install)
                     {
                         supplied = RaceControl.Read(Root, "Game", "DataPath");
@@ -525,10 +538,12 @@ namespace GtaCollection
                         if (original == null) return 0;
                         // Use the renderer's real HWND on this same STA. A prepare
                         // pass has no UI, and verification never shows the window.
+#if !RNC_PLAYER
                         if (renderer != null && renderer.GetAwaiter().GetResult() !=
                             "c126316f7478eaff1ad8087702eda5930f2400187b9c8b3592219c34f6632780")
                             throw new InvalidDataException("Unexpected verification renderer.");
                         Environment.SetEnvironmentVariable("GTA_COLLECTION_VERIFY_DXVK", dxvk ? "1" : "0");
+#endif
                         open = window != null && !install && !(test && args[3] == "prepare");
                         if (open) window(test && args[3] == "verify" ? 1 : 0);
 #if RNC_STANDALONE
@@ -612,7 +627,10 @@ namespace GtaCollection
             var profileArgs = new List<string> { "-modprof", profile };
             if (test && args[3] == "prepare") profileArgs.Add("--prepare-only");
             else if (args.Length == 2 && args[1] == "--prepare-only") profileArgs.Add("--prepare-only");
+#if !RNC_PLAYER
             else if (test && args[3] == "verify") profileArgs.Add("--verify-beta");
+#endif
+
             Environment.SetEnvironmentVariable("GTA_COLLECTION_ORIGINAL", original);
             Environment.SetEnvironmentVariable("RNC_MOD_PROFILE", profile);
             return profileArgs.ToArray();

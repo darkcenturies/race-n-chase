@@ -59,21 +59,27 @@ Real-time Defender detections during gameplay take precedence over a clean stagi
 scan. The runner records the player hash and stops new builds on that workstation
 while its local security review is pending. Follow the [security hold procedure](../PUBLISHING.md).
 
-Before gameplay, the builder writes a local JSON record under
+For each target the builder writes a separate local JSON record under
 `%LOCALAPPDATA%\Race-n-Chase\build-evidence`. Match the run ID and attempt to the
 Actions log. The record includes source revisions, input hashes, compiled outputs,
 package hashes and the per-file manifest. It survives temporary directory cleanup.
 It contains no binaries or saves and stays outside the upload. A record documents
 what was built and does not establish that the candidate passed.
 
-After gameplay the builder scans the release directory again and checks the
-original ZIP, updater, manifest, both checksums and the extracted player against
-their pre-test digests. A changed file or a real-time detection blocks export.
+The workflow builds two separate targets in fresh work directories.
 
-The workflow checks save handling and updater fixtures, compiles both targets, builds the
-updater, scans with Defender, validates all CRCs and extracted hashes, tests every profile
-and [restarts Story at three mission points](QA.md#startup-gate). Startup time is recorded
-for comparison. The first three Luigi objectives are skipped using mission script handlers.
+1. The QA target runs startup checks on every profile and [restarts Story at three
+   mission points](QA.md#startup-gate). The test archive and extracted game stay
+   in scratch storage. The reports are named `qa-startup.json` and `qa-slots.json`.
+2. The player target uses the same pinned inputs without the automated controller.
+   The builder checks source and compiled target records, archive CRCs, layout,
+   player identity and per-file hashes. It rejects the QA executable, stray test
+   output and unexpected debug files. CLEO Redux requires the matching `re3.pdb`.
+   The final scan and digest checks cover the player ZIP and updater.
+
+The two executable hashes appear separately in `build-info.json`. A successful
+job still requires gameplay acceptance of the actual player before publication.
+The QA run cannot establish player gameplay or lift a security hold.
 
 Only a successful job uploads the allowlisted candidate and reports as a seven-day private
 artifact. It does not publish a release or change the installed player. Download the

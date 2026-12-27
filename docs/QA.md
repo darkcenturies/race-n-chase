@@ -2,7 +2,7 @@
 
 ## Startup gate
 
-Use the reviewed x64 Release player on Windows with Python 3.11+, pywin32 and psutil. Run from the matching source tree on a disposable extraction with a separate original PC game directory. Keep the same cache and mod selections across rounds.
+Use the private x64 QA target on Windows with Python 3.11+, pywin32 and psutil. Run from the matching source tree on a disposable extraction with a separate original PC game directory. Keep the same cache and mod selections across rounds.
 
 ```powershell
 python -B -m standalone.verify_startup --root $folder --game $game --runs 3 --diagnostic --report $report

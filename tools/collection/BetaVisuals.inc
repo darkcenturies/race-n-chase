@@ -83,10 +83,13 @@ static void BetaVisualsClose()
     }
 }
 
+#ifdef RNC_QA
 unsigned BetaColourFilterFrames() { return betaGradeFrames; }
+#endif
 
 static void BetaObserveGrade()
 {
+#ifdef RNC_QA
     // The RenderWare wrapper always returns true. Check the actual device
     // binding immediately after the draw, before the optional sky pass.
     static const bool verify = CollectionFeatures::Enabled("BETA_LIVE_CHECK");
@@ -95,4 +98,5 @@ static void BetaObserveGrade()
     if (SUCCEEDED(rw::d3d::d3ddevice->GetPixelShader(&shader)) && shader == betaGrade)
         ++betaGradeFrames;
     if (shader) shader->Release();
+#endif
 }

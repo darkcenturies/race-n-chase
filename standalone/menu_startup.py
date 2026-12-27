@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 def edit(path: Path, *changes):
-    source = path.read_bytes().decode("latin1")
+    source = path.read_text(encoding="latin1")
     for old, new in changes:
         if source.count(old) != 1:
             raise ValueError(f"{path.name}: startup marker changed: {old}")
@@ -158,7 +158,7 @@ def patch(src: Path):
     # Resolve the startup page before its first input pass. Retain the
     # original draw fallback and any profile-specific page initialization.
     frontend = src / "core/Frontend.cpp"
-    code = frontend.read_bytes().decode("latin1")
+    code = frontend.read_text(encoding="latin1")
     start = "#else\n\tif (m_nCurrScreen == MENUPAGE_NONE) {\n\t\tif (m_bGameNotLoaded) {\n"
     if code.count(start) != 1:
         raise ValueError("Unexpected frontend startup selection")
@@ -221,7 +221,8 @@ void EndStartupGraphics();
 void StartupVideoMemory(DWORD*, DWORD*);
 DWORD dwDXVersion;"""),
          ("if (action == 3) {", "if (action == 3) {\n        EndStartupGraphics();"),
-         ("verifyBeta = action == 1;", "verifyBeta = action == 1;\n    BeginStartupGraphics();"),
+         ("#endif\n    HINSTANCE instance = GetModuleHandle(nullptr);",
+          "#endif\n    BeginStartupGraphics();\n    HINSTANCE instance = GetModuleHandle(nullptr);"),
          ("dwDXVersion = GetDXVersion();",
           "// PrepareBackend already required the real Direct3DCreate9 export.\n\tdwDXVersion = 0x900;"),
          ("_GetVideoMemInfo(&_dwMemTotalVideo, &_dwMemAvailVideo);",

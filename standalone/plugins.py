@@ -29,13 +29,17 @@ def install(engine):
           '''const auto read = RncPlugin::resolve<bool(*)(const char*)>("SkipStartupVideos", "Enabled");
                         const bool skip = read && read(Re3ControlIniPath());
                         gGameState = skip || Re3LoadingSkipMovies(gbNoMovies) ? GS_INIT_ONCE : CIntroMovie::FirstState();
+#ifdef RNC_QA
                         if (CollectionVerifying()) {
                             if (FILE* f = fopen("verify-movies.txt", "w")) {
                                 fprintf(f, "pid=%lu provider=%d skip=%d bypass=%d\\n",
                                     GetCurrentProcessId(), int(read != nullptr), skip, gGameState == GS_INIT_ONCE);
                                 fclose(f);
                             }
-                        }'''))
+                        }
+#endif
+
+'''))
     cmake = src / "CMakeLists.txt"
     with cmake.open("a", encoding="utf-8") as f:
         f.write("""

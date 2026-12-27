@@ -79,10 +79,23 @@ class StandaloneTests(unittest.TestCase):
                 file.write_bytes(name.encode())
             symbols = binaries[HOST].with_suffix(".pdb")
             symbols.write_bytes(b"symbols")
+            tree = path / "source"
+            core = tree / "engine/src/core"
+            core.mkdir(parents=True)
+            (core.parent / "CMakeLists.txt").write_text("")
+            receipt = tree / "Port Sources.json"
+            receipt.write_text(json.dumps(dict(target="player", integrated_beta=True)))
             commit = "1" * 40
             with patch.object(source, "HERE", path), patch.object(source, "revision", return_value=commit), \
                     patch.object(source, "verify_re3_release") as scan:
                 source.record(path, commit)
+                control = core / "VerifySlots.inc"
+                control.touch()
+                with self.assertRaisesRegex(ValueError, "test controller"):
+                    source.inputs(path, archive)
+                control.unlink()
+                with self.assertRaisesRegex(ValueError, "target mismatch"):
+                    source.inputs(path, archive, target="qa")
                 files, player = source.inputs(path, archive)
                 self.assertEqual(files[HOST], binaries[HOST])
                 scan.assert_called_with(binaries[HOST], player)

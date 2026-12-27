@@ -1329,6 +1329,7 @@ void CollectionModMenu::Install()
 #ifndef COLLECTION_MENU_VICE
 #include "CollectionList.inc"
 
+#ifdef RNC_QA
 bool CollectionVerifyCreditsToggle()
 {
     auto entry = std::find_if(mods.begin(), mods.end(), [](const auto& m) { return m.id == "beta-credits"; });
@@ -1623,6 +1624,7 @@ bool CollectionVerifyLiveSwitches(bool frontend)
     log << std::endl;
     return ok && bool(log);
 }
+#endif
 
 // The campaign settings page reads the same catalog through Mod Loader.
 int CollectionModMenu::ListIndex(unsigned row)
@@ -1905,6 +1907,7 @@ wchar* CollectionModMenu::Text(const char*) { return nullptr; }
 
 #if defined(INTEGRATED_BETA) && defined(CUSTOM_FRONTEND_OPTIONS)
 // Run while regular missions are active inside the linked Demo profile.
+#ifdef RNC_QA
 bool BetaVerifyRegularMods()
 {
     std::ofstream log("regular-mods.txt",std::ios::trunc);
@@ -1930,12 +1933,14 @@ bool BetaVerifyRegularMods()
     }
     return true;
 }
+#endif
 
 // A script switch is applied only once the new VM has consumed its own tables.
 // The optional verifier uses this same menu toggle, with no keyboard input.
 bool BetaLiveMenuScript(bool toggle, bool expectedDemo)
 {
     for (auto& entry : mods) if (entry.id == "iii-beta-demo") {
+#ifdef RNC_QA
         if (toggle) {
             extern bool CollectionVerifying();
             if (!CollectionVerifying() || !CollectionFeatures::Enabled("BETA_LIVE_NEWGAME_CHECK") ||
@@ -1947,6 +1952,8 @@ bool BetaLiveMenuScript(bool toggle, bool expectedDemo)
             selectedMod = previous;
             return entry.enabled == expectedDemo && entry.applied != expectedDemo && BetaLiveScriptPending();
         }
+#endif
+
         if (entry.enabled != expectedDemo || !BetaLiveScriptReady()) return false;
         entry.applied = entry.enabled;
         return true;

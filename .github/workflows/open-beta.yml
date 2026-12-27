@@ -25,7 +25,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Compile, package and verify on the private Windows desktop
+      - name: Test the QA target and package the separate player
         shell: pwsh
         env:
           RESERVE_GB: ${{ inputs.reserve_gb }}
@@ -34,7 +34,7 @@ jobs:
           python -B -m standalone.candidate --config "$env:RNC_BUILD_CONFIG" --output "$out" --reserve-gb "$env:RESERVE_GB"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           "CANDIDATE=$out" >> $env:GITHUB_ENV
-      - name: Store the verified private candidate
+      - name: Store the private player candidate and QA reports
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Open-Beta-Win64-${{ github.run_id }}-${{ github.run_attempt }}

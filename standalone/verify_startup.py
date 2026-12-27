@@ -303,6 +303,7 @@ def main():
     require(root != game and game.is_dir(), "Supply a separate classic installation")
     player = root / "re3.exe"
     layout = ElementTree.fromstring(gzip.decompress((root / "modloader/.data/layout.gz").read_bytes()))
+    require(layout.get("target") == "qa", "Run automation only on a disposable QA package")
     expected = layout.attrib["player"]
     scan_staging(root, expected)
     env = dict(os.environ, ALSOFT_DRIVERS="null", RNC_VERIFY_SCROLL="0", BETA_LIVE_CHECK="0", RNC_VERIFY_INTERACTIVE="1",

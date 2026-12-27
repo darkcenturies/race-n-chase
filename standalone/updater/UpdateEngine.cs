@@ -261,6 +261,9 @@ namespace RaceNChase.Updater
                 Check(files.TryGetValue(Relative(key), out value) && Names.Equals(value, digest),
                     "Files from different releases were mixed: " + key);
             };
+            // Older player packages predate the target attribute.
+            Check(map.Attribute("target") == null || (string)map.Attribute("target") == "player",
+                "This package is not a player build.");
             match("re3.exe", (string)map.Attribute("player"));
             match("modloader/.data/Flac.dll", (string)map.Attribute("decoder"));
             if (map.Attribute("symbols") != null || files.ContainsKey("re3.pdb") || files.ContainsKey("cleo_redux64.asi"))

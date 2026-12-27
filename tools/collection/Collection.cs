@@ -238,7 +238,11 @@ namespace GtaCollection
             bool reportToProfile = true;
             bool unattended = args.Contains("--base-game") || args.Contains("--prepare-only");
 #if INTEGRATED_BETA
+#if RNC_PLAYER
+            DirectBeta.Verify = false;
+#else
             DirectBeta.Verify = args.Contains("--verify-beta");
+#endif
             unattended |= DirectBeta.Verify;
 #endif
             try
