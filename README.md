@@ -2,6 +2,8 @@
 
 **Race'n'Chase** is a Windows x64 modding framework for classic *Grand Theft Auto III*. It combines [Hezkore’s re3][hez] and [x87’s GTA Extended][extended].
 
+[Changelog](CHANGELOG.md) · [Downloads](https://github.com/darkcenturies/race-n-chase/releases)
+
 ## Build the engine
 
 On Windows with Visual Studio C++ x64, a Windows SDK, CMake 3.21+ and Git on PATH, run

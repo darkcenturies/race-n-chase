@@ -18,6 +18,12 @@ candidates out of the public patch chain.
 
 ## Build a patch
 
+For 1.0-R2, extract the published 1.0 player ZIP to a clean staging directory.
+Run `python -B -m mods.open_beta.chinatown STAGING --trainer PATH_TO_TRAINER_DLL`
+with the reviewed R2 module before packaging. The staging tool checks the original
+inventory and the Trainer digest before updating the layout. Omitting the Trainer
+argument produces a map-only test fixture. Never publish that fixture as R2.
+
 Start with the exact previous player ZIP and the complete new player ZIP from
 the [candidate build](OPEN-BETA-BUILD.md). Verify both against their release or
 build records. Use the player packages, never a QA build, a local installation
@@ -32,7 +38,7 @@ python -B -m mods.open_beta.patch `
   "D:\Releases\1.0-R2\Race-n-Chase-Open-Beta-Win64.zip" `
   "D:\Candidates\1.0-R2" `
   --from-version 1.0 --to-version 1.0-R2 `
-  --notes "Restore the Classic Chinatown corner and fire escapes."
+  --notes "Fix the Chinatown wall and Trainer input on toggle."
 ```
 
 The command creates `Patch-Race-n-Chase-1.0-1.0-R2.zip` locally. It verifies
@@ -67,7 +73,7 @@ player download.
 ```text
 Manifest SHA-256: <target inventory SHA-256>
 Patch-Race-n-Chase-1.0-1.0-R2.zip: <source inventory SHA-256> <target inventory SHA-256>
-Patch notes: Restore the Classic Chinatown corner and fire escapes.
+Patch notes: Fix the Chinatown wall and Trainer input on toggle.
 ```
 
 Each inventory digest is the lowercase SHA-256 of the corresponding ZIP's

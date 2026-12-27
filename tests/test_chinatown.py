@@ -13,6 +13,20 @@ def record(name):
 
 
 class ClassicCornerTests(unittest.TestCase):
+    def test_trainer_checks_payload_and_unique_original_layout(self):
+        layout = ET.Element("layout")
+        hashes = {corner.TRAINER: "original"}
+        row = ET.SubElement(layout, "file", src=corner.TRAINER, sha="original")
+        with self.assertRaisesRegex(ValueError, "verified R2"):
+            corner.check_trainer(layout, hashes, b"wrong")
+        row.set("sha", "modified")
+        with self.assertRaisesRegex(ValueError, "layout"):
+            corner.check_trainer(layout, hashes, b"wrong")
+        row.set("sha", "original")
+        ET.SubElement(layout, "file", **row.attrib)
+        with self.assertRaisesRegex(ValueError, "layout"):
+            corner.check_trainer(layout, hashes, b"wrong")
+
     def test_only_chinatown_corner_overrides_are_retired(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)

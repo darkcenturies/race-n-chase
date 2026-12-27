@@ -9,6 +9,8 @@ from xml.etree import ElementTree as ET
 from .recipes import digest
 
 PUBLIC_INVENTORY = "edefabcd9ac10439c3060c6751dafb8838b2c3b45951a73241b2e2fe1dbd217d"
+TRAINER = "modloader/Trainer/trainer-re3.dll"
+R2_TRAINER = "4ee99ef9dadcba7e4d54ab519b672a8a47614574c6cc1120a587f7c7ba9326c6"
 CITY = "modloader/City & Roads/"
 COL = "/collision-overlays/data/maps/industsw/industsw.col"
 CORNER = CITY + "Chinatown Brick Corner"
@@ -118,7 +120,16 @@ def restore(root, layout):
     return changes
 
 
-def upgrade_staging(root):
+def check_trainer(layout, hashes, data):
+    rows = layout.findall(f"file[@src='{TRAINER}']")
+    if len(rows) != 1 or rows[0].get("sha") != hashes[TRAINER]:
+        raise ValueError("Unexpected Trainer layout")
+    if digest(data) != R2_TRAINER:
+        raise ValueError("Expected the verified R2 Trainer module")
+    return rows[0]
+
+
+def upgrade_staging(root, trainer=None):
     inventory = root / "engine/manifest.json"
     original = inventory.read_bytes()
     if digest(original) != PUBLIC_INVENTORY:
@@ -133,6 +144,9 @@ def upgrade_staging(root):
             raise ValueError("Unexpected staging input " + name)
     control = "engine/layout.gz"
     layout = ET.fromstring(gzip.decompress((root / control).read_bytes()))
+    if trainer is not None:
+        payload = trainer.read_bytes()
+        row = check_trainer(layout, hashes, payload)
     recipes = ET.fromstring(gzip.decompress((root / "engine/recipes.gz").read_bytes()))
     add_classic_recipes(recipes)
     for name, data in restore(root, layout).items():
@@ -140,6 +154,10 @@ def upgrade_staging(root):
             hashes[name] = digest(data)
         else:
             del hashes[name]
+    if trainer is not None:
+        (root / TRAINER).write_bytes(payload)
+        row.set("sha", R2_TRAINER)
+        hashes[TRAINER] = R2_TRAINER
     for name, tree in ((control, layout), ("engine/recipes.gz", recipes)):
         compressed = gzip.compress(ET.tostring(tree, encoding="utf-8"), mtime=0)
         (root / name).write_bytes(compressed)
@@ -153,4 +171,6 @@ def upgrade_staging(root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("staging", type=Path)
-    upgrade_staging(parser.parse_args().staging)
+    parser.add_argument("--trainer", type=Path, help="Verified Trainer DLL for the combined R2 release")
+    args = parser.parse_args()
+    upgrade_staging(args.staging, args.trainer)
