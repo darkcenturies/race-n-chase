@@ -122,6 +122,30 @@ class Probe {
             File.Delete(output);
             Stage();
             Check(File.Exists(output) && Stage() < size/2, "missing output recovery");
+            // Simulate an import with one original span, one shared block, and
+            // an editable directory that must never accept code or traversal.
+            string package = Directory.CreateDirectory("package").FullName;
+            Directory.CreateDirectory("package/engine");
+            string asset = "package/modloader/Test/sample.txd";
+            string mounted = "cache/modloader/shared/Test/sample.txd";
+            var setup = XElement.Load("install");
+            Action install = () => BetaAssets.Build(cache, original, cache, package, setup);
+            File.WriteAllText("package/engine/import.bin", "corrupt");
+            try { install(); throw new Exception("accepted corrupt import library"); }
+            catch (InvalidDataException) {}
+            Check(!File.Exists(asset), "partial file on failed import");
+            File.WriteAllText("package/engine/import.bin", "test");
+            install();
+            Check(File.ReadAllText(asset) == "\0\0test" && File.ReadAllText(mounted) == "\0\0test",
+                "loose file or mount missing");
+            File.Delete(asset);
+            install();
+            Check(File.ReadAllText(asset) == "\0\0test", "repair missing loose file");
+            foreach (var invalid in new[]{ "modloader/../bad.txd", "modloader/Test/file.asi", "engine/bad.txd" }) {
+                setup.Element("file").SetAttributeValue("install", invalid);
+                try { install(); throw new Exception("accepted invalid install path"); }
+                catch (InvalidDataException) {}
+            }
             recipes.Element("source").SetAttributeValue("path", "../escape");
             try { Import(); throw new Exception("accepted traversal"); }
             catch (InvalidDataException) {}
@@ -149,6 +173,15 @@ class AssetReceipts(unittest.TestCase):
                            f'<file path="generated/{output}" size="{size}" sha="{sha}">'
                            f'<copy source="data/{name}" size="{size}"/></file>')
             (root / "recipe").write_text(recipe + "</assets>", encoding="ascii")
+            payload = hashlib.sha256(b"test").hexdigest()
+            expected = hashlib.sha256(b"\0\0test").hexdigest()
+            base = hashlib.sha256(bytes(24)).hexdigest()
+            (root / "install").write_text(
+                f'<assets><source path="data/small.dat" sha="{base}"/>'
+                f'<library path="engine/import.bin" sha="{payload}"/>'
+                f'<file path="modloader/shared/Test/sample.txd" install="modloader/Test/sample.txd" '
+                f'size="6" sha="{expected}"><copy source="data/small.dat" size="2"/>'
+                '<literal start="0" size="4"/></file></assets>', encoding="ascii")
             build_profile_library(root, integrated=True, standalone=True)
             compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
             (root / "Probe.cs").write_text(PROBE, encoding="ascii")

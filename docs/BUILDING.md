@@ -88,6 +88,10 @@ The black logo bar tracks completed setup phases. Within the library, asset and 
 
 The root **re3.exe** is the source-built game. **modloader.asi**, **OpenAL32.dll** and **libmpg123-0.dll** sit beside it, matching the Collection layout. First-launch setup and the reconstruction recipes live in the executable and **engine**. The engine is linked with the static Visual C++ runtime, so the package does not ship the VC runtime DLLs.
 
+Use the updater supplied with this layout. It recognizes older installations through `modloader/.data/layout.gz` and creates a new folder using `engine/layout.gz`. Older updaters expect the old directory structure. Always extract a manual update into a fresh folder.
+
+The ZIP carries common import blocks once in `engine/import.bin`. On first use, the engine combines those blocks with verified original data according to `engine/recipes.gz`. It checks each result before placing it in its mod folder. Missing generated files can be rebuilt. A changed bundled file fails verification, so put custom replacements in a separate higher-priority mod. Individual sound effects ship as WAVs. The engine assembles sound banks and decodes radio tracks in the runtime cache. The loader still uses its native plugin paths inside that cache.
+
 | Open | Argument | Mode |
 | --- | --- | --- |
 | `re3.exe` | None | Base game |
