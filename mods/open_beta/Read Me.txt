@@ -104,8 +104,9 @@ https://github.com/darkcenturies/race-n-chase/releases
 
 Windows updater
 ---------------
-Download the latest Race-n-Chase-Updater.exe. Select the folder containing
-re3.exe if prompted. Choose Update only or Update & play Story.
+Run Race-n-Chase-Updater.exe. If you have an older updater, download the
+R4 updater once. It checks for newer versions of itself automatically.
+Select the folder containing re3.exe if prompted, then click Update.
 The updater checks your installation and picks a compatible update or the
 full download. It keeps saves, settings and custom mods.
 

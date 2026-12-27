@@ -14,12 +14,12 @@ Extract the ZIP into a new folder. Choose how you want to play, then select your
 
 Already playing? Close the game and run the [updater](https://github.com/darkcenturies/race-n-chase/releases/latest/download/Race-n-Chase-Updater.exe). Select the folder containing `re3.exe` if asked. The updater chooses the download and keeps your saves, settings and custom mods.
 
-**When R4 ships**, anyone using the 1.0, R2 or R3 updater will need to download the new updater once. From then on it checks for newer versions of itself and reopens automatically after updating.
+**Using the 1.0, R2 or R3 updater?** Download the new updater once. It checks for future versions of itself and reopens automatically after updating.
 
 <details>
 <summary>Update manually without running an installer</summary>
 
-For 1.0, 1.0-R2 or 1.0-R3, use the single `Update-Race-n-Chase-1.0-R4.zip` **when R4 is released**. Older `Patch-*.zip` downloads require the updater.
+For 1.0, 1.0-R2 or 1.0-R3, download [Update-Race-n-Chase-1.0-R4.zip](https://github.com/darkcenturies/race-n-chase/releases/download/open-beta-win64-1.0-R4/Update-Race-n-Chase-1.0-R4.zip). Older `Patch-*.zip` downloads require the updater.
 
 1. Close the game. Extract the update to a separate folder and open `Instructions.txt`. Check your old `Read Me.txt` for the installed version. The first 1.0 release says “Private playtest”. If you see that label or you're unsure, run `Get-FileHash engine/manifest.json` in PowerShell from the game folder. Match the result to the list in the instructions. If there's no match, use the full ZIP in a fresh folder.
 2. Back up any bundled files you edited. Move any retired settings listed for your version outside the game folder. Remove only the files in the list for your installed version, such as `Remove-1.0-R2.txt` for R2. Paths start beside `re3.exe`. Skip missing files.
@@ -30,7 +30,7 @@ The manual steps only change your game folder. If Classic still lists a retired 
 
 </details>
 
-[Player guide](mods/open_beta/Read%20Me.txt) · [Mod registrations](mods/open_beta/modloader)
+[Player guide](mods/open_beta/Read%20Me.txt) · [Mod source code](mods/open_beta/native)
 
 <details>
 <summary>Settings, mod presets and saves</summary>
@@ -187,6 +187,13 @@ cmake --preset open-beta
 cmake --build --preset open-beta
 ```
 
+### Where to find a mod
+
+The [XML registrations](mods/open_beta/modloader) describe each component to Mod Loader. The packager stores them in `engine/layout.gz`. To change a mod, look for its code or map data.
+
+- **Scene Skip** is a plugin. CMake builds [SceneSkip.cpp](mods/open_beta/native/SceneSkip.cpp) into `SceneSkip.asi`. The [module list](mods/open_beta/native/extra.json) ties it to the menu entry.
+- **Placement** is map data. The [component list](mods/open_beta/baseline/components.json) groups it under **City & Roads**. In the Windows download, its three `.ipl` files are under `modloader/City & Roads/Portland/Placement/data/maps`.
+
 ## Windows updater
 
 Build the [updater](updater) separately with the .NET Framework 4 C# compiler. Choose an output folder without an existing updater.
@@ -215,7 +222,7 @@ python -B -m mods.open_beta.patch R4.zip output --to-version 1.0-R4 `
   --base 1.0=original.zip --base 1.0-R2=R2.zip --base 1.0-R3=R3.zip
 ```
 
-Attach the full ZIP, the verified updater and the cumulative ZIP. Paste the manifest and update lines from the generator into the release description. Include `Updater version: 1.0.4.0` on its own line, using the exact assembly version of the uploaded updater. Increase that version whenever the updater changes. Keep previous public releases available for inventory checks.
+Attach the full ZIP, the verified updater and the cumulative ZIP. Paste the manifest and update lines from the generator into the release description. Include `Updater version: 1.0.4.1` on its own line, using the exact assembly version of the uploaded updater. Increase that version whenever the updater changes. Keep previous public releases available for inventory checks.
 
 </details>
 

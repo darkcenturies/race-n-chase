@@ -3,10 +3,10 @@
 Each section covers one [Open Beta release](https://github.com/darkcenturies/race-n-chase/releases).
 Following the [SA-MP revision convention](https://github.com/Struptos/sa-mp-archive/tree/ebdc9a94467a51fce69fdd285cf26af9b858b457), a release line starts with a bare version such as `1.0`. Compatible public updates continue with `1.0-R2`, `1.0-R3` and so on. Only a published player package advances the revision.
 
-## Unreleased
+## [1.0-R4](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.0-R4) — 2026-12-28
 
-- A single cumulative update supports manual installation and the Windows updater. The manual steps are in the [README](README.md).
-- The Windows updater can verify and install newer versions of itself. Older updaters need one manual upgrade.
+- One update ZIP takes 1.0, 1.0-R2 or 1.0-R3 directly to R4. Use the Windows updater or [copy the files manually](README.md#play). The game executable is unchanged.
+- The updater uses a compact Windows dialog and keeps the game closed after updating. Download this updater once. It checks for newer versions of itself automatically.
 - Removed the optional vehicle physics provider from Open Beta.
 
 ## [1.0-R3](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.0-R3) — 2026-12-27
