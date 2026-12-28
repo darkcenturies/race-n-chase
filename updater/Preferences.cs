@@ -90,18 +90,6 @@ namespace RaceNChase.Updater
             return baseName.Length == 0 ? root : Path.Combine(Path.GetDirectoryName(root), baseName);
         }
 
-        internal static string Destination(string folder)
-        {
-            string root = Local(folder);
-            if (!Valid(root)) return "";
-            string next = Family(root) + " - Updated";
-            for (int i = 1; ; i++)
-            {
-                string path = Local(i == 1 ? next : next + " (" + i + ")");
-                if (path.Length == 0 || (!File.Exists(path) && !Directory.Exists(path))) return path;
-            }
-        }
-
         // A manual replacement at the same path invalidates the remembered release.
         static string Fingerprint(string root)
         {

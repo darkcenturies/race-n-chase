@@ -8,14 +8,14 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Race’n’Chase Updater")]
-[assembly: AssemblyVersion("1.0.4.1")]
+[assembly: AssemblyVersion("1.0.4.2")]
 [assembly: AssemblyProduct("Race’n’Chase")]
 
 namespace RaceNChase.Updater
 {
     internal sealed class Updater : Form
     {
-        enum ActionKind { Check, Pick, Update, Continue, Open, Save, Cancel, None }
+        enum ActionKind { Check, Pick, Update, Install, Continue, Open, Save, Cancel, None }
         readonly Preferences prefs;
         readonly Label title, message;
         readonly TextBox folder, warnings;
@@ -25,7 +25,7 @@ namespace RaceNChase.Updater
         ActionKind action;
         Release release;
         Plan plan;
-        string download, chosen, destination;
+        string download, chosen, destination, emptySelection;
         bool busy, closeAfter, canCancel;
         volatile bool cancelled;
 
@@ -107,7 +107,7 @@ namespace RaceNChase.Updater
             progressBar = Put(home, new ProgressBar { Style = ProgressBarStyle.Blocks, Visible = false }, 0, 37, 315, 17);
 
             settings = Put(this, new Panel { Visible = false }, 80, 30, 315, 65);
-            Line(settings, "Choose the folder containing re3.exe.", 0, 2, 315, 18);
+            Line(settings, "Choose a game folder or an empty folder to install.", 0, 2, 315, 18);
             folder = Put(settings, new TextBox { ReadOnly = true, AccessibleName = "Game folder" },
                 0, 30, 232, 21);
             var change = Command(settings, "Browse...", 238, 27, 77);
@@ -159,7 +159,7 @@ namespace RaceNChase.Updater
             primary.Visible = next != ActionKind.None;
             primary.Left = (next == ActionKind.Cancel ? secondary.Right : secondary.Left - (ClientSize.Width - secondary.Right) / 2) - primary.Width;
             primary.Text = button;
-            AcceptButton = next == ActionKind.None || next == ActionKind.Continue ? null : primary;
+            AcceptButton = next == ActionKind.None || next == ActionKind.Continue || next == ActionKind.Install ? null : primary;
             CancelButton = next == ActionKind.Cancel ? primary : next == ActionKind.None ? null : secondary;
         }
 
@@ -174,26 +174,49 @@ namespace RaceNChase.Updater
 
         void ShowSettings()
         {
-            chosen = prefs.Folder;
+            chosen = emptySelection ?? prefs.Folder;
             folder.Text = String.IsNullOrEmpty(chosen) ? "Choose your game folder" : chosen;
             View(settings, ActionKind.Save, "Done");
         }
 
         bool PickFolder()
         {
-            using (var dialog = new FolderBrowserDialog { Description = "Choose your Race’n’Chase folder",
-                SelectedPath = chosen ?? prefs.Folder, ShowNewFolderButton = false })
+            using (var dialog = new FolderBrowserDialog { Description = "Select your game folder to update, or an empty folder for a new installation.",
+                SelectedPath = chosen ?? prefs.Folder, ShowNewFolderButton = true })
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return false;
-                if (!Preferences.Valid(dialog.SelectedPath))
+                if (!Preferences.Valid(dialog.SelectedPath) && !UpdateEngine.EmptyFolder(dialog.SelectedPath))
                 {
-                    MessageBox.Show(this, "Choose the folder containing Race’n’Chase and its mods.",
-                        "Game not found", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show(this, "This folder contains other files. Select your Open Beta folder or an empty folder.",
+                        "Choose a different folder", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return false;
                 }
                 folder.Text = chosen = dialog.SelectedPath;
                 return true;
             }
+        }
+
+        // An empty folder is a one-time choice. Never infer a new install from
+        // saved preferences or a failed attempt to verify an existing game.
+        async Task UseSelection()
+        {
+            if (Preferences.Valid(chosen))
+            {
+                emptySelection = null;
+                prefs.Save(chosen, false);
+                if (!String.Equals(prefs.Folder, chosen.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                {
+                    Status("Couldn’t select this folder", "Choose a local Open Beta folder.", ActionKind.Pick, "Choose folder");
+                    return;
+                }
+            }
+            else if (UpdateEngine.EmptyFolder(chosen)) emptySelection = chosen;
+            else
+            {
+                Status("Folder changed", "Select your game folder or an empty folder.", ActionKind.Pick, "Choose folder");
+                return;
+            }
+            await Check();
         }
 
         void Open(string path)
@@ -209,15 +232,15 @@ namespace RaceNChase.Updater
             switch (action)
             {
                 case ActionKind.Pick:
-                    if (PickFolder()) { prefs.Save(chosen, false); await Check(); }
+                    if (PickFolder()) await UseSelection();
                     break;
                 case ActionKind.Save:
-                    if (!Preferences.Valid(chosen) && !PickFolder()) return;
-                    prefs.Save(chosen, false);
-                    await Check();
+                    if (!Preferences.Valid(chosen) && !UpdateEngine.EmptyFolder(chosen) && !PickFolder()) return;
+                    await UseSelection();
                     break;
                 case ActionKind.Open: Open(destination); break;
                 case ActionKind.Check: await Check(); break;
+                case ActionKind.Install:
                 case ActionKind.Update: await Run(DownloadAndInstall); break;
                 case ActionKind.Continue: await Run(Install); break;
             }
@@ -234,7 +257,7 @@ namespace RaceNChase.Updater
             catch (OperationCanceledException)
             {
                 Reset();
-                Status("Update cancelled", "Your current game is unchanged.", ActionKind.Check, "Check again");
+                Status("Download cancelled", "No files were installed.", ActionKind.Check, "Check again");
             }
             catch (Exception ex)
             {
@@ -297,10 +320,10 @@ namespace RaceNChase.Updater
         async Task CheckFeed()
         {
             Reset();
-            if (!Preferences.Valid(prefs.Folder))
+            if (emptySelection == null && !Preferences.Valid(prefs.Folder))
             {
-                Status("Select the game folder", "Choose the Race’n’Chase folder containing re3.exe.",
-                    ActionKind.Pick, "Choose game folder");
+                Status("Install or update Open Beta", "Select your game folder to update, or choose an empty folder for a new installation.",
+                    ActionKind.Pick, "Choose folder");
                 return;
             }
             Status("Checking for updates…", "Contacting GitHub...", ActionKind.None, "");
@@ -321,15 +344,26 @@ namespace RaceNChase.Updater
                 if (closeAfter) return;
                 Status("Checking for updates…", "", ActionKind.None, "");
             }
+            const string prefix = "open-beta-win64-";
+            string version = release.Tag.StartsWith(prefix, StringComparison.Ordinal)
+                ? release.Tag.Substring(prefix.Length) : release.Tag;
+            if (emptySelection != null)
+            {
+                if (!UpdateEngine.EmptyFolder(emptySelection))
+                {
+                    Status("Folder is no longer empty", "No files were changed. Choose another folder.", ActionKind.Pick, "Choose folder");
+                    return;
+                }
+                Status("Install Open Beta " + version + "?", "New installation in this empty folder:\r\n" + emptySelection,
+                    ActionKind.Install, "Install");
+                return;
+            }
             // The release lookup is complete. The second check compares the installation.
             Report("Checking your game and mods...", 50);
             string temp = NewDownload();
             bool matches;
             try { matches = await Task.Run(() => GitHubReleases.Matches(release, temp, prefs.Folder)); }
             finally { Cleanup(); }
-            const string prefix = "open-beta-win64-";
-            string version = release.Tag.StartsWith(prefix, StringComparison.Ordinal)
-                ? release.Tag.Substring(prefix.Length) : release.Tag;
             if (matches)
             {
                 Status("You’re up to date", "Open Beta " + version + " is installed.", ActionKind.Check, "Check again");
@@ -337,17 +371,23 @@ namespace RaceNChase.Updater
             }
             if (prefs.IsOlder(release))
             {
-                Status("You have a newer version", "Install " + version + " in a separate folder?",
-                    ActionKind.Update, "Install older");
+                Status("You have a newer version", "Your installation will stay as it is.",
+                    ActionKind.Check, "Check again");
                 return;
             }
             await Task.Run(() => GitHubReleases.PlanUpdate(release, prefs.Folder));
+            if (release.BaseHash == null)
+            {
+                Status("Couldn’t verify this installation", "The game files don’t match a supported release. No files were changed.",
+                    ActionKind.Pick, "Choose folder");
+                return;
+            }
             long bytes = release.DownloadSize;
             string size = bytes < 1048576 ? String.Format("{0:N0} KB", Math.Max(1, bytes / 1024.0)) :
                 String.Format("{0:N1} MB", bytes / 1048576.0);
             string label = release.Route.Length == 1 ? "Patch " + release.Route[0].Versions :
                 release.Route.Length > 1 ? release.Route.Length + " patches" : "Full package";
-            string notes = release.Notes ?? (release.BaseHash == null ? "Installs in a separate folder." : "Updates your existing game folder.");
+            string notes = "Updates your existing game folder.\r\n" + prefs.Folder;
             Status("Open Beta " + version + " is available.", label + "   ·   " + size +
                 "\r\n" + notes, ActionKind.Update, "Update");
         }
@@ -363,17 +403,31 @@ namespace RaceNChase.Updater
 
         async Task DownloadAndInstall()
         {
-            destination = release.BaseHash == null ? Preferences.Destination(prefs.Folder) : prefs.Folder;
-            if (String.IsNullOrEmpty(destination)) throw new IOException("Choose a game folder with room for a new copy.");
+            bool fresh = action == ActionKind.Install;
+            destination = fresh ? emptySelection : prefs.Folder;
+            if (fresh ? !UpdateEngine.EmptyFolder(destination) : release.BaseHash == null)
+                throw new IOException("Check the selected folder and try again.");
             string temp = NewDownload();
-            Status("Getting your update", "", ActionKind.Cancel, "Cancel");
+            Status(fresh ? "Downloading Open Beta" : "Getting your update", "", ActionKind.Cancel, "Cancel");
             canCancel = true;
             Report("Downloading " + release.Tag, 0);
-            await Task.Run(() => GitHubReleases.Prepare(release, prefs.Folder, temp, (text, value) => {
+            Action<string,int> progress = (text, value) => {
                 if (cancelled) throw new OperationCanceledException();
                 Report(text, value / 2);
-            }));
+            };
+            if (fresh) await Task.Run(() => GitHubReleases.Download(release, temp, progress));
+            else await Task.Run(() => GitHubReleases.Prepare(release, destination, temp, progress));
             if (cancelled) throw new OperationCanceledException();
+            if (fresh)
+            {
+                canCancel = false;
+                Status("Installing Open Beta", "", ActionKind.None, "");
+                await Task.Run(() => UpdateEngine.InstallFresh(destination, Path.Combine(temp, release.Zip),
+                    (text, value) => Report(text, 50 + value / 2)));
+                emptySelection = null;
+                Complete("Installation complete");
+                return;
+            }
             plan = await Task.Run(() => UpdateEngine.Inspect(prefs.Folder, Path.Combine(temp, release.Zip),
                 (text, value) => {
                     if (cancelled) throw new OperationCanceledException();
@@ -395,12 +449,16 @@ namespace RaceNChase.Updater
             Status("Installing update", "", ActionKind.None, "");
             Report("Preparing your update", 70);
             Action<string,int> progress = (text, value) => Report(text, 70 + value * 3 / 10);
-            if (release.BaseHash == null) await Task.Run(() => UpdateEngine.Install(plan, destination, progress));
-            else await Task.Run(() => UpdateEngine.InstallInPlace(plan, progress, release.BaseHash));
+            await Task.Run(() => UpdateEngine.InstallInPlace(plan, progress, release.BaseHash));
+            Complete("Update complete");
+        }
+
+        void Complete(string heading)
+        {
             bool saved = prefs.Save(destination, false, release);
             Reset();
-            Status("Update complete", saved ? "Your game is ready to play." :
-                "Your game is ready. Choose the new folder next time you check for updates.", ActionKind.Open, "Open game folder");
+            Status(heading, saved ? "Your game is ready to play." :
+                "Your game is ready. Select its folder next time you check for updates.", ActionKind.Open, "Open game folder");
         }
     }
 }

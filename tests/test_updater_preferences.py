@@ -31,7 +31,6 @@ class PreferencesProbe {
         Console.WriteLine(prefs.InstalledTag);
         Console.WriteLine(prefs.IsOlder(Candidate("stable")));
         Console.WriteLine(prefs.IsOlder(Candidate("preview")));
-        Console.WriteLine(Preferences.Destination(prefs.Folder));
     }
 }
 '''
@@ -82,15 +81,17 @@ class UpdaterPreferencesTests(unittest.TestCase):
                                         creationflags=subprocess.CREATE_NO_WINDOW).splitlines()
         if select is not None:
             self.assertEqual(lines.pop(0), str(success))
-        self.assertEqual(len(lines), 6, lines)
+        self.assertEqual(len(lines), 5, lines)
         return lines
 
-    def test_detect_game_and_avoid_repeated_updated_suffix(self):
-        first = self.root / "Open Beta - Updated"
-        self.assertEqual(self.probe(self.original), [str(self.original), "False", "", "False", "False", str(first)])
-        self.game(first.name)
-        (self.root / "Open Beta - Updated (2)").write_text("reserved")
-        self.assertEqual(self.probe(first)[-1], str(self.root / "Open Beta - Updated (3)"))
+    def test_empty_folder_is_never_an_automatic_destination(self):
+        empty = self.root / "Empty"
+        empty.mkdir()
+        original = [str(self.original), "False", "", "False", "False"]
+        self.assertEqual(self.probe(self.original), original)
+        self.assertEqual(self.probe(self.original, empty, success=False), original)
+        self.assertFalse(any(empty.iterdir()))
+        self.assertFalse((self.root / "Open Beta - Updated").exists())
 
     def test_restart_prefers_latest_sibling_and_keeps_version_after_channel_change(self):
         upgraded = self.game("Open Beta - Updated")
@@ -114,7 +115,7 @@ class UpdaterPreferencesTests(unittest.TestCase):
         updated = self.game("Open Beta - Updated")
         self.probe(self.original, updated, True, "preview")
         (updated / "modloader/.data/layout.gz").unlink()
-        self.assertEqual(self.probe(self.original), ["", "False", "", "False", "False", ""])
+        self.assertEqual(self.probe(self.original), ["", "False", "", "False", "False"])
 
     def test_invalid_settings_and_write_failure(self):
         self.settings.parent.mkdir()

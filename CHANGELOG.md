@@ -5,6 +5,7 @@ Following the [SA-MP revision convention](https://github.com/Struptos/sa-mp-arch
 
 ## [1.0-R5](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.0-R5) — 2026-12-28
 
+- Windows updater 1.0.4.2 updates verified copies of 1.0 and R2 in the same folder, even though their downloads are no longer listed. It leaves unverified copies alone. To install from scratch, select an empty folder and click **Install**.
 - R5 includes every earlier fix, including the Chinatown building and Trainer input repairs. The Windows updater downloads the full package for this release.
 - Loose car doors now swing at the same speed across frame rates and settle at the correct angle when they stop. Replays also show smoother door movement. Adapted from [Hezkore’s GTA III fixes](https://github.com/Hezkore/hez-gta-re3/compare/4b9007403805304b0c8eeb1f87a40b46ac99b9eb...5f84f8d3f1ee1c7a81f82dd0b325726a69c96aaf).
 

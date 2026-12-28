@@ -1,4 +1,4 @@
-// Verified staging for both side-by-side and in-place installation. Sidecars establish consistency, not publisher identity.
+// Verified staging for fresh installs and updates. Sidecars establish consistency, not publisher identity.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -423,6 +423,9 @@ namespace RaceNChase.Updater
                             Check(Names.Equals(key, "re3.exe"), "Unexpected additional player.");
                         found.Add(key, e);
                     }
+                    if (stage != null)
+                        Check(new DriveInfo(stage.Substring(0, 3)).AvailableFreeSpace > bytes + 67108864,
+                            "There is not enough free space to prepare the installation.");
                     int done = 0, last = -1;
                     foreach (var pair in found)
                     {
@@ -452,7 +455,7 @@ namespace RaceNChase.Updater
             }
         }
 
-        static IEnumerable<string> Paths(string root, string folder, bool skipCaches = false)
+        static IEnumerable<string> Paths(string root, string folder, bool skipCaches = false, bool includeFolders = false)
         {
             var path = Path.Combine(root, folder);
             if (!Directory.Exists(path)) yield break;
@@ -463,7 +466,10 @@ namespace RaceNChase.Updater
                 string name = Relative((folder.Length == 0 ? "" : folder + "/") + Path.GetFileName(item));
                 if (!Directory.Exists(item)) yield return name;
                 else if (!skipCaches || !Names.Equals(Path.GetFileName(item), "dxvk-cache"))
-                    foreach (string file in Paths(root, name, skipCaches)) yield return file;
+                {
+                    if (includeFolders) yield return name + "/";
+                    foreach (string file in Paths(root, name, skipCaches, includeFolders)) yield return file;
+                }
             }
         }
 
@@ -649,7 +655,7 @@ exit 0";
             using (var scan = Process.Start(start))
             {
                 scan.WaitForExit();
-                Check(scan.ExitCode == 0, "Microsoft Defender did not clear the new folder. Stop and review Protection History.");
+                Check(scan.ExitCode == 0, "Microsoft Defender did not clear the files. Stop and review Protection History.");
             }
         }
 
@@ -854,6 +860,111 @@ exit 0";
             progress("Update complete", 100);
         }
 
+        static Dictionary<string,string> StagePackage(Plan plan, string stage, Action<string,int> progress)
+        {
+            Dictionary<string,string> expected;
+            Package(plan, stage, progress, out expected);
+            if (plan.InventoryHash != null)
+            {
+                var inventory = InventoryFiles(stage, plan.InventoryHash);
+                Check(inventory.Count == expected.Count && inventory.All(x =>
+                    expected.ContainsKey(x.Key) && expected[x.Key] == x.Value),
+                    "The embedded inventory differs from the release manifest.");
+            }
+            return expected;
+        }
+
+        static void ScanFiles(string stage, Dictionary<string,string> expected, Action<string,int> progress)
+        {
+            progress("Scanning files with Microsoft Defender", 80);
+            Scan(Local(stage));
+            progress("Checking files", 93);
+            Check(!Holds().Overlaps(expected.Values), "A component was placed on security hold.");
+            Check(new HashSet<string>(Paths(Local(stage), ""), Names).SetEquals(expected.Keys),
+                "The staged files changed after verification.");
+            foreach (var file in expected)
+                Check(Digest(Path.Combine(stage, file.Key)) == file.Value, "A staged file changed after verification.");
+        }
+
+        internal static bool EmptyFolder(string path)
+        {
+            try
+            {
+                string root = Local(path);
+                return Directory.Exists(root) && !Directory.EnumerateFileSystemEntries(root).Any();
+            }
+            catch (InvalidDataException) { return false; }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+            catch (ArgumentException) { return false; }
+            catch (NotSupportedException) { return false; }
+            catch (System.Security.SecurityException) { return false; }
+        }
+
+        internal static void InstallFresh(string destination, string zip, Action<string,int> progress)
+        {
+            progress = progress ?? delegate {};
+            Check(EmptyFolder(destination), "Choose an existing empty folder on a local drive.");
+            string root = Local(destination);
+            var plan = new Plan { Zip = Local(zip) };
+            string stage = Path.Combine(Path.GetDirectoryName(root), ".rnc-" + Guid.NewGuid().ToString("N"));
+            Check(!Directory.Exists(stage) && !File.Exists(stage), "Unable to reserve the staging folder.");
+            Directory.CreateDirectory(stage);
+            try
+            {
+                var files = StagePackage(plan, Local(stage), progress);
+                Check(plan.InventoryHash != null, "A fresh installation requires a release inventory.");
+                ScanFiles(stage, files, progress);
+                progress("Installing files", 95);
+                Check(EmptyFolder(root), "The selected folder is no longer empty or accessible.");
+                // Preserve the selected directory and its permissions. Never overwrite
+                // anything that arrives during installation, even during rollback.
+                var folders = new HashSet<string>(Names);
+                foreach (string key in files.Keys)
+                    for (int i = key.IndexOf('/'); i >= 0; i = key.IndexOf('/', i + 1))
+                        folders.Add(key.Substring(0, i));
+                var moved = new Stack<string>();
+                var created = new Stack<string>();
+                try
+                {
+                    foreach (string folder in folders.OrderBy(k => k.Length))
+                    {
+                        string path = ManagedPath(Local(root), folder);
+                        Check(!Directory.Exists(path), "The selected folder changed during installation.");
+                        Directory.CreateDirectory(path);
+                        created.Push(path);
+                    }
+                    foreach (var key in files.Keys.OrderBy(k => Names.Equals(k, "re3.exe")))
+                    {
+                        File.Move(Local(Path.Combine(stage, key)), ManagedPath(Local(root), key));
+                        moved.Push(key);
+                    }
+                    progress("Verifying the installation", 99);
+                    Check(new HashSet<string>(Paths(Local(root), "", false, true), Names)
+                        .SetEquals(files.Keys.Concat(folders.Select(k => k + "/"))) &&
+                        files.All(f => Digest(ManagedPath(root, f.Key)) == f.Value),
+                        "The selected folder changed during installation.");
+                }
+                catch
+                {
+                    foreach (string key in moved)
+                    {
+                        string path = ManagedPath(Local(root), key);
+                        if (File.Exists(path) && Digest(path) == files[key])
+                            File.Move(path, ManagedPath(Local(stage), key));
+                    }
+                    foreach (string path in created)
+                        if (EmptyFolder(path)) Directory.Delete(path);
+                    throw;
+                }
+            }
+            finally
+            {
+                if (Directory.Exists(stage)) Directory.Delete(Local(stage), true);
+            }
+            progress("Installation complete", 100);
+        }
+
         public static void Install(Plan plan, string destination, Action<string,int> progress)
         {
             Install(plan, destination, progress, false);
@@ -872,7 +983,7 @@ exit 0";
             Relative(Path.GetFileName(target));
             Check(!Directory.Exists(target) && !File.Exists(target), "The destination already exists. Choose a new folder.");
             Check(new DriveInfo(parent.Substring(0, 3)).AvailableFreeSpace > plan.RequiredBytes + 67108864,
-                "There is not enough free space for the new copy.");
+                "There is not enough free space to prepare the installation.");
             progress("Checking the original installation", 0);
             Unchanged(plan);
             // In-place installation already supplied a unique private staging
@@ -883,15 +994,7 @@ exit 0";
             bool installed = false;
             try
             {
-                Dictionary<string,string> expected;
-                Package(plan, stage, progress, out expected);
-                if (plan.InventoryHash != null)
-                {
-                    var inventory = InventoryFiles(stage, plan.InventoryHash);
-                    Check(inventory.Count == expected.Count && inventory.All(x =>
-                        expected.ContainsKey(x.Key) && expected[x.Key] == x.Value),
-                        "The embedded inventory differs from the release manifest.");
-                }
+                var expected = StagePackage(plan, stage, progress);
                 progress("Bringing over saves and preferences", 73);
                 foreach (var file in plan.Personal)
                 {
@@ -914,16 +1017,9 @@ exit 0";
                         expected.Add(key, file.Value);
                     }
                 }
-                progress("Scanning the new copy with Microsoft Defender", 80);
-                Scan(stage);
-                progress("Checking installed files", 93);
-                Check(!Holds().Overlaps(expected.Values), "A component was placed on security hold.");
-                Check(new HashSet<string>(Paths(stage, ""), Names).SetEquals(expected.Keys),
-                    "The staged files changed after verification.");
-                foreach (var file in expected)
-                    Check(Digest(Path.Combine(stage, file.Key)) == file.Value, "A staged file changed after verification.");
+                ScanFiles(stage, expected, progress);
                 Unchanged(plan);
-                progress("Finishing installation", 99);
+                progress(privateStage ? "Checking the update" : "Finishing installation", 99);
                 if (!privateStage) Directory.Move(stage, target);
                 installed = true;
             }
@@ -931,7 +1027,7 @@ exit 0";
             {
                 if (!installed && Directory.Exists(stage)) Directory.Delete(stage, true);
             }
-            progress("Update complete", 100);
+            if (!privateStage) progress("Update complete", 100);
         }
     }
 }

@@ -68,7 +68,7 @@ class SelfUpdateTests(unittest.TestCase):
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory(dir=self.build, prefix="update test ")
-        self.addCleanup(temp.cleanup)
+        self.addCleanup(self.cleanup_probe, temp)
         self.root = Path(temp.name)
         self.player = self.root / NAME
         self.next = self.root / "next" / NAME
@@ -77,6 +77,20 @@ class SelfUpdateTests(unittest.TestCase):
         shutil.copyfile(self.build / "1.0.5.0" / NAME, self.next)
         self.previous = self.player.read_bytes()
         (self.root / "advertised").write_text("1.0.5.0")
+
+    @staticmethod
+    def cleanup_probe(temp):
+        # The restarted process writes its result just before Windows releases
+        # its executable. Only retry that brief sharing conflict on teardown.
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                temp.cleanup()
+                return
+            except PermissionError as error:
+                if error.winerror not in (5, 32) or time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.05)
 
     def run_probe(self, *args, failure=False):
         code = subprocess.run([self.player, *args], cwd=self.root, timeout=30,

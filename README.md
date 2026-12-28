@@ -16,7 +16,9 @@ You need the classic PC version of GTA III. Extract the ZIP to a new folder outs
 
 [**Download the Windows updater**](https://github.com/darkcenturies/race-n-chase/releases/latest/download/Race-n-Chase-Updater.exe)
 
-Close the game and run the updater. If asked, select the folder containing `re3.exe`. The updater detects your version and keeps your saves, settings and custom mods.
+Close the game and run the updater. If asked, select the folder containing `re3.exe`. The updater checks your files and updates verified installations in the same folder, keeping your saves, settings and custom mods. If the files don’t match, it stops without changing your game.
+
+You can also use the updater for a new installation. Choose an empty folder and click **Install**.
 
 Prefer a manual install? Extract the full ZIP to a new folder. Follow the [player guide](mods/open_beta/Read%20Me.txt) to copy your saves and custom mods. Keep your old folder until you’ve checked the new one.
 
@@ -214,7 +216,7 @@ python -B -m mods.open_beta.patch R4.zip output --to-version 1.0-R4 `
   --base 1.0=original.zip --base 1.0-R2=R2.zip --base 1.0-R3=R3.zip
 ```
 
-Attach the full ZIP and verified updater. Include `Manifest SHA-256:` followed by the hash of the ZIP’s `engine/manifest.json` in the release description. If a cumulative ZIP is available, attach it and include its generated update lines. Include `Updater version: 1.0.4.1` on its own line, using the exact assembly version of the uploaded updater. Increase that version whenever the updater changes. Keep previous public releases available for inventory checks.
+Attach the full ZIP and verified updater. Include `Manifest SHA-256:` followed by the hash of the ZIP’s `engine/manifest.json` in the release description. If a cumulative ZIP is available, attach it and include its generated update lines. Include `Updater version: 1.0.4.2` on its own line, using the exact assembly version of the uploaded updater. Increase that version whenever the updater changes. Keep the verified manifest hash for each shipped version in `ReleaseInventories` so it can still be recognized if the release is withdrawn.
 
 </details>
 

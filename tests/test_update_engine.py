@@ -30,13 +30,30 @@ class Probe {
                 Console.WriteLine(UpdateEngine.MatchesRelease(args[1], Path.ChangeExtension(args[2], ".manifest.json")));
                 return 0;
             }
+            if (args[0] == "empty") {
+                Console.WriteLine(UpdateEngine.EmptyFolder(args[3]));
+                return 0;
+            }
             int last = -1;
             Action<string,int> progress = (text,value) => {
                 if (value < last || value > 100 || value < 0 || text.Length == 0) throw new Exception("Invalid progress");
+                if (text.Contains("new copy") || (text.EndsWith("complete") && value != 100))
+                    throw new Exception("Misleading progress");
                 last = value;
                 if (args[0] == "abort" && text.StartsWith("Preparing")) throw new IOException("Injected interruption");
                 if (args[0] == "inplace-abort" && value == 98) throw new IOException("Injected commit failure");
+                if (args[0] == "fresh-race" && value == 95)
+                    File.WriteAllText(Path.Combine(args[3], "keep.txt"), "mine");
+                if (args[0] == "fresh-edit" && value == 99) {
+                    File.WriteAllText(Path.Combine(args[3], "race-n-chase.ini"), "mine");
+                    Directory.CreateDirectory(Path.Combine(args[3], "engine", "personal"));
+                }
+                if (args[0] == "fresh-abort" && value == 99) throw new IOException("Injected commit failure");
             };
+            if (args[0].StartsWith("fresh")) {
+                UpdateEngine.InstallFresh(args[3], args[2], progress);
+                return last == 100 ? 0 : 6;
+            }
             var plan = UpdateEngine.Inspect(args[1],args[2],progress);
             if (last != 100 || plan.FileCount < 1 || plan.PackageHash.Length != 64) return 7;
             Console.WriteLine(plan.Summary);
@@ -209,6 +226,67 @@ class UpdateEngineTests(unittest.TestCase):
 
     def snapshot(self):
         return {p.relative_to(self.old).as_posix(): p.read_bytes() for p in self.old.rglob("*") if p.is_file()}
+
+    def fresh_package(self):
+        self.files["engine/manifest.json"] = json.dumps({k: digest(v) for k, v in self.files.items()}).encode()
+        self.pack()
+
+    def test_fresh_install_requires_an_existing_empty_local_folder(self):
+        self.fresh_package()
+        self.assertEqual(self.probe("empty").strip(), "False")
+        self.probe("fresh", "existing empty folder")
+        self.assertFalse(self.new.exists())
+        self.new.mkdir()
+        (self.new / "empty directory").mkdir()
+        self.assertEqual(self.probe("empty").strip(), "False")
+        self.probe("fresh", "existing empty folder")
+        self.assertEqual(list(self.new.iterdir()), [self.new / "empty directory"])
+        self.new = self.old
+        before = self.snapshot()
+        self.probe("fresh", "existing empty folder")
+        self.assertEqual(self.snapshot(), before)
+        for path in (self.package, Path("relative"), Path(self.root.anchor)):
+            self.new = path
+            self.assertEqual(self.probe("empty").strip(), "False")
+
+    def test_fresh_install_preserves_selected_directory_and_installs_only_package(self):
+        self.fresh_package()
+        before = self.snapshot()
+        self.new.mkdir()
+        identity = self.new.stat().st_ino
+        self.assertEqual(self.probe("empty").strip(), "True")
+        self.probe("fresh")
+        self.assertEqual(self.new.stat().st_ino, identity)
+        self.assertEqual({p.relative_to(self.new).as_posix(): p.read_bytes()
+                          for p in self.new.rglob("*") if p.is_file()}, self.files)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual({p for p in self.root.iterdir() if p.is_dir()}, {self.old, self.new})
+
+    def test_fresh_install_rejects_missing_or_mismatched_inventory_and_corrupt_zip(self):
+        self.new.mkdir()
+        self.pack()
+        self.probe("fresh", "requires a release inventory")
+        self.files["engine/manifest.json"] = json.dumps({"re3.exe": "0" * 64}).encode()
+        self.pack()
+        self.probe("fresh", "embedded inventory differs")
+        self.package.write_bytes(b"damaged")
+        self.probe("fresh", "checksum")
+        self.assertEqual(list(self.new.iterdir()), [])
+
+    def test_fresh_install_rechecks_destination_and_rolls_back_only_its_own_files(self):
+        self.fresh_package()
+        self.new.mkdir()
+        self.probe("fresh-abort", "Injected commit failure")
+        self.assertEqual(list(self.new.iterdir()), [])
+        self.probe("fresh-race", "no longer empty")
+        self.assertEqual(list(self.new.iterdir()), [self.new / "keep.txt"])
+        self.assertEqual((self.new / "keep.txt").read_bytes(), b"mine")
+        self.new = self.root / "Another empty folder"
+        self.new.mkdir()
+        self.probe("fresh-edit", "changed during installation")
+        self.assertEqual({p.relative_to(self.new).as_posix() for p in self.new.rglob("*")},
+                         {"race-n-chase.ini", "engine", "engine/personal"})
+        self.assertEqual((self.new / "race-n-chase.ini").read_bytes(), b"mine")
 
     def test_inplace_update_and_commit_rollback(self):
         self.installed_release()

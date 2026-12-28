@@ -95,12 +95,36 @@ namespace RaceNChase.Updater
             return Choose(Parse(json), includePreviews);
         }
 
-        // These two inventories predate withdrawal of the original downloads.
+        // Retain reviewed package inventories even if a release later leaves the feed.
         // A patch declaration alone must never authorize deleting local files.
+        static readonly Dictionary<string, string> ReleaseInventories = new Dictionary<string, string>
+        {
+            { "1.0",    "edefabcd9ac10439c3060c6751dafb8838b2c3b45951a73241b2e2fe1dbd217d" },
+            { "1.0-R2", "13340952a1ad4cab2343e38ef1cfd917b2b3c556bde095b06447402bd3667a4e" },
+            { "1.0-R3", "167c1473f0fdc74d02c8aaabcf2482aedd5830f47bf8a4de7cea9ba56eb00e95" },
+            { "1.0-R4", "9b8e7bbe7021c4883f4cf16ccfdd040ddee02d66fcf3c0962dc7153aa5cdd5dc" },
+            { "1.0-R5", "64c53b44e50d43f7daa5fbcefe6249f47f946bccf3a7195c9df7b20cacd971fe" }
+        };
+
         static bool WithdrawnBase(string version, string digest)
         {
-            return (version == "1.0" && Names.Equals(digest, "edefabcd9ac10439c3060c6751dafb8838b2c3b45951a73241b2e2fe1dbd217d")) ||
-                   (version == "1.0-R2" && Names.Equals(digest, "13340952a1ad4cab2343e38ef1cfd917b2b3c556bde095b06447402bd3667a4e"));
+            string expected;
+            return ReleaseInventories.TryGetValue(version, out expected) && Names.Equals(digest, expected);
+        }
+
+        static bool CanRecover(Release release, string digest)
+        {
+            if (release.Preview) return false;
+            string source = ReleaseInventories.FirstOrDefault(p => Names.Equals(p.Value, digest)).Key;
+            if (source == null) return false;
+            var tag = Regex.Match(release.Tag, @"\Aopen-beta-win64-(" + VersionLabel + @")\z");
+            if (!tag.Success) return false;
+            // A stale feed must not downgrade a manually extracted installation.
+            string[] old = source.Split('-'), next = tag.Groups[1].Value.Split('-');
+            int order = new Version(next[0]).CompareTo(new Version(old[0]));
+            if (order != 0) return order > 0;
+            int prior = old.Length == 1 ? 1 : int.Parse(old[1].Substring(1), CultureInfo.InvariantCulture);
+            return next.Length == 2 && int.Parse(next[1].Substring(1), CultureInfo.InvariantCulture) > prior;
         }
 
         static Release Choose(IEnumerable<Item> items, bool previews)
@@ -312,17 +336,18 @@ namespace RaceNChase.Updater
             if (release.ManifestHash == null || !File.Exists(path)) return;
             string start = UpdateEngine.Digest(path);
             if (Names.Equals(start, release.ManifestHash)) return;
-            // A withdrawn base may use only the selected release's direct patch.
-            if (!release.Known.Contains(start))
-            {
-                var direct = release.Available.Where(p => p.DirectRecovery && Names.Equals(p.From, start)).ToArray();
-                if (direct.Length != 1 || !UpdateEngine.MatchesInventory(installed, start)) return;
-                release.BaseHash = start;
-                release.Route = direct;
-                return;
-            }
+            bool listed = release.Known.Contains(start);
+            if (!listed && !CanRecover(release, start)) return;
+            // Verify ownership independently of how the update will be downloaded.
             if (!UpdateEngine.MatchesInventory(installed, start)) return;
             release.BaseHash = start;
+            if (!listed)
+            {
+                // No chain through withdrawn releases. Fall back to the full ZIP in place.
+                var direct = release.Available.Where(p => p.DirectRecovery && Names.Equals(p.From, start)).ToArray();
+                if (direct.Length == 1) release.Route = direct;
+                return;
+            }
             var routes = new Dictionary<string,Release.Patch[]>(Names) { { start, release.Route } };
             var pending = new HashSet<string>(Names) { start };
             while (pending.Count != 0)
