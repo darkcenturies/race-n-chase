@@ -7,6 +7,11 @@ Following the [SA-MP revision convention](https://github.com/Struptos/sa-mp-arch
 
 - The new choice at the dam in Story is planned for a later update.
 
+## [1.0-R7](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.0-R7) — 2026-12-29
+
+- Fixed a Direct3D 9 shader mismatch in **E3 Lit Tiles** that could leave shop doors, glass entrances and white tunnel walls invisible. The lighting stays enabled. Map files, collision and the R6 game executable are unchanged.
+- Windows updater 1.0.4.4 applies a 290 KB patch to R6. Earlier versions get the full download. A manual R6 update is also available on the release page.
+
 ## [1.0-R6](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.0-R6) — 2026-12-29
 
 - Restored access to Salvatore’s garage for **Salvatore’s Called a Meeting**. The entrance uses the original moving shutter and keeps the Beta mansion and garden.
