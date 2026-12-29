@@ -4924,15 +4924,11 @@ index 769d080..f1d08b8 100644
  	CVector pos2 = CVector(
  		pos.x,
  		pos.y,
-@@ -2765,6 +2826,11 @@ CPed::ApplyHeadShot(eWeaponType weaponType, CVector pos, bool evenOnPlayer)
+@@ -2765,6 +2826,7 @@ CPed::ApplyHeadShot(eWeaponType weaponType, CVector pos, bool evenOnPlayer)
  
  	if (!IsPlayer() || evenOnPlayer) {
  		++CStats::HeadsPopped;
-+        if (CGame::nastyGame && m_pFrames[PED_HEAD]) {
-+            RwFrame *head = m_pFrames[PED_HEAD]->frame;
-+            if (BetaHeads::eligible(this, head) && SpawnFlyingComponent(PED_HEAD, 0))
-+                RecurseFrameChildrenVisibilityCB(head, nil);
-+        }
++        BetaHeads::Detach(this);
  
  		// BUG: This condition will always return true. Even fixing it won't work, because these states are unused.
  		// if (m_nPedState != PED_PASSENGER || m_nPedState != PED_TAXI_PASSENGER) {
@@ -9395,3 +9391,70 @@ index b45740b..f6e3a79 100644
  };
  
  enum eWeaponFire {
+diff --git a/engine/src/control/Script.cpp b/engine/src/control/Script.cpp
+--- a/engine/src/control/Script.cpp
++++ b/engine/src/control/Script.cpp
+@@ -554,9 +554,14 @@
+ #endif
+ 
+ #include "BetaLiveScript.inc"
++#include "BetaDamScene.inc"
++#include "BetaDamMission.inc"
++
++void BetaDamShutdown() { BetaDamMission::Reset(); }
+ 
+ void CTheScripts::Init()
+ {
++    BetaDamShutdown();
+     Re3TutorialReset();
+     Re3ScriptAreasReset();
+     Re3GirlsReset();
+@@ -830,6 +835,7 @@
+ 
+ int8 CRunningScript::ProcessOneCommand()
+ {
++    if (BetaDamMission::Step(*this)) return 1;
+     if (m_nIp == 48792 && CollectionFeatures::BetaStory() && CollectionFeatures::Component("beta-darkel", false)) {
+         const auto* code = CTheScripts::ScriptSpace;
+         if (CTheScripts::GetSizeOfVariableSpace() > 1120 &&
+diff --git a/engine/src/core/main.cpp b/engine/src/core/main.cpp
+--- a/engine/src/core/main.cpp
++++ b/engine/src/core/main.cpp
+@@ -1884,6 +1884,7 @@
+ 
+ // Consume the original mission, physics, loading and fade ticks, including
+ // the authored end of the scene. Never jump the script instruction pointer.
++extern bool BetaDamAwaitingChoice();
+ namespace StorySceneSkip {
+ bool active = false;
+ static bool pendingPress = false;
+@@ -1910,7 +1911,7 @@
+ static void Tick()
+ {
+     static const auto advance = RncPlugin::resolve<bool(*)(bool,bool,bool)>("SceneSkip","Advance");
+-    const bool ready = CollectionFeatures::BetaSceneSkip() && ScriptCameraLocked();
++    const bool ready = CollectionFeatures::BetaSceneSkip() && !BetaDamAwaitingChoice() && ScriptCameraLocked();
+     CPad* pad = CPad::GetPad(0);
+     const bool pressed = ready && !active && (pad->GetCrossJustDown() || pad->GetLeftMouseJustDown() ||
+                                                 pad->GetEnterJustDown() || pad->GetCharJustDown(' '));
+diff --git a/engine/src/core/Game.cpp b/engine/src/core/Game.cpp
+--- a/engine/src/core/Game.cpp
++++ b/engine/src/core/Game.cpp
+@@ -732,6 +732,8 @@
+ 
+ bool CGame::ShutDown(void)
+ {
++    extern void BetaDamShutdown();
++    BetaDamShutdown();
+     Re3TripSkipReset();
+     Re3TutorialReset();
+     Re3GirlsReset();
+@@ -916,6 +918,8 @@
+ 
+ void CGame::ShutDownForRestart(void)
+ {
++    extern void BetaDamShutdown();
++    BetaDamShutdown();
+     Re3TripSkipReset();
+     Re3TutorialReset();
+     Re3GirlsReset();

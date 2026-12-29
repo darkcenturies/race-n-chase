@@ -280,3 +280,7 @@ repo|engine/src/extras/collection-girls/mod_api/CharacterService.h|src/modloader
 repo|engine/src/peds/BetaSchoolBus.inc|src/engine/integration/BetaSchoolBus.inc
 repo|engine/src/save/CollectionSave.inc|src/engine/integration/CollectionSave.inc
 repo|engine/src/save/CollectionSaveTail.inc|src/engine/integration/CollectionSaveTail.inc
+repo|engine/src/control/BetaDamChoice.h|src/engine/integration/BetaDamChoice.h
+repo|engine/src/control/BetaDamMotion.inc|src/engine/integration/BetaDamMotion.inc
+repo|engine/src/control/BetaDamScene.inc|src/engine/integration/BetaDamScene.inc
+repo|engine/src/control/BetaDamMission.inc|src/engine/integration/BetaDamMission.inc

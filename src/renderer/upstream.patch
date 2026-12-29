@@ -4486,11 +4486,12 @@ index 2690a2a..6a44f33 100644
  		if(fadefactor > 1.0f)
  			fadefactor = 1.0f;
  		alpha = mi->m_alpha * fadefactor;
-@@ -735,6 +784,7 @@ enum Visbility
+@@ -735,6 +784,8 @@ enum Visbility
  int32
  CRenderer::SetupEntityVisibility(CEntity *ent)
  {
-+	if(!Re3CampaignWorldEntityVisible(ent))return VIS_INVISIBLE;
++    extern bool BetaDamHidden(CEntity*);
++    if (BetaDamHidden(ent) || !Re3CampaignWorldEntityVisible(ent)) return VIS_INVISIBLE;
  	CSimpleModelInfo *mi = (CSimpleModelInfo*)CModelInfo::GetModelInfo(ent->m_modelIndex);
  	CTimeModelInfo *ti;
  	int32 other;
@@ -7093,3 +7094,31 @@ index c1e1356..daf61cf 100644
  	m = mh->getMeshes();
  	indices = (uint16*)&m[numMeshes];
  	for(i = 0; i < mh->numMeshes; i++){
+diff --git a/engine/src/renderer/Hud.cpp b/engine/src/renderer/Hud.cpp
+--- a/engine/src/renderer/Hud.cpp
++++ b/engine/src/renderer/Hud.cpp
+@@ -1418,6 +1418,24 @@
+ 		/*
+ 			DrawSubtitles
+ 		*/
++        extern const char* BetaDamPrompt();
++        if (const char* prompt = BetaDamPrompt()) {
++            Re3FontScope campaignSubtitleFont(RE3_FONT_SUBTITLE);
++            wchar choice[128];
++            AsciiToUnicode(prompt, choice);
++            CFont::SetJustifyOff();
++            CFont::SetBackgroundOff();
++            CFont::SetCentreOn();
++            CFont::SetPropOn();
++            CFont::SetFontStyle(FONT_LOCALE(FONT_BANK));
++            CFont::SetScale(SCREEN_SCALE_X_PC(0.49f), SCREEN_SCALE_Y_PC(1.1f));
++            CFont::SetCentreSize(SCREEN_WIDTH - SCREEN_SCALE_X(32.0f));
++            CFont::SetDropShadowPosition(2);
++            CFont::SetDropColor(CRGBA(0, 0, 0, 255));
++            CFont::SetColor(CRGBA(235, 235, 235, 255));
++            CFont::PrintString(SCREEN_WIDTH * 0.5f, SCREEN_SCALE_FROM_BOTTOM(36.0f), choice);
++            CFont::SetDropShadowPosition(0);
++        } else
+ 		if (m_Message[0] && !m_BigMessage[2][0] && (FrontEndMenuManager.m_PrefsShowSubtitles == 1 || !TheCamera.m_WideScreenOn)) {
+             Re3FontScope campaignSubtitleFont(RE3_FONT_SUBTITLE);
+ 			CFont::SetJustifyOff();
