@@ -1,17 +1,63 @@
-// Edit the mounted performances in memory. The PS2 dialogue restoration
-// and stock PC mansion take have different timings. Never cut into an
-// unknown replacement, and never take over the mission or music stream.
+// Prefer a complete Story performance. Otherwise edit the mounted takes
+// in memory. Neither route takes over the mission or music stream.
 #include "GameDataPath.h"
 #include <AL/al.h>
 #include <AL/alc.h>
 #include <mpg123.h>
+#include <cstring>
+#include <fstream>
 #include <initializer_list>
+#include <string>
+#include <vector>
 
 namespace BetaDamDialogue {
 enum Line { Business, Listen, Blood, Learned, Leave, LineCount };
 struct Edit { int first, last, gap; }; // milliseconds
 static constexpr int rate = 44100;
 static int Frames(int ms) { return (ms*441+5)/10; }
+
+struct ScriptLine {
+    int maxMs;
+    const char* local;
+    const char* mounted;
+};
+// Order is part of RNCVOX1. The game font uses byte 174 for lowercase n-tilde.
+static constexpr ScriptLine script[] = {
+    {2170, "I should've put two in you.", "Shooting you was only business, amigo."},
+    {2500, "Hey! You came for me, remember?", "Listen! I've seen too much killing!"},
+    {2500, "Oh, Christ! It's in my hair!", "Too much blood, I..."},
+    {2680, "You'll see me again, cari\xAEo.", "But you haven't learned."},
+    {3030, "Yeah, through six inches of glass.", "Look, I've gotta get out of here."}
+};
+static_assert(sizeof(script)/sizeof(script[0]) == LineCount);
+
+// Win64 little-endian. The header has an eight-byte signature, rate,
+// line count and one sample count per line, followed by mono PCM16.
+static bool LoadLocal(std::vector<int16> (&lines)[LineCount])
+{
+    const char* folder = Re3UserFilesFolder();
+    if (!folder || !*folder) return false;
+    std::ifstream file(std::string(folder)+"\\dam-dialogue.dat", std::ios::binary);
+    char magic[8];
+    uint32 hz, count, lengths[LineCount];
+    if (!file.read(magic,sizeof(magic)) || memcmp(magic,"RNCVOX1",sizeof(magic)) ||
+        !file.read(reinterpret_cast<char*>(&hz),sizeof(hz)) || hz!=rate ||
+        !file.read(reinterpret_cast<char*>(&count),sizeof(count)) || count!=LineCount ||
+        !file.read(reinterpret_cast<char*>(lengths),sizeof(lengths))) return false;
+    for (int i=0; i<LineCount; ++i)
+        if (!lengths[i] || lengths[i]>uint32(Frames(script[i].maxMs))) return false;
+
+    // A partial pack must never mix one script's captions with the other's takes.
+    std::vector<int16> takes[LineCount];
+    for (int i=0; i<LineCount; ++i) {
+        takes[i].resize(lengths[i]);
+        if (!file.read(reinterpret_cast<char*>(takes[i].data()),lengths[i]*sizeof(int16)))
+            return false;
+    }
+    if (file.peek()!=std::char_traits<char>::eof() || file.bad()) return false;
+    for (int i=0; i<LineCount; ++i) lines[i].swap(takes[i]);
+    return true;
+}
 
 struct Track {
     std::vector<int16> stereo;
@@ -62,6 +108,7 @@ struct Dialogue {
     ALCcontext* context=nullptr;
     unsigned spoken=0;
     bool paused=false;
+    bool localTakes=false;
     const char* caption=nullptr;
     uint32 until=0;
     std::vector<int16> lines[LineCount];
@@ -69,6 +116,8 @@ struct Dialogue {
     void Prepare()
     {
         if (!alcGetCurrentContext()) return;
+        localTakes=LoadLocal(lines);
+        if (localTakes) return;
         Track track;
         track.stereo.resize(2*Frames(56000));
         if (track.Load("audio\\c1_tex.mp3",2556908)) {
@@ -111,7 +160,7 @@ struct Dialogue {
         if (!pause && state==AL_PAUSED) alSourcePlay(source);
         paused=pause;
     }
-    void Cue(Line id, float t, float start, const char* text, float pan, bool skipping)
+    void Cue(Line id, float t, float start, float pan, bool skipping)
     {
         if (t<start || (spoken & (1u<<id))) return;
         spoken |= 1u<<id;
@@ -130,7 +179,7 @@ struct Dialogue {
         alSourcei(source,AL_BUFFER,buffer);
         Sync(false,false);
         alSourcePlay(source);
-        caption=text;
+        caption=localTakes ? script[id].local : script[id].mounted;
         until=CTimer::GetTimeInMilliseconds()+uint32(pcm.size()*1000/rate)+150;
     }
 };

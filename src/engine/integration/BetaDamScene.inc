@@ -241,13 +241,13 @@ static void Perform(Beat beat, float t)
     auto& dialogue = scene.dialogue;
     const bool skip = StorySceneSkip::active;
     if (beat == Approach) {
-        dialogue.Cue(BetaDamDialogue::Business,t,3.32f,"Shooting you was only business, amigo.",.08f,skip);
-        dialogue.Cue(BetaDamDialogue::Listen,t,5.69f,"Listen! I've seen too much killing!",-.12f,skip);
+        dialogue.Cue(BetaDamDialogue::Business,t,3.32f,.08f,skip);
+        dialogue.Cue(BetaDamDialogue::Listen,t,5.69f,-.12f,skip);
     } else if (beat == Shoot) {
-        dialogue.Cue(BetaDamDialogue::Blood,t,2.01f,"Too much blood, I...",-.12f,skip);
+        dialogue.Cue(BetaDamDialogue::Blood,t,2.01f,-.12f,skip);
     } else if (beat == Spare) {
-        dialogue.Cue(BetaDamDialogue::Learned,t,2.89f,"But you haven't learned.",.08f,skip);
-        dialogue.Cue(BetaDamDialogue::Leave,t,5.77f,"Look, I've gotta get out of here.",-.18f,skip);
+        dialogue.Cue(BetaDamDialogue::Learned,t,2.89f,.08f,skip);
+        dialogue.Cue(BetaDamDialogue::Leave,t,5.77f,-.18f,skip);
     }
     if (beat == Approach && scene.steps < 6 && distance > .22f+.5f*scene.steps) {
         ++scene.steps;
