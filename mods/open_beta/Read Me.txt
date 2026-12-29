@@ -1,6 +1,6 @@
 RACE'N'CHASE
 ============
-Windows x64  |  Open Beta 1.0-R5
+Windows x64  |  Open Beta 1.0-R6
 
 Race'n'Chase is an engine and modding framework for classic Grand Theft
 Auto III. Play the original campaign, mix your own mods or launch Open Beta.
