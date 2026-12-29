@@ -241,7 +241,7 @@ python -B -m mods.open_beta.patch R4.zip output --to-version 1.0-R4 `
   --base 1.0=original.zip --base 1.0-R2=R2.zip --base 1.0-R3=R3.zip
 ```
 
-Attach the full ZIP and verified updater. Include `Manifest SHA-256:` followed by the hash of the ZIP’s `engine/manifest.json` in the release description. If a cumulative ZIP is available, attach it and include its generated update lines. Include `Updater version: 1.0.4.3` on its own line, using the exact assembly version of the uploaded updater. Increase that version whenever the updater changes. Keep the verified manifest hash for each shipped version in `ReleaseInventories` so it can still be recognized if the release is withdrawn.
+Attach the full ZIP and verified updater. Include `Manifest SHA-256:` followed by the hash of the ZIP’s `engine/manifest.json` in the release description. If a cumulative ZIP is available, attach it and include its generated update lines. Include `Updater version: 1.0.4.4` on its own line, using the exact assembly version of the uploaded updater. Increase that version whenever the updater changes. Keep the verified manifest hash for each shipped version in `ReleaseInventories` so it can still be recognized if the release is withdrawn.
 
 </details>
 

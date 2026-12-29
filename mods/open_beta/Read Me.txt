@@ -1,6 +1,6 @@
 RACE'N'CHASE
 ============
-Windows x64  |  Open Beta 1.0-R6
+Windows x64  |  Open Beta 1.0-R7
 
 Race'n'Chase is an engine and modding framework for classic Grand Theft
 Auto III. Play the original campaign, mix your own mods or launch Open Beta.
@@ -105,8 +105,11 @@ https://github.com/darkcenturies/race-n-chase/releases
 Windows updater
 ---------------
 Download Race-n-Chase-Updater.exe and run it. If prompted, select the
-folder containing re3.exe. Click Update. The updater downloads the full
-Open Beta package for this release. It also checks for updates to itself.
+folder containing re3.exe. Click Update. R6 gets a small update. Older versions
+get the full download. The updater also checks for updates to itself.
+
+For a manual update from R6, extract Update-Race-n-Chase-1.0-R7.zip
+and follow Instructions.txt. There are no files to remove from R6.
 
 Manual installation
 -------------------
