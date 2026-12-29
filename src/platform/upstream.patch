@@ -248,7 +248,16 @@ index b3bc8b0..801027b 100644
  			m_sQueueSample.m_nFrequency += RandomDisplacement(2000);
  			m_sQueueSample.m_nPriority = 2;
  			m_sQueueSample.m_fSpeedMultiplier = 0.0f;
-@@ -3652,8 +3676,42 @@ cAudioManager::ProcessPedOneShots(cPedParams &params)
+@@ -3090,6 +3114,8 @@ cAudioManager::ProcessHelicopter(cVehicleParams& params)
+ 			} else
+ 				return TRUE;
+ 
++            extern uint8 BetaDamRotorVolume(const CHeli*, uint8);
++            Vol = BetaDamRotorVolume(heli,Vol);
+ 			m_sQueueSample.m_nVolume = ComputeVolume(Vol, gHeliSfxRanges[i].m_fMaxDistance, m_sQueueSample.m_fDistance);
+ 			if (m_sQueueSample.m_nVolume > 0) {
+ 				m_sQueueSample.m_nCounter = i + 65;
+@@ -3652,8 +3678,42 @@ cAudioManager::ProcessPedOneShots(cPedParams &params)
  			m_sQueueSample.m_bStatic = TRUE;
  			break;
  		case SOUND_WEAPON_SHOT_FIRED:

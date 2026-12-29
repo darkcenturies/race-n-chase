@@ -8,8 +8,12 @@
 #include "World.h"
 #include "ColPoint.h"
 #include "BetaHeadImpact.h"
+#include "FrameRate.h"
+#include "BetaDamSound.inc"
+#include "BetaDamDialogue.inc"
 
 namespace BetaHeads { CObject* Detach(CPed*); }
+namespace StorySceneSkip { extern bool active; }
 
 namespace BetaDamScene {
 using namespace BetaDamMotion;
@@ -18,6 +22,8 @@ struct Sequence {
     PhaseId phase = Off;
     unsigned began = 0;
     BetaDamChoice input;
+    BetaDamDialogue::Dialogue dialogue;
+    BetaDamSound::Cues sound;
     CPed *leadPed = nullptr, *wounded = nullptr, *witness = nullptr, *cop = nullptr;
     int32 playerRef = -1, mariaRef = -1, headRef = -1;
     bool playerVisible = false, mariaVisible = false, shot = false, imported = false;
@@ -64,6 +70,7 @@ static CPed* Double(int model, bool female, CVector pos)
 static void Reset()
 {
     if (scene.phase == Off) return;
+    scene.dialogue.Stop();
     if (auto* p = CPools::GetPed(scene.playerRef)) p->bIsVisible = scene.playerVisible;
     if (auto* p = CPools::GetPed(scene.mariaRef)) p->bIsVisible = scene.mariaVisible;
     if (scene.headRef != -1) {
@@ -109,6 +116,7 @@ static bool Begin()
         scene.leadPed->SetCurrentWeapon(WEAPONTYPE_COLT45);
     }
     scene.imported = Load();
+    scene.dialogue.Prepare();
     scene.phase = Opening;
     scene.began = CTimer::GetTimeInMilliseconds();
     TheCamera.SetWideScreenOn();
@@ -168,7 +176,6 @@ static void Gunshot()
     scene.shot = true;
     CVector muzzle = scene.leadPed->GetNodePosition(PED_HANDR) + CVector(.26f,-.014f,-.073f);
     const CVector still(0,0,0);
-    DMAudio.PlayOneShot(scene.leadPed->m_audioEntityId, SOUND_WEAPON_SHOT_FIRED, 0.f);
     CPointLights::AddLight(CPointLights::LIGHT_POINT, muzzle, still, 4.f,
                           1.f,.7f,.18f,CPointLights::FOG_NONE,false);
     CParticle::AddParticle(PARTICLE_GUNFLASH_NOANIM, muzzle, still, nil, .16f);
@@ -176,7 +183,11 @@ static void Gunshot()
     // Let the authored collapse finish instead of calling SetDie, which
     // starts a second animation and would drop the actor's mission items.
     CColPoint hit{};
-    hit.point = scene.wounded->GetNodePosition(PED_HEAD);
+    auto* victim = scene.wounded;
+    const bool hasHead = victim->m_pFrames[PED_HEAD] != nullptr;
+    hit.point = hasHead ? victim->GetNodePosition(PED_HEAD) : victim->GetPosition();
+    scene.sound.Fire(scene.leadPed, hit.point);
+    if (!hasHead) return;
     hit.normal = muzzle - hit.point;
     hit.normal.Normalise();
     ++CStats::HeadsPopped;
@@ -184,8 +195,30 @@ static void Gunshot()
         scene.headRef = CPools::GetObjectRef(part);
         scene.wounded->bBodyPartJustCameOff = true;
         scene.wounded->m_bodyPartBleeding = PED_HEAD;
-        PlayOneShotScriptObject(BetaHeadImpact::sound(part,hit,16),hit.point);
+        BetaHeadImpact::spray(part,hit,16);
+    } else {
+        BetaHeadImpact::spray(scene.wounded,hit,16);
     }
+}
+
+static void HeadshotFountain(float t)
+{
+    auto* actor = scene.wounded;
+    const bool active = CGame::nastyGame && t < 1.94f && actor->m_pFrames[PED_HEAD];
+    if (actor->bBodyPartJustCameOff && actor->m_bodyPartBleeding == PED_HEAD) {
+        // CPed::PreRender follows the animated neck and emits the classic
+        // pulsing jet. Supply only the animation flag normally owned by SetDie.
+        actor->bIsPedDieAnimPlaying = active;
+        return;
+    }
+
+    // An intact or skinned head must keep its visibility flags. Match the
+    // native effects clock and velocity without forcing Detached Heads on.
+    if (!active || !ExtendedTick(FrEffects) || (ExtendedTickCounter(FrEffects) & 7) <= 3) return;
+    const CVector source = actor->GetNodePosition(PED_HEAD);
+    const CVector jet = .1f * actor->GetUp();
+    for (int i=0; i<4; ++i)
+        CParticle::AddParticle(PARTICLE_BLOOD_SPURT,source,jet);
 }
 
 static void Perform(Beat beat, float t)
@@ -205,11 +238,29 @@ static void Perform(Beat beat, float t)
     }
     Place(scene.wounded, scene.origin, HALFPI);
     Pose(scene.leadPed,scene.wounded,scene.witness,beat,t);
+    auto& dialogue = scene.dialogue;
+    const bool skip = StorySceneSkip::active;
+    if (beat == Approach) {
+        dialogue.Cue(BetaDamDialogue::Business,t,3.32f,"Shooting you was only business, amigo.",.08f,skip);
+        dialogue.Cue(BetaDamDialogue::Listen,t,5.69f,"Listen! I've seen too much killing!",-.12f,skip);
+    } else if (beat == Shoot) {
+        dialogue.Cue(BetaDamDialogue::Blood,t,2.01f,"Too much blood, I...",-.12f,skip);
+    } else if (beat == Spare) {
+        dialogue.Cue(BetaDamDialogue::Learned,t,2.89f,"But you haven't learned.",.08f,skip);
+        dialogue.Cue(BetaDamDialogue::Leave,t,5.77f,"Look, I've gotta get out of here.",-.18f,skip);
+    }
     if (beat == Approach && scene.steps < 6 && distance > .22f+.5f*scene.steps) {
         ++scene.steps;
         DMAudio.PlayOneShot(scene.leadPed->m_audioEntityId,SOUND_STEP_START,1.f);
     }
-    if (beat == Shoot && t >= .4f && !scene.shot) Gunshot();
+    if (beat == Shoot && t >= .4f) {
+#ifdef PED_SKIN
+        if (IsClumpSkinned(scene.wounded->GetClump())) scene.wounded->UpdateRpHAnim();
+#endif
+        if (!scene.shot) Gunshot();
+        HeadshotFountain(t);
+        scene.sound.Update(scene.wounded);
+    }
     if (beat == Spare && t >= 2.55f) {
         float arrival = t-2.55f;
         const float u=Unit(arrival/4.2f);
@@ -269,6 +320,26 @@ static bool Tick()
 }
 } // namespace BetaDamScene
 
+void BetaDamAudioFrame()
+{
+    auto& scene = BetaDamScene::scene;
+    if (scene.phase != BetaDamScene::Off)
+        scene.dialogue.Sync(CTimer::GetIsPaused(),StorySceneSkip::active);
+}
+
+// All three rotor loops reach full volume at the distance of these close-ups.
+// Bring just the landed aircraft under the actors as the shot settles.
+uint8 BetaDamRotorVolume(const CHeli* heli, uint8 volume)
+{
+    const auto& scene = BetaDamScene::scene;
+    if (scene.phase == BetaDamScene::Off || heli != CHeli::FindPointerToCatalinasHeli())
+        return volume;
+    const float t = (CTimer::GetTimeInMilliseconds()-scene.began)*.001f;
+    const float settle = scene.phase == BetaDamScene::Opening ?
+        BetaDamMotion::Ease(0.f,1.9f,t) : 1.f;
+    return uint8(volume*(.48f-.39f*settle)+.5f);
+}
+
 bool BetaDamAwaitingChoice()
 {
     return BetaDamScene::Phase() == BetaDamScene::Choice;
@@ -286,7 +357,12 @@ bool BetaDamHidden(CEntity* entity)
 
 const char* BetaDamPrompt()
 {
-    if (!BetaDamAwaitingChoice()) return nullptr;
+    if (!BetaDamAwaitingChoice()) {
+        const auto& voice = BetaDamScene::scene.dialogue;
+        if (voice.caption && FrontEndMenuManager.m_PrefsShowSubtitles &&
+            int32(voice.until-CTimer::GetTimeInMilliseconds()) > 0) return voice.caption;
+        return nullptr;
+    }
     return BetaDamScene::scene.input.retreating ?
         "Keep moving back to leave her for the cops." :
         "Fire to kill Catalina. Hold Move Back to leave her for the cops.";

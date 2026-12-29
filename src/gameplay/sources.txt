@@ -282,5 +282,7 @@ repo|engine/src/save/CollectionSave.inc|src/engine/integration/CollectionSave.in
 repo|engine/src/save/CollectionSaveTail.inc|src/engine/integration/CollectionSaveTail.inc
 repo|engine/src/control/BetaDamChoice.h|src/engine/integration/BetaDamChoice.h
 repo|engine/src/control/BetaDamMotion.inc|src/engine/integration/BetaDamMotion.inc
+repo|engine/src/control/BetaDamSound.inc|src/engine/integration/BetaDamSound.inc
+repo|engine/src/control/BetaDamDialogue.inc|src/engine/integration/BetaDamDialogue.inc
 repo|engine/src/control/BetaDamScene.inc|src/engine/integration/BetaDamScene.inc
 repo|engine/src/control/BetaDamMission.inc|src/engine/integration/BetaDamMission.inc
