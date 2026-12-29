@@ -2,19 +2,22 @@ RACE'N'CHASE
 ============
 Windows x64  |  Open Beta 1.0-R8
 
-Race'n'Chase is an engine and modding framework for classic Grand Theft
-Auto III. Play the original campaign, mix your own mods or launch Open Beta.
-They share the same engine and Mod Loader.
+FIRST TIME INSTALLING?
+----------------------
+1. Extract Race-n-Chase-Open-Beta-Win64.zip to a new writable folder
+   outside your classic PC installation of GTA III.
+2. Open GTA III Beta for Story, Demo for the E3 mission or re3.exe
+   for Classic.
+3. Select your original GTA III folder when prompted. Keep it installed.
 
-GETTING STARTED
----------------
-1. Extract the whole ZIP to a new writable folder outside your original
-   GTA III installation. Keep the files and folders together.
-2. Open re3.exe for Classic or use an Open Beta shortcut below.
-3. When prompted, select the folder containing your clean classic PC copy
-   of GTA III. Keep it installed. Race'n'Chase reads the original files
-   in place and remembers the folder in race-n-chase.ini.
+ALREADY INSTALLED?
+------------------
+Close the game and run Race-n-Chase-Updater.exe. If asked, select the
+folder containing re3.exe. Click Update. The updater keeps your saves,
+settings and custom mods. You only need the updater.
 
+FIRST LAUNCH
+------------
 Allow several minutes and at least 4 GB of free space for the first launch.
 The game prepares modified files and decodes the radio tracks. Requires
 .NET Framework 4.
@@ -99,17 +102,14 @@ https://github.com/sannybuilder/library/tree/871aaf55ce3fe2cdaa8ed25029270bdefe5
 
 UPDATING RACE'N'CHASE
 =====================
-Close the game and open the releases page.
-https://github.com/darkcenturies/race-n-chase/releases
+Download the Windows updater from the latest release.
+https://github.com/darkcenturies/race-n-chase/releases/latest
 
-Windows updater
----------------
-Download Race-n-Chase-Updater.exe and run it. If prompted, select the
-folder containing re3.exe. Click Update. R6 and R7 get a small update. Older versions
-get the full download. The updater also checks for updates to itself.
-
-For a manual update from R6 or R7, extract Update-Race-n-Chase-1.0-R8.zip
-and follow Instructions.txt. There are no files to remove.
+Manual patch for R6 and R7
+--------------------------
+If you prefer to update by hand, extract Update-Race-n-Chase-1.0-R8.zip
+to a separate folder and follow Instructions.txt. There are no files
+to remove. Skip this step if you used the updater.
 
 Manual installation
 -------------------

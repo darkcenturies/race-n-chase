@@ -6,28 +6,35 @@ Race'n'Chase is a modding framework for the classic PC version of *Grand Theft A
 
 [**Download Open Beta for Windows x64**](https://github.com/darkcenturies/race-n-chase/releases/latest/download/Race-n-Chase-Open-Beta-Win64.zip)
 
-You need the classic PC version of GTA III. Extract the ZIP to a new folder outside your GTA III installation. Choose a mode below, then select your original GTA III folder when prompted.
-
-- **GTA III Beta** starts the Story campaign.
-- **Demo** starts the E3 mission.
-- **re3.exe** starts Classic with mods off on a fresh install.
+You need the classic PC version of GTA III. Extract the full ZIP to a new folder outside GTA III. Open **GTA III Beta** for Story, **Demo** for the E3 mission or **re3.exe** for Classic. Select your original GTA III folder when prompted.
 
 ## Already installed?
 
 [**Download the Windows updater**](https://github.com/darkcenturies/race-n-chase/releases/latest/download/Race-n-Chase-Updater.exe)
 
-Close the game and run the updater. If asked, select the folder containing `re3.exe`. The updater checks your files and updates verified installations in the same folder, keeping your saves, settings and custom mods. If the files don’t match, it stops without changing your game.
+Close the game and run the updater. If asked, select the folder containing `re3.exe`. The updater downloads what you need and keeps your saves, settings and custom mods.
 
-If you have no game installed, choose an empty folder and click **Install**. Once the updater finds your game, updates stay in that folder. You can play from the usual shortcuts without opening the updater.
+<details>
+<summary>Manual updates and other downloads</summary>
 
-**Development build** means your installed files match a recorded local build. The updater keeps that build when a public download is older or cannot be verified as a replacement. A full ZIP can still update an eligible installation in place.
+If you prefer to update by hand, open the [latest release](https://github.com/darkcenturies/race-n-chase/releases/latest) and check which versions the manual patch supports. Extract the patch separately and follow `Instructions.txt`. The Windows updater handles this automatically.
 
-Prefer a manual install? Extract the full ZIP to a new folder. Follow the [player guide](mods/open_beta/Read%20Me.txt) to copy your saves and custom mods. Keep your old folder until you’ve checked the new one.
+If your version has no manual patch, follow the [player guide](mods/open_beta/Read%20Me.txt) to move your saves and mods to a fresh installation. Keep your old folder until you’ve checked the new one.
+
+GitHub’s **Source code** downloads are for developers. Players only need one of the two downloads above.
+
+</details>
 
 [Watch the trailer](https://youtu.be/uPg8pPWMj1I) · [Changelog](CHANGELOG.md) · [Player guide](mods/open_beta/Read%20Me.txt) · [Mod source code](mods/open_beta/native)
 
 <details>
 <summary>Settings, mod presets and saves</summary>
+
+### Updating an existing installation
+
+The updater checks your files before making changes. If it cannot verify your installation, it stops. If you have no game installed, you can select an empty folder and click **Install**.
+
+**Development build** means your installed files match a recorded local build. The updater keeps that build when a public download is older or cannot be verified as a replacement. A full ZIP can still update an eligible installation in place.
 
 ### Display and startup
 
@@ -240,6 +247,8 @@ Use the full Windows ZIP for an engine change. For a pack update that keeps the 
 python -B -m mods.open_beta.patch R4.zip output --to-version 1.0-R4 `
   --base 1.0=original.zip --base 1.0-R2=R2.zip --base 1.0-R3=R3.zip
 ```
+
+Use the two download headings at the top of this README for release notes. Link the full ZIP and updater to the published tag. Put the manual patch and eligible versions in a collapsed section. Keep changes short and link the changelog for details.
 
 Attach the full ZIP and verified updater. Include `Manifest SHA-256:` followed by the hash of the ZIP’s `engine/manifest.json` in the release description. If a cumulative ZIP is available, attach it and include its generated update lines. Include `Updater version: 1.0.4.5` on its own line, using the exact assembly version of the uploaded updater. Increase that version whenever the updater changes. Keep the verified manifest hash for each shipped version in `ReleaseInventories` so it can still be recognized if the release is withdrawn.
 
