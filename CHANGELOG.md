@@ -7,6 +7,11 @@ Following the [SA-MP revision convention](https://github.com/Struptos/sa-mp-arch
 
 - The new choice at the dam in Story is planned for a later update.
 
+## [1.0-R8](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.0-R8) — 2026-12-29
+
+- Restored the Bedford Point shopfront and its distant model in Story and Demo. The standalone package had paired the avenue road with an older building, exposing a gap along the pavement and a floating strip of windows.
+- The package check now requires the matching road, frontage and bounds. Windows updater 1.0.4.5 applies a 328 KB patch to R6 and R7. Earlier versions get the full download.
+
 ## [1.0-R7](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.0-R7) — 2026-12-29
 
 - Fixed a Direct3D 9 shader mismatch in **E3 Lit Tiles** that could leave shop doors, glass entrances and white tunnel walls invisible. The lighting stays enabled. Map files, collision and the R6 game executable are unchanged.
