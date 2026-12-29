@@ -5,6 +5,7 @@ Following the [SA-MP revision convention](https://github.com/Struptos/sa-mp-arch
 
 ## Unreleased
 
+- Fixed disappearing roads across Liberty City, gaps along the Harwood and Callahan Point waterfronts and at a Bedford Point office, and invisible obstacles and holes in streets and sidewalks.
 - The new choice at the dam in Story is planned for a later update.
 
 ## [1.0-R8](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.0-R8) — 2026-12-29

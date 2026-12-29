@@ -33,11 +33,11 @@ RNC_EXPORT float Range(const char* name, float nativeRange, float radius) {
     return std::clamp(std::max(nativeRange*2.5f,radius*22),360.f,3000.f);
 }
 
-// On these matched blocks the detailed model has a roof but the distant
-// shell has no continuous rim. Prefer its reduced mate while resident.
+// These matched blocks lack a roof or, at the office, the street-facing
+// platform in their distant shell. Prefer the reduced mate while resident.
 RNC_EXPORT bool UseMate(const char* name) {
     return !_stricmp(name,"LODnhallbig") || !_stricmp(name,"LODpe_build_kb") || !_stricmp(name,"LODswcentralbld1") ||
-           !_stricmp(name,"LODswcentralbld4");
+           !_stricmp(name,"LODswcentralbld4") || !_stricmp(name,"LODs_bildkb_4");
 }
 
 // Only reviewed shell families. Never infer a roof from the bounding box

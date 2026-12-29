@@ -14,7 +14,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 from .source import binaries, inputs
 from .plugins import PAYLOADS
-from . import additions, chinatown
+from . import additions, chinatown, portland, road_seams
 from tools.open_beta.build import check_player_hold, scan_defender, verify_re3_release, write_profile_shortcuts
 from tools.open_beta.verify import HERE, HOST, PRESET, digest, require
 from .recipes import Recipes, digest as sha
@@ -148,14 +148,17 @@ def bedford(collection):
 
 
 def check_bedford(root, manifest):
+    check_map_files(root, manifest, {BEDFORD + k: v for k, v in (BEDFORD_ROAD | BEDFORD_INPUTS).items()})
+
+
+def check_map_files(root, manifest, files):
     routes = layout()
-    for name, expected in (BEDFORD_ROAD | BEDFORD_INPUTS).items():
-        path = BEDFORD + name
+    for path, expected in files.items():
         src = destination(path, routes)
         matches = [f for f in manifest.findall("file") if f.get("path") == path]
         require(len(matches) == 1 and matches[0].get("src") == src and
                 matches[0].get("sha") == expected and digest(root / src) == expected,
-                "Missing or mismatched Bedford frontage " + name)
+                "Missing or mismatched map file " + path)
 
 
 def mansion(collection, archive):
@@ -202,6 +205,8 @@ def stage(archive, base, root, work, compiled, player, extra, *, qa=False, repla
 
     for folder in routes.values():
         (root / folder).mkdir(parents=True, exist_ok=True)
+    require(road_seams.OVERLAY not in extra, "Duplicate Staunton curb repair")
+    extra = {**extra, road_seams.OVERLAY: road_seams.curve(recipes.source(road_seams.SECTOR))}
     require(not set(extra).intersection(archive.namelist()), "Overlapping mod inputs")
     for name in sorted([*archive.namelist(), *extra], key=lambda n: not n.startswith("runtime/")):
         if name.endswith("/"):
@@ -248,7 +253,10 @@ def stage(archive, base, root, work, compiled, player, extra, *, qa=False, repla
     save("Read Me.txt", (SOURCE / "Read Me.txt").read_bytes())
     save("race-n-chase.ini", (SOURCE / "race-n-chase.ini").read_bytes())
     chinatown.restore(root, manifest)
+    portland.restore(root, manifest, recipes.source)
     chinatown.add_classic_recipes(recipes.xml, recipes.source)
+    require(road_seams.WALL not in archive.namelist() and road_seams.WALL not in extra, "Duplicate seawall")
+    road_seams.add_seawall(recipes, destination(road_seams.WALL, routes), save)
     recipes.write(work, save)
     (work / "layout.gz").write_bytes(gzip.compress(ET.tostring(manifest, encoding="utf-8"), mtime=0))
     print(len(recipes.xml.findall("file")), "reconstructed files", dict(recipes.counts), flush=True)
@@ -306,6 +314,11 @@ def verify_tree(root, player):
         recipes = ET.parse(stream).getroot()
     check_payload(names, manifest, recipes)
     check_bedford(root, manifest)
+    check_map_files(root, manifest, portland.OUTPUTS | {road_seams.OVERLAY: road_seams.OUTPUT})
+    wall = [r for r in recipes.findall("file") if r.get("path") == road_seams.WALL]
+    require(len(wall) == 1 and wall[0].get("sha") == road_seams.WALL_SHA and
+            wall[0].get("install") == destination(road_seams.WALL, layout()),
+            "Missing or mismatched Harwood seawall")
     require(digest(root / "re3.exe") == player, "Game changed")
     require(not any(p.name.lower() in OMIT for p in root.rglob("*.dll")), "Unused runtime dependency")
     for name, args in LAUNCH.items():

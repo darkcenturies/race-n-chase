@@ -104,6 +104,13 @@ int main(){
     assert(select(155,100,260,Distant)==Middle);
     assert(select(110,100,100,Detail)==Detail);
     assert(reach(480,true,70)==520);
+    // At Callahan Point road 116 is 379 units away while terrain 144
+    // already hides the shell. Keep its asphalt through the handoff.
+    assert(surfaceRange(220.f*1.524f,300.f*1.524f,false)>379.f);
+    assert(surfaceRange(175.f*1.524f,300.f*1.524f,true)>393.5f);
+    assert(surfaceRange(200.f,300.f,false)==300.f);
+    assert(surfaceRange(400.f,600.f,false)==505.f);
+    assert(surfaceRange(320.f,300.f,true)==320.f);
 
     // High Y and the left world boundary exercise a rectangular sector grid.
     CVector eye(-2046,5090,0);

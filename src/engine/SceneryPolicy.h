@@ -20,6 +20,15 @@ inline bool activeSoon(int hour, int minute, int start) {
     return minute >= 57 && (hour + 1) % 24 == start;
 }
 
+// A road and the terrain shell containing it fade around different origins.
+// Allow 105 units at street edges, or 190 where a coastal tile spans
+// multiple shells. Keep the offset in world units as draw distance changes.
+inline float surfaceRange(float nativeRange, float sectorRange, bool coastal) {
+    if (nativeRange >= sectorRange) return nativeRange;
+    const float end = nativeRange + (coastal ? 190.f : 105.f);
+    return end < sectorRange ? end : sectorRange;
+}
+
 inline int budget(bool jump, int queued) {
     // Movement requests share the live queue with normal streaming. Reserve
     // a texture slot for every new model. A full scene drains synchronously.

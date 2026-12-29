@@ -169,6 +169,81 @@ class StandaloneTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Bedford"):
                 build.check_bedford(Path(), manifest)
 
+    def test_portland_near_and_far_meshes_collision_and_water(self):
+        from xml.etree import ElementTree as ET
+        from mods.open_beta import build, callahan, portland, road_seams
+        manifest = ET.Element("layout")
+        base = json.loads((SOURCE / "baseline/manifest.json").read_bytes())
+        inputs = {portland.HARWOOD: portland.TERRAIN}
+        inputs.update({name: sha for name, (_, sha) in portland.COLLISION.items()})
+        inputs.update({name: row[3] for name, row in callahan.WALL.items()})
+        inputs[callahan.STREETS] = callahan.OVERLAY
+        inputs.update(portland.SHORE)
+        inputs.update(road_seams.INPUTS)
+        self.assertEqual(inputs.keys(), portland.OUTPUTS.keys())
+        self.assertEqual(len(inputs), 12)
+        expected = {}
+        for path, sha in inputs.items():
+            if path != callahan.STREETS:  # Southwest layer is edited by Chinatown first.
+                self.assertEqual(sha, base[path])
+            with self.assertRaisesRegex(ValueError, "Unexpected"):
+                portland.repair(path, b"wrong revision", lambda _: b"")
+            src = destination(path, layout())
+            folder = "World Appearance/Beta Water" if path in portland.SHORE else "City & Roads"
+            self.assertTrue(src.startswith("modloader/" + folder + "/"))
+            expected[Path(src)] = portland.OUTPUTS[path]
+            ET.SubElement(manifest, "file", path=path, src=src, sha=portland.OUTPUTS[path])
+        with patch.object(build, "digest", side_effect=expected.__getitem__):
+            build.check_map_files(Path(), manifest, portland.OUTPUTS)
+            for row in manifest:
+                path = row.get("path")
+                row.set("sha", inputs[path])
+                with self.assertRaisesRegex(ValueError, "map file"):
+                    build.check_map_files(Path(), manifest, portland.OUTPUTS)
+                row.set("sha", portland.OUTPUTS[path])
+
+    def test_new_street_repair_providers(self):
+        from mods.open_beta import road_seams
+        base = json.loads((SOURCE / "baseline/manifest.json").read_bytes())
+        self.assertNotIn(road_seams.OVERLAY, base)
+        self.assertEqual(destination(road_seams.OVERLAY, layout()),
+                         "modloader/City & Roads/Bedford Avenue E3/collision-overlays/models/coll/generic.col")
+        with self.assertRaisesRegex(ValueError, "rd_Road2B50s"):
+            road_seams.curve(b"wrong sector")
+        self.assertNotIn(road_seams.WALL, base)
+        self.assertEqual(destination(road_seams.WALL, layout()),
+                         "modloader/City & Roads/Mixed Lighting/indncoast6.dff")
+        with self.assertRaisesRegex(ValueError, "seawall"):
+            road_seams.seawall6(b"wrong revision")
+
+    def test_harwood_seawall_reconstructs_only_seven_heights(self):
+        import struct
+        from xml.etree import ElementTree as ET
+        from mods.open_beta import road_seams as roads
+        from mods.open_beta.recipes import digest as sha
+        stock = bytearray(8192)
+        expected = bytearray(stock)
+        for i in (121, 125, 131, 132, 139, 143, 149):
+            struct.pack_into("<f", expected, 3177 + 12*i + 8, -.12 if i in (131, 132, 139) else -.015)
+        recipes = Recipes.__new__(Recipes)
+        recipes.xml = ET.Element("assets")
+        recipes.sources = {"models/gta3.img": stock}
+        recipes.offsets, recipes.literal, recipes.pool = {}, bytearray(), bytearray()
+        dest = destination(roads.WALL, layout())
+        with patch.multiple(roads, WALL_START=0, WALL_STOCK=sha(stock), WALL_SHA=sha(expected)):
+            roads.add_seawall(recipes, dest, self.fail)
+            with self.assertRaisesRegex(ValueError, "seawall"):
+                roads.add_seawall(recipes, dest, self.fail)
+        row, = recipes.xml.findall("file")
+        self.assertEqual(row.get("install"), dest)
+        self.assertEqual(sum(int(p.get("size")) for p in row.findall("literal")), 28)
+        actual = bytearray()
+        for part in row:
+            source = recipes.pool if part.tag == "literal" else recipes.sources[part.get("source")]
+            start = int(part.get("start"))
+            actual.extend(source[start:start + int(part.get("size"))])
+        self.assertEqual(actual, expected)
+
     def test_feature_folders(self):
         routes = layout()
         folders = {target.split("/")[1] for target in routes.values()}

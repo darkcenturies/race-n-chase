@@ -30,6 +30,28 @@ class NativePlugins(unittest.TestCase):
         registry = ROOT / "src/engine/RncPlugins.inc"
         self.assertEqual(registry.read_text(encoding="utf-8").splitlines(), expected)
 
+    def test_scenery_shell_keeps_terrain_until_a_mate_is_approved(self):
+        # LOD_land053 and LOD_land145 include adjacent roads that the aligned
+        # near terrain lacks. A resident model alone must never replace them.
+        host = (ROOT / "src/modloader/api/SceneryHost.inc").read_text(encoding="utf-8")
+        prepare = host.split("static void prepare()", 1)[1].split("\n}", 1)[0]
+        self.assertLess(prepare.index("if(useMate && useMate(mi->GetModelName())"),
+                        prepare.index("models[mi].mate=slot;"))
+        shell = host.split("static RpAtomic* shell(", 1)[1].split("\n}", 1)[0]
+        before, guard, after = shell.partition("it->second.mate<0")
+        self.assertTrue(guard)
+        self.assertIn("select(mi,Gta2kHorizonLodDistance(d,limit(mi)))", before)
+        self.assertNotIn("GetRelatedModel(", before)
+        self.assertNotIn("RequestModel(", before)
+        self.assertLess(after.index("return a;"), after.index("mi->GetRelatedModel()"))
+        self.assertIn("handoff(row->second,select(other,0.f)", after)
+
+        provider = (SOURCE / "SceneryLODs.cpp").read_text(encoding="utf-8")
+        approved = provider.split("bool UseMate(", 1)[1].split("\n}", 1)[0]
+        conditions = approved.split("return ", 1)[1].split(";", 1)[0].split("||")
+        blocks = ("LODnhallbig", "LODpe_build_kb", "LODswcentralbld1", "LODswcentralbld4", "LODs_bildkb_4")
+        self.assertCountEqual([c.strip() for c in conditions], [f'!_stricmp(name,"{n}")' for n in blocks])
+
     @unittest.skipUnless(os.name == "nt", "MSVC x64")
     def test_modules_are_the_providers(self):
         vswhere = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
