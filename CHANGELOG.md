@@ -3,6 +3,13 @@
 Each section covers one [Open Beta release](https://github.com/darkcenturies/race-n-chase/releases).
 Following the [SA-MP revision convention](https://github.com/Struptos/sa-mp-archive/tree/ebdc9a94467a51fce69fdd285cf26af9b858b457), a release line starts with a bare version such as `1.0`. Compatible public updates continue with `1.0-R2`, `1.0-R3` and so on. Only a published player package advances the revision.
 
+## Unreleased
+
+- The engine requests nearby buildings, bridge sections, streetlights and their textures ahead of camera movement and during scene loads. Scenery LODs adds an intermediate mesh where the near and distant versions share vertices.
+- Added world boundary checks, optional larger maps with switchable water and radar grids, and support for registered colour shaders before the HUD.
+- Open Beta Story places the Portland ambulance in the existing hospital courtyard when the Beta map is active. The hospital tutorial uses a separate departure point.
+- The Open Beta pack now requires a checked mansion entrance and collision update. It keeps the original moving shutter and the Beta garden.
+
 ## [1.0-R5](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.0-R5) — 2026-12-28
 
 - Windows updater 1.0.4.2 updates verified copies of 1.0 and R2 in the same folder, even though their downloads are no longer listed. It leaves unverified copies alone. To install from scratch, select an empty folder and click **Install**.

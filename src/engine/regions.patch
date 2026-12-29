@@ -1,0 +1,243 @@
+--- a/engine/src/renderer/WaterLevel.cpp
++++ b/engine/src/renderer/WaterLevel.cpp
+@@ -26,6 +26,7 @@
+ #include "RenderBuffer.h"
+ #include <rpworld.h>
+ #include "WaterLevel.h"
++#include "RegionWater.inc"
+ #include "MemoryHeap.h"
+ #ifdef MODLOADER // waterpro.dat
+ #include "modloader.h"
+--- a/engine/src/renderer/WaterLevel.h
++++ b/engine/src/renderer/WaterLevel.h
+@@ -79,6 +79,7 @@
+ 	static int16       nGeomUsed;
+ 
+ public:
++    static bool SelectWaterGrid(const char* path, float x, float y);
+ 	static void    Initialise(Const char *pWaterDat); // out of class in III PC and later because of SecuROM
+ 	static void    Shutdown();
+ 	static void    CreateWavyAtomic();
+--- a/engine/src/core/config.h
++++ b/engine/src/core/config.h
+@@ -138,14 +138,14 @@
+ 	MAX_CDCHANNELS = 5,
+ 
+ #ifdef LIBERTY_EX // Game limits
+-	MODELINFOSIZE = 5600,
+-#else
+-	MODELINFOSIZE = 5500,	// 3150 on PS2
++	MODELINFOSIZE = 12288,
++#else
++	MODELINFOSIZE = 12288,	// 3150 on PS2
+ #endif
+ #ifdef VANILLA_DEFINES
+-	TXDSTORESIZE = 850,
+-#else
+-	TXDSTORESIZE = 2048,	// for Xbox map
++	TXDSTORESIZE = 4096,
++#else
++	TXDSTORESIZE = 4096,	// for Xbox map
+ #endif
+ 	EXTRADIRSIZE = 8192,
+ 	CUTSCENEDIRSIZE = 512,
+@@ -169,18 +169,18 @@
+ 	NUMOBJECTINFO = 250, // object.dat
+ 
+ 	// Pool sizes
+-	NUMPTRNODES = 30000,  // 26000 on PS2
+-	NUMENTRYINFOS = 5400, // 3200 on PS2
++	NUMPTRNODES = 200000,  // 26000 on PS2
++	NUMENTRYINFOS = 18000, // 3200 on PS2
+ 	NUMPEDS = 256,        // 90 on PS2
+ 	NUMVEHICLES = 127,    // 70 on PS2
+ 	NUMBUILDINGS = 60000,  // 4915 on PS2
+-	NUMTREADABLES = 2214,
++	NUMTREADABLES = 5000,
+ 	NUMOBJECTS = 450,
+ 	NUMDUMMIES = 30000, // 2368 on PS2
+ 	NUMAUDIOSCRIPTOBJECTS = 256,
+ 	NUMCUTSCENEOBJECTS = 50,
+ 
+-	NUMANIMBLOCKS = 2,
++	NUMANIMBLOCKS = 6,
+ 	NUMANIMATIONS = 250 + 8 + 19 + 64,
+ 
+ 	NUMTEMPOBJECTS = 30,
+--- a/engine/src/core/World.h
++++ b/engine/src/core/World.h
+@@ -12,7 +12,7 @@
+ #define SECTOR_SIZE_Y (40.0f)
+ 
+ #define NUMSECTORS_X (100)
+-#define NUMSECTORS_Y (100)
++#define NUMSECTORS_Y (215)
+ 
+ #define WORLD_SIZE_X (NUMSECTORS_X * SECTOR_SIZE_X)
+ #define WORLD_SIZE_Y (NUMSECTORS_Y * SECTOR_SIZE_Y)
+--- a/engine/src/core/World.cpp
++++ b/engine/src/core/World.cpp
+@@ -1712,7 +1712,7 @@
+     extern void BetaLivePlacementShutdown();
+     BetaLivePlacementShutdown();
+ 	for(int i = 0; i < NUMSECTORS_X * NUMSECTORS_Y; i++) {
+-		CSector *pSector = GetSector(i % NUMSECTORS_X, i / NUMSECTORS_Y);
++		CSector *pSector = GetSector(i % NUMSECTORS_X, i / NUMSECTORS_X);
+ 		for(CPtrNode *pNode = pSector->m_lists[ENTITYLIST_BUILDINGS].first; pNode; pNode = pNode->next) {
+ 			CEntity *pEntity = (CEntity *)pNode->item;
+ 			Remove(pEntity);
+@@ -1754,7 +1754,7 @@
+ 		ms_bigBuildingsList[i].Flush();
+ 	}
+ 	for(int i = 0; i < NUMSECTORS_X * NUMSECTORS_Y; i++) {
+-		CSector *pSector = GetSector(i % NUMSECTORS_X, i / NUMSECTORS_Y);
++		CSector *pSector = GetSector(i % NUMSECTORS_X, i / NUMSECTORS_X);
+ #ifdef FIX_BUGS
+ 		pSector->m_lists[ENTITYLIST_BUILDINGS].Flush();
+ 		pSector->m_lists[ENTITYLIST_BUILDINGS_OVERLAP].Flush();
+@@ -1762,31 +1762,31 @@
+ 		pSector->m_lists[ENTITYLIST_DUMMIES_OVERLAP].Flush();
+ #endif
+ 		if(pSector->m_lists[ENTITYLIST_BUILDINGS].first) {
+-			sprintf(gString, "Building list %d,%d not empty\n", i % NUMSECTORS_X, i / NUMSECTORS_Y);
++			sprintf(gString, "Building list %d,%d not empty\n", i % NUMSECTORS_X, i / NUMSECTORS_X);
+ 			pSector->m_lists[ENTITYLIST_BUILDINGS].Flush();
+ 		}
+ 		if(pSector->m_lists[ENTITYLIST_DUMMIES].first) {
+-			sprintf(gString, "Dummy list %d,%d not empty\n", i % NUMSECTORS_X, i / NUMSECTORS_Y);
++			sprintf(gString, "Dummy list %d,%d not empty\n", i % NUMSECTORS_X, i / NUMSECTORS_X);
+ 			pSector->m_lists[ENTITYLIST_DUMMIES].Flush();
+ 		}
+ 		if(pSector->m_lists[ENTITYLIST_BUILDINGS_OVERLAP].first) {
+-			sprintf(gString, "Building overlap list %d,%d not empty\n", i % NUMSECTORS_X, i / NUMSECTORS_Y);
++			sprintf(gString, "Building overlap list %d,%d not empty\n", i % NUMSECTORS_X, i / NUMSECTORS_X);
+ 			pSector->m_lists[ENTITYLIST_BUILDINGS_OVERLAP].Flush();
+ 		}
+ 		if(pSector->m_lists[ENTITYLIST_VEHICLES_OVERLAP].first) {
+-			sprintf(gString, "Vehicle overlap list %d,%d not empty\n", i % NUMSECTORS_X, i / NUMSECTORS_Y);
++			sprintf(gString, "Vehicle overlap list %d,%d not empty\n", i % NUMSECTORS_X, i / NUMSECTORS_X);
+ 			pSector->m_lists[ENTITYLIST_VEHICLES_OVERLAP].Flush();
+ 		}
+ 		if(pSector->m_lists[ENTITYLIST_PEDS_OVERLAP].first) {
+-			sprintf(gString, "Ped overlap list %d,%d not empty\n", i % NUMSECTORS_X, i / NUMSECTORS_Y);
++			sprintf(gString, "Ped overlap list %d,%d not empty\n", i % NUMSECTORS_X, i / NUMSECTORS_X);
+ 			pSector->m_lists[ENTITYLIST_PEDS_OVERLAP].Flush();
+ 		}
+ 		if(pSector->m_lists[ENTITYLIST_OBJECTS_OVERLAP].first) {
+-			sprintf(gString, "Object overlap list %d,%d not empty\n", i % NUMSECTORS_X, i / NUMSECTORS_Y);
++			sprintf(gString, "Object overlap list %d,%d not empty\n", i % NUMSECTORS_X, i / NUMSECTORS_X);
+ 			pSector->m_lists[ENTITYLIST_OBJECTS_OVERLAP].Flush();
+ 		}
+ 		if(pSector->m_lists[ENTITYLIST_DUMMIES_OVERLAP].first) {
+-			sprintf(gString, "Dummy overlap list %d,%d not empty\n", i % NUMSECTORS_X, i / NUMSECTORS_Y);
++			sprintf(gString, "Dummy overlap list %d,%d not empty\n", i % NUMSECTORS_X, i / NUMSECTORS_X);
+ 			pSector->m_lists[ENTITYLIST_DUMMIES_OVERLAP].Flush();
+ 		}
+ 	}
+@@ -1805,7 +1805,7 @@
+ 	CObject::DeleteAllMissionObjects();
+ 	CPopulation::ConvertAllObjectsToDummyObjects();
+ 	for(int i = 0; i < NUMSECTORS_X * NUMSECTORS_Y; i++) {
+-		CSector *pSector = GetSector(i % NUMSECTORS_X, i / NUMSECTORS_Y);
++		CSector *pSector = GetSector(i % NUMSECTORS_X, i / NUMSECTORS_X);
+ 		for(CPtrNode *pNode = pSector->m_lists[ENTITYLIST_PEDS].first; pNode; pNode = pNode->next) {
+ 			CEntity *pEntity = (CEntity *)pNode->item;
+ 			Remove(pEntity);
+@@ -1905,7 +1905,7 @@
+ CWorld::RemoveStaticObjects()
+ {
+ 	for(int i = 0; i < NUMSECTORS_X * NUMSECTORS_Y; i++) {
+-		CSector *pSector = GetSector(i % NUMSECTORS_X, i / NUMSECTORS_Y);
++		CSector *pSector = GetSector(i % NUMSECTORS_X, i / NUMSECTORS_X);
+ 		for(CPtrNode *pNode = pSector->m_lists[ENTITYLIST_BUILDINGS].first; pNode; pNode = pNode->next) {
+ 			CEntity *pEntity = (CEntity *)pNode->item;
+ 			Remove(pEntity);
+--- a/engine/src/core/Pools.cpp
++++ b/engine/src/core/Pools.cpp
+@@ -38,21 +38,21 @@
+ {
+ 	PUSH_MEMID(MEMID_POOLS);
+ 	CHECKMEM("before pools");
+-	ms_pPtrNodePool = new CCPtrNodePool(Gta2kUpstateLimit(30000,90000));
++	ms_pPtrNodePool = new CCPtrNodePool(NUMPTRNODES);
+ 	CHECKMEM("after CPtrNodePool");
+-	ms_pEntryInfoNodePool = new CEntryInfoNodePool(Gta2kUpstateLimit(5400,30000));
++	ms_pEntryInfoNodePool = new CEntryInfoNodePool(NUMENTRYINFOS);
+ 	CHECKMEM("after CEntryInfoNodePool");
+ 	ms_pPedPool = new CPedPool(NUMPEDS);
+ 	CHECKMEM("after CPedPool");
+ 	ms_pVehiclePool = new CVehiclePool(NUMVEHICLES);
+ 	CHECKMEM("after CVehiclePool");
+-	ms_pBuildingPool = new CBuildingPool(Gta2kUpstateLimit(5500,60000));
++	ms_pBuildingPool = new CBuildingPool(NUMBUILDINGS);
+ 	CHECKMEM("after CBuildingPool");
+-	ms_pTreadablePool = new CTreadablePool(Gta2kUpstateLimit(1214,2214));
++	ms_pTreadablePool = new CTreadablePool(NUMTREADABLES);
+ 	CHECKMEM("after CTreadablePool");
+ 	ms_pObjectPool = new CObjectPool(Gta2kUpstateLimit(450,10000));
+ 	CHECKMEM("after CObjectPool");
+-	ms_pDummyPool = new CDummyPool(Gta2kUpstateLimit(2802,30000));
++	ms_pDummyPool = new CDummyPool(NUMDUMMIES);
+ 	CHECKMEM("after CDummyPool");
+ 	ms_pAudioScriptObjectPool = new CAudioScriptObjectPool(NUMAUDIOSCRIPTOBJECTS);
+ 	CHECKMEM("after pools");
+--- a/engine/src/core/Radar.cpp
++++ b/engine/src/core/Radar.cpp
+@@ -35,6 +35,7 @@
+ sRadarTrace CRadar::ms_RadarTrace[NUMRADARBLIPS];
+ CVector2D vec2DRadarOrigin;
+ int32 gRadarTxdIds[64];
++#include "RegionRadar.inc"
+ 
+ CSprite2d CRadar::AsukaSprite;
+ CSprite2d CRadar::BombSprite;
+@@ -849,8 +850,8 @@
+ 	DrawRadarMask();
+ 
+ 	// top left ist (0, 0)
+-	int x = Floor((vec2DRadarOrigin.x - RADAR_MIN_X) / RADAR_TILE_SIZE);
+-	int y = Ceil((RADAR_NUM_TILES - 1) - (vec2DRadarOrigin.y - RADAR_MIN_Y) / RADAR_TILE_SIZE);
++	int x = Floor((vec2DRadarOrigin.x - radarX - RADAR_MIN_X) / RADAR_TILE_SIZE);
++	int y = Ceil((RADAR_NUM_TILES - 1) - (vec2DRadarOrigin.y - radarY - RADAR_MIN_Y) / RADAR_TILE_SIZE);
+ 	StreamRadarSections(x, y);
+ 
+ 	RwRenderStateSet(rwRENDERSTATEFOGENABLE, (void*)FALSE);
+@@ -940,6 +941,7 @@
+ 	RwTexture *texture = nil;
+ 
+ 	GetTextureCorners(x, y, worldPoly);
++    for(int k=0;k<4;k++){worldPoly[k].x+=radarX;worldPoly[k].y+=radarY;}
+ 	ClipRadarTileCoords(x, y);
+ 
+ 	assert(CTxdStore::GetSlot(gRadarTxdIds[x + RADAR_NUM_TILES * y]));
+@@ -1586,7 +1588,7 @@
+ 
+ void CRadar::StreamRadarSections(const CVector &posn)
+ {
+-	StreamRadarSections(Floor((2000.0f + posn.x) / 500.0f), Ceil(7.0f - (2000.0f + posn.y) / 500.0f));
++	StreamRadarSections(Floor((2000.0f + posn.x - radarX) / 500.0f), Ceil(7.0f - (2000.0f + posn.y - radarY) / 500.0f));
+ }
+ 
+ void CRadar::StreamRadarSections(int32 x, int32 y)
+@@ -1603,8 +1605,8 @@
+ 
+ void CRadar::TransformRealWorldToTexCoordSpace(CVector2D &out, const CVector2D &in, int32 x, int32 y)
+ {
+-	out.x = in.x - (x * RADAR_TILE_SIZE + RADAR_MIN_X);
+-	out.y = -(in.y - ((RADAR_NUM_TILES - y) * RADAR_TILE_SIZE + RADAR_MIN_Y));
++	out.x = in.x - radarX - (x * RADAR_TILE_SIZE + RADAR_MIN_X);
++	out.y = -(in.y - radarY - ((RADAR_NUM_TILES - y) * RADAR_TILE_SIZE + RADAR_MIN_Y));
+ 	out.x /= RADAR_TILE_SIZE;
+ 	out.y /= RADAR_TILE_SIZE;
+ }
+@@ -1745,8 +1747,8 @@
+ CRadar::InitFrontEndMap()
+ {
+ 	CalculateCachedSinCos();
+-	vec2DRadarOrigin.x = 0.0f;
+-	vec2DRadarOrigin.y = 0.0f;
++	vec2DRadarOrigin.x = radarX;
++	vec2DRadarOrigin.y = radarY;
+ 	m_radarRange = 1000.0f; // doesn't mean anything, just affects the calculation in TransformRadarPointToScreenSpace
+ }
+ 

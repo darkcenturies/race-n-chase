@@ -170,6 +170,20 @@ cmake --build build/loader --config Release --parallel 4
 
 The loader and plugins appear in `build\loader\modloader\bin\Release`.
 
+### Optional regional maps and colour shaders
+
+The standard build keeps the original map dimensions. Use a fresh build directory
+and add `-DRNC_EXPANDED_REGIONS=ON` to configure a 100 × 215 sector world with
+12,288 model entries and 4,096 texture dictionary slots. For that build,
+`CWaterLevel::SelectWaterGrid` selects a native water file and
+`Regions::SelectRadarGrid` selects a registered 64-tile prefix. Supply the grid
+centre in world coordinates. Passing a null file or prefix restores the original
+grid. A map pack supplies the files and decides when to switch.
+
+The [colour provider interface](src/engine/RncColourShader.h) accepts an optional
+registered D3D9 pixel shader. It runs on the world image before the HUD.
+The E3 colour filter takes priority when enabled.
+
 ## Open Beta binaries
 
 This preset builds the player with its profile launcher, Mod Loader and the [Open Beta modules](mods/open_beta/native). It also needs the .NET Framework 4 C# compiler. CMake produces the binaries. The downloadable pack also includes mod assets and setup files.

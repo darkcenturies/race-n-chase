@@ -58,7 +58,7 @@ engine|engine/src/renderer/Timecycle.h
 engine|engine/src/renderer/WaterCannon.cpp|normalize
 engine|engine/src/renderer/WaterCannon.h
 engine|engine/src/renderer/WaterLevel.cpp|normalize
-engine|engine/src/renderer/WaterLevel.h
+engine|engine/src/renderer/WaterLevel.h|normalize
 engine|engine/src/renderer/Weather.cpp|normalize
 engine|engine/src/renderer/Weather.h|normalize
 engine|engine/src/rw/ClumpRead.cpp
@@ -400,3 +400,5 @@ rw|engine/vendor/librw/tools/subrast/files/textures/whiteash.png
 rw|engine/vendor/librw/tools/subrast/main.cpp
 rw|engine/vendor/librw/tools/subrast/subrast.cpp
 rw|engine/vendor/librw/tools/subrast/subrast.h
+repo|engine/src/renderer/RegionWater.inc|src/renderer/RegionWater.inc
+repo|engine/src/renderer/SceneryHandoff.inc|mods/open_beta/native/SceneryHandoff.inc

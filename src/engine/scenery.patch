@@ -1,0 +1,137 @@
+--- a/engine/src/core/Streaming.cpp
++++ b/engine/src/core/Streaming.cpp
+@@ -397,6 +397,8 @@
+ uint64 timeProcessingDFF;
+ #endif
+ 
++#include "SceneryStream.inc"
++
+ void
+ CStreaming::Update(void)
+ {
+@@ -454,6 +456,7 @@
+ 		StreamZoneModels(FindPlayerCoors());
+ 	}
+ 
++    if (!requestedSubway) SceneryStream::prefetch(TheCamera.GetPosition(),false);
+ 	LoadRequestedModels();
+ 
+ #ifndef MASTER
+@@ -3019,6 +3022,7 @@
+ 	CRadar::StreamRadarSections(pos);
+ 	RemoveUnusedBigBuildings(level);
+ 	RequestBigBuildings(level);
++    SceneryStream::prefetch(pos,true);
+ 	LoadAllRequestedModels(false);
+ 	debug("End load scene\n");
+ }
+--- a/engine/src/renderer/Renderer.cpp
++++ b/engine/src/renderer/Renderer.cpp
+@@ -855,7 +855,7 @@
+ 	if(ent->IsObject() && ent->bRenderDamaged)
+ 		mi->m_isDamaged = true;
+ 
+-	RpAtomic *a = SceneryHost::select(mi,dist);
++	RpAtomic *a = SceneryHost::select(mi,dist,ent);
+ 	if(a){
+ 		mi->m_isDamaged = false;
+ 		if(ent->m_rwObject == nil)
+--- a/engine/src/extras/postfx.cpp
++++ b/engine/src/extras/postfx.cpp
+@@ -672,7 +672,7 @@
+ // The E3 grade is independent of the player's native motion blur preference.
+ void BetaRenderColourOnly(RwCamera* cam, uint32 red, uint32 blue)
+ {
+-    if (!ActiveColourGrade()) return;
++    if (!ActiveColourGrade() && !ColourHost::active()) return;
+     if (!CPostFX::pFrontBuffer) CPostFX::Open(cam);
+     DefinedState();
+     BetaRenderColour(cam, red, blue, MOTION_BLUR_NONE, false);
+@@ -683,7 +683,8 @@
+     // Keep the ungraded blur history and the original frame for both passes.
+     // A letterbox changes framing, not weather. Preserve special script effects.
+     const bool worldSky = !scriptedIntro && (type == MOTION_BLUR_NONE || type == MOTION_BLUR_LIGHT_SCENE || type == MOTION_BLUR_CUT_SCENE);
+-    if(ActiveColourGrade()){
++    auto* customGrade=betaFilterEnabled ? nullptr : ColourHost::active();
++    if(customGrade || ActiveColourGrade()){
+         CPostFX::GetBackBuffer(cam);
+         RwRenderStateSet(rwRENDERSTATEFOGENABLE, (void*)FALSE);
+         RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void*)rwFILTERNEAREST);
+@@ -701,12 +702,17 @@
+         const float overcast = 1.f - Min(1.f, skySpan / 45.f);
+         const float daylight = Min(1.f, Max(0.f, Min(hour - 6.f, 18.5f - hour)));
+         float correction[4]={dim*warmth*(0.35f+0.65f*amber),hour,overcast,daylight};
+-        if (!betaFilterEnabled) colourPreset.evaluate(hour, correction);
++        if (customGrade) {
++            correction[0]=hour;
++            correction[1]=daylight;
++            correction[2]=float(RwRasterGetWidth(RwCameraGetRaster(cam)));
++            correction[3]=float(RwRasterGetHeight(RwCameraGetRaster(cam)));
++        } else if (!betaFilterEnabled) colourPreset.evaluate(hour, correction);
+         float oldCorrection[4]={};
+         rw::d3d::d3ddevice->GetPixelShaderConstantF(12,oldCorrection,1);
+         rw::d3d::d3ddevice->SetPixelShaderConstantF(12,correction,1);
+         auto* previousPS = rw::d3d::im2dOverridePS;
+-        rw::d3d::im2dOverridePS = ActiveColourGrade();
++        rw::d3d::im2dOverridePS = customGrade ? customGrade : ActiveColourGrade();
+         RwIm2DRenderIndexedPrimitive(rwPRIMTYPETRILIST, Vertex, 4, Index, 6);
+         BetaObserveGrade();
+         // Reuse the main camera depth. No INTZ dependency or additional target.
+--- a/engine/src/entities/Entity.cpp
++++ b/engine/src/entities/Entity.cpp
+@@ -492,12 +492,12 @@
+ 	CPtrList *list;
+ 
+ 	CRect bounds = GetBoundRect();
+-	xstart = CWorld::GetSectorIndexX(bounds.left);
+-	xend   = CWorld::GetSectorIndexX(bounds.right);
+-	xmid   = CWorld::GetSectorIndexX((bounds.left + bounds.right)/2.0f);
+-	ystart = CWorld::GetSectorIndexY(bounds.top);
+-	yend   = CWorld::GetSectorIndexY(bounds.bottom);
+-	ymid   = CWorld::GetSectorIndexY((bounds.top + bounds.bottom)/2.0f);
++	xstart = Clamp(CWorld::GetSectorIndexX(bounds.left), 0, NUMSECTORS_X-1);
++	xend   = Clamp(CWorld::GetSectorIndexX(bounds.right), 0, NUMSECTORS_X-1);
++	xmid   = Clamp(CWorld::GetSectorIndexX((bounds.left + bounds.right)/2.0f), 0, NUMSECTORS_X-1);
++	ystart = Clamp(CWorld::GetSectorIndexY(bounds.top), 0, NUMSECTORS_Y-1);
++	yend   = Clamp(CWorld::GetSectorIndexY(bounds.bottom), 0, NUMSECTORS_Y-1);
++	ymid   = Clamp(CWorld::GetSectorIndexY((bounds.top + bounds.bottom)/2.0f), 0, NUMSECTORS_Y-1);
+ 	assert(xstart >= 0);
+ 	assert(xend < NUMSECTORS_X);
+ 	assert(ystart >= 0);
+@@ -552,12 +552,12 @@
+ 	CPtrList *list;
+ 
+ 	CRect bounds = GetBoundRect();
+-	xstart = CWorld::GetSectorIndexX(bounds.left);
+-	xend   = CWorld::GetSectorIndexX(bounds.right);
+-	xmid   = CWorld::GetSectorIndexX((bounds.left + bounds.right)/2.0f);
+-	ystart = CWorld::GetSectorIndexY(bounds.top);
+-	yend   = CWorld::GetSectorIndexY(bounds.bottom);
+-	ymid   = CWorld::GetSectorIndexY((bounds.top + bounds.bottom)/2.0f);
++	xstart = Clamp(CWorld::GetSectorIndexX(bounds.left), 0, NUMSECTORS_X-1);
++	xend   = Clamp(CWorld::GetSectorIndexX(bounds.right), 0, NUMSECTORS_X-1);
++	xmid   = Clamp(CWorld::GetSectorIndexX((bounds.left + bounds.right)/2.0f), 0, NUMSECTORS_X-1);
++	ystart = Clamp(CWorld::GetSectorIndexY(bounds.top), 0, NUMSECTORS_Y-1);
++	yend   = Clamp(CWorld::GetSectorIndexY(bounds.bottom), 0, NUMSECTORS_Y-1);
++	ymid   = Clamp(CWorld::GetSectorIndexY((bounds.top + bounds.bottom)/2.0f), 0, NUMSECTORS_Y-1);
+ 	assert(xstart >= 0);
+ 	assert(xend < NUMSECTORS_X);
+ 	assert(ystart >= 0);
+--- a/engine/src/renderer/WaterLevel.cpp
++++ b/engine/src/renderer/WaterLevel.cpp
+@@ -556,5 +556,7 @@
+ bool
+ CWaterLevel::GetWaterLevel(float fX, float fY, float fZ, float *pfOutLevel, bool bDontCheckZ)
+ {
++	if (!(WATER_UNSIGN_X(fX) >= 0.f && WATER_UNSIGN_X(fX) < WATER_WIDTH &&
++	      WATER_UNSIGN_Y(fY) >= 0.f && WATER_UNSIGN_Y(fY) < WATER_HEIGHT)) return false;
+ 	int32 x = WATER_HUGE_X(fX);
+ 	int32 y = WATER_HUGE_Y(fY);
+@@ -595,5 +597,7 @@
+ bool
+ CWaterLevel::GetWaterLevelNoWaves(float fX, float fY, float fZ, float *pfOutLevel)
+ {
++	if (!(WATER_UNSIGN_X(fX) >= 0.f && WATER_UNSIGN_X(fX) < WATER_WIDTH &&
++	      WATER_UNSIGN_Y(fY) >= 0.f && WATER_UNSIGN_Y(fY) < WATER_HEIGHT)) return false;
+ 	int32 x = WATER_HUGE_X(fX);
+ 	int32 y = WATER_HUGE_Y(fY);

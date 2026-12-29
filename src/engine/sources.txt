@@ -227,7 +227,7 @@ hez|engine/src/core/IntroMovie.h
 hez|engine/src/core/Pad.h|normalize
 hez|engine/src/core/Timer.cpp|normalize
 hez|engine/src/core/Timer.h|normalize
-hez|engine/src/core/World.h
+hez|engine/src/core/World.h|normalize
 hez|engine/src/core/main.cpp|normalize
 hez|engine/src/core/templates.h|normalize
 hez|engine/src/extras/custompipes.cpp|normalize
@@ -504,3 +504,8 @@ repo|engine/src/extras/collection-shadows/val/ShadowModule.h|src/gameplay/module
 repo|engine/src/extras/collection-shadows/val/ShadowPolicy.inc|src/gameplay/modules/ShadowModule.cpp
 repo|engine/src/text/BetaPagerHelp.h|src/engine/integration/BetaPagerHelp.h
 repo|engine/src/text/BetaPagerHelp.inc|src/engine/integration/BetaPagerHelp.inc
+repo|engine/src/core/SceneryStream.inc|src/engine/SceneryStream.inc
+repo|engine/src/core/SceneryPolicy.h|src/engine/SceneryPolicy.h
+repo|engine/src/core/RegionRadar.inc|src/engine/RegionRadar.inc
+repo|engine/src/core/RegionGrid.h|src/engine/RegionGrid.h
+repo|engine/src/core/RncColourShader.h|src/engine/RncColourShader.h

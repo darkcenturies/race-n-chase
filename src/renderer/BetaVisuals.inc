@@ -2,6 +2,19 @@
 // a menu change only publish a shader after all its inputs are available.
 #include "BetaPress.h"
 
+#include "RncColourShader.h"
+namespace ColourHost {
+static Provider providers[] = {
+#include "RncPlugins.inc"
+    {nullptr,nullptr,nullptr}
+};
+static void* active() {
+    return choose(providers,
+        [](const char* id){return CollectionFeatures::Component(id,false);},
+        RncPlugin::resolve<Program>,rw::d3d::createPixelShader);
+}
+}
+
 #include "ColourPreset.h"
 #include "PresetGrade.inc"
 
@@ -79,6 +92,7 @@ static void BetaVisualsOpen()
 
 static void BetaVisualsClose()
 {
+    ColourHost::reset(ColourHost::providers,rw::d3d::destroyPixelShader);
     betaFilterEnabled = false;
     rw::d3d9::betaTiles = nil;
     for (auto** shader : {&betaGrade, &betaCloud, &betaTileShader, &presetShader}) {

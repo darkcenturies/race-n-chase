@@ -122,7 +122,33 @@ def embed_registrations(root, manifest):
     return converted
 
 
-def stage(archive, base, root, work, compiled, player, extra, *, qa=False):
+def mansion(collection, archive):
+    """Replace the two reviewed Portland inputs before encoding the pack.
+
+    The private exporter adapts the owner's PC model and only the affected
+    collision record. Keep the original shutter and all profile priorities.
+    """
+    prefix = "modloader/GTA III Beta/Portland Final/"
+    model = prefix + "City/files/franksclbase.dff"
+    sector = prefix + "St Marks/files/data/maps/industne/industne.col"
+    original = archive.read(sector)
+    require(sha(original) == "223218e8541adec5ae9ab636457bd58032f5efc7b2b911b169a8cd8953b978be"
+            and sha(archive.read(model)) == "1c0098ed90aa18018e469014a57ac686734a861f86f5733356738c4364579573",
+            "Unexpected Portland inputs")
+    folder = collection / "mansion/modloader/Story Mansion Access"
+    mesh = (folder / "franksclbase.dff").read_bytes()
+    record = (folder / "collision-overlays/data/maps/industne/industne.col").read_bytes()
+    # Only the single franksclbase COLL belongs to this fix. The remainder
+    # of the released sector differs from the editable map and must survive.
+    start, size = 183484, 5616
+    collision = original[:start] + record + original[start + size:]
+    require(sha(mesh) == "e72974ea7c4cd53502568ac3b3c0d4902a8f9f27b29ea8705adcc35dbf606676"
+            and sha(collision) == "9a569bc95e5c16059be169883d8ce59982e3d0aad73f2935efac322c8b21e5bf",
+            "Unexpected mansion export")
+    return {model: mesh, sector: collision}
+
+
+def stage(archive, base, root, work, compiled, player, extra, *, qa=False, replacements=None):
     check_player_hold(player)
     require(set(compiled) == set(binaries(Path())) | {PRESET}, "Incomplete source build")
     require(set(compiled) - PAYLOADS.keys() <= set(archive.namelist()), "Source components missing from layout")
@@ -151,6 +177,8 @@ def stage(archive, base, root, work, compiled, player, extra, *, qa=False):
         dest = destination(name, routes)
         if name in compiled:
             data = compiled[name].read_bytes()
+        elif replacements and name in replacements:
+            data = replacements[name]
         elif name in extra:
             data = extra[name]
         elif name.startswith("modloader/") and name.endswith(("/mod.xml", "/collection-pack.xml")):
@@ -342,7 +370,8 @@ def build(pair, base, header, root, output, source_work=None, collection=None,
     root.mkdir()
     with TemporaryDirectory(dir=root.parent) as temp, ZipFile(pair) as archive:
         work = Path(temp)
-        stage(archive, base, root, work, compiled, player, extra, qa=qa)
+        stage(archive, base, root, work, compiled, player, extra, qa=qa,
+              replacements=mansion(collection, archive))
         layout_file = work / "layout.gz"
         manifest = ET.fromstring(gzip.decompress(layout_file.read_bytes()))
         runtime = redux.stage(root, source_work)

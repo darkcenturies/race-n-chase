@@ -1,4 +1,5 @@
 #include "ModelServices.h"
+#include "SceneryPolicy.h"
 #include "Pools.h"
 #include "GameDataPath.h"
 #include <unordered_map>
@@ -25,8 +26,8 @@ struct Entry {
     float range=0;
     int mate=-1;
     int roof=0;
-    Mesh detail,far;
-    void clear(){ detail.release();far.release(); }
+    Mesh detail,far,middle;
+    void clear(){ middle.release();detail.release();far.release(); }
 };
 static std::unordered_map<Model*,Entry> models;
 static std::vector<int> buildings;
@@ -167,7 +168,8 @@ static float range(Model* mi){
 static float limit(Model* mi){
     return Max(mi->GetLargestLodDistance(),range(mi));
 }
-static RpAtomic* select(Model* mi,float d){
+#include "SceneryHandoff.inc"
+static RpAtomic* select(Model* mi,float d,CEntity* entity=nullptr){
     auto* a=mi->GetAtomicFromDistance(d);
     if(!enabled)return a;
     auto it=models.find(mi);
@@ -178,6 +180,7 @@ static RpAtomic* select(Model* mi,float d){
     if(!a || (!far && !e.roof))return a;
     auto& cache=far?e.far:e.detail;
     if(cache.source!=a){
+        e.middle.release();
         cache.release();
         cache.source=a;
         int added=0;
@@ -214,6 +217,8 @@ static RpAtomic* select(Model* mi,float d){
     }
 #endif
 
+    if(far && cache.variant && d>0.f && mi->m_numAtomics==1)
+        return handoff(e,e.roof?select(mi,0.f):a,cache.variant,d,mi->GetLargestLodDistance(),e.range,entity);
     return cache.variant?cache.variant:a;
 }
 static RpAtomic* shell(Model* mi,float d,CEntity* ent){
@@ -259,7 +264,9 @@ static RpAtomic* shell(Model* mi,float d,CEntity* ent){
             g->destroy();
         }
     }
-    return cache.variant?cache.variant:cache.source;
+    if(!cache.variant)return cache.source;
+    float boundary=Max(mi->GetNearDistance(),other->GetLargestLodDistance());
+    return handoff(row->second,select(other,0.f),cache.variant,d,boundary,boundary+160.f,ent);
 }
 }
 bool ScenerySetting(int write){

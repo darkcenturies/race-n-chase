@@ -48,6 +48,10 @@ class NativePlugins(unittest.TestCase):
             build = [f'call "{setup}" >nul']
             compile_flags = f'cl /nologo /std:c++17 /EHsc /MT /I"{SOURCE}" /I"{ROOT}/src/modloader/api" /I"{ROOT}/src/engine/integration"'
             build.append(compile_flags + f' "{ROOT}/tests/SceneryRoof.cpp" /Fe:roofs.exe')
+            checks = ("PlatformScenery", "RegionGrids", "PlatformColour", "PortlandParking")
+            for name in checks:
+                build.append(compile_flags + f' /I"{ROOT}/src/engine" /I"{ROOT}/src/gameplay" '
+                             f'"{ROOT}/tests/{name}.cpp" /Fe:{name}.exe')
             for module in ("ManualReload", "BetaHud", "SkipStartupVideos"):
                 label, component = MODULES[module]
                 path = Path("modloader") / label / (module + ".asi")
@@ -61,6 +65,8 @@ class NativePlugins(unittest.TestCase):
             build.append(compile_flags + f' RncPlugin.cpp "{ROOT}/tests/NativePlugins.cpp" /Fe:probe.exe')
             subprocess.run(" && ".join(build), cwd=work, shell=True, check=True, creationflags=flags)
             scan_defender(folder)
+            for name in checks:
+                subprocess.run([folder / (name + ".exe")], cwd=work, timeout=15, check=True, creationflags=flags)
             subprocess.run([folder / "roofs.exe"], cwd=work, timeout=15, check=True, creationflags=flags)
             def run(*args):
                 subprocess.run([folder / "probe.exe", *args], cwd=ROOT, timeout=15,
