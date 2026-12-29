@@ -108,7 +108,8 @@ namespace RaceNChase.Updater
             { "1.0-R4", "9b8e7bbe7021c4883f4cf16ccfdd040ddee02d66fcf3c0962dc7153aa5cdd5dc" },
             { "1.0-R5", "64c53b44e50d43f7daa5fbcefe6249f47f946bccf3a7195c9df7b20cacd971fe" },
             { "1.0-R6", "4a4d5a178538e2ad811110f0a962d09182e06af9d9d6d0100fd193256668d407" },
-            { "1.0-R7", "83ece4155fedda5473b1c08766e929d53aa3b7b22d904b5ef43e2657a5333387" }
+            { "1.0-R7", "83ece4155fedda5473b1c08766e929d53aa3b7b22d904b5ef43e2657a5333387" },
+            { "1.0-R8", "77f73c314cb346c43adefebf07dfb8ba81778ed35b3c9839d77130a61dfea1cc" }
         };
 
         static bool WithdrawnBase(string version, string digest)

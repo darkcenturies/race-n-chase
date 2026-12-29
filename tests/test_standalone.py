@@ -141,6 +141,34 @@ class StandaloneTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 additions.files(Path(temp))
 
+    def test_bedford_road_requires_the_paired_frontage_and_bounds(self):
+        from xml.etree import ElementTree as ET
+        from mods.open_beta import build
+        manifest = ET.Element("layout")
+        base = json.loads((SOURCE / "baseline/manifest.json").read_bytes())
+        expected = {}
+        for name, value in (build.BEDFORD_ROAD | build.BEDFORD_INPUTS).items():
+            path = build.BEDFORD + name
+            if name in build.BEDFORD_ROAD:
+                self.assertEqual(value, base[path])
+            src = destination(path, layout())
+            self.assertTrue(src.startswith("modloader/City & Roads/Bedford Avenue E3/"))
+            expected[Path(src)] = value
+            ET.SubElement(manifest, "file", path=path, src=src, sha=value)
+        preset = (SOURCE / "profiles/Beta.ini").read_text().splitlines()
+        self.assertIn("beta-bedford-avenue-e3=100", preset)
+        self.assertIn("beta-mixed-lighting=85", preset)
+        with patch.object(build, "digest", side_effect=expected.__getitem__):
+            build.check_bedford(Path(), manifest)
+            for row in list(manifest):
+                manifest.remove(row)
+                with self.assertRaisesRegex(ValueError, "Bedford"):
+                    build.check_bedford(Path(), manifest)
+                manifest.append(row)
+            manifest[-1].set("sha", base[build.BEDFORD + build.COURT])
+            with self.assertRaisesRegex(ValueError, "Bedford"):
+                build.check_bedford(Path(), manifest)
+
     def test_feature_folders(self):
         routes = layout()
         folders = {target.split("/")[1] for target in routes.values()}

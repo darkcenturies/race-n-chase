@@ -122,6 +122,42 @@ def embed_registrations(root, manifest):
     return converted
 
 
+# The original standalone input has the avenue road but lacks its paired
+# office frontage. Keep the near mesh, LOD and expanded bounds together.
+BEDFORD = "modloader/GTA III Beta/Bedford Avenue E3/files/"
+COURT = "collision-overlays/data/maps/comsw/comsw.col"
+BEDFORD_INPUTS = {
+    "kb_ofis2.dff": "8cf43daea2d4c5e4c2b14ab8e72a7e2b2c81ecf95c0f7c8f786ccaffb35e6700",
+    "lodofis2.dff": "114b56f4fc0ed715790ede5d1a896c56b236a3b9cff1bc5eafa4039648bc24df",
+    COURT: "ddd777c036579e3f31cb8d412e0658bc7b6860d49287651ac5a0690516a7d541",
+}
+BEDFORD_ROAD = {
+    "broadwaybuild3.dff": "fb5d2db1ad3dfcdd4e3893e13b3bc7b09c3dcf8159170e06a06d5a696133f270",
+    "lodadwaybuild3.dff": "8285477628851a0ca506a5c5c40c6aea0b0c1ecfe90ac7426d6c29f0da19a2dd",
+    "road_broadway02.dff": "55e5c7143065436deb6d6fa8337dad0c78873949c41f406edabb42dbfdd57446",
+}
+
+
+def bedford(collection):
+    result = {}
+    for name, expected in BEDFORD_INPUTS.items():
+        data = (collection / BEDFORD / name).read_bytes()
+        require(sha(data) == expected, "Unexpected Bedford repair " + name)
+        result[BEDFORD + name] = data
+    return result
+
+
+def check_bedford(root, manifest):
+    routes = layout()
+    for name, expected in (BEDFORD_ROAD | BEDFORD_INPUTS).items():
+        path = BEDFORD + name
+        src = destination(path, routes)
+        matches = [f for f in manifest.findall("file") if f.get("path") == path]
+        require(len(matches) == 1 and matches[0].get("src") == src and
+                matches[0].get("sha") == expected and digest(root / src) == expected,
+                "Missing or mismatched Bedford frontage " + name)
+
+
 def mansion(collection, archive):
     """Replace the two reviewed Portland inputs before encoding the pack.
 
@@ -269,6 +305,7 @@ def verify_tree(root, player):
     with gzip.open(root / DATA / "recipes.gz") as stream:
         recipes = ET.parse(stream).getroot()
     check_payload(names, manifest, recipes)
+    check_bedford(root, manifest)
     require(digest(root / "re3.exe") == player, "Game changed")
     require(not any(p.name.lower() in OMIT for p in root.rglob("*.dll")), "Unused runtime dependency")
     for name, args in LAUNCH.items():
@@ -370,8 +407,12 @@ def build(pair, base, header, root, output, source_work=None, collection=None,
     root.mkdir()
     with TemporaryDirectory(dir=root.parent) as temp, ZipFile(pair) as archive:
         work = Path(temp)
+        frontage = bedford(collection)
+        replacements = mansion(collection, archive)
+        replacements[BEDFORD + COURT] = frontage.pop(BEDFORD + COURT)
+        extra.update(frontage)
         stage(archive, base, root, work, compiled, player, extra, qa=qa,
-              replacements=mansion(collection, archive))
+              replacements=replacements)
         layout_file = work / "layout.gz"
         manifest = ET.fromstring(gzip.decompress(layout_file.read_bytes()))
         runtime = redux.stage(root, source_work)
