@@ -18,7 +18,9 @@ You need the classic PC version of GTA III. Extract the ZIP to a new folder outs
 
 Close the game and run the updater. If asked, select the folder containing `re3.exe`. The updater checks your files and updates verified installations in the same folder, keeping your saves, settings and custom mods. If the files don’t match, it stops without changing your game.
 
-You can also use the updater for a new installation. Choose an empty folder and click **Install**.
+If you have no game installed, choose an empty folder and click **Install**. Once the updater finds your game, updates stay in that folder. You can play from the usual shortcuts without opening the updater.
+
+**Development build** means your installed files match a recorded local build. The updater keeps that build when a public download is older or cannot be verified as a replacement. A full ZIP can still update an eligible installation in place.
 
 Prefer a manual install? Extract the full ZIP to a new folder. Follow the [player guide](mods/open_beta/Read%20Me.txt) to copy your saves and custom mods. Keep your old folder until you’ve checked the new one.
 
@@ -208,6 +210,14 @@ Build the [updater](updater) separately with the .NET Framework 4 C# compiler. C
 ```powershell
 .\updater\build.ps1 -OutputDirectory build/updater
 ```
+
+For a local development deployment, record the reviewed base tag, full merged source commit and SHA-256 of the installed `engine/manifest.json` after verifying the build. Use the values from the build record. This step is unnecessary for public installations.
+
+```powershell
+python -B -m tools.open_beta.development $game $baseTag $commit $inventory
+```
+
+The local receipt in `userfiles/development.json` identifies a build. It grants no permission to replace files. Only a strictly newer stable release whose notes explicitly list `Supersedes development: <commit> <inventory>` for that exact build can offer a transition. Use full lowercase hashes and one declaration per approved inventory. Review compatibility and confirm the release includes the local changes first. Keep private builds and their records out of public releases.
 
 ## Editing and testing
 

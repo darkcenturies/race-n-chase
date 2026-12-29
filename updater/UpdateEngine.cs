@@ -350,9 +350,26 @@ namespace RaceNChase.Updater
             return folders;
         }
 
+        // Never assemble a second playable directory. Packages may only use
+        // engine, modloader and cleo below the root, leaving this path private.
+        const string DetachedPlayer = ".player/pending.exe";
+        static string Stored(string key)
+        {
+            return Names.Equals(key, "re3.exe") ? DetachedPlayer : key;
+        }
+
+        static bool NeedsStaging(string key, string hash, Dictionary<string,string> previous)
+        {
+            // Controls and shortcuts can be customized or absent locally.
+            string original;
+            return previous == null || Names.Equals(key, Inventory) || Names.Equals(key, Control) ||
+                key.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ||
+                !previous.TryGetValue(key, out original) || original != hash;
+        }
+
         static void Transfer(ZipArchiveEntry member, string expected, string stage)
         {
-            string target = stage == null ? null : Path.Combine(stage, member.FullName);
+            string target = stage == null ? null : ManagedPath(stage, Stored(member.FullName));
             if (target != null) Directory.CreateDirectory(Path.GetDirectoryName(target));
             using (var input = member.Open())
             using (var output = target == null ? Stream.Null : new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -379,7 +396,7 @@ namespace RaceNChase.Updater
             "GTA III Beta.lnk" };
 
         static XElement Package(Plan plan, string stage, Action<string,int> progress,
-            out Dictionary<string,string> files)
+            out Dictionary<string,string> files, Dictionary<string,string> previous = null)
         {
             Check(Names.Equals(Path.GetExtension(plan.Zip), ".zip"), "Select a Race'n'Chase release ZIP.");
             string checksum = ReadText(plan.Zip + ".sha256", 2048).Trim();
@@ -403,7 +420,7 @@ namespace RaceNChase.Updater
                 {
                     Check(archive.Entries.Count == files.Count && files.Count <= 50000, "ZIP and manifest file counts differ.");
                     var found = new Dictionary<string,ZipArchiveEntry>(Names);
-                    long bytes = 0;
+                    long bytes = 0, stagedBytes = 0;
                     foreach (var e in archive.Entries)
                     {
                         string key = Relative(e.FullName);
@@ -421,15 +438,18 @@ namespace RaceNChase.Updater
                             "Unrecognized release file: " + key);
                         if (key.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                             Check(Names.Equals(key, "re3.exe"), "Unexpected additional player.");
+                        if (NeedsStaging(key, files[key], previous)) stagedBytes += e.Length;
                         found.Add(key, e);
                     }
                     if (stage != null)
-                        Check(new DriveInfo(stage.Substring(0, 3)).AvailableFreeSpace > bytes + 67108864,
+                        Check(new DriveInfo(stage.Substring(0, 3)).AvailableFreeSpace > stagedBytes + 67108864,
                             "There is not enough free space to prepare the installation.");
                     int done = 0, last = -1;
                     foreach (var pair in found)
                     {
-                        Transfer(pair.Value, files[pair.Key], stage);
+                        // Hash every member, including those already present on disk.
+                        string hash = files[pair.Key];
+                        Transfer(pair.Value, hash, NeedsStaging(pair.Key, hash, previous) ? stage : null);
                         done++;
                         int percent = 9 + 60 * done / files.Count;
                         if (percent == last) continue;
@@ -489,7 +509,8 @@ namespace RaceNChase.Updater
                 }
                 var file = Path.Combine(root, key);
                 result.Add(key, Digest(file));
-                plan.RequiredBytes += new FileInfo(file).Length;
+                if (Names.Equals(key, Control) || Names.Equals(key, Dynamics))
+                    plan.RequiredBytes += new FileInfo(file).Length;
             };
             foreach (var key in new [] { Control, "re3.ini" })
                 if (File.Exists(Path.Combine(root, key))) keep(key);
@@ -514,7 +535,7 @@ namespace RaceNChase.Updater
                 else if (!files.ContainsKey(Dynamics) && oldFolders.Contains("Vehicle Dynamics"))
                 {
                     // The old player registers a mod from the INI alone. Preserve
-                    // edits outside modloader for both sibling and in-place installs.
+                    // edits outside modloader when the provider is retired.
                     string inventory = Path.Combine(root, Inventory);
                     string original;
                     if (!File.Exists(inventory) || !Manifest(Local(inventory)).TryGetValue(Dynamics, out original) ||
@@ -542,7 +563,7 @@ namespace RaceNChase.Updater
                 if (oldFolders.Contains(name)) continue;
                 if (reserved.Contains(name))
                 {
-                    warnings.Add(name + " conflicts with a bundled mod. A separate install may be needed.");
+                    warnings.Add(name + " shares a folder with a bundled mod. Conflicting files will stop the update.");
                     continue;
                 }
                 var entries = Paths(root, "modloader/" + name).ToArray();
@@ -667,6 +688,8 @@ exit 0";
                 "The installation changed. Review it again.");
             Check(plan.UserFiles.SetEquals(Paths(plan.Source, "userfiles", true)),
                 "The list of saved games or user files changed. Review it again.");
+            Check(plan.Personal.ContainsKey(Control) == File.Exists(Path.Combine(plan.Source, Control)),
+                "Your settings changed. Review again.");
             foreach (var file in plan.Personal)
                 Check(Digest(Path.Combine(plan.Source, file.Key)) == file.Value, "Your settings or saves changed. Review again.");
         }
@@ -680,6 +703,7 @@ exit 0";
             var files = Manifest(path);
             Check(Names.Equals(Digest(path), digest) && !files.ContainsKey(Inventory),
                 "The release inventory changed during verification.");
+            Check(!files.ContainsKey(DetachedPlayer), "Reserved updater path in release inventory.");
             files.Add(Inventory, digest);
             return files;
         }
@@ -759,10 +783,13 @@ exit 0";
             string id = Guid.NewGuid().ToString("N");
             string stage = Path.Combine(parent, ".rnc-ready-" + id);
             string backup = Path.Combine(parent, ".rnc-rollback-" + id);
-            Install(plan, stage, (text, percent) => progress(text, percent * 9 / 10), true);
+            Check(!Directory.Exists(stage) && !File.Exists(stage), "Unable to reserve the staging folder.");
+            Directory.CreateDirectory(stage);
             bool keepBackup = false, created = false;
             try
             {
+                var staged = PrepareUpdate(plan, Local(stage), previous,
+                    (text, percent) => progress(text, percent * 9 / 10));
                 Check(plan.InventoryHash != null, "In-place updates require a release inventory.");
                 var next = InventoryFiles(stage, plan.InventoryHash);
                 var remove = new Dictionary<string,string>(Names);
@@ -774,16 +801,20 @@ exit 0";
                     string oldHash, newHash;
                     bool owned = previous.TryGetValue(key, out oldHash);
                     bool wanted = next.TryGetValue(key, out newHash);
-                    if (File.Exists(path))
+                    bool exists = File.Exists(path);
+                    Check(exists || !owned || Names.Equals(key, Control) ||
+                        key.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase),
+                        "A verified game file is missing: " + key);
+                    if (exists)
                     {
                         Check(owned, "A local file conflicts with this release: " + key);
                         string actual = Digest(path);
                         if (Names.Equals(key, Control))
                         {
-                            // Install staged the merged control file. Avoid rewriting
+                            // We staged the merged control file. Avoid rewriting
                             // player preferences when the default template is unchanged.
                             if (oldHash == newHash) continue;
-                            newHash = Digest(Path.Combine(stage, key));
+                            newHash = staged[key];
                         }
                         else if (Names.Equals(key, Dynamics) && actual != oldHash)
                         {
@@ -819,33 +850,50 @@ exit 0";
                     foreach (var pair in remove.OrderByDescending(x => Names.Equals(x.Key, player)))
                     {
                         string path = ManagedPath(root, pair.Key);
-                        string saved = Path.Combine(backup, pair.Key);
+                        string saved = ManagedPath(backup, Stored(pair.Key));
                         Directory.CreateDirectory(Path.GetDirectoryName(saved));
                         Check(Digest(path) == pair.Value, "Local file changed during update: " + pair.Key);
                         File.Move(path, saved);
                         undo.Push(() => File.Move(saved, path));
+                        Check(Digest(saved) == pair.Value, "Local file changed during update: " + pair.Key);
                     }
                     RetireCachedProvider(previous, next, backup, undo, ref session, plan);
                     progress("Applying verified changes", 95);
                     foreach (var pair in write.OrderBy(x => Names.Equals(x.Key, player)))
                     {
                         string path = ManagedPath(root, pair.Key);
-                        string input = ManagedPath(retainPlayer && Names.Equals(pair.Key, player) ? backup : stage, pair.Key);
-                        Directory.CreateDirectory(Path.GetDirectoryName(path));
+                        string input = ManagedPath(retainPlayer && Names.Equals(pair.Key, player) ? backup : stage, Stored(pair.Key));
+                        var missing = new Stack<string>();
+                        for (string dir = Path.GetDirectoryName(path); !Directory.Exists(dir); dir = Path.GetDirectoryName(dir))
+                            missing.Push(dir);
+                        foreach (string dir in missing)
+                        {
+                            Directory.CreateDirectory(dir);
+                            undo.Push(() => { if (EmptyFolder(dir)) Directory.Delete(dir); });
+                        }
                         Check(Digest(input) == pair.Value, "Staged file changed during update: " + pair.Key);
                         File.Move(input, path);
-                        undo.Push(() => File.Move(path, input));
+                        // Never move an edited file into disposable staging. If it
+                        // occupies an old file's path, retain that original for recovery.
+                        undo.Push(() => {
+                            if (File.Exists(path) && Digest(path) == pair.Value) File.Move(path, input);
+                        });
                     }
                     progress("Verifying the updated installation", 98);
                     Check(MatchesInventory(root, plan.InventoryHash), "Final installation verification failed.");
                 }
                 catch (Exception failure)
                 {
-                    try { while (undo.Count > 0) undo.Pop()(); }
-                    catch (Exception rollback)
+                    Exception rollback = null;
+                    while (undo.Count > 0)
+                    {
+                        try { undo.Pop()(); }
+                        catch (Exception error) { if (rollback == null) rollback = error; }
+                    }
+                    if (rollback != null)
                     {
                         keepBackup = true;
-                        throw new IOException("Rollback interrupted. Keep the previous files at " + backup,
+                        throw new IOException("Rollback could not restore every file. Recover previous files from " + backup,
                             new AggregateException(failure, rollback));
                     }
                     throw;
@@ -854,16 +902,17 @@ exit 0";
             }
             finally
             {
-                if (created && !keepBackup) Directory.Delete(backup, true);
-                if (Directory.Exists(stage)) Directory.Delete(stage, true);
+                if (created && !keepBackup) Directory.Delete(Local(backup), true);
+                if (Directory.Exists(stage)) Directory.Delete(Local(stage), true);
             }
             progress("Update complete", 100);
         }
 
-        static Dictionary<string,string> StagePackage(Plan plan, string stage, Action<string,int> progress)
+        static Dictionary<string,string> StagePackage(Plan plan, string stage, Action<string,int> progress,
+                                                     Dictionary<string,string> previous = null)
         {
             Dictionary<string,string> expected;
-            Package(plan, stage, progress, out expected);
+            Package(plan, stage, progress, out expected, previous);
             if (plan.InventoryHash != null)
             {
                 var inventory = InventoryFiles(stage, plan.InventoryHash);
@@ -871,7 +920,8 @@ exit 0";
                     expected.ContainsKey(x.Key) && expected[x.Key] == x.Value),
                     "The embedded inventory differs from the release manifest.");
             }
-            return expected;
+            return expected.Where(f => NeedsStaging(f.Key, f.Value, previous))
+                .ToDictionary(f => f.Key, f => f.Value, Names);
         }
 
         static void ScanFiles(string stage, Dictionary<string,string> expected, Action<string,int> progress)
@@ -880,10 +930,10 @@ exit 0";
             Scan(Local(stage));
             progress("Checking files", 93);
             Check(!Holds().Overlaps(expected.Values), "A component was placed on security hold.");
-            Check(new HashSet<string>(Paths(Local(stage), ""), Names).SetEquals(expected.Keys),
+            Check(new HashSet<string>(Paths(Local(stage), ""), Names).SetEquals(expected.Keys.Select(Stored)),
                 "The staged files changed after verification.");
             foreach (var file in expected)
-                Check(Digest(Path.Combine(stage, file.Key)) == file.Value, "A staged file changed after verification.");
+                Check(Digest(Path.Combine(stage, Stored(file.Key))) == file.Value, "A staged file changed after verification.");
         }
 
         internal static bool EmptyFolder(string path)
@@ -936,7 +986,7 @@ exit 0";
                     }
                     foreach (var key in files.Keys.OrderBy(k => Names.Equals(k, "re3.exe")))
                     {
-                        File.Move(Local(Path.Combine(stage, key)), ManagedPath(Local(root), key));
+                        File.Move(Local(Path.Combine(stage, Stored(key))), ManagedPath(Local(root), key));
                         moved.Push(key);
                     }
                     progress("Verifying the installation", 99);
@@ -951,7 +1001,7 @@ exit 0";
                     {
                         string path = ManagedPath(Local(root), key);
                         if (File.Exists(path) && Digest(path) == files[key])
-                            File.Move(path, ManagedPath(Local(stage), key));
+                            File.Move(path, ManagedPath(Local(stage), Stored(key)));
                     }
                     foreach (string path in created)
                         if (EmptyFolder(path)) Directory.Delete(path);
@@ -965,69 +1015,32 @@ exit 0";
             progress("Installation complete", 100);
         }
 
-        public static void Install(Plan plan, string destination, Action<string,int> progress)
+        static Dictionary<string,string> PrepareUpdate(Plan plan, string stage,
+            Dictionary<string,string> previous, Action<string,int> progress)
         {
-            Install(plan, destination, progress, false);
-        }
-
-        static void Install(Plan plan, string destination, Action<string,int> progress, bool privateStage)
-        {
-            if (plan == null) throw new ArgumentNullException("plan");
-            progress = progress ?? delegate {};
-            string parent = Path.GetDirectoryName(plan.Source);
-            Check(!String.IsNullOrWhiteSpace(destination) && Path.IsPathRooted(destination),
-                "Choose a new folder next to the installed game.");
-            string target = Path.GetFullPath(destination).TrimEnd('\\');
-            Check(Names.Equals(parent, Path.GetDirectoryName(target)) && Names.Equals(target, destination.TrimEnd('\\')),
-                "Choose a new folder next to the installed game.");
-            Relative(Path.GetFileName(target));
-            Check(!Directory.Exists(target) && !File.Exists(target), "The destination already exists. Choose a new folder.");
-            Check(new DriveInfo(parent.Substring(0, 3)).AvailableFreeSpace > plan.RequiredBytes + 67108864,
-                "There is not enough free space to prepare the installation.");
             progress("Checking the original installation", 0);
             Unchanged(plan);
-            // In-place installation already supplied a unique private staging
-            // directory. Do not rename a just-scanned tree to a second temp name.
-            string stage = privateStage ? target : Path.Combine(parent, ".rnc-" + Guid.NewGuid().ToString("N"));
-            Check(!Directory.Exists(stage) && !File.Exists(stage), "Unable to reserve the staging folder.");
-            Directory.CreateDirectory(stage);
-            bool installed = false;
-            try
+            var expected = StagePackage(plan, stage, progress, previous);
+            // Personal files stay in place. Only merge changed defaults and
+            // prepare an explicit relocation of retired vehicle settings.
+            progress("Checking saves and preferences", 73);
+            if (plan.Personal.ContainsKey(Control) && previous[Control] != expected[Control])
             {
-                var expected = StagePackage(plan, stage, progress);
-                progress("Bringing over saves and preferences", 73);
-                foreach (var file in plan.Personal)
-                {
-                    string src = Local(Path.Combine(plan.Source, file.Key));
-                    string key = Names.Equals(file.Key, Dynamics) && plan.RetiredTuning != null
-                        ? plan.RetiredTuning : file.Key;
-                    string dest = Path.Combine(stage, key);
-                    Directory.CreateDirectory(Path.GetDirectoryName(dest));
-                    if (Names.Equals(file.Key, Control))
-                    {
-                        string text = Settings(src, dest);
-                        File.WriteAllText(dest, text, Utf8);
-                        using (var data = new MemoryStream(Utf8.GetBytes(text))) expected[file.Key] = Hash(data);
-                    }
-                    else
-                    {
-                        using (var input = File.OpenRead(src))
-                        using (var output = new FileStream(dest, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                            input.CopyTo(output);
-                        expected.Add(key, file.Value);
-                    }
-                }
-                ScanFiles(stage, expected, progress);
-                Unchanged(plan);
-                progress(privateStage ? "Checking the update" : "Finishing installation", 99);
-                if (!privateStage) Directory.Move(stage, target);
-                installed = true;
+                string dest = ManagedPath(stage, Control);
+                string text = Settings(Local(Path.Combine(plan.Source, Control)), dest);
+                File.WriteAllText(dest, text, Utf8);
+                using (var data = new MemoryStream(Utf8.GetBytes(text))) expected[Control] = Hash(data);
             }
-            finally
+            if (plan.RetiredTuning != null)
             {
-                if (!installed && Directory.Exists(stage)) Directory.Delete(stage, true);
+                string dest = ManagedPath(stage, plan.RetiredTuning);
+                Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                File.Copy(Local(Path.Combine(plan.Source, Dynamics)), dest);
+                expected.Add(plan.RetiredTuning, plan.Personal[Dynamics]);
             }
-            if (!privateStage) progress("Update complete", 100);
+            ScanFiles(stage, expected, progress);
+            Unchanged(plan);
+            return expected;
         }
     }
 }

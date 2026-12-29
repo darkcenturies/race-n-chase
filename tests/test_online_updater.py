@@ -54,11 +54,33 @@ class OnlineProbe {
                     if (patch.DirectRecovery) Console.WriteLine(patch.File.name);
                 return 0;
             }
-            if (args[2] == "patch" || args[2] == "apply" || args[2] == "plan") {
+            if (args[2] == "version") {
+                var order = GitHubReleases.CompareInventory(release, args[3]);
+                Console.WriteLine(order.HasValue ? order.Value.ToString() : "unknown");
+                return 0;
+            }
+            if (args[2] == "receipt") {
+                var dev = DevelopmentBuild.Detect(Path.GetFullPath("existing"), release);
+                Console.WriteLine(dev == null ? "unknown" : dev.Label + " " + dev.Plan(release));
+                Console.WriteLine(release.BaseHash ?? "none");
+                return 0;
+            }
+            if (args[2] == "development") {
+                Console.WriteLine(GitHubReleases.IsNewerStable(release, args[3]));
+                Console.WriteLine(GitHubReleases.SupersedesDevelopment(release, args[3], args[4], args[5]));
+                Console.WriteLine(GitHubReleases.IsPublishedInventory(release, args[5]));
+                Console.WriteLine(GitHubReleases.IsPublishedInventory(null, args[5]));
+                return 0;
+            }
+            if (args[2] == "patch" || args[2] == "apply" || args[2] == "plan" || args[2] == "order") {
                 string root = Path.GetFullPath("existing"), folder = Path.GetFullPath("download");
                 GitHubReleases.PlanUpdate(release, root);
                 Console.WriteLine("parts=" + release.Route.Length);
                 Console.WriteLine("base=" + (release.BaseHash ?? "none"));
+                if (args[2] == "order") {
+                    Console.WriteLine("newer=" + release.InstalledNewer);
+                    return 0;
+                }
                 if (args[2] == "plan" || (args[2] == "patch" && release.Route.Length == 0)) return 0;
                 GitHubReleases.Prepare(release, root, folder, delegate {}, (id, output) => {
                     using (var stream = File.OpenRead(Path.Combine("responses", id.ToString())))
@@ -136,21 +158,14 @@ class OnlineUpdaterTests(unittest.TestCase):
         cls.app = cls.folder / "online-probe.exe"
         (cls.folder / "OnlineProbe.cs").write_text(CLI, encoding="utf-8")
         src = ROOT / "updater"
-        # Keep the real pin tests on the production probe. A second probe substitutes
-        # only inventory digests so we can exercise the same logic with tiny fixtures.
-        cls.recovery_app = cls.folder / "recovery-probe.exe"
-        recovery = cls.folder / "FixtureReleases.cs"
-        source = (src / "GitHubReleases.cs").read_text(encoding="utf-8-sig")
-        bases, _, _, _ = cls.cumulative()
-        for version, pin in WITHDRAWN.items():
-            source = source.replace(pin, digest(bases[version]["engine/manifest.json"]))
-        recovery.write_text(source, encoding="utf-8-sig")
-        for app, releases in ((cls.app, src / "GitHubReleases.cs"), (cls.recovery_app, recovery)):
-            subprocess.run([CSC, "/nologo", "/target:exe", "/platform:x64",
-                            "/r:System.IO.Compression.dll", "/r:System.IO.Compression.FileSystem.dll",
-                            "/r:System.Web.Extensions.dll", "/r:System.Xml.Linq.dll",
-                            "/out:" + app.name, src / "UpdateEngine.cs", releases, "OnlineProbe.cs"],
-                           check=True, cwd=cls.folder, creationflags=subprocess.CREATE_NO_WINDOW)
+        # Exercise reviewed inventories directly. Installation fixtures use
+        # synthetic feed history and the same unmodified production sources.
+        subprocess.run([CSC, "/nologo", "/target:exe", "/platform:x64",
+                        "/r:System.IO.Compression.dll", "/r:System.IO.Compression.FileSystem.dll",
+                        "/r:System.Web.Extensions.dll", "/r:System.Xml.Linq.dll",
+                        "/out:" + cls.app.name, src / "UpdateEngine.cs", src / "GitHubReleases.cs",
+                        src / "DevelopmentBuild.cs", "OnlineProbe.cs"],
+                       check=True, cwd=cls.folder, creationflags=subprocess.CREATE_NO_WINDOW)
         scan_defender(cls.folder)
 
     def setUp(self):
@@ -160,10 +175,10 @@ class OnlineUpdaterTests(unittest.TestCase):
         self.files = bundle()
         self.stable = release(4, self.files)
 
-    def probe(self, responses, previews=False, failure=False, download=False):
+    def probe(self, responses, previews=False, failure=False, download=False, extra=()):
         api = self.root / "releases.json"
         api.write_text(json.dumps(responses), encoding="utf-8")
-        result = subprocess.run([self.app, api, str(previews), str(download)], cwd=self.root, capture_output=True,
+        result = subprocess.run([self.app, api, str(previews), str(download), *extra], cwd=self.root, capture_output=True,
                                 text=True, timeout=60, creationflags=subprocess.CREATE_NO_WINDOW)
         self.assertEqual(result.returncode, 2 if failure else 0, result.stdout + result.stderr)
         if failure:
@@ -435,26 +450,25 @@ class OnlineUpdaterTests(unittest.TestCase):
                 self.assertFalse((root / "modloader/City/Old.dff").exists())
                 self.assertFalse((root / "Instructions.txt").exists())
 
-    def test_pinned_bases_update_in_place_even_after_their_releases_disappear(self):
-        self.app = self.recovery_app
+    def test_full_and_patch_updates_keep_personal_files_with_listed_bases(self):
         bases, patch_target, releases, patch = self.cumulative()
         latest, payloads, full_target = self.compact(player=b"replacement engine")
         latest["tag_name"] = "open-beta-win64-1.0-R5"
         personal = {"race-n-chase.ini": b"[Game]\nDataPath=C:\\GTA\n", "Demo.lnk": b"local link",
                     "userfiles/story/GTA3sf1.b": b"save", "modloader/Loose/Car.txd": b"mine"}
-        for version in WITHDRAWN:
+        for index, version in enumerate(WITHDRAWN):
             old = bases[version]
+            history = releases[index]
             for full in (False, True):
                 with self.subTest(version=version, full=full), tempfile.TemporaryDirectory(dir=self.folder) as temp:
                     self.root = Path(temp)
                     installed = self.stage_cumulative({**old, **personal}, patch)
-                    items, target = releases[-1:], patch_target
+                    items, target = [history, releases[-1]], patch_target
                     if full:
-                        self.assertEqual(self.probe([latest], download="plan")[3:],
+                        self.assertEqual(self.probe([history, latest], download="plan")[3:],
                                          ["parts=0", "base=" + digest(old["engine/manifest.json"])])
-                        # The previous release still offers a patch. Only the newest
-                        # release is a valid direct route for a withdrawn base.
-                        items = [releases[-1], latest]
+                        # The older patch does not reach the replacement player.
+                        items = [history, releases[-1], latest]
                         target = full_target
                         (self.root / "responses/901").write_bytes(payloads[PREFIX + ".zip"])
                     result = self.probe(items, download="apply")
@@ -465,23 +479,119 @@ class OnlineUpdaterTests(unittest.TestCase):
                     self.assertFalse((installed / "modloader/City/Old.dff").exists())
 
     def test_pinned_recovery_requires_a_newer_stable_release(self):
-        self.app = self.recovery_app
-        bases, _, _, patch = self.cumulative()
-        old = bases["1.0-R2"]
-        self.stage_cumulative(old, patch)
-        # A different inventory under the same tag is not a newer revision.
         item = self.compact()[0]
-        for version, preview in (("1.0", False), ("1.0-R2", False), ("1.0-R3", True)):
+        for version, preview, expected in (("1.0", False, "-1"), ("1.0-R2", False, "0"),
+                                           ("1.0-R3", True, "unknown"), ("1.0-R10", False, "1")):
             with self.subTest(version=version, preview=preview):
                 row = dict(item, tag_name="open-beta-win64-" + version, prerelease=preview)
-                self.assertEqual(self.probe([row], previews=True, download="plan")[3:],
-                                 ["parts=0", "base=none"])
-        newer = dict(item, tag_name="open-beta-win64-1.0-R10")
-        self.assertEqual(self.probe([newer], download="plan")[3:],
-                         ["parts=0", "base=" + digest(old["engine/manifest.json"])])
+                self.assertEqual(self.probe([row], previews=True, download="version",
+                                            extra=(WITHDRAWN["1.0-R2"],))[-1], expected)
+
+    def test_listed_inventory_requires_strictly_newer_version_even_when_republished(self):
+        bases, _, rows, patch = self.cumulative()
+        source = rows[2]
+        old = bases["1.0-R3"]
+        root = self.stage_cumulative(old, patch)
+        candidate = self.compact()[0]  # Published later than every base in this feed.
+        prefix = "open-beta-win64-"
+        def plan(version, sources=(source,), preview=False):
+            target = dict(candidate, tag_name=prefix + version, prerelease=preview)
+            return self.probe([*sources, target], previews=True, download="order")[3:]
+
+        older = ["parts=0", "base=none", "newer=True"]
+        refuse = ["parts=0", "base=none", "newer=False"]
+        allow = ["parts=0", "base=" + digest(old["engine/manifest.json"]), "newer=False"]
+        for version in ("1.0", "1.0-R2", "1.0.0", "0.9-R50"):
+            self.assertEqual(plan(version), older, version)
+        for version in ("1.0-R3", "1.0.0.0-R3", "1.0-R03", "1.0-R0", "1.0-R1000000", "unknown"):
+            self.assertEqual(plan(version), refuse, version)
+        for version in ("1.0-R10", "1.0.1", "2.0"):
+            self.assertEqual(plan(version), allow, version)
+        self.assertEqual(plan("1.0-R4", preview=True), refuse)
+        self.assertEqual(plan("1.0-R4", [dict(source, tag_name="unversioned")]), refuse)
+        self.assertEqual(plan("1.0-R4", [dict(source, tag_name="v1.0")]), refuse)
+        self.assertEqual(plan("1.0-R4", [source, dict(source, tag_name=prefix + "1.0-R2")]), refuse)
+        (root / "re3.exe").write_bytes(b"edited")
+        self.assertEqual(plan("1.0-R2"), refuse)
+        self.assertEqual(list((self.root / "download").iterdir()), [])
+
+    def test_pinned_inventory_cannot_be_relabelled_in_a_stale_feed(self):
+        source = dict(self.cumulative()[2][1], body="Manifest SHA-256: " + WITHDRAWN["1.0-R2"])
+        candidate = dict(self.compact()[0], tag_name="open-beta-win64-1.0")
+        def order(*rows):
+            return self.probe(rows, download="version", extra=(WITHDRAWN["1.0-R2"],))[-1]
+        self.assertEqual(order(candidate), "-1")
+        self.assertEqual(order(source, candidate), "-1")
+        self.assertEqual(order(dict(source, tag_name="open-beta-win64-0.9"), candidate), "unknown")
+        self.assertEqual(order(dict(candidate, tag_name="open-beta-win64-1.0-R8",
+                                    body="Manifest SHA-256: " + WITHDRAWN["1.0"])), "unknown")
+
+    def test_development_receipt_must_match_local_files_and_reviewed_successor(self):
+        bases, _, rows, payload = self.cumulative()
+        old = bases["1.0-R3"]
+        folder = self.stage_cumulative(old, payload)
+        path = folder / "userfiles/development.json"
+        path.parent.mkdir(exist_ok=True)
+        commit, inventory = "a" * 40, digest(old["engine/manifest.json"])
+        receipt = dict(Format=1, Base="open-beta-win64-1.0-R3", Commit=commit, Inventory=inventory)
+        target = dict(self.compact()[0], tag_name="open-beta-win64-1.0-R10")
+        approved = dict(target, body=target["body"] + f"\nSupersedes development: {commit} {inventory}")
+
+        def result(*feed):
+            return self.probe(feed, download="receipt")[3:]
+
+        for contents in ("{", "x" * 1025, "null", json.dumps(dict(receipt, Format=0)),
+                         json.dumps(dict(receipt, Base="older")), json.dumps(dict(receipt, Commit="abc")),
+                         json.dumps(dict(receipt, Inventory="0" * 64))):
+            with self.subTest(contents=contents[:16]):
+                path.write_text(contents, encoding="utf-8")
+                self.assertEqual(result(approved), ["unknown", "none"])
+        path.write_text(json.dumps(receipt), encoding="utf-8")
+        self.assertEqual(result(target), ["1.0-R3 + aaaaaaa False", "none"])
+        self.assertEqual(result(approved), ["1.0-R3 + aaaaaaa True", inventory])
+        self.assertEqual(result(*rows), ["unknown", "none"])
+        (folder / "re3.exe").write_bytes(b"changed")
+        self.assertEqual(result(approved), ["unknown", "none"])
+
+    def test_development_transition_requires_unique_exact_selected_release_approval(self):
+        bases, _, rows, patch = self.cumulative()
+        installed = bases["1.0-R3"]
+        self.stage_cumulative(installed, patch)
+        base = "open-beta-win64-1.0-R3"
+        commit, inventory = "a" * 40, digest(installed["engine/manifest.json"])
+        candidate = dict(self.compact()[0], tag_name="open-beta-win64-1.0-R10")
+        target = candidate["body"].split()[-1]
+        line = f"Supersedes development: {commit} {inventory}"
+        other = f"Supersedes development: {'b' * 40} {'c' * 64}"
+
+        def declared(*lines):
+            return dict(candidate, body=candidate["body"] + "\r\n".join(lines))
+
+        def check(item, tag=base, revision=commit, source=inventory, previous=()):
+            return self.probe([*previous, item], previews=True, download="development",
+                              extra=(tag, revision, source))[3:]
+
+        approved = declared(line, other)
+        self.assertEqual(check(approved), ["True", "True", "False", "False"])
+        self.assertEqual(check(approved, revision="b" * 40, source="c" * 64)[1], "True")
+        self.assertEqual(self.probe([approved], download="plan")[3:], ["parts=0", "base=none"])
+        for tag in ("", "1.0-R3", "open-beta-win64-1.0-R03", candidate["tag_name"],
+                    "open-beta-win64-1.0-R11"):
+            self.assertEqual(check(approved, tag=tag)[:2], ["False", "False"], tag)
+        for item in (candidate, declared(line, line), declared(line, line.replace(commit, "b" * 40)),
+                     declared(line.upper()), declared(line + " junk"), declared(other),
+                     dict(approved, prerelease=True), dict(approved, tag_name="open-beta-win64-bad"),
+                     dict(approved, body=approved["body"].replace(target, inventory))):
+            self.assertEqual(check(item)[1], "False", item["body"])
+        self.assertEqual(check(approved, revision="d" * 40)[1], "False")
+        self.assertEqual(check(approved, source=inventory.upper())[1], "False")
+        previous = dict(rows[0], body=rows[0]["body"] + "\n" + line)
+        self.assertEqual(check(candidate, previous=[previous])[1], "False")
+        self.assertEqual(check(candidate, source=target.upper())[2:], ["True", "False"])
+        self.assertEqual(check(candidate, previous=[rows[2]])[2:], ["True", "False"])
+        self.assertEqual(check(candidate, source=WITHDRAWN["1.0"].upper())[2:], ["True", "True"])
 
     def test_unknown_or_modified_bases_never_authorize_in_place_recovery(self):
-        self.app = self.recovery_app
         bases, _, releases, patch = self.cumulative()
         latest = self.compact()[0]
         latest["tag_name"] = "open-beta-win64-1.0-R5"
@@ -494,7 +604,7 @@ class OnlineUpdaterTests(unittest.TestCase):
             with self.subTest(case=case), tempfile.TemporaryDirectory(dir=self.folder) as temp:
                 self.root = Path(temp)
                 self.stage_cumulative(files, patch)
-                for items in (releases[-1:], [latest]):
+                for items in ([releases[0], releases[-1]], [releases[0], latest]):
                     self.assertEqual(self.probe(items, download="plan")[3:], ["parts=0", "base=none"])
 
     def test_cumulative_rejects_bad_entries_and_does_not_modify_source(self):

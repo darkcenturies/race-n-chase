@@ -33,6 +33,13 @@ namespace RaceNChase.Updater
         }
 
         internal string Folder { get { return current.Folder; } }
+        readonly string appFolder;
+        static string Usual { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            @"Games\Race-n-Chase"); } }
+        internal bool CanInstallFresh
+        {
+            get { return !Valid(Folder) && !Valid(appFolder) && !Valid(Usual) && !history.Any(e => Valid(e.Folder)); }
+        }
         internal bool Previews { get { return current.Previews; } }
         internal string InstalledTag { get { return current.Tag; } }
 
@@ -99,6 +106,7 @@ namespace RaceNChase.Updater
 
         internal Preferences(string appFolder, string settingsFile)
         {
+            this.appFolder = appFolder;
             file = Local(settingsFile);
             try
             {
@@ -128,7 +136,7 @@ namespace RaceNChase.Updater
                 if (Valid(last.Folder)) Select(last, null);
                 return;
             }
-            string usual = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @"Games\Race-n-Chase");
+            string usual = Usual;
             current.Folder = local != "" ? local : Valid(usual) ? Local(usual) : "";
         }
 

@@ -24,6 +24,10 @@ class PreferencesProbe {
     }
     static void Main(string[] args) {
         var prefs = new Preferences(args[0], args[1]);
+        if (args.Length == 3 && args[2] == "fresh") {
+            Console.WriteLine(prefs.CanInstallFresh);
+            return;
+        }
         if (args.Length > 2)
             Console.WriteLine(prefs.Save(args[2], bool.Parse(args[3]), args.Length == 5 ? Candidate(args[4]) : null));
         Console.WriteLine(prefs.Folder);
@@ -83,6 +87,14 @@ class UpdaterPreferencesTests(unittest.TestCase):
             self.assertEqual(lines.pop(0), str(success))
         self.assertEqual(len(lines), 5, lines)
         return lines
+
+    def test_detected_game_prevents_second_installation(self):
+        def allowed(directory):
+            return subprocess.check_output([self.app, directory, self.settings, "fresh"], cwd=self.root,
+                                           text=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW).strip()
+        self.assertEqual(allowed(self.original), "False")
+        self.probe(self.original, self.original)
+        self.assertEqual(allowed(self.root), "False")
 
     def test_empty_folder_is_never_an_automatic_destination(self):
         empty = self.root / "Empty"

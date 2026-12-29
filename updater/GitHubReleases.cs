@@ -34,7 +34,9 @@ namespace RaceNChase.Updater
             internal bool DirectRecovery, Cumulative;
         }
         internal readonly List<Patch> Available = new List<Patch>();
-        internal readonly HashSet<string> Known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        internal readonly Dictionary<string,string> Known = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        internal readonly Dictionary<string,string> Development = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        internal bool InstalledNewer;
         internal Patch[] Route = new Patch[0];
         internal string BaseHash, Notes;
         internal long DownloadSize { get { return Route.Length == 0 ? Size : Route.Sum(p => p.File.size); } }
@@ -46,6 +48,7 @@ namespace RaceNChase.Updater
         public const string Repo = "darkcenturies/race-n-chase";
         const string Route = "/repos/" + Repo + "/releases";
         const string Api = "https://api.github.com";
+        const string StableTag = "open-beta-win64-";
         const string VersionLabel = @"(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){1,3}(?:-R[1-9][0-9]{0,5})?";
         const string Prefix = "Race-n-Chase-Open-Beta-Win64";
         const int Limit = 16 * 1024 * 1024;
@@ -113,19 +116,71 @@ namespace RaceNChase.Updater
             return ReleaseInventories.TryGetValue(version, out expected) && Names.Equals(digest, expected);
         }
 
-        static bool CanRecover(Release release, string digest)
+        internal static bool IsPublishedInventory(Release release, string digest)
         {
-            if (release.Preview) return false;
-            string source = ReleaseInventories.FirstOrDefault(p => Names.Equals(p.Value, digest)).Key;
-            if (source == null) return false;
-            var tag = Regex.Match(release.Tag, @"\Aopen-beta-win64-(" + VersionLabel + @")\z");
-            if (!tag.Success) return false;
-            // A stale feed must not downgrade a manually extracted installation.
-            string[] old = source.Split('-'), next = tag.Groups[1].Value.Split('-');
-            int order = new Version(next[0]).CompareTo(new Version(old[0]));
-            if (order != 0) return order > 0;
-            int prior = old.Length == 1 ? 1 : int.Parse(old[1].Substring(1), CultureInfo.InvariantCulture);
-            return next.Length == 2 && int.Parse(next[1].Substring(1), CultureInfo.InvariantCulture) > prior;
+            return digest != null && (ReleaseInventories.Values.Contains(digest, Names) ||
+                (release != null && (Names.Equals(digest, release.ManifestHash) || release.Known.ContainsKey(digest))));
+        }
+
+        static string InventoryTag(Release release, string digest)
+        {
+            string reviewed = ReleaseInventories.FirstOrDefault(p => Names.Equals(p.Value, digest)).Key;
+            if (reviewed != null) reviewed = StableTag + reviewed;
+            string listed;
+            if (!release.Known.TryGetValue(digest, out listed)) return reviewed;
+            return reviewed == null || reviewed == listed ? listed : null;
+        }
+
+        // Compare numeric components before the release revision. Treat 1.0,
+        // 1.0.0 and 1.0-R1 as the same version, regardless of publication time.
+        static int[] VersionParts(string tag, string prefix)
+        {
+            if (tag == null || !tag.StartsWith(prefix, StringComparison.Ordinal)) return null;
+            string label = tag.Substring(prefix.Length);
+            if (!Regex.IsMatch(label, @"\A" + VersionLabel + @"\z")) return null;
+            string[] parts = label.Split('-'), numbers = parts[0].Split('.');
+            int[] value = { 0, 0, 0, 0, 1 };
+            for (int i = 0; i < numbers.Length; ++i)
+                value[i] = int.Parse(numbers[i], CultureInfo.InvariantCulture);
+            if (parts.Length == 2) value[4] = int.Parse(parts[1].Substring(1), CultureInfo.InvariantCulture);
+            return value;
+        }
+
+        static int? Compare(Release release, string installedTag, string prefix)
+        {
+            if (release == null || release.Preview) return null;
+            int[] source = VersionParts(installedTag, prefix), target = VersionParts(release.Tag, prefix);
+            if (source == null || target == null) return null;
+            for (int i = 0; i < target.Length; ++i)
+                if (target[i] != source[i]) return target[i].CompareTo(source[i]);
+            return 0;
+        }
+
+        internal static bool IsNewerStable(Release release, string installedTag)
+        {
+            return Compare(release, installedTag, StableTag) > 0;
+        }
+
+        // A release can be listed or withdrawn. Its publication date alone
+        // gives no ordering guarantee, and its digest still needs local verification.
+        internal static int? CompareInventory(Release release, string digest)
+        {
+            if (release.ManifestHash == null || InventoryTag(release, release.ManifestHash) != release.Tag)
+                return null;
+            string source = InventoryTag(release, digest);
+            // Legacy numeric v-tags may upgrade only within their own family.
+            return Compare(release, source, StableTag) ?? Compare(release, source, "v");
+        }
+
+        internal static bool SupersedesDevelopment(Release release, string baseTag, string commit, string digest)
+        {
+            string approved;
+            return IsNewerStable(release, baseTag) &&
+                Regex.IsMatch(commit ?? "", @"\A[0-9a-f]{40}\z") &&
+                Regex.IsMatch(digest ?? "", @"\A[0-9a-f]{64}\z") &&
+                Regex.IsMatch(release.ManifestHash ?? "", @"\A[0-9a-fA-F]{64}\z") &&
+                !Names.Equals(release.ManifestHash, digest) && InventoryTag(release, release.ManifestHash) == release.Tag &&
+                release.Development.TryGetValue(digest, out approved) && approved == commit;
         }
 
         static Release Choose(IEnumerable<Item> items, bool previews)
@@ -172,6 +227,14 @@ namespace RaceNChase.Updater
             {
                 var note = Regex.Match(item.body ?? "", @"(?m)^Patch notes: ([^\r\n]{1,60})\r?$");
                 if (note.Success) result.Notes = note.Groups[1].Value;
+                // A development transition authorizes exactly one commit per
+                // digest in this release. It never establishes a stable base.
+                foreach (Match m in Regex.Matches(item.body ?? "",
+                    @"(?m)^Supersedes development: ([0-9a-f]{40}) ([0-9a-f]{64})\r?$"))
+                {
+                    string digest = m.Groups[2].Value;
+                    result.Development[digest] = result.Development.ContainsKey(digest) ? null : m.Groups[1].Value;
+                }
                 foreach (var row in items.Where(r => r.draft == false && r.prerelease.HasValue &&
                     (previews || !r.prerelease.Value) && r.published_at != null && r.assets != null))
                 {
@@ -179,7 +242,9 @@ namespace RaceNChase.Updater
                     if (hashes.Count != 1 || row.assets.Count(a => a.name != null && Bundle.IsMatch(a.name) &&
                         a.state == "uploaded" && a.id > 0 && a.size > 0) != 1) continue;
                     string hash = hashes[0].Groups[1].Value;
-                    result.Known.Add(hash);
+                    string previous;
+                    result.Known[hash] = result.Known.TryGetValue(hash, out previous) && previous != row.tag_name
+                        ? null : row.tag_name;
                     var lines = PatchLine.Matches(row.body).Cast<Match>().ToArray();
                     var sources = lines.ToLookup(m => m.Groups["file"].Value + ":" + m.Groups["source"].Value);
                     var versions = lines.ToLookup(m => m.Groups["file"].Value + ":" + m.Groups["start"].Value);
@@ -333,16 +398,18 @@ namespace RaceNChase.Updater
         {
             release.Route = new Release.Patch[0];
             release.BaseHash = null;
+            release.InstalledNewer = false;
             string path = Path.Combine(installed, UpdateEngine.Inventory);
             if (release.ManifestHash == null || !File.Exists(path)) return;
             string start = UpdateEngine.Digest(path);
             if (Names.Equals(start, release.ManifestHash)) return;
-            bool listed = release.Known.Contains(start);
-            if (!listed && !CanRecover(release, start)) return;
+            int? order = CompareInventory(release, start);
+            if (!order.HasValue || order == 0) return;
             // Verify ownership independently of how the update will be downloaded.
             if (!UpdateEngine.MatchesInventory(installed, start)) return;
+            if (order < 0) { release.InstalledNewer = true; return; }
             release.BaseHash = start;
-            if (!listed)
+            if (!release.Known.ContainsKey(start))
             {
                 // No chain through withdrawn releases. Fall back to the full ZIP in place.
                 var direct = release.Available.Where(p => p.DirectRecovery && Names.Equals(p.From, start)).ToArray();

@@ -39,9 +39,28 @@ class Probe {
                 if (value < last || value > 100 || value < 0 || text.Length == 0) throw new Exception("Invalid progress");
                 if (text.Contains("new copy") || (text.EndsWith("complete") && value != 100))
                     throw new Exception("Misleading progress");
+                foreach (string temp in Directory.EnumerateDirectories(Path.GetDirectoryName(args[1]), ".rnc-*")) {
+                    if (File.Exists(Path.Combine(temp, "re3.exe")))
+                        throw new Exception("Player was placed beside a temporary layout");
+                    if (!args[0].StartsWith("fresh") &&
+                        (File.Exists(Path.Combine(temp, "OpenAL32.dll")) ||
+                         File.Exists(Path.Combine(temp, "userfiles/story/dam-dialogue.dat")) ||
+                         File.Exists(Path.Combine(temp, "userfiles/classic/GTA3sf1.b")) ||
+                         File.Exists(Path.Combine(temp, "modloader/Loose/Car.txd"))))
+                        throw new Exception("Unchanged or personal files were duplicated");
+                }
                 last = value;
                 if (args[0] == "abort" && text.StartsWith("Preparing")) throw new IOException("Injected interruption");
                 if (args[0] == "inplace-abort" && value == 98) throw new IOException("Injected commit failure");
+                if (args[0] == "inplace-edit" && value == 98) {
+                    File.WriteAllText(Path.Combine(args[1], "modloader/City/New.dff"), "my new asset");
+                    File.WriteAllText(Path.Combine(args[1], "race-n-chase.ini"), "my new settings");
+                    throw new IOException("Injected commit failure");
+                }
+                if (args[0] == "inplace-missing" && value == 91)
+                    File.Delete(Path.Combine(args[1], "modloader/City/Building.dff"));
+                if (args[0] == "inplace-controls" && value == 91)
+                    File.WriteAllText(Path.Combine(args[1], "race-n-chase.ini"), "new settings");
                 if (args[0] == "fresh-race" && value == 95)
                     File.WriteAllText(Path.Combine(args[3], "keep.txt"), "mine");
                 if (args[0] == "fresh-edit" && value == 99) {
@@ -62,10 +81,10 @@ class Probe {
                 if (args[0] == "changed") File.AppendAllText(Path.Combine(args[1],"re3.ini"),"modified");
                 if (args[0] == "swap") File.AppendAllText(args[2],"modified");
                 if (args[0] == "newsave") File.WriteAllText(Path.Combine(args[1],"userfiles/story/GTA3sf2.b"),"save");
+                if (args[0] == "inplace-dialogue")
+                    File.WriteAllText(Path.Combine(args[1],"userfiles/story/dam-dialogue.dat"),"new dialogue");
                 last = -1;
-                if (args[0].StartsWith("inplace"))
-                    UpdateEngine.InstallInPlace(plan,progress,args[4]);
-                else UpdateEngine.Install(plan,args[3],progress);
+                UpdateEngine.InstallInPlace(plan,progress,args[4]);
             }
             return last == 100 ? 0 : 6;
         } catch(Exception e) { Console.WriteLine(e.Message); return 2; }
@@ -162,7 +181,8 @@ class UpdateEngineTests(unittest.TestCase):
             "modloader/Loose/settings.ini": b"preset=2",
             "modloader/Native/Private.asi": b"old binary", "cleo/Run.js": b"// local",
             "cleo/cleo_plugins/old.dll": b"old code", "cleo/tsconfig.json": b"old config",
-            "userfiles/classic/GTA3sf1.b": b"classic", "userfiles/story/GTA3sf3.b.darkel": b"sidecar",
+            "userfiles/classic/GTA3sf1.b": b"classic", "userfiles/story/GTA3sf3.b": b"story",
+            "userfiles/story/GTA3sf3.b.darkel": b"sidecar", "userfiles/story/dam-dialogue.dat": b"local dialogue",
             "userfiles/demo/GTA3sf5.b": b"demo", "userfiles/story/dxvk-cache/old.bin": b"cache"
         }
         for path, data in self.before.items():
@@ -177,13 +197,19 @@ class UpdateEngineTests(unittest.TestCase):
         self.package.with_suffix(".zip.sha256").write_text(digest(self.package.read_bytes()) + "  release.zip\n")
         self.package.with_suffix(".manifest.json").write_text(json.dumps({k: digest(v) for k,v in self.files.items()}))
 
-    def probe(self, mode="inspect", failure=None):
+    def probe(self, mode="inspect", failure=None, *, cwd=None, recovery=False):
         result = subprocess.run([self.app, mode, self.old, self.package, self.new, getattr(self, "base", "")],
-            capture_output=True, text=True, timeout=180, creationflags=subprocess.CREATE_NO_WINDOW)
+            capture_output=True, text=True, timeout=180, creationflags=subprocess.CREATE_NO_WINDOW, cwd=cwd)
         self.assertEqual(result.returncode, 2 if failure else 0, result.stdout + result.stderr)
         if failure:
             self.assertIn(failure, result.stdout)
-        self.assertFalse(list(self.root.glob(".rnc-*")))
+        if recovery:
+            folders = list(self.root.glob(".rnc-*"))
+            self.assertEqual(len(folders), 1)
+            self.assertTrue(folders[0].name.startswith(".rnc-rollback-"))
+            self.assertIn(str(folders[0]), result.stdout)
+        else:
+            self.assertFalse(list(self.root.glob(".rnc-*")))
         return result.stdout
 
     def installed_release(self, mods_only=False, retired=None, legacy=False):
@@ -208,6 +234,7 @@ class UpdateEngineTests(unittest.TestCase):
             original["re3.exe"] = b"original"
             original["engine/layout.gz"] = self.before["modloader/.data/layout.gz"]
         self.files["modloader/City/New.dff"] = b"new asset"
+        self.files["modloader/City/details/Window.dff"] = b"new file in a new folder"
         def inventory(items):
             return json.dumps({k: digest(v) for k, v in items.items()}).encode()
         original["engine/manifest.json"] = inventory(original)
@@ -291,8 +318,10 @@ class UpdateEngineTests(unittest.TestCase):
     def test_inplace_update_and_commit_rollback(self):
         self.installed_release()
         before = self.snapshot()
+        directories = {p for p in self.old.rglob("*") if p.is_dir()}
         self.probe("inplace-abort", "Injected commit failure")
         self.assertEqual(self.snapshot(), before)
+        self.assertEqual({p for p in self.old.rglob("*") if p.is_dir()}, directories)
         self.probe("inplace")
         after = self.snapshot()
         self.assertNotIn("modloader/City/Removed.dff", after)
@@ -307,6 +336,49 @@ class UpdateEngineTests(unittest.TestCase):
         for key in before.keys() - self.files.keys() - {"modloader/City/Removed.dff"}:
             self.assertEqual(after[key], before[key], key)
 
+    def test_inplace_rollback_keeps_concurrent_edits_and_restores_unaffected_files(self):
+        self.installed_release()
+        expected = self.snapshot()
+        self.probe("inplace-edit", "Rollback", recovery=True)
+        recovery, = self.root.glob(".rnc-rollback-*")
+        self.assertEqual({p.relative_to(recovery).as_posix(): p.read_bytes()
+                          for p in recovery.rglob("*") if p.is_file()},
+                         {"race-n-chase.ini": self.save})
+        expected["race-n-chase.ini"] = b"my new settings"
+        expected["modloader/City/New.dff"] = b"my new asset"
+        self.assertEqual(self.snapshot(), expected)
+
+    def test_inplace_stops_if_verified_release_file_disappears_or_dialogue_changes(self):
+        self.installed_release()
+        expected = self.snapshot()
+        self.probe("inplace-dialogue", "settings or saves changed")
+        expected["userfiles/story/dam-dialogue.dat"] = b"new dialogue"
+        self.assertEqual(self.snapshot(), expected)
+        self.probe("inplace-missing", "missing")
+        del expected["modloader/City/Building.dff"]
+        self.assertEqual(self.snapshot(), expected)
+
+    def test_inplace_keeps_settings_created_after_inspection(self):
+        self.installed_release()
+        (self.old / "race-n-chase.ini").unlink()
+        expected = self.snapshot()
+        self.probe("inplace-controls", "settings changed")
+        expected["race-n-chase.ini"] = b"new settings"
+        self.assertEqual(self.snapshot(), expected)
+
+    def test_running_player_check_uses_executable_folder_not_working_directory(self):
+        self.pack()
+        # Only the console probe runs. Its executable name exercises the process guard.
+        probe = self.app.read_bytes()
+        self.app = self.root / "re3.exe"
+        self.app.write_bytes(probe)
+        self.probe(cwd=self.old)
+        self.app = self.old / "re3.exe"
+        self.app.write_bytes(probe)
+        before = self.snapshot()
+        self.probe(failure="Close the game", cwd=self.root)
+        self.assertEqual(self.snapshot(), before)
+
     def check_legacy_retirement(self, custom, collision=False):
         self.installed_release(mods_only=True, legacy=True)
         if custom:
@@ -316,26 +388,22 @@ class UpdateEngineTests(unittest.TestCase):
             previous.parent.mkdir(parents=True, exist_ok=True)
             previous.write_bytes(b"previous tuning")
         before = self.snapshot()
-        self.probe("install")
-        self.assertEqual(self.snapshot(), before)
         self.probe("inplace-abort", "Injected commit failure")
         self.assertEqual(self.snapshot(), before)
         self.probe("inplace")
-        for root in (self.old, self.new):
-            with self.subTest(root=root):
-                self.assertFalse((root / LEGACY_PROVIDER).exists())
-                self.assertFalse((root / LEGACY_SETTINGS).exists())
-                if custom:
-                    saved = root / RETIRED_SETTINGS
-                    if collision:
-                        self.assertEqual(saved.read_bytes(), b"previous tuning")
-                        saved = saved.with_name("VehicleDynamics-2.ini")
-                    self.assertEqual(saved.read_bytes(), b"my tuning")
-                else:
-                    self.assertFalse((root / RETIRED_SETTINGS).exists())
-                inventory = json.loads((root / "engine/manifest.json").read_bytes())
-                self.assertNotIn(LEGACY_PROVIDER, inventory)
-                self.assertNotIn(LEGACY_SETTINGS, inventory)
+        self.assertFalse((self.old / LEGACY_PROVIDER).exists())
+        self.assertFalse((self.old / LEGACY_SETTINGS).exists())
+        if custom:
+            saved = self.old / RETIRED_SETTINGS
+            if collision:
+                self.assertEqual(saved.read_bytes(), b"previous tuning")
+                saved = saved.with_name("VehicleDynamics-2.ini")
+            self.assertEqual(saved.read_bytes(), b"my tuning")
+        else:
+            self.assertFalse((self.old / RETIRED_SETTINGS).exists())
+        inventory = json.loads((self.old / "engine/manifest.json").read_bytes())
+        self.assertNotIn(LEGACY_PROVIDER, inventory)
+        self.assertNotIn(LEGACY_SETTINGS, inventory)
 
     def test_retired_vehicle_provider_keeps_custom_tuning(self):
         self.check_legacy_retirement(custom=True)
@@ -389,25 +457,22 @@ class UpdateEngineTests(unittest.TestCase):
         self.assertEqual((self.old / "race-n-chase.ini").read_bytes(), self.save)
         self.assertEqual((self.old / "modloader/City/Building.dff").read_bytes(), b"repacked")
 
-    def test_install_new_folder_and_keep_original(self):
-        self.pack()
-        output = self.probe("install")
+    def test_full_update_keeps_personal_files_and_profile_settings_in_place(self):
+        self.installed_release()
+        identity = self.old.stat().st_ino
+        output = self.probe("inplace")
         self.assertNotIn("Retired", output)
         self.assertNotIn("retired or moved", output)
         self.assertIn("Native", output)
-        for path, data in self.before.items():
-            self.assertEqual((self.old / path).read_bytes(), data, path)
-        for path in ("userfiles/classic/GTA3sf1.b", "userfiles/story/GTA3sf3.b.darkel", "userfiles/demo/GTA3sf5.b",
+        self.assertEqual(self.old.stat().st_ino, identity)
+        self.assertEqual({p for p in self.root.iterdir() if p.is_dir()}, {self.old})
+        for path in ("userfiles/classic/GTA3sf1.b", "userfiles/story/GTA3sf3.b", "userfiles/story/GTA3sf3.b.darkel",
+                     "userfiles/story/dam-dialogue.dat", "userfiles/demo/GTA3sf5.b",
                      "modloader/Loose/Car.txd", "modloader/Loose/mod.xml", "modloader/Loose/settings.ini",
-                     "re3.ini", "cleo/Run.js"):
-            self.assertEqual((self.new / path).read_bytes(), self.before[path])
-        for path in ("modloader/Retired", "modloader/Legacy", "modloader/Native", "cleo/cleo_plugins/old.dll",
-                     "userfiles/story/dxvk-cache"):
-            self.assertFalse((self.new / path).exists(), path)
-        for path, data in self.files.items():
-            if path != "race-n-chase.ini":
-                self.assertEqual((self.new / path).read_bytes(), data)
-        control = (self.new / "race-n-chase.ini").read_text()
+                     "re3.ini", "cleo/Run.js", "modloader/Retired/Old.dff", "modloader/Legacy/mod.xml",
+                     "modloader/Native/Private.asi", "cleo/cleo_plugins/old.dll", "userfiles/story/dxvk-cache/old.bin"):
+            self.assertEqual((self.old / path).read_bytes(), self.before[path], path)
+        control = (self.old / "race-n-chase.ini").read_text()
         self.assertTrue(control.startswith("; New header\n"))
         self.assertIn("[Preset.Rain]\nNight=83\n", control)
         self.assertIn("[OpenBeta.Beta.IncludeMods]\n", control)
@@ -564,6 +629,12 @@ class UpdateEngineTests(unittest.TestCase):
         self.probe("compare", "Missing mod implementation")
 
     def test_unsafe_payload_and_held_release(self):
+        for name in (".player/pending.exe", "userfiles/story/dam-dialogue.dat"):
+            with self.subTest(name=name):
+                self.files = fixture()
+                self.files[name] = b"untrusted"
+                self.pack()
+                self.probe(failure="Unrecognized package folder")
         for name in ("../escape", "/absolute", "modloader/folder/CON.txt", "modloader/file:stream", "modloader/link.",
                      r"modloader\..\escape"):
             with self.subTest(name=name):
@@ -589,17 +660,15 @@ class UpdateEngineTests(unittest.TestCase):
         self.assertFalse((self.root / "escape").exists())
 
     def test_refuse_overwrite_and_interruption(self):
-        self.pack()
+        self.installed_release()
+        before = self.snapshot()
         self.probe("abort", "Injected interruption")
         self.assertFalse(self.new.exists())
         self.probe("swap", "checksum")
+        self.assertEqual(self.snapshot(), before)
         self.pack()
         self.probe("newsave", "list of saved games")
         self.probe("changed", "settings or saves changed")
-        self.new.mkdir()
-        (self.new / "keep.txt").write_text("mine")
-        self.probe("install", "already exists")
-        self.assertEqual((self.new / "keep.txt").read_text(), "mine")
-        self.new = self.old / "nested"
-        self.probe("install", "next to")
-        self.assertFalse(self.new.exists())
+        before["userfiles/story/GTA3sf2.b"] = b"save"
+        before["re3.ini"] += b"modified"
+        self.assertEqual(self.snapshot(), before)
