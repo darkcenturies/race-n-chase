@@ -2,7 +2,7 @@
 import math
 import struct
 
-from . import added_roofs, callahan, hospital_roofs, road_seams, stair_details
+from . import added_roofs, callahan, hospital_roofs, park, park_edges, road_seams, stair_details
 from .recipes import digest
 
 HARWOOD = 'modloader/GTA III Beta/Portland Final/City/files/ind_land054.dff'
@@ -186,7 +186,8 @@ def seawall(name, data, source):
 
 
 OUTPUTS = {
-    COURT: "a06c47a8fe08a738f1dadc35703feb9c3b1be48548493bcefce92eed18f3545f",
+    COURT: "079591cea51f32a905462dd68b507d030d5d7128c66a1174dcd511e9a7a76885",
+    **park_edges.OUTPUTS,
     **added_roofs.OUTPUTS,
     **hospital_roofs.OUTPUTS,
     **stair_details.OUTPUTS,
@@ -207,7 +208,10 @@ OUTPUTS = {
 
 def repair(name, data, source):
     if name == COURT:
-        result = court_bank(data)
+        # A previous in-place update may already have sealed the east bank.
+        result = park.finish(court_bank(data) if digest(data) == COURT_INPUT else data)
+    elif name in park_edges.INPUTS:
+        result = park_edges.repair(name, data, source)
     elif name in added_roofs.INPUTS:
         result = added_roofs.repair(name, data, source)
     elif name in hospital_roofs.INPUTS:

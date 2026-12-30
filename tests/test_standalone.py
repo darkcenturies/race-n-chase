@@ -258,12 +258,14 @@ class StandaloneTests(unittest.TestCase):
         inputs[callahan.STREETS] = callahan.OVERLAY
         inputs.update(portland.SHORE)
         inputs[portland.COURT] = portland.COURT_INPUT
+        inputs.update(portland.park_edges.INPUTS)
+        base.update(additions.LOCK["assets"])
         inputs.update(portland.added_roofs.INPUTS)
         inputs.update(portland.hospital_roofs.INPUTS)
         inputs.update(portland.stair_details.INPUTS)
         inputs.update(road_seams.INPUTS)
         self.assertEqual(inputs.keys(), portland.OUTPUTS.keys())
-        self.assertEqual(len(inputs), 22)
+        self.assertEqual(len(inputs), 27)
         expected = {}
         for path, sha in inputs.items():
             if path != callahan.STREETS:  # Southwest layer is edited by Chinatown first.
@@ -272,6 +274,8 @@ class StandaloneTests(unittest.TestCase):
                 portland.repair(path, b"wrong revision", lambda _: b"")
             src = destination(path, layout())
             folder = "World Appearance/Beta Water" if path in portland.SHORE else "City & Roads"
+            if path == portland.park_edges.CANOPY:
+                folder = "Canopy Shadows"
             self.assertTrue(src.startswith("modloader/" + folder + "/"))
             expected[Path(src)] = portland.OUTPUTS[path]
             ET.SubElement(manifest, "file", path=path, src=src, sha=portland.OUTPUTS[path])
@@ -288,6 +292,24 @@ class StandaloneTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "map file"):
                     build.check_map_files(Path(), manifest, portland.OUTPUTS)
                 row.set("sha", portland.OUTPUTS[path])
+
+    def test_court_markings_stay_inside_the_slab_and_follow_its_slope(self):
+        from mods.open_beta import park
+        for cx, cy, height, left, right in ((-9.605, -1.7035, -1.324020, -16.98, -1.75),
+                                            (14.337, -2.1145, -1.305023, 7.45, 22.66)):
+            vertices, groups = [], [[] for _ in range(9)]
+            park._lines(vertices, groups, cx, cy, height)
+            self.assertEqual(len(groups[park.CONCRETE]), 4)
+            self.assertTrue(groups[park.STRIPE])
+            self.assertFalse(groups[park.CIRCLE])
+            for a, b, c in groups[park.STRIPE]:
+                (x, y, _), (u, v, _), (p, q, _) = [vertices[i][0] for i in (a, b, c)]
+                self.assertGreater((u-x)*(q-y) - (v-y)*(p-x), 0)
+            for i in {i for tri in groups[park.STRIPE] for i in tri}:
+                (x, y, z), (u, _), _ = vertices[i]
+                self.assertTrue(left < x < right and abs(y-cy) < 12)
+                self.assertTrue(.12 < u < .49)
+                self.assertAlmostEqual(z+.003806*x+.008596*y-height, .012)
 
     def test_court_bank_faces_follow_the_grass_edge_in_both_lists(self):
         from mods.open_beta import portland
