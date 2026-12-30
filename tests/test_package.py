@@ -31,9 +31,11 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual((registration.get("name"), registration.get("id")), (label, item["id"]))
         self.assertEqual(expected, set(root.rglob("*.xml")))
         credits = (ROOT / "docs/credits.txt").read_bytes()
-        self.assertIn(b"Alex Moreau (AlexMoreau888)        | Community contributor.", credits)
+        team = credits.split(b"  1xSYS/HAYA", 1)[0]
+        for name in (b"Alex Moreau (AlexMoreau888)", b"FulGer (FulGerNet)"):
+            self.assertIn(b"  " + name.ljust(35) + b"| Team member.", team)
         self.assertEqual(sha256(credits).hexdigest(),
-                         "6ab106d776c2c94c882fcbce5ce7bf2c7ea5288c0e169db029ed86ab19268919")
+                         "caa8b51a40d47140153d46bd177796323363340ccb669a02c3325211791847ad")
 
     def feature_table(self):
         guide = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -85,13 +87,24 @@ class PackageTests(unittest.TestCase):
             self.assertIn(term, details)
 
     def test_player_acknowledgements(self):
-        for path in ("README.md", "mods/open_beta/Read Me.txt"):
-            lines = (ROOT / path).read_text(encoding="utf-8").splitlines()
-            thanks = [line for line in lines if line.startswith("Special thanks")]
-            self.assertEqual(len(thanks), 1, path)
-            self.assertIn("Norbi", thanks[0])
-            self.assertIn("rebeldavid2010", thanks[0])
-            self.assertNotIn("Alex Moreau", thanks[0])
+        for path in ("README.md", "mods/open_beta/Read Me.txt", "THIRD-PARTY-NOTICES.md"):
+            guide = (ROOT / path).read_text(encoding="utf-8").replace("**", "")
+            team = guide.split("Open Beta team\n", 1)[1].strip().split("\n\n", 1)[0]
+            for name in ("Norbi", "Alex Moreau (AlexMoreau888)", "rebeldavid2010", "FulGer (FulGerNet)"):
+                self.assertEqual(team.count(name), 1, path)
+            if path != "THIRD-PARTY-NOTICES.md":
+                thanks = [line for line in guide.splitlines() if line.startswith("Special thanks")]
+                self.assertEqual(len(thanks), 1, path)
+                self.assertIn("GTA3D", thanks[0])
+                self.assertIn("re3", thanks[0])
+
+    def test_story_credits_include_the_team_once(self):
+        overlay = (ROOT / "src/renderer/upstream.patch").read_text(encoding="utf-8")
+        team = overlay.split("+namespace BetaCredits {", 1)[1].split("+} // namespace BetaCredits", 1)[0]
+        for name in ("NORBI", "ALEX MOREAU", "REBELDAVID2010", "FULGER"):
+            self.assertEqual(team.count('"' + name + '"'), 1)
+        self.assertIn("for (const char* name : names) row(name, 1.7f);", team)
+        self.assertIn("(ARRAY_SIZE(names) - 1) * 42", team)
 
     def test_additional_features(self):
         guide = self.feature_table()

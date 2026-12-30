@@ -287,9 +287,19 @@ Attach the full ZIP and verified updater. Include `Manifest SHA-256:` followed b
 
 ## Credits
 
+### Open Beta team
+
+- **techvalkyrie** (project lead)
+- **Norbi** (restoredguy)
+- **Alex Moreau** (AlexMoreau888)
+- **rebeldavid2010** (RomanianDavid)
+- **FulGer** (FulGerNet)
+
+### Community and engine credits
+
 Built on [Hezkore’s re3][hez] and [x87’s GTA Extended][extended], with [Mod Loader][ml] and its [re3 port][loader].
 
-Special thanks to **Norbi (restoredguy)**, **rebeldavid2010**, and the **re3** and [GTA3D][gta3d] teams.
+Special thanks to the **re3** and [GTA3D][gta3d] teams and the mod authors.
 
 [Credits and third-party notices](THIRD-PARTY-NOTICES.md)
 

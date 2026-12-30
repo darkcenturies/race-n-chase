@@ -170,13 +170,20 @@ Keep those files when moving the game so deleted saves stay deleted.
 
 CREDITS AND NOTICES
 ===================
+Open Beta team
+  techvalkyrie (project lead)
+  Norbi (restoredguy)
+  Alex Moreau (AlexMoreau888)
+  rebeldavid2010 (RomanianDavid)
+  FulGer (FulGerNet)
+
 Based on Hezkore's re3 and x87's GTA Extended
 https://github.com/Hezkore/hez-gta-re3
 https://github.com/x87/gta-extended-2025
 https://github.com/aap/librw
 https://github.com/Hezkore/librw
 https://github.com/Cowboy-69/modloader
-Special thanks to Norbi (restoredguy), rebeldavid2010, GTA3D, the re3 team and the mod authors.
+Special thanks to GTA3D, the re3 team and the mod authors.
 https://www.moddb.com/mods/grand-theft-auto-3d/downloads/build-1-back-to-the-streets
 https://github.com/FulGerNet/III-beta/tree/v0.2.0
 See credits.txt for individual credits and license notices.

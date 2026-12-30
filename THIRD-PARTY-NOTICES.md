@@ -15,22 +15,22 @@ See `credits.txt` in your download for that release’s notices. The [full credi
 
 **techvalkyrie** (darkcenturies) leads Race'n'Chase. The project covers engine integration, mod profiles, E3 mission reconstruction, campaign and interface changes, conversions, testing and packaging.
 
-## Open Beta
+## Open Beta team
 
-| Contributor | Work |
+| Team member | Work |
 | --- | --- |
 | Norbi (restoredguy) | Portland, northern Staunton, zones, water, distant scenery and garage placement. |
+| Alex Moreau (AlexMoreau888) | Beta Claude, the blue radar, the Ammu-Nation frontage, E3 research, southwest Staunton streets and culling work. |
 | rebeldavid2010 (rebeldavid, RomanianDavid) | Beta Recreations, early Maria and Luigi, heads and hair, the trailer robber, Claude variants and props. |
+| FulGer (FulGerNet) | Selected and packaged GTA3D pedestrians for [Beta III v0.2.0](https://github.com/FulGerNet/III-beta/releases/tag/v0.2.0). |
 
 ## Community contributions
 
 ### Models and scenery
 
-**Alex Moreau (AlexMoreau888)** contributed Beta Claude, the blue radar, the Ammu-Nation frontage, E3 research, southwest Staunton streets and culling work.
-
 **Mr. Jago and the GTA3D team** created [*Back to the Streets*, Public Build 1 (2019)](https://www.moddb.com/mods/grand-theft-auto-3d/downloads/build-1-back-to-the-streets). Open Beta uses their Portland scenery and pedestrian models. The Hero, Fire_Head, Kalvin, guard3, DimZet, Derrick Keno, Dwaine013, Jinx, Son Of Big Boss and the rest of the team worked on the world, code, textures, pedestrians, vehicles and scripts.
 
-**FulGerNet (FulGer)** selected and packaged GTA3D pedestrians for [Beta III v0.2.0](https://github.com/FulGerNet/III-beta/releases/tag/v0.2.0). See [Beta III’s credits](https://github.com/FulGerNet/III-beta/blob/v0.2.0/CREDITS.md).
+See [Beta III’s credits](https://github.com/FulGerNet/III-beta/blob/v0.2.0/CREDITS.md) for individual contributions to that release.
 
 **GrimRipper** created the 2010 Beta Player Model. The authors and dates of some other character models remain unconfirmed.
 

@@ -4,6 +4,8 @@
 
 This release brings together the changes from 1.0-R2 through 1.0-R9 and 1.1-RC1, plus new fixes for Portland and the Demo shortcut.
 
+Alex Moreau has returned to the Open Beta team, and FulGer has officially joined. Both are listed in the Story ending and the game credits.
+
 ### Liberty City
 
 - Closed the hole beside Portland’s basketball courts in Story and Demo. Fixed the court surfaces, markings and hoops, reconnected the path to the sidewalk, removed a raised strip of grass and leveled the ground around the benches.

@@ -31,9 +31,15 @@
   (rebeldavid / rebeldavid2010)        cutscene faces and hair sources, trailer robber,
                                        prison and late Beta Claude, glasses and briefcase.
 
-  Alex Moreau (AlexMoreau888)        | Community contributor. Beta Claude, blue radar,
+  Alex Moreau (AlexMoreau888)        | Team member. Beta Claude, blue radar,
                                        Ammu-Nation frontage, E3 build notes, southwest
                                        Staunton streets and cull zones.
+
+  FulGer (FulGerNet)                 | Team member. Selected and packaged GTA 3D Peds
+                                       for III Beta v0.2.0. That package also supplied
+                                       the Maria and Luigi pair, alternate Claude,
+                                       8-Ball's face, cutscene audio, police scanner
+                                       and station edits.
 
   1xSYS/HAYA                         | Upstate Liberty contributor.
 
@@ -293,12 +299,6 @@
   Frank Chavez                       | GTA III pedestrian voices.
 
   Frank Vincent                      | GTA III voice of Salvatore Leone.
-
-  FulGerNet (FulGer)                 | III Beta v0.2.0, source of the Maria and Luigi pair,
-                                       alternate Claude and 8-Ball face. The local Beta
-                                       profiles also use the GTA 3D Peds selection, cutscene
-                                       audio, police scanner and station edits from this
-                                       package.
 
   GameReactor                        | E3 floor recordings.
 
