@@ -93,6 +93,19 @@ class PatchTests(unittest.TestCase):
             self.assertIn("Remove-1.0-R9.txt", update.namelist())
             self.assertIn(b"Open Beta 1.1-RC1", update.read("Instructions.txt"))
 
+    def test_final_update_replaces_candidate_label_and_map_without_the_player(self):
+        version = "engine/resources/VERSION.txt"
+        self.files[version] = b"Version: Open Beta 1.1\r\n"
+        release(self.target, self.files)
+        candidate = {**self.files, version: b"Version: Open Beta 1.1-RC1\r\n",
+                     "engine/layout.gz": b"candidate layout", BUILDING: b"previous map"}
+        release(self.previous, candidate)
+        with ZipFile(self.cumulative({"1.1-RC1": self.previous}, "1.1")) as update:
+            self.assertEqual(update.read("Remove-1.1-RC1.txt"), b"")
+            for name in (version, "engine/layout.gz", BUILDING):
+                self.assertEqual(update.read("Files/" + name), self.files[name])
+            self.assertNotIn("Files/re3.exe", update.namelist())
+
     def test_invalid_candidate_labels(self):
         for label in ("1.1-RC", "1.1-RC0", "1.1-RC01", "1.1-RC1000000", "1.1-rc1",
                       "1.1-RC1-R1", "1.1-R1-RC1", "1.1-RC1\n", "1.01-RC1", "1.1-RC\u0661"):

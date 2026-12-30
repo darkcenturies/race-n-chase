@@ -1,5 +1,12 @@
 # Race'n'Chase changelog
 
+## 1.1 — Unreleased
+
+Includes the fixes in 1.1-RC1, plus these changes in Story and Demo.
+
+- Closed the hole beside Portland’s basketball courts and fixed the court surfaces, markings and hoops.
+- Reconnected the park path to the sidewalk, removed a raised strip of grass and fixed uneven ground around the benches.
+
 ## [1.1-RC1](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.1-RC1) — 2026-12-30
 
 - Restored detailed fire escapes up close, including above Eddie’s garage. Distant railings keep their black silhouettes.
