@@ -1,5 +1,6 @@
 #include "ModHost.h"
 #include "Registry.h"
+#include "SevenRoom.h"
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <exception>
@@ -35,6 +36,7 @@ extern "C" __declspec(dllexport) const Re3ModApi* Re3GetModApi(uint32_t version)
 void Re3ModHostStart(){if(owner || stopping)std::terminate();owner=GetCurrentThreadId();hostThread=true;}
 void Re3ModHostEvent(uint32_t event){
     if(!hostThread)std::terminate();
+    SevenRoom::OnEvent(event);
     try{registry.Dispatch(event);}catch(...){std::terminate();}
     if(event==RE3_MOD_HOST_SHUTDOWN)stopping=true;
 }

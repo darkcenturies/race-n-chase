@@ -249,6 +249,8 @@ repo|engine/src/extras/DialogueService.h|src/modloader/services/DialogueService.
 repo|engine/src/extras/MissionFlowHost.cpp|src/modloader/services/MissionFlowHost.cpp
 repo|engine/src/extras/MissionFlowHost.h|src/modloader/services/MissionFlowHost.h
 repo|engine/src/extras/MissionFlowService.h|src/modloader/services/MissionFlowService.h
+repo|engine/src/extras/SevenRoom.cpp|src/gameplay/SevenRoom.cpp
+repo|engine/src/extras/SevenRoom.h|src/gameplay/SevenRoom.h
 repo|engine/src/extras/VehicleMaterials.h|src/engine/shared/VehicleMaterials.h
 repo|engine/src/extras/VehiclePoseLayers.h|src/engine/shared/VehiclePoseLayers.h
 repo|engine/src/extras/VehicleShapeHost.cpp|src/gameplay/VehicleShapeHost.cpp

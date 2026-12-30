@@ -3172,7 +3172,7 @@ index 80147d8..6dbcb29 100644
 +#include <cmath>
 +#include "ParticleDrawOrder.h"
 +#include "FireHost.h"
-+#include "FireHost.h"
++#include "SevenRoom.h"
 +#include "IndustryHost.h"
 +#include "ParticleMotion.hpp"
  #include "common.h"
@@ -3695,10 +3695,11 @@ index 80147d8..6dbcb29 100644
  }
  
  void CParticle::Render()
-@@ -1505,18 +1619,47 @@ void CParticle::Render()
+@@ -1505,18 +1619,48 @@ void CParticle::Render()
  	RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void *)rwBLENDINVSRCALPHA);
  	
  	CSprite::InitSpriteBuffer2D();
++	SevenRoom::DrawHaze();
 +	const bool smokeClouds = Re3PixelDrawClouds();
 +	if (!smokeClouds) Re3PixelDrawGas();
  	
