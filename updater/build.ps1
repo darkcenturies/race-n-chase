@@ -11,7 +11,8 @@ if (Test-Path -LiteralPath $exe) { throw 'Choose an output folder without an exi
     /reference:System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.Xml.dll,System.Xml.Linq.dll `
     /reference:System.IO.Compression.dll,System.IO.Compression.FileSystem.dll,System.Web.Extensions.dll `
     (Join-Path $PSScriptRoot 'UpdateEngine.cs') (Join-Path $PSScriptRoot 'GitHubReleases.cs') `
-    (Join-Path $PSScriptRoot 'Preferences.cs') (Join-Path $PSScriptRoot 'DevelopmentBuild.cs') `
+    (Join-Path $PSScriptRoot 'ReleaseRanges.cs') (Join-Path $PSScriptRoot 'ReleaseIndex.cs') `
+    (Join-Path $PSScriptRoot 'ChangedFiles.cs') (Join-Path $PSScriptRoot 'Preferences.cs') (Join-Path $PSScriptRoot 'DevelopmentBuild.cs') `
     (Join-Path $PSScriptRoot 'SelfUpdate.cs') (Join-Path $PSScriptRoot 'Program.cs')
 if ($LASTEXITCODE -ne 0) { throw 'The Windows updater did not compile.' }
 Get-FileHash -LiteralPath $exe -Algorithm SHA256

@@ -2,7 +2,7 @@
 import math
 import struct
 
-from . import callahan, road_seams
+from . import added_roofs, callahan, hospital_roofs, road_seams, stair_details
 from .recipes import digest
 
 HARWOOD = 'modloader/GTA III Beta/Portland Final/City/files/ind_land054.dff'
@@ -134,6 +134,9 @@ def seawall(name, data, source):
 
 
 OUTPUTS = {
+    **added_roofs.OUTPUTS,
+    **hospital_roofs.OUTPUTS,
+    **stair_details.OUTPUTS,
     road_seams.CAMPUS_OVERLAY: "04ffd67b6a765466d11a129d7c33d6412664971d689b1faa6b20dffdf961bf94",
     road_seams.ROAD: "c10fad55c978a0b98e3c513711d4bcf9ba981dc7119029aa15fec446894e07ee",
     road_seams.INDROADS_OVERLAY: "a9ec78603e16be4173fd5be140315b06ce937472aa959da29bb08555972b1821",
@@ -150,7 +153,13 @@ OUTPUTS = {
 
 
 def repair(name, data, source):
-    if name == HARWOOD:
+    if name in added_roofs.INPUTS:
+        result = added_roofs.repair(name, data, source)
+    elif name in hospital_roofs.INPUTS:
+        result = hospital_roofs.repair(name, data, source)
+    elif name in stair_details.INPUTS:
+        result = stair_details.repair(name, data, source)
+    elif name == HARWOOD:
         result = verge(data, source("models/gta3.img"))
     elif name in COLLISION:
         result = close_pavement(name, data)

@@ -112,11 +112,20 @@ Your usual list and all custom presets share save slots. If you change
 missions or the map, start a new game in an empty slot. Load older saves
 with the mods you used to create them. Story and Demo have separate saves.
 
+BETA PAGER
+----------
+With Beta Pager enabled, the original GTA 1 PC pager and font can be read
+from your own installation. Set GTA1_DATA to the full path of the gtadata
+folder containing style001.g24 and pager2.fon. Restart Open Beta.
+Without compatible files, the usual Beta pager still works.
+
 CLEO Redux 1.6.0 for re3 x64
 ----------------------------
 CLEO Redux uses re3.pdb to locate functions in this build of the engine.
 Keep cleo_redux64.asi, bass64.dll, re3.pdb and cleo beside re3.exe.
-Put trusted .js or .ts scripts in cleo. This build cannot run .cs scripts.
+Put trusted .js or .ts scripts in cleo. Launch using re3.exe or the supplied
+shortcuts. CLEO 5 for San Andreas and compiled .cs scripts are incompatible
+with this 64-bit re3 player.
 https://github.com/cleolibrary/CLEO-Redux/releases/tag/1.6.0
 Command definitions from Sanny Builder Library, adapted for re3
 https://github.com/sannybuilder/library/tree/871aaf55ce3fe2cdaa8ed25029270bdefe5186e4
@@ -126,8 +135,10 @@ UPDATING RACE'N'CHASE
 Download the Windows updater from the latest release.
 https://github.com/darkcenturies/race-n-chase/releases/latest
 
-This release replaces the game executable. The updater downloads the
-full package and updates your verified installation in place.
+The updater checks your installation and shows the download size.
+It updates the existing folder and keeps saves, settings and custom mods.
+With partial downloads available, it requests only new or changed files,
+including the matching symbols when the game executable changes.
 
 Manual installation
 -------------------

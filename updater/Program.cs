@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Race’n’Chase Updater")]
-[assembly: AssemblyVersion("1.0.4.6")]
+[assembly: AssemblyVersion("1.0.5.0")]
 [assembly: AssemblyProduct("Race’n’Chase")]
 
 namespace RaceNChase.Updater
@@ -24,6 +24,7 @@ namespace RaceNChase.Updater
         readonly ProgressBar progressBar;
         ActionKind action;
         Release release;
+        ChangedFiles changes;
         DevelopmentBuild development;
         Plan plan;
         string download, chosen, destination, emptySelection;
@@ -317,6 +318,7 @@ namespace RaceNChase.Updater
             plan = null;
             development = null;
             release = null;
+            changes = null;
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
@@ -370,9 +372,7 @@ namespace RaceNChase.Updater
                 if (closeAfter) return;
                 Status("Checking for updates…", "", ActionKind.None, "");
             }
-            const string prefix = "open-beta-win64-";
-            string version = release.Tag.StartsWith(prefix, StringComparison.Ordinal)
-                ? release.Tag.Substring(prefix.Length) : release.Tag;
+            string version = ReleaseVersion();
             if (emptySelection != null)
             {
                 if (!prefs.CanInstallFresh || !UpdateEngine.EmptyFolder(emptySelection))
@@ -422,14 +422,30 @@ namespace RaceNChase.Updater
                     ActionKind.Pick, "Choose folder");
                 return;
             }
-            long bytes = release.DownloadSize;
-            string size = bytes < 1048576 ? String.Format("{0:N0} KB", Math.Max(1, bytes / 1024.0)) :
-                String.Format("{0:N1} MB", bytes / 1048576.0);
-            string label = release.Route.Length == 1 ? "Patch " + release.Route[0].Versions :
-                release.Route.Length > 1 ? release.Route.Length + " patches" : "Full package";
+            Report("Checking which files changed...", 75);
+            changes = await Task.Run(() => ChangedFiles.Plan(release, prefs.Folder));
+            ShowUpdate(false);
+        }
+
+        string ReleaseVersion()
+        {
+            const string prefix = "open-beta-win64-";
+            return release.Tag.StartsWith(prefix, StringComparison.Ordinal)
+                ? release.Tag.Substring(prefix.Length) : release.Tag;
+        }
+
+        void ShowUpdate(bool retry)
+        {
+            long bytes = changes == null ? release.DownloadSize : changes.Bytes;
+            string size = bytes < 1000000 ? String.Format("{0:N0} KB", Math.Max(1, bytes / 1000.0)) :
+                String.Format("{0:N1} MB", bytes / 1000000.0);
+            string label = changes != null ? (changes.Count == 0 ? "Inventory update" :
+                changes.Count == 1 ? "1 file to download" : changes.Count + " files to download") :
+                release.Route.Length == 1 ? "Patch " + release.Route[0].Versions :
+                release.Route.Length > 1 ? release.Route.Length + " patches" : "Update download";
             string notes = (development == null ? "Updates your existing game folder." :
                 "Replaces development build " + development.Commit.Substring(0, 7) + " in place.") + "\r\n" + prefs.Folder;
-            Status("Open Beta " + version + " is available.", label + "   ·   " + size +
+            Status(retry ? "Partial download unavailable" : "Open Beta " + ReleaseVersion() + " is available.", label + (bytes == 0 ? "" : "   ·   " + size) +
                 "\r\n" + notes, ActionKind.Update, "Update");
         }
 
@@ -464,6 +480,21 @@ namespace RaceNChase.Updater
                 Report(text, value / 2);
             };
             if (fresh) await Task.Run(() => GitHubReleases.Download(release, temp, progress));
+            else if (changes != null)
+            {
+                try { await Task.Run(() => changes.Prepare(destination, temp, progress)); }
+                catch (RangeUnavailableException)
+                {
+                    // Range support can disappear after discovery. Never silently
+                    // switch to a larger transfer or retry a failed integrity check.
+                    canCancel = false;
+                    Cleanup();
+                    changes = null;
+                    if (cancelled || closeAfter) throw new OperationCanceledException();
+                    ShowUpdate(true);
+                    return;
+                }
+            }
             else await Task.Run(() => GitHubReleases.Prepare(release, destination, temp, progress));
             if (cancelled) throw new OperationCanceledException();
             if (fresh)
@@ -477,11 +508,12 @@ namespace RaceNChase.Updater
                 Complete("Installation complete");
                 return;
             }
-            plan = await Task.Run(() => UpdateEngine.Inspect(prefs.Folder, Path.Combine(temp, release.Zip),
-                (text, value) => {
-                    if (cancelled) throw new OperationCanceledException();
-                    Report(text, 50 + value / 5);
-                }));
+            Action<string,int> verify = (text, value) => {
+                if (cancelled) throw new OperationCanceledException();
+                Report(text, 50 + value / 5);
+            };
+            plan = await Task.Run(() => changes != null ? changes.Inspect(destination, temp, verify) :
+                UpdateEngine.Inspect(destination, Path.Combine(temp, release.Zip), verify));
             canCancel = false;
             if (cancelled || closeAfter) throw new OperationCanceledException();
             if (plan.Warnings.Length != 0)

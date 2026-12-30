@@ -15,7 +15,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 from .source import binaries, inputs
 from .plugins import PAYLOADS
-from . import additions, chinatown, portland, road_seams
+from . import additions, chinatown, garage, portland, road_seams, taxi
 from . import bedford as avenue
 from tools.open_beta.build import check_player_hold, scan_defender, verify_re3_release, write_profile_shortcuts
 from tools.open_beta.verify import HERE, HOST, PRESET, digest, require
@@ -180,6 +180,21 @@ def check_map_files(root, manifest, files):
                 "Missing or mismatched map file " + path)
 
 
+def check_models(root, manifest, recipes):
+    check_map_files(root, manifest, {taxi.MODEL: taxi.OUTPUT})
+    routes = layout()
+    for path in garage.INPUTS:
+        require(not (root / destination(path, routes)).exists() and
+                not any(f.get("path") == path for f in manifest.findall("file")),
+                "Obsolete fire escape replacement " + path)
+    for name, (start, size, expected) in garage.ORIGINALS.items():
+        rows = [r for r in recipes.findall("file") if r.get("path") == garage.VARIANT + name]
+        require(len(rows) == 1 and rows[0].get("sha") == expected and rows[0].get("size") == str(size)
+                and rows[0].get("install") is None and len(rows[0]) == 1 and rows[0][0].tag == "copy" and rows[0][0].attrib == {
+                    "source": garage.IMAGE, "start": str(start), "size": str(size)},
+                "Missing or mismatched fire escape " + name)
+
+
 def mansion(collection, archive):
     """Replace the two reviewed Portland inputs before encoding the pack.
 
@@ -230,6 +245,7 @@ def stage(archive, base, root, work, compiled, player, extra, *, qa=False, repla
     extra = {**extra, MENU_LOGO: (SOURCE / "race-n-chase.png").read_bytes(),
              road_seams.OVERLAY: road_seams.generic_roads(recipes.source(road_seams.SECTOR))}
     require(not set(extra).intersection(archive.namelist()), "Overlapping mod inputs")
+    require(garage.INPUTS.keys() | {taxi.MODEL} <= set(archive.namelist()), "Missing Beta model inputs")
     for name in sorted([*archive.namelist(), *extra], key=lambda n: not n.startswith("runtime/")):
         if name.endswith("/"):
             if name.startswith("modloader/"):
@@ -253,6 +269,10 @@ def stage(archive, base, root, work, compiled, player, extra, *, qa=False, repla
             require(data == archive.read(name), "Changed base registration " + name)
         else:
             data = archive.read(name)
+        if garage.omit(name, data):
+            continue
+        if name == taxi.MODEL:
+            data = taxi.repair(data)
         if name in avenue.INPUTS:
             data = avenue.repair(name, data)
         if not name.endswith((".exe", ".dll", ".asi", ".ini", ".xml")) and recipes.encode(name, name, data):
@@ -281,6 +301,7 @@ def stage(archive, base, root, work, compiled, player, extra, *, qa=False, repla
     chinatown.restore(root, manifest)
     portland.restore(root, manifest, recipes.source)
     chinatown.add_classic_recipes(recipes.xml, recipes.source)
+    garage.add_classic_recipes(recipes.xml, recipes.source)
     require(road_seams.WALL not in archive.namelist() and road_seams.WALL not in extra, "Duplicate seawall")
     road_seams.add_seawall(recipes, destination(road_seams.WALL, routes), save)
     recipes.write(work, save)
@@ -346,6 +367,7 @@ def verify_tree(root, player):
     require((root / destination(MENU_LOGO, {})).read_bytes() == (SOURCE / "race-n-chase.png").read_bytes(),
             "Wrong Race & Chase logo")
     check_bedford(root, manifest)
+    check_models(root, manifest, recipes)
     check_map_files(root, manifest, portland.OUTPUTS | {road_seams.OVERLAY: road_seams.OUTPUT})
     wall = [r for r in recipes.findall("file") if r.get("path") == road_seams.WALL]
     require(len(wall) == 1 and wall[0].get("sha") == road_seams.WALL_SHA and

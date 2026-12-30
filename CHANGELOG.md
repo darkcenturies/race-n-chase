@@ -5,6 +5,11 @@ Following the [SA-MP revision convention](https://github.com/Struptos/sa-mp-arch
 
 ## Unreleased
 
+- Restored the open railings and steps on fire escapes, including the one above Eddie's garage. Fixed solid black stairs at a distance and restored the pump house stair texture.
+- Fixed roof textures and lighting on the Beta apartments in Saint Mark's and Hepburn Heights and on the Portland hospital.
+- Fixed the sharp fold in the damaged taxi trunk. The dent now leaves the plate and tail lights in place.
+- Beta Pager can read the original pager and font from your GTA 1 PC installation.
+- The Windows updater checks which files changed and shows the download size before updating your existing folder.
 - The new choice at the dam in Story is planned for a later update.
 
 ## [1.0-R9](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.0-R9) — 2026-12-30
@@ -14,7 +19,7 @@ Following the [SA-MP revision convention](https://github.com/Struptos/sa-mp-arch
 - Story, Demo and Classic now group Graphics Setup, Gameplay, Menus and Cutscenes, Advanced Controls and Mod Loader under **Options → Extras**. Screen resolution, VSync and the frame limit are back in **Display Setup**.
 - Fixed missing Classic settings labels and inconsistent capitalization in the keyboard and gamepad action lists.
 - Story and Demo now show the E3 GTA III logo during play. It fades out for pager and help messages and returns when they clear.
-- Windows updater 1.0.4.6 downloads the full R9 package and updates verified installations in place.
+- Windows updater 1.0.4.6 downloads 450 MB for R9 and updates your existing folder. Saves, settings and custom mods stay in place.
 
 ## [1.0-R8](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.0-R8) — 2026-12-29
 

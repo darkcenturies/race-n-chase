@@ -619,6 +619,9 @@ namespace GtaCollection
             if (Hash(redux) != "8a43adb99c0da24c25003c0998798fee6756631fcb4e9a1118eb19eac47c64bb" ||
                 Hash(BetaAssets.CheckedPath(Root, "re3.pdb")) != symbols)
                 throw new InvalidDataException("CLEO Redux needs the matching x64 runtime and re3.pdb.");
+            // Empty directories are absent from ZIP releases. The original text
+            // loader scans this path even before the first script is installed.
+            Directory.CreateDirectory(BetaAssets.CheckedPath(Root, "cleo/cleo_text"));
             return redux;
         }
 

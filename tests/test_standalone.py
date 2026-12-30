@@ -241,9 +241,12 @@ class StandaloneTests(unittest.TestCase):
         inputs.update({name: row[3] for name, row in callahan.WALL.items()})
         inputs[callahan.STREETS] = callahan.OVERLAY
         inputs.update(portland.SHORE)
+        inputs.update(portland.added_roofs.INPUTS)
+        inputs.update(portland.hospital_roofs.INPUTS)
+        inputs.update(portland.stair_details.INPUTS)
         inputs.update(road_seams.INPUTS)
         self.assertEqual(inputs.keys(), portland.OUTPUTS.keys())
-        self.assertEqual(len(inputs), 12)
+        self.assertEqual(len(inputs), 21)
         expected = {}
         for path, sha in inputs.items():
             if path != callahan.STREETS:  # Southwest layer is edited by Chinatown first.

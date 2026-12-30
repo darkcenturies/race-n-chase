@@ -34,7 +34,13 @@ GitHub’s **Source code** downloads are for developers. Players only need one o
 
 The updater checks your files before making changes. If it cannot verify your installation, it stops. If you have no game installed, you can select an empty folder and click **Install**.
 
-**Development build** means your installed files match a recorded local build. The updater keeps that build when a public download is older or cannot be verified as a replacement. A full ZIP can still update an eligible installation in place.
+**Development build** means your installed files match a recorded local build. The updater only replaces a development build when the release explicitly supports it.
+
+### Mods and scripts
+
+**In the next build**, Beta Pager can read the original pager, indicator and lettering from your GTA 1 PC files. Set `GTA1_DATA` to the absolute path of your `gtadata` folder, containing `style001.g24` and `pager2.fon`. The usual Beta artwork remains available when the files or characters are unsupported.
+
+Open Beta uses [CLEO Redux for re3 x64](https://re.cleo.li/docs/en/installation.html). Use trusted re3-compatible JavaScript or TypeScript scripts in `cleo`, and launch with the supplied shortcuts or `re3.exe`. [CLEO 5](https://github.com/cleolibrary/CLEO5) targets San Andreas. Its compiled `.cs` scripts and Win32 plugins cannot run in this player.
 
 ### Display and Extras
 
@@ -256,7 +262,9 @@ Keep game data, private inputs, saves and builds out of Git. Check licenses, ups
 
 Set the release in the heading of the [player guide](mods/open_beta/Read%20Me.txt) before packaging. The builder uses it for the menu and the mounted version file. Check Options and its submenus against the release tag after extracting or updating.
 
-Use the full Windows ZIP for an engine change. For a pack update that keeps the same `re3.exe`, generate one cumulative ZIP from the verified full releases. Include every supported starting version.
+Always upload the verified Windows ZIP. Updater 1.0.5.0 reads its directory and checks the embedded inventory against the published hash. It requests new and changed files by byte range, including changes to the executable and symbols. Use the existing packager's single-volume ZIP format. Test an in-place upgrade against that exact file. If the server cannot serve ranges, the updater shows the size of the available patch or Windows ZIP before proceeding.
+
+For an optional manual patch that keeps the same `re3.exe`, generate one cumulative ZIP from verified releases. Include every supported starting version.
 
 ```powershell
 python -B -m mods.open_beta.patch R4.zip output --to-version 1.0-R4 `
@@ -265,7 +273,7 @@ python -B -m mods.open_beta.patch R4.zip output --to-version 1.0-R4 `
 
 Use the two download headings at the top of this README for release notes. Link the full ZIP and updater to the published tag. Put the manual patch and eligible versions in a collapsed section. Keep changes short and link the changelog for details.
 
-Attach the full ZIP and verified updater. Include `Manifest SHA-256:` followed by the hash of the ZIP’s `engine/manifest.json` in the release description. If a cumulative ZIP is available, attach it and include its generated update lines. Include `Updater version: 1.0.4.6` on its own line, using the exact assembly version of the uploaded updater. Increase that version whenever the updater changes. Keep the verified manifest hash for each shipped version in `ReleaseInventories` so it can still be recognized if the release is withdrawn.
+Attach the full ZIP and verified updater. Include `Manifest SHA-256:` followed by the hash of the ZIP’s `engine/manifest.json` in the release description. If a cumulative ZIP is available, attach it and include its generated update lines. Include `Updater version: 1.0.5.0` on its own line, using the exact assembly version of the uploaded updater. Increase that version whenever the updater changes. Keep the verified manifest hash for each shipped version in `ReleaseInventories` so it can still be recognized if the release is withdrawn.
 
 </details>
 

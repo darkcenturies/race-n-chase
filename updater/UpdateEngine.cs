@@ -24,6 +24,8 @@ namespace RaceNChase.Updater
         public int FileCount { get; internal set; }
         public long RequiredBytes { get; internal set; }
         internal string Source, Zip, LayoutHash, InventoryHash, RetiredTuning;
+        internal string Basis, Target;
+        internal HashSet<string> Reused;
         internal Dictionary<string,string> Personal;
         internal HashSet<string> UserFiles;
         internal Plan() {}
@@ -78,7 +80,7 @@ namespace RaceNChase.Updater
             return path;
         }
 
-        static string Hash(Stream stream)
+        internal static string Hash(Stream stream)
         {
             using (var h = SHA256.Create())
                 return BitConverter.ToString(h.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
@@ -130,6 +132,11 @@ namespace RaceNChase.Updater
             return true;
         }
 
+        internal static void CheckArchive(string digest)
+        {
+            Check(!Holds().Contains(digest), "A release is on security hold. Do not install this release.");
+        }
+
         static HashSet<string> Holds()
         {
             var held = new HashSet<string>(Names) { Held };
@@ -175,7 +182,12 @@ namespace RaceNChase.Updater
         // members individually to detect duplicate names before a parser folds them.
         internal static Dictionary<string,string> Manifest(string path)
         {
-            string body = ReadText(path, 16 * 1024 * 1024).Trim();
+            return ParseManifest(ReadText(path, 16 * 1024 * 1024));
+        }
+
+        internal static Dictionary<string,string> ParseManifest(string body)
+        {
+            body = body.Trim();
             var items = new Dictionary<string,string>(Names);
             var pair = new Regex("\\G\\s*(\"(?:[^\"\\\\\\x00-\\x1f]|\\\\.)*\")\\s*:\\s*\"([a-fA-F0-9]{64})\"\\s*([,}])");
             var decoder = new JavaScriptSerializer();
@@ -418,7 +430,8 @@ namespace RaceNChase.Updater
                 source.Position = 0;
                 using (var archive = new ZipArchive(source, ZipArchiveMode.Read))
                 {
-                    Check(archive.Entries.Count == files.Count && files.Count <= 50000, "ZIP and manifest file counts differ.");
+                    Check(files.Count <= 50000 && (plan.Basis != null || archive.Entries.Count == files.Count),
+                        "ZIP and manifest file counts differ.");
                     var found = new Dictionary<string,ZipArchiveEntry>(Names);
                     long bytes = 0, stagedBytes = 0;
                     foreach (var e in archive.Entries)
@@ -441,6 +454,26 @@ namespace RaceNChase.Updater
                         if (NeedsStaging(key, files[key], previous)) stagedBytes += e.Length;
                         found.Add(key, e);
                     }
+                    if (plan.Basis != null)
+                    {
+                        // Only the online changed-file route can omit entries. Bind both
+                        // inventories again at install, including files untouched by this update.
+                        Check(found.ContainsKey(Inventory) && found.ContainsKey(Layout) && found.ContainsKey(Recipes) &&
+                            Names.Equals(files[Inventory], plan.Target), "Missing or unexpected target inventory.");
+                        var old = InventoryFiles(plan.Source, plan.Basis);
+                        var reuse = new HashSet<string>(files.Keys.Except(found.Keys, Names), Names);
+                        foreach (var key in reuse)
+                        {
+                            string expected;
+                            Check(old.TryGetValue(key, out expected) && expected == files[key],
+                                "Missing changed file: " + key);
+                            string local = Local(Path.Combine(plan.Source, key));
+                            Check(File.Exists(local) && (Names.Equals(key, Control) || Names.Equals(key, Dynamics) ||
+                                key.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || Digest(local) == expected),
+                                "Local file changed: " + key);
+                        }
+                        plan.Reused = reuse;
+                    }
                     if (stage != null)
                         Check(new DriveInfo(stage.Substring(0, 3)).AvailableFreeSpace > stagedBytes + 67108864,
                             "There is not enough free space to prepare the installation.");
@@ -451,7 +484,7 @@ namespace RaceNChase.Updater
                         string hash = files[pair.Key];
                         Transfer(pair.Value, hash, NeedsStaging(pair.Key, hash, previous) ? stage : null);
                         done++;
-                        int percent = 9 + 60 * done / files.Count;
+                        int percent = 9 + 60 * done / found.Count;
                         if (percent == last) continue;
                         last = percent;
                         progress(stage == null ? "Verifying the engine and mod pack" : "Preparing the engine and mod pack", percent);
@@ -588,7 +621,14 @@ namespace RaceNChase.Updater
         {
             progress = progress ?? delegate {};
             progress("Checking your existing installation", 0);
-            var plan = new Plan { Source = Local(installed), Zip = Local(zip) };
+            return InspectChanges(installed, zip, progress, null, null);
+        }
+
+        internal static Plan InspectChanges(string installed, string zip, Action<string,int> progress,
+                                            string basis, string target)
+        {
+            progress = progress ?? delegate {};
+            var plan = new Plan { Source = Local(installed), Zip = Local(zip), Basis = basis, Target = target };
             Idle(plan.Source);
             string oldMap = InstalledLayout(plan.Source);
             plan.LayoutHash = Digest(oldMap);
@@ -696,7 +736,7 @@ exit 0";
 
         // Only a release digest obtained independently of the local folder may
         // authorize replacement or retirement of files from a previous build.
-        static Dictionary<string,string> InventoryFiles(string root, string digest)
+        internal static Dictionary<string,string> InventoryFiles(string root, string digest)
         {
             string path = Path.Combine(root, Inventory);
             Check(Names.Equals(Digest(path), digest), "The installed release inventory changed.");
@@ -778,6 +818,7 @@ exit 0";
             if (plan == null) throw new ArgumentNullException("plan");
             progress = progress ?? delegate {};
             string root = Local(plan.Source);
+            Check(plan.Basis == null || plan.Basis == expectedBaseHash, "Wrong update base.");
             var previous = InventoryFiles(root, expectedBaseHash);
             string parent = Path.GetDirectoryName(root);
             string id = Guid.NewGuid().ToString("N");
@@ -920,7 +961,8 @@ exit 0";
                     expected.ContainsKey(x.Key) && expected[x.Key] == x.Value),
                     "The embedded inventory differs from the release manifest.");
             }
-            return expected.Where(f => NeedsStaging(f.Key, f.Value, previous))
+            return expected.Where(f => (plan.Reused == null || !plan.Reused.Contains(f.Key)) &&
+                NeedsStaging(f.Key, f.Value, previous))
                 .ToDictionary(f => f.Key, f => f.Value, Names);
         }
 
@@ -1024,7 +1066,7 @@ exit 0";
             // Personal files stay in place. Only merge changed defaults and
             // prepare an explicit relocation of retired vehicle settings.
             progress("Checking saves and preferences", 73);
-            if (plan.Personal.ContainsKey(Control) && previous[Control] != expected[Control])
+            if (plan.Personal.ContainsKey(Control) && expected.ContainsKey(Control) && previous[Control] != expected[Control])
             {
                 string dest = ManagedPath(stage, Control);
                 string text = Settings(Local(Path.Combine(plan.Source, Control)), dest);
