@@ -1,4 +1,5 @@
-"""Use local roof finishes on the Beta St Mark's rows and Hepburn flats."""
+"""Match the St Mark's roofs and the Hepburn flats to nearby buildings."""
+import math
 import struct
 
 from .callahan import CITY, chunks, get
@@ -124,4 +125,97 @@ def repair(name, data, source):
     result = _finish(name, data)
     if digest(result) != OUTPUTS[name]:
         raise ValueError("Unexpected Beta roof output " + name)
+    return result
+
+
+# Five Hepburn wings share one mesh and a single distant model with the
+# central stairwell. A previous release already fixed the wings' roof.
+CENTER = CITY + "towercenter.dff"
+DISTANT = CITY + "lodercenter.dff"
+TOWER_INPUTS = {
+    FLAT: INPUTS[FLAT],
+    CENTER: "f512afc57c33cef21a553d1b9cba7b44b3e389ad701ec1a970badf5757ec59da",
+    DISTANT: "5ba6923b10c16800d0e312c6f591eef8ade0fcc53e7455e597a5a75d05a70ae1",
+}
+TOWER_OUTPUTS = {
+    FLAT: "f24ce7528a1ec42c7102b285d006e1cac637cbd9265d5bbb160e2928e66d7bba",
+    CENTER: "b326e7233014403215b64326fac406d5e371ed4603a92a3783ff4d76b849bc53",
+    DISTANT: "f2e792e6dbe90220500d9af8316dc5d81e84c735d39e011db264ef8db288c687",
+}
+# Classic PC towerflat, towercenter and LODercenter. Only lighting and
+# upper-window UVs are sampled. The five placements and mesh stay intact.
+_TOWERS = {
+    FLAT: (170215424, 23627, "5f98b557786c877d516b71b31ebbd136f879262635561f20cab0f292383e760c"),
+    CENTER: (149352448, 10498, "d71e8ea4e54917a8cb316500841de8e8d8c1050f08a49c93302b5415fe31d138"),
+    DISTANT: (148232192, 5810, "ea495250e645e139484cfb1973a9520a23b832d00ec3af69ae6eac9655c85cde"),
+}
+
+
+def _tower_vertices(geom):
+    _, nt, nv, _ = struct.unpack_from("<4I", geom)
+    uv, faces = 28 + 4 * nv, 28 + 12 * nv
+    points = faces + 8 * nt + 24
+    by_material = {}
+    for b, a, slot, c in struct.iter_unpack("<4H", geom[faces:points-24]):
+        by_material.setdefault(slot, set()).update((a, b, c))
+    for slot, ids in by_material.items():
+        for i in sorted(ids):
+            yield slot, i, struct.unpack_from("<3f", geom, points + 12*i), uv + 8*i
+
+
+def _tower_finish(name, data, reference):
+    clump = get(data, 16)
+    gl = get(clump, 26)
+    geo = get(gl, 15)
+    geom = bytearray(get(geo, 1))
+    other = get(reference, 16, 26, 15, 1)
+    samples = {}
+    for slot, i, point, uv in _tower_vertices(other):
+        samples.setdefault(slot, []).append((point, struct.unpack_from("<2f", other, uv), i, uv))
+
+    for slot, i, point, uv in _tower_vertices(geom):
+        # Keep the new roof and the recessed entrance below the central core.
+        if (name == FLAT and slot == 6) or (name == CENTER and slot >= 2):
+            continue
+        windows = name == FLAT and slot == 4
+        coord = struct.unpack_from("<2f", geom, uv)
+        # Match split corners on the same side of each UV seam. The five-wing
+        # model shifts some window vertices by up to 6.4 cm.
+        tolerance = .43 if windows else .001
+        matches = ((math.dist(point, p), j, src) for p, st, j, src in samples[slot]
+                   if math.dist(coord, st) < tolerance)
+        distance, j, src = min(matches, default=(math.inf, None, None))
+        if distance >= .065:
+            raise ValueError("Unexpected Hepburn tower seam")
+        geom[28+4*i:31+4*i] = other[28+4*j:31+4*j]
+        if windows:
+            geom[uv:uv+8] = other[src:src+8]
+
+    mats = get(geo, 8)
+    if name == FLAT:
+        # The same pjects dictionary contains both finishes. Keep the sampler,
+        # mask, lower windows, concrete trim and all other models unchanged.
+        for old, new in ((b"indmidbrownbrick64", b"b26fdc0d5a31740"),
+                         (b"indmidbrwnten128", b"b260433a3e6700d")):
+            key = old.ljust(20, b"\0")
+            if mats.count(key) != 1:
+                raise ValueError("Unexpected Hepburn tower material")
+            mats = mats.replace(key, new.ljust(20, b"\0"))
+    updated = _replace(geo, {1: geom, 8: mats})
+    return _replace(data, {16: _replace(clump, {26: _replace(gl, {15: updated})})})
+
+
+def tower(name, data, source):
+    if name == FLAT and digest(data) == INPUTS[FLAT]:
+        data = repair(name, data, source)
+    expected = OUTPUTS[FLAT] if name == FLAT else TOWER_INPUTS.get(name)
+    if digest(data) != expected:
+        raise ValueError("Unexpected Hepburn tower input " + name)
+    start, size, sha = _TOWERS[name]
+    reference = source("models/gta3.img")[start:start+size]
+    if digest(reference) != sha:
+        raise ValueError("Unexpected Classic tower reference " + name)
+    result = _tower_finish(name, data, reference)
+    if digest(result) != TOWER_OUTPUTS[name]:
+        raise ValueError("Unexpected Hepburn tower output " + name)
     return result

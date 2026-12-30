@@ -190,6 +190,7 @@ OUTPUTS = {
     park_edges.PARK: park_edges.OUTPUTS[park_edges.PARK],
     **park_path.OUTPUTS,
     **added_roofs.OUTPUTS,
+    **added_roofs.TOWER_OUTPUTS,
     **hospital_roofs.OUTPUTS,
     **stair_details.OUTPUTS,
     road_seams.CAMPUS_OVERLAY: "04ffd67b6a765466d11a129d7c33d6412664971d689b1faa6b20dffdf961bf94",
@@ -220,6 +221,8 @@ def repair(name, data, source):
         result = park_path.repair(name, data, source)
     elif name == park_edges.PARK:
         result = park_edges.repair(name, data, source)
+    elif name in added_roofs.TOWER_INPUTS:
+        result = added_roofs.tower(name, data, source)
     elif name in added_roofs.INPUTS:
         result = added_roofs.repair(name, data, source)
     elif name in hospital_roofs.INPUTS:

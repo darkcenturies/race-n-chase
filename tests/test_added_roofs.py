@@ -70,3 +70,49 @@ class AddedRoofTests(unittest.TestCase):
         with patch.dict(roofs.ROOF_FACES, {roofs.ROW1: 1}):
             with self.assertRaisesRegex(ValueError, "vertices"):
                 roofs._finish(roofs.ROW1, building(shared=True))
+
+
+def tower(donor=False, shift=.064):
+    # Split the upper windows at a texture seam. Reverse sample order to
+    # ensure the matcher uses position and UVs, not coincidental vertex IDs.
+    points = [(0, 0, 0), (1, 0, 0), (0, 0, 1)]
+    slots = [0, 4, 4, 6]
+    samples = [(i, st, light, p) for i, (st, light) in
+               enumerate(((0., 13), (.1, 57), (1., 83), (0., 102))) for p in points]
+    if donor:
+        samples.reverse()
+    data = struct.pack("<4I", 0x1002c, 4, 12, 1) + bytes(12)
+    data += b"".join(bytes((light, light, light, 255) if donor else (92, 82, 37, 127))
+                     for _, _, light, _ in samples)
+    data += b"".join(struct.pack("<2f", st + (.4 if donor and i == 1 else 0.), 0.)
+                     for i, st, _, _ in samples)
+    for j in range(0, 12, 3):
+        data += struct.pack("<4H", j+1, j, slots[samples[j][0]], j+2)
+    data += bytes(24) + b"".join(struct.pack("<3f", x + (shift if donor else 0.), y, z)
+                                for _, _, _, (x, y, z) in samples)
+    mats = chunk(7, b"indmidbrownbrick64".ljust(20, b"\0")) + chunk(7, b"indmidbrwnten128".ljust(20, b"\0"))
+    geo = chunk(1, data) + chunk(8, mats) + chunk(3, b"mesh")
+    return chunk(16, chunk(26, chunk(15, geo)) + chunk(20, b"atomic"))
+
+
+class HepburnTowerTests(unittest.TestCase):
+    def test_tower_finish_matches_windows_and_preserves_roof_geometry_and_opacity(self):
+        data = tower()
+        geo = get(roofs._tower_finish(roofs.FLAT, data, tower(True)), 16, 26, 15)
+        expected = bytearray(get(data, 16, 26, 15, 1))
+        for i in range(9):
+            expected[28+4*i:31+4*i] = bytes([(13, 57, 83)[i//3]]) * 3
+            if 3 <= i < 6:
+                struct.pack_into("<f", expected, 76+8*i, .5)
+        self.assertEqual(get(geo, 1), expected)
+        self.assertEqual(get(geo, 3), b"mesh")
+        self.assertEqual([v.rstrip(b"\0") for _, v in chunks(get(geo, 8))],
+                         [b"b26fdc0d5a31740", b"b260433a3e6700d"])
+
+    def test_towers_refuse_unmatched_seams_and_incorrect_classic_references(self):
+        with self.assertRaisesRegex(ValueError, "seam"):
+            roofs._tower_finish(roofs.FLAT, tower(), tower(True, .07))
+        for name in roofs.TOWER_INPUTS:
+            with patch.dict(roofs.OUTPUTS if name == roofs.FLAT else roofs.TOWER_INPUTS, {name: digest(tower())}):
+                with self.assertRaisesRegex(ValueError, "Classic tower reference"):
+                    roofs.tower(name, tower(), lambda key: b"bad")

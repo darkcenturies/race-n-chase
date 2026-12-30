@@ -261,11 +261,12 @@ class StandaloneTests(unittest.TestCase):
         inputs.update(portland.park_edges.INPUTS)
         base.update(additions.LOCK["assets"])
         inputs.update(portland.added_roofs.INPUTS)
+        inputs.update(portland.added_roofs.TOWER_INPUTS)
         inputs.update(portland.hospital_roofs.INPUTS)
         inputs.update(portland.stair_details.INPUTS)
         inputs.update(road_seams.INPUTS)
         self.assertEqual(inputs.keys(), portland.OUTPUTS.keys())
-        self.assertEqual(len(inputs), 28)
+        self.assertEqual(len(inputs), 30)
         expected = {}
         for path, sha in inputs.items():
             if path != callahan.STREETS:  # Southwest layer is edited by Chinatown first.
