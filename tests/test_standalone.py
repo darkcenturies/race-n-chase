@@ -262,7 +262,12 @@ class StandaloneTests(unittest.TestCase):
             build.check_map_files(Path(), manifest, portland.OUTPUTS)
             for row in manifest:
                 path = row.get("path")
-                row.set("sha", inputs[path])
+                if path == portland.stair_details.TENEMENT:
+                    # Reject the trial mesh with two copies of the detailed rails.
+                    self.assertEqual(portland.OUTPUTS[path], inputs[path])
+                    row.set("sha", "9f3abc67ea733c17a10a7d73ebf6caef585cae7c0dd9a4452cd9d57c95e43d6f")
+                else:
+                    row.set("sha", inputs[path])
                 with self.assertRaisesRegex(ValueError, "map file"):
                     build.check_map_files(Path(), manifest, portland.OUTPUTS)
                 row.set("sha", portland.OUTPUTS[path])

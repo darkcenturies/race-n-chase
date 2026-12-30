@@ -25,15 +25,11 @@ class StairDetailTests(unittest.TestCase):
                 result = stairs.repair(name, data, None)
                 self.assertEqual(result, expected)
 
-    def test_tenement_preserves_two_independent_geometry_slots_and_both_atomics(self):
-        header = bytearray(368)
-        struct.pack_into("<I", header, 4, 11716 - 12)
-        struct.pack_into("<I", header, 344, 11568 - 352)
-        near, far, atomics = b"N" * 5700, b"F" * 5500, b"A" * 148
-        data = bytes(header) + near + far + atomics
-        struct.pack_into("<I", header, 4, 11916 - 12)
-        struct.pack_into("<I", header, 344, 11768 - 352)
-        self.check_repair(stairs.TENEMENT, data, bytes(header) + near * 2 + atomics)
+    def test_tenement_keeps_the_authored_black_far_model(self):
+        self.assertEqual(stairs.OUTPUTS[stairs.TENEMENT], stairs.INPUTS[stairs.TENEMENT])
+        near, far = b"N" * 5700, b"F" * 5500
+        data = bytes(368) + near + far + bytes(148)
+        self.check_repair(stairs.TENEMENT, data, data)
 
     def test_pump_only_changes_tread_material_and_enclosing_lengths(self):
         prefix = bytearray(15234)

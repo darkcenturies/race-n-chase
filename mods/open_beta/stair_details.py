@@ -1,4 +1,4 @@
-"""Keep Portland's distant fire escapes open and restore the pump house stair finish."""
+"""Preserve Portland's two fire escape levels and restore the pump house stair finish."""
 import struct
 
 from .callahan import CITY
@@ -11,7 +11,7 @@ INPUTS = {
     PUMP: "558cefcf1dc5347e143b70f4e6f6dbf811a0b91969f0160885d1ece6536d099e",
 }
 OUTPUTS = {
-    TENEMENT: "9f3abc67ea733c17a10a7d73ebf6caef585cae7c0dd9a4452cd9d57c95e43d6f",
+    TENEMENT: INPUTS[TENEMENT],
     PUMP: "9e30ec7de2c545b362e4920be24700e09eba98fba296d33125008065f7f185b8",
 }
 
@@ -31,11 +31,9 @@ def repair(name, data, source):
     if name not in INPUTS or digest(data) != INPUTS[name]:
         raise ValueError("Unexpected stair model input " + name)
     if name == TENEMENT:
-        # Both levels have the same 80 triangles, winding and UVs. The distant
-        # level merged ladder and platform faces into opaque batches. Copy the
-        # intact geometry with its own material groups into the second slot.
-        # Keep both frames and atomics so the existing draw distances still apply.
-        result = _replace(data, 6068, 11568, data[368:6068], (0, 340))
+        # The 71 placements use a masked near model and an intentional black
+        # far silhouette. Pin both as authored, including the distance switch.
+        result = data
     else:
         # Only the treads lost their texture. Reuse the adjacent steel material's
         # sampler and point it at the existing pump house texture. The name
