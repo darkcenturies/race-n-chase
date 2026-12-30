@@ -397,7 +397,7 @@ class OnlineUpdaterTests(unittest.TestCase):
         item["tag_name"] = "open-beta-win64-1.0-R10"
         body = item["body"]
         for label, machine in (("1.1", "1.1.0.1"), ("1.1-R2", "1.1.0.2")):
-            item["body"] = body + f"Windows updater {label}\r\n<!--\r\nUpdater version: {machine}\r\n-->\r\n"
+            item["body"] = body + f"Race'n'Chase Updater {label}\r\n<!--\r\nUpdater version: {machine}\r\n-->\r\n"
             self.assertEqual(self.probe([item], download="self")[-1], machine + " 902")
 
     def test_direct_recovery_patch_requires_a_pinned_withdrawn_base(self):

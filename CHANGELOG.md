@@ -35,7 +35,7 @@ Alex Moreau has returned to the Open Beta team, and FulGer has officially joined
 
 ### Windows updates
 
-- **Windows Updater 1.1** shows the download size and fetches only new and changed files when the server supports it. Release candidates are optional. Players on 1.1-RC1 can update to 1.1 with that setting on or off.
+- **Race'n'Chase Updater 1.1** shows the download size and fetches only new and changed files when the server supports it. Release candidates are optional. Players on 1.1-RC1 can update to 1.1 with that setting on or off.
 - Verified installations update in place, including the original 1.0 and R2 releases. The updater preserves saves, settings and custom mods, checks for conflicts and skips unnecessary warnings about old bundled mods.
 - The compact updater checks for its own updates and leaves the game closed afterward. It leaves unverified copies alone and only starts a fresh installation in an empty folder you select.
 - Added cumulative manual updates for supported versions. Removed an unrelated graphics add-on, its settings and the optional vehicle physics provider from Open Beta.
@@ -53,7 +53,7 @@ Alex Moreau has returned to the Open Beta team, and FulGer has officially joined
 - Fixed roof textures and lighting in Saint Mark’s, Hepburn Heights and at Portland Hospital.
 - Fixed the sharp crease in damaged taxi trunks that bent the plate and tail lights.
 - Restored Classic’s original draw distance and population defaults. The sliders still let you increase them.
-- Windows Updater 1.1 shows the download size and fetches only changed files when the server supports it.
+- Race'n'Chase Updater 1.1 shows the download size and fetches only changed files when the server supports it.
 
 ## [1.0-R9](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.0-R9) — 2026-12-30
 

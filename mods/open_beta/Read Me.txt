@@ -15,7 +15,7 @@ FIRST TIME INSTALLING?
 
 ALREADY INSTALLED?
 ------------------
-Close the game and run Windows Updater 1.1. Select your existing
+Close the game and run Race'n'Chase Updater 1.1. Select your existing
 game folder if asked. Check that the update says Open Beta 1.1
 before clicking Update. Your saves, settings and custom mods stay
 in place.
@@ -126,7 +126,7 @@ https://github.com/sannybuilder/library/tree/871aaf55ce3fe2cdaa8ed25029270bdefe5
 
 UPDATING RACE'N'CHASE
 =====================
-Download the Windows updater from the latest stable release.
+Download Race'n'Chase Updater from the latest stable release.
 https://github.com/darkcenturies/race-n-chase/releases/latest
 
 You can update from 1.1-RC1 to 1.1 with Include release candidates

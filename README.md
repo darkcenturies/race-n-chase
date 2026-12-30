@@ -12,14 +12,14 @@ You need the classic PC version of GTA III. Extract the full ZIP to a new folder
 
 ## Already installed?
 
-[**Download the Windows updater**](https://github.com/darkcenturies/race-n-chase/releases/latest/download/Race-n-Chase-Updater.exe)
+[**Download Race'n'Chase Updater**](https://github.com/darkcenturies/race-n-chase/releases/latest/download/Race-n-Chase-Updater.exe)
 
 Close the game and run the updater. If asked, select the folder containing `re3.exe`. The updater downloads what you need and keeps your saves, settings and custom mods.
 
 <details>
 <summary>Manual updates and other downloads</summary>
 
-If you prefer to update by hand, open the [latest release](https://github.com/darkcenturies/race-n-chase/releases/latest) and check which versions the manual patch supports. Extract the patch separately and follow `Instructions.txt`. The Windows updater handles this automatically.
+If you prefer to update by hand, open the [latest release](https://github.com/darkcenturies/race-n-chase/releases/latest) and check which versions the manual patch supports. Extract the patch separately and follow `Instructions.txt`. Race'n'Chase Updater handles this automatically.
 
 If your version has no manual patch, follow the [player guide](mods/open_beta/Read%20Me.txt) to move your saves and mods to a fresh installation. Keep your old folder until you’ve checked the new one.
 
@@ -229,7 +229,7 @@ The [XML registrations](mods/open_beta/modloader) describe each component to Mod
 - **Scene Skip** is a plugin. CMake builds [SceneSkip.cpp](mods/open_beta/native/SceneSkip.cpp) into `SceneSkip.asi`. The [module list](mods/open_beta/native/extra.json) ties it to the menu entry.
 - **Placement** is map data. The [component list](mods/open_beta/baseline/components.json) groups it under **City & Roads**. In the Windows download, its three `.ipl` files are under `modloader/City & Roads/Portland/Placement/data/maps`.
 
-## Windows updater
+## Race'n'Chase Updater
 
 Build the [updater](updater) separately with the .NET Framework 4 C# compiler. Choose an output folder without an existing updater.
 
@@ -266,11 +266,11 @@ Use Kalcor versioning separately for the game and updater. Keep compatible fixes
 
 Leave `1.1-RC1` marked as a prerelease. For the stable `1.1` release, verify updates from both `1.0-R9` and `1.1-RC1` with release candidates enabled and disabled. Check that switching channels never downgrades the game.
 
-Verify the Windows updater separately. The new selective download feature starts **Windows updater 1.1**. Its first compatible correction is **1.1-R2**. Keep the same updater label and binary when only game files change.
+Verify Race'n'Chase Updater separately. Selective downloads start with **Race'n'Chase Updater 1.1**. Its first compatible correction is **1.1-R2**. Keep the same updater label and binary when only game files change.
 
 Set the public label in `AssemblyInformationalVersion` in `updater/Program.cs`. Older updaters read four numbers from the release description. Encode the base, zero and revision in `AssemblyVersion`, counting the base release as revision one. The build checks that both values agree. Copy the build's updater label and the entire three-line HTML comment into the release notes. Keep the machine line inside the comment, on its own line, exactly once. Verify the published feed with the previous updater.
 
-Always upload the verified Windows ZIP. Windows updater 1.1 reads its directory and checks the embedded inventory against the published hash. It requests new and changed files by byte range, including changes to the executable and symbols. Use the existing packager's single-volume ZIP format. Test an in-place upgrade against that exact file. If the server cannot serve ranges, the updater shows the size of the available patch or Windows ZIP before proceeding.
+Always upload the verified Windows ZIP. Race'n'Chase Updater 1.1 reads its directory and checks the embedded inventory against the published hash. It requests new and changed files by byte range, including changes to the executable and symbols. Use the existing packager's single-volume ZIP format. Test an in-place upgrade against that exact file. If the server cannot serve ranges, the updater shows the size of the available patch or Windows ZIP before proceeding.
 
 For an optional manual patch that keeps the same `re3.exe`, generate one cumulative ZIP from verified releases. Include every supported starting version.
 
