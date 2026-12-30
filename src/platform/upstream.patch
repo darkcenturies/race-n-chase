@@ -2009,7 +2009,7 @@ index cd31b40..ba8e3c2 100644
  #endif
  	
 -	gGameState = GS_START_UP;
-+	gGameState = CollectionFeatures::IiiDemo() ? GS_INIT_ONCE : GS_START_UP;
++	gGameState = CollectionFeatures::StartInGame() ? GS_INIT_ONCE : GS_START_UP;
  	TRACE("gGameState = GS_START_UP");
  #ifndef _WIN64
  	_psPrintCpuInfo();
@@ -2780,7 +2780,7 @@ index cd31b40..ba8e3c2 100644
  					case GS_INIT_ONCE:
  					{
 +#ifndef PS2_MENU
-+                        if (CollectionFeatures::IiiDemo())
++                        if (CollectionFeatures::StartInGame())
 +#endif
 +                        {
  #ifdef FIX_BUGS
@@ -2811,7 +2811,7 @@ index cd31b40..ba8e3c2 100644
  #else
 -						gGameState = GS_INIT_FRONTEND;
 -						TRACE("gGameState = GS_INIT_FRONTEND;");
-+						gGameState = CollectionFeatures::IiiDemo() ? GS_INIT_PLAYING_GAME : GS_INIT_FRONTEND;
++						gGameState = CollectionFeatures::StartInGame() ? GS_INIT_PLAYING_GAME : GS_INIT_FRONTEND;
  #endif
  						break;
  					}
@@ -2926,7 +2926,7 @@ index cd31b40..ba8e3c2 100644
  			CTimer::Stop();
  			
 -			if ( FrontEndMenuManager.m_bFirstTime == true )
-+			if ( FrontEndMenuManager.m_bFirstTime == true && !CollectionFeatures::IiiDemo() )
++			if ( FrontEndMenuManager.m_bFirstTime == true && !CollectionFeatures::StartInGame() )
  			{
  				gGameState = GS_INIT_FRONTEND;
  				TRACE("gGameState = GS_INIT_FRONTEND;");

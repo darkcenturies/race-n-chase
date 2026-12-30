@@ -153,6 +153,12 @@ bool BetaVerifyClaude()
     const bool intro = mixed && gta2k_skin::SameName(model, "playerx");
     log << "saved=" << saved << " e3-player=" << enabled << " model=" << model
         << " Alex selectable=" << ok << std::endl;
+    // Test the spawned actor before toggling the mod or reapplying a skin.
+    // Either action could hide a failed replacement during initial streaming.
+    if (enabled && saved == DEFAULT_SKIN_NAME && !mixed) {
+        std::ofstream initial("claude-spawn.txt");
+        ok &= BetaClaudeReadback(initial, "spawn", player.m_pPed->GetClump(), 1279, 7) && bool(initial);
+    }
     CollectionFeatures::BetaPlayer() = true;
     try {
         const auto inspect = [&](const char* label, RpClump* clump, int count, unsigned mask) {

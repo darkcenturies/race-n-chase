@@ -644,7 +644,7 @@ int main() {
     assert(IiiBeta() && !IiiDemo());
     _putenv_s("GTA_COLLECTION_ACTIVE","|e3-startup|beta-vehicle-lighting|");
     publish();
-    assert(IiiDemo() && BetaVehicleLighting());
+    assert(IiiDemo() && StartInGame() && BetaVehicleLighting());
     assert(Component("e3-startup",false) && !Component("startup",true));
     _putenv_s("GTA_COLLECTION_ACTIVE","||");
     publish();
@@ -656,6 +656,13 @@ int main() {
     _putenv_s("GTA_COLLECTION_III_BETA","0");
     publish();
     assert(!Component("prefix-more",true) && !IiiBeta());
+    _putenv_s("GTA_COLLECTION_ACTIVE","|e3-player|");
+    _putenv_s("GTA_COLLECTION_DELIVERY","1");
+    publish();
+    assert(StartInGame() && !IiiDemo() && !IiiBeta() && BetaPlayer());
+    _putenv_s("GTA_COLLECTION_DELIVERY","0");
+    publish();
+    assert(!StartInGame() && !IiiDemo() && BetaPlayer());
 }
 ''')
             cmd = (f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /MT /DINTEGRATED_BETA '
@@ -760,3 +767,7 @@ int main() {
         self.assertIn("BetaLive::cityMatches(entry.enabled)", smoke)
         self.assertIn("BetaLiveAudioMatches(", smoke)
         self.assertIn("BetaLiveAnimationMatches(", smoke)
+        self.assertLess(smoke.index("BetaVerifyClaude()"), smoke.index('flag("e3-player"'))
+        windows = self.files["skel/win/win.cpp"]
+        self.assertEqual(windows.count("CollectionFeatures::StartInGame()"), 4)
+        self.assertNotIn("CollectionFeatures::IiiDemo()", windows)

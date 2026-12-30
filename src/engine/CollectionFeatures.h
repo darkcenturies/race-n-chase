@@ -549,4 +549,11 @@ inline bool IiiDemo()
 {
     return Component("alpha-free-roam", IiiAlpha()) || Component("e3-startup", IiiBeta());
 }
+
+// The Demo shortcut stages the delivery mission with Story's mod selections.
+// Skip the front end without changing those selections or the running script.
+inline bool StartInGame()
+{
+    return Enabled("GTA_COLLECTION_DELIVERY") || IiiDemo();
+}
 }

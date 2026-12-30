@@ -1472,7 +1472,6 @@ bool CollectionVerifyLiveSwitches(bool frontend)
     if (std::any_of(mods.begin(), mods.end(), [](const auto& m) { return m.id == "beta-blips"; }))
         flag("beta-blips", BetaBlips());
     flag("e3-fonts", BetaFonts());
-    flag("e3-player", BetaPlayer());
 #ifdef INTEGRATED_BETA
     if(Enabled("BETA_LIVE_CHECK")){
         const bool skins=BetaVerifyClaude();
@@ -1480,6 +1479,7 @@ bool CollectionVerifyLiveSwitches(bool frontend)
         ok &= skins;
     }
 #endif
+    flag("e3-player", BetaPlayer());
     flag("beta-no-camera-shake", BetaNoCameraShake());
     flag("beta-pager-help", BetaPagerHelpEnabled());
     if (std::any_of(mods.begin(), mods.end(), [](const auto& m) { return m.id=="e3-logo"; }))

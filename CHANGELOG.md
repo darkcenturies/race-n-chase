@@ -2,11 +2,12 @@
 
 ## [1.1](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.1) — 2026-12-30
 
-This release brings together the changes from 1.0-R2 through 1.0-R9 and 1.1-RC1, plus the Portland park repairs.
+This release brings together the changes from 1.0-R2 through 1.0-R9 and 1.1-RC1, plus new fixes for Portland and the Demo shortcut.
 
 ### Liberty City
 
 - Closed the hole beside Portland’s basketball courts in Story and Demo. Fixed the court surfaces, markings and hoops, reconnected the path to the sidewalk, removed a raised strip of grass and leveled the ground around the benches.
+- Matched the red brick towers near the Portland Pay ’n’ Spray to the neighboring grey buildings, including their windows and distant lighting.
 - Fixed disappearing roads, gaps in streets and sidewalks, and invisible obstacles across Liberty City, including the Harwood and Callahan Point waterfronts and Bedford Point.
 - Restored the Chinatown wall behind the fire escapes and the Bedford Point storefront. The buildings, distant models and collision now line up. The package checks that the Bedford Point road, building and bounds match.
 - Restored shop doors, glass entrances and white tunnel walls that could disappear with **E3 Lit Tiles** on Direct3D 9.
@@ -22,6 +23,7 @@ This release brings together the changes from 1.0-R2 through 1.0-R9 and 1.1-RC1,
 
 ### Menus and controls
 
+- The Demo shortcut now starts the delivery mission directly. Story still opens the main menu. Both modes keep your shared mod selections.
 - **Options** and its submenus show the installed version below the Race & Chase logo.
 - **Options → Extras** groups Graphics Setup, Gameplay, Menus and Cutscenes, Advanced Controls and Mod Loader in Story, Demo and Classic. Resolution, VSync and the frame limit are in **Display Setup**.
 - Restored Classic’s missing settings labels and original draw distance and population defaults. The sliders still allow higher values. Standardized capitalization in the keyboard and gamepad action lists.
