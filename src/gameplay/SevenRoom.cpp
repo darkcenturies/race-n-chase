@@ -25,12 +25,27 @@
 #include "Coronas.h"
 #include "Shadows.h"
 #include "Sprite.h"
+#include "AudioManager.h"
+#include "AudioScriptObject.h"
+#include "DMAudio.h"
+#include "sampman.h"
+#ifdef AUDIO_OAL
+#include <AL/al.h>
+#include <AL/alc.h>
+#include "oal/oal_utils.h"
+#include "RoomRecord.h"
+
+// The PC sample manager owns these until a bank reload or audio shutdown.
+extern uintptr nSampleBankMemoryStartAddress[MAX_SFX_BANKS];
+extern int32 nSampleBankSize[MAX_SFX_BANKS];
+#endif
 #ifdef EX_PHOTO_MODE
 #include "PhotoMode.h"
 #endif
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <vector>
 
 // Owned by CParticle. Read the current texture after any live TXD reload.
 extern RwTexture *gpCollisionSmokeTex, *gpPointlightTex;
@@ -42,6 +57,8 @@ bool active = false;
 bool render = false;
 uint32 lastAttempt = 0;
 float time = 0;
+float sweepTime = 0, pulse = 0;
+int lastCue = -1;
 
 struct Actor {
     int handle = -1;
@@ -61,6 +78,252 @@ struct Actor {
 };
 std::array<Actor, std::size(cast)> actors;
 
+#ifdef AUDIO_OAL
+// Only the short loop belonging to this address. Keep the script's object
+// and its save handle intact, including when a mission takes over the club.
+bool ClubSpeaker(const cAudioScriptObject* p)
+{
+    return p && p->AudioId == SCRIPT_SOUND_STRIP_CLUB_LOOP_2_S &&
+        (p->Posn - CVector(891.875f, -416.875f, 16.0625f)).MagnitudeSqr() < .01f &&
+        AudioManager.GetEntityPointer(p->AudioEntity) == p;
+}
+
+// Fall back to the original emitter's mono loop in the resident PC bank.
+// The sample manager exposes lengths in frames. Decline a changed layout.
+const void* LocalLoop()
+{
+    if (SampleManager.IsSampleBankLoaded(SFX_BANK_0) != LOADING_STATUS_LOADED ||
+        !nSampleBankMemoryStartAddress[SFX_BANK_0] || BankStartOffset[SFX_BANK_0] != SAMPLEBANK_START ||
+        BankStartOffset[SFX_BANK_PED_COMMENTS] != SAMPLEBANK_MAX ||
+        SampleManager.GetSampleLength(SFX_STRIP_CLUB_2) != clubFrames ||
+        SampleManager.GetSampleBaseFrequency(SFX_STRIP_CLUB_2) != 6000 ||
+        nSampleBankSize[SFX_BANK_0] <= 0) return nullptr;
+    uint64 bytes = 0, offset = 0;
+    for (uint32 i = SAMPLEBANK_START; i < SAMPLEBANK_MAX; ++i) {
+        if (i == SFX_STRIP_CLUB_2) offset = bytes;
+        bytes += uint64(SampleManager.GetSampleLength(i))*sizeof(int16);
+    }
+    if (bytes != uint64(nSampleBankSize[SFX_BANK_0])) return nullptr;
+    return reinterpret_cast<const void*>(nSampleBankMemoryStartAddress[SFX_BANK_0] + offset);
+}
+
+struct Deck {
+    ALCcontext* context = nullptr;
+    uintptr bank = 0;
+    ALuint source = 0, buffer = 0, filter = 0;
+    int handle = -1, entity = -1;
+    int frames = 0, previous = 0, beats = 0;
+    uint32 failedAt = 0;
+    float lastInside = -1;
+    bool record = false;
+
+    cAudioScriptObject* Speaker() const
+    {
+        auto* pool = CPools::GetAudioScriptObjectPool();
+        if (!pool || handle < 0 || (handle >> 8) >= pool->GetSize()) return nullptr;
+        auto* p = pool->GetAt(handle);
+        return ClubSpeaker(p) && p->AudioEntity == entity ? p : nullptr;
+    }
+
+    void MuteSpeaker()
+    {
+        auto* pool = CPools::GetAudioScriptObjectPool();
+        if (!pool || Speaker()) return;
+        for (int i = 0; i < pool->GetSize(); ++i) {
+            auto* p = pool->GetSlot(i);
+            if (!ClubSpeaker(p) || !DMAudio.GetEntityStatus(p->AudioEntity)) continue;
+            handle = pool->GetIndex(p);
+            entity = p->AudioEntity;
+            DMAudio.SetEntityStatus(entity, false);
+            break;
+        }
+    }
+
+    void Stop()
+    {
+        if (Speaker()) DMAudio.SetEntityStatus(entity, true);
+        if (context && context == alcGetCurrentContext()) {
+            if (source) {
+                alSourceStop(source);
+                alDeleteSources(1, &source);
+            }
+            if (filter && alDeleteFilters) alDeleteFilters(1, &filter);
+            if (buffer) alDeleteBuffers(1, &buffer);
+        }
+        *this = {};
+    }
+
+    void Pause()
+    {
+        if (source && context == alcGetCurrentContext()) alSourcePause(source);
+    }
+
+    bool Start()
+    {
+        // Use the player's installed recording. Never replace the radio,
+        // reserve a game mixer channel, or write decoded audio to disk.
+        context = alcGetCurrentContext();
+        bank = nSampleBankMemoryStartAddress[SFX_BANK_0];
+        alGenSources(1, &source);
+        if (!source) return false;
+        alGenBuffers(1, &buffer);
+        if (!buffer) return false;
+        std::vector<short> mono;
+        record = RoomRecord::Read("audio/FLASH.wav", 36281404, 9924492, 2785502, mono);
+        const void* pcm = record ? mono.data() : LocalLoop();
+        frames = record ? int(mono.size()) : clubFrames;
+        if (!pcm || !frames) return false;
+        alBufferData(buffer, AL_FORMAT_MONO16, pcm, frames*2, record ? 16000 : 6000);
+        alSourcei(source, AL_BUFFER, buffer);
+        alSourcei(source, AL_SOURCE_RELATIVE, AL_TRUE);
+        alSourcef(source, AL_ROLLOFF_FACTOR, 0);
+        alSourcei(source, AL_LOOPING, AL_TRUE);
+        alSourcef(source, AL_GAIN, 0);
+        alSourcePlay(source);
+        ALint state = 0;
+        alGetSourcei(source, AL_SOURCE_STATE, &state);
+        if (state != AL_PLAYING) return false;
+        if (alGenFilters && alDeleteFilters && alFilteri && alFilterf &&
+            alcIsExtensionPresent(alcGetContextsDevice(context), ALC_EXT_EFX_NAME))
+            alGenFilters(1, &filter);
+        return true;
+    }
+
+    void Mix(const CVector& at, float inside)
+    {
+        // Move the apparent source from the monitor shelf to the closest
+        // threshold as the player steps out. The rear landing is 1.03 m up.
+        const CVector booth(2.36f, -2.91f, 1.45f);
+        const CVector door = at.x > 0 ? CVector(4, 0, 1.3f) : CVector(-4.1f, -.18f, 2.33f);
+        // Match AudioManager::TranslateEntity and SetChannel3DPosition.
+        const auto relative = MultiplyInverse(TheCamera.GetMatrix(), origin + door + (booth-door)*inside);
+        alSource3f(source, AL_POSITION, -relative.x, relative.y, relative.z);
+        const float room = .88f/(1 + .042f*(booth-at).Magnitude());
+        const float street = (filter ? .46f : .19f)/(1 + .30f*(door-at).Magnitude());
+        alSourcef(source, AL_GAIN, (street + (room-street)*inside)*
+            std::clamp(CMenuManager::m_PrefsMusicVolume/127.f, 0.f, 1.f));
+        if (filter && lastInside != inside) {
+            SetEffectsLevel(filter, .015f + .985f*inside*inside);
+            alSourcei(source, AL_DIRECT_FILTER, filter);
+            lastInside = inside;
+        }
+    }
+
+    bool Update(float& beat, float inside, const CVector& at)
+    {
+        if (!DMAudio.IsAudioInitialised() || !alcGetCurrentContext()) {
+            if (context) Stop();
+            return false;
+        }
+        if (context && (context != alcGetCurrentContext() || bank != nSampleBankMemoryStartAddress[SFX_BANK_0]))
+            Stop();
+        const uint32 now = CTimer::GetTimeInMilliseconds();
+        if (!context && failedAt && now - failedAt < 5000) return false;
+        if (!context && !Start()) {
+            Stop();
+            failedAt = now;
+            return false;
+        }
+        ALint state = 0, frame = 0;
+        alGetSourcei(source, AL_SOURCE_STATE, &state);
+        if (state == AL_PAUSED) {
+            alSourcePlay(source);
+            alGetSourcei(source, AL_SOURCE_STATE, &state);
+        }
+        if (state != AL_PLAYING) {
+            Stop();
+            failedAt = now;
+            return false;
+        }
+        MuteSpeaker();
+        Mix(at, inside);
+        alGetSourcei(source, AL_SAMPLE_OFFSET, &frame);
+        // 960 beats is a common multiple of both loops, the lamps, the
+        // standing idles and the dialogue schedule.
+        if (frame < previous) beats = (beats + (record ? 192 : 10)) % 960;
+        previous = frame;
+        beat = beats + (record ? frame*192.f/frames : ClubBeat(frame));
+        return true;
+    }
+} deck;
+#endif
+
+// Keep the lounge conversation and the bar exchange within their own
+// groups. The cheers come from the crowd at the stage. Submit whole lines
+// to III's ped queue so nearer or higher priority speech can win the slot.
+struct Line { int beat, actor, sample; };
+constexpr Line lines[] = {
+    { 4, 5, SFX_LITTLE_ITALY_MALE_VOICE_1_CHAT_4},
+    { 7, 4, SFX_MODEL_FEMALE_VOICE_1_CHAT_5},
+    {13, 7, SFX_BUSINESS_MALE_YOUNG_VOICE_1_CHAT_6},
+    {15, 2, SFX_STEWARD_MALE_VOICE_1_CHAT_3},
+    {20, 6, SFX_WHITE_PROSTITUTE_VOICE_2_CHAT_4},
+    {28, 9, SFX_NORMAL_MALE_CHAT_6},
+    {31, 8, SFX_FEMALE_1_VOICE_1_CHAT_6},
+    {40, 4, SFX_FEMALE_1_VOICE_1_CHAT_3},
+    {43, 5, SFX_LITTLE_ITALY_MALE_VOICE_2_CHAT_3},
+    {46, 4, SFX_MODEL_FEMALE_VOICE_1_CHAT_1},
+    {53, 6, SFX_BLACK_PROSTITUTE_VOICE_2_CHAT_3},
+    {60, 7, SFX_WHITE_DOCKER_MALE_VOICE_1_CHAT_1},
+};
+
+void Talk(int beat, float inside)
+{
+    if (beat == lastCue) return;
+    lastCue = beat;
+    if (inside < .5f || !DMAudio.IsAudioInitialised() || !CMenuManager::m_PrefsSfxVolume) return;
+    for (const auto& line : lines) {
+        if (line.beat != beat) continue;
+        const int i = line.actor;
+        auto* p = actors[i].Owned(cast[i].model);
+        if (!p || p->GetPedState() != PED_IDLE || AudioManager.GetEntityPointer(p->m_audioEntityId) != p ||
+            SampleManager.GetSampleLength(line.sample) < 1200 ||
+            SampleManager.GetSampleLength(line.sample) > PED_BLOCKSIZE / 2 ||
+            SampleManager.GetSampleBaseFrequency(line.sample) != 12000) return;
+        tPedComment voice{};
+        voice.m_nSampleIndex = line.sample;
+        voice.m_nEntityIndex = p->m_audioEntityId;
+        voice.m_vecPos = p->GetPosition();
+        voice.m_fDistance = (voice.m_vecPos - TheCamera.GetPosition()).Magnitude();
+        if (voice.m_fDistance >= 16.f) return;
+        const uint8 level = uint8((i == 6 ? 92 : 69)*inside);
+        voice.m_nVolume = AudioManager.ComputeVolume(level, 16.f, voice.m_fDistance);
+        voice.m_nLoadingTimeout = 2;
+#if defined(EXTERNAL_3D_SOUND) && defined(FIX_BUGS)
+        voice.m_nEmittingVolume = voice.m_nVolume;
+#endif
+        if (voice.m_nVolume) AudioManager.m_sPedComments.Add(&voice);
+        return;
+    }
+}
+
+void Show(uint32 now)
+{
+    time = (now % 12000)*.001f;
+    sweepTime = time;
+    pulse = 0;
+    const auto at = FindPlayerPed()->GetPosition() - origin;
+    const float inside = Inside(at.x, at.y, at.z);
+    float beat = (now % 32000)*.002f;
+#ifdef AUDIO_OAL
+    if (deck.Update(beat, inside, at)) {
+        if (beat < 0) beat += 960;
+        sweepTime = std::fmod(beat, 24.f)*.5f;
+        pulse = std::cos(beat*tau);
+        // The two performers and the guests facing the stage keep their
+        // native standing animation. Leave reactions and the bar staff alone.
+        for (int i : {0, 1, 3, 6}) {
+            auto* p = actors[i].Owned(cast[i].model);
+            if (!p || p->GetPedState() != PED_IDLE || !p->m_rwObject) continue;
+            auto* idle = RpAnimBlendClumpGetAssociation(p->GetClump(), ANIM_STD_IDLE);
+            if (idle && idle->hierarchy && idle->hierarchy->totalLength > 0 && idle->IsRepeating())
+                idle->SetCurrentTime(idle->hierarchy->totalLength*std::fmod(beat*.25f + cast[i].phase, 1.f));
+        }
+    }
+#endif
+    Talk(int(beat) % 64, inside);
+}
+
 void ReleaseRequest(size_t index)
 {
     auto& owner = actors[index];
@@ -78,6 +341,10 @@ void ReleaseRequest(size_t index)
 
 void Clear()
 {
+#ifdef AUDIO_OAL
+    deck.Stop();
+#endif
+    lastCue = -1;
     // Replay temporarily replaces the entire ped pool with its own snapshot.
     // During shutdown the restored original pool is torn down by the engine.
     if (active && !CReplay::IsPlayingBack()) {
@@ -193,18 +460,23 @@ void Tick()
         if (active) Clear();
         return;
     }
-    if (CTimer::GetIsPaused() || CReplay::IsPlayingBack() || FrontEndMenuManager.m_bMenuActive)
-        return;
+    bool paused = CTimer::GetIsPaused() || CReplay::IsPlayingBack() || FrontEndMenuManager.m_bMenuActive;
 #ifdef EX_PHOTO_MODE
-    if (CPhotoMode::IsPhotoModeEnabled()) return;
+    paused = paused || CPhotoMode::IsPhotoModeEnabled();
 #endif
+    if (paused) {
+#ifdef AUDIO_OAL
+        if (active) deck.Pause();
+#endif
+        return;
+    }
     auto* room = Playing() ? Room() : nullptr;
     if (!room) {
         if (active) Clear();
         return;
     }
     const uint32 now = CTimer::GetTimeInMilliseconds();
-    time = (now % 12000) * .001f;
+    Show(now);
     if (active && now - lastAttempt < 150) return;
     active = true;
     lastAttempt = now;
@@ -212,7 +484,7 @@ void Tick()
     // Alternate short native gestures. Keep the bartender's hands clear of
     // the taps and leave AI reactions, physics and idle stances intact.
     for (size_t i = 0; i < actors.size(); ++i) {
-        if (!cast[i].chat || std::fmod(time/6 + cast[i].phase, 1.f) > .08f) continue;
+        if (!cast[i].chat || std::fmod(sweepTime/6 + cast[i].phase, 1.f) > .08f) continue;
         auto* p = actors[i].Owned(cast[i].model);
         if (!p || p->GetPedState() != PED_IDLE || !p->m_rwObject ||
             RpAnimBlendClumpGetAssociation(p->GetClump(), ANIM_STD_CHAT)) continue;
@@ -226,7 +498,7 @@ void Tick()
 void Light(int i)
 {
     const auto& lamp = lenses[i];
-    const auto aim = Sweep(i, time);
+    const auto aim = Sweep(i, sweepTime, pulse);
     const CVector source = origin + CVector(lamp.x, lamp.y, lamp.z);
     const CVector target = origin + CVector(aim.x, aim.y, .49f);
     const uint8 r = lamp.red ? 255 : 61, g = lamp.red ? 42 : 143, b = lamp.red ? 29 : 255;
@@ -300,7 +572,7 @@ void DrawHaze()
         RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDONE);
         for (int i = 0; i < 4; ++i) {
             const auto& l = lenses[i];
-            const auto aim = Sweep(i, time);
+            const auto aim = Sweep(i, sweepTime, pulse);
             const CVector a(l.x, l.y, l.z), ray = CVector(aim.x, aim.y, .49f) - a;
             const float spread = .18f*ray.Magnitude();
             for (int j = 0; j < 24; ++j) {

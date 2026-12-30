@@ -30,14 +30,40 @@ inline constexpr Lens lenses[] = {
     {-1.84f, 9.78f, 3.32f, false}, {1.84f, 9.78f, 3.32f, true},
 };
 inline constexpr float tau = 6.28318530718f;
+// III's short club loop has two phrases of five unevenly spaced accents.
+// Interpolate between attacks in sample frames so that sweeps never jump.
+inline constexpr int clubFrames = 31248;
+inline float ClubBeat(int frame)
+{
+    constexpr int attacks[] = {240, 3120, 7020, 9960, 12840, 15864};
+    constexpr int half = clubFrames / 2;
+    const int section = frame / half;
+    const int tick = frame % half;
+    if (tick < attacks[0])
+        return section*5.f + float(tick - attacks[0])/(attacks[5] - attacks[4]);
+    int i = 0;
+    while (tick >= attacks[i+1]) ++i;
+    return section*5.f + i + float(tick - attacks[i])/(attacks[i+1] - attacks[i]);
+}
+
+// The front doors and the raised rear landing share the same inner shell.
+// Fade through the door reveals, including when leaving via the back steps.
+inline float Inside(float x, float y, float z)
+{
+    const float wall = std::fmin(4.f - std::abs(x), std::fmin(y + 6.f, 11.75f - y));
+    const float edge = std::fmin(wall, std::fmin(z, 3.97f - z));
+    const float t = std::fmin(1.f, std::fmax(0.f, .5f + edge*.72f));
+    return t*t*(3 - 2*t);
+}
+
 struct Aim { float x, y, power; };
-inline Aim Sweep(int i, float t)
+inline Aim Sweep(int i, float t, float pulse = 0)
 {
     const float phase = t * tau / 12;
     const float a = phase * (i < 2 ? 2 : 1) + i * 1.57f;
     return {-.19f*lenses[i].x + 1.03f*std::sin(a),
             lenses[i].y - 1.42f + .85f*std::cos(2*a),
-            .86f + .28f*std::sin(4*phase + i*1.95f) + .09f*std::sin(12*phase + i)};
+            .86f + .28f*std::sin(4*phase + i*1.95f) + .09f*std::sin(12*phase + i) + .075f*pulse};
 }
 
 // Two independent six-second trails. Fixed phase offsets avoid any backlog
