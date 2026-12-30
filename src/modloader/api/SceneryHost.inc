@@ -1,6 +1,7 @@
 #include "ModelServices.h"
 #include "SceneryPolicy.h"
 #include "SpatialHost.h"
+#include "ModHost.h"
 #include "Pools.h"
 #include "GameDataPath.h"
 #include <unordered_map>
@@ -13,6 +14,16 @@ using Model=CSimpleModelInfo;
 using Setting=bool(*)(const char*,int);
 using Generator=RpGeometry*(*)(const ModelServices&,RpGeometry*,bool,int,int*);
 static bool enabled,ready;
+// The normal visibility pass already binds the campaign for the scan.
+// Keep the decision local to this scan, including nested camera passes.
+static bool nativeScan;
+struct NativeScanScope {
+    const bool previous = nativeScan;
+    NativeScanScope(){
+        nativeScan = Re3View.classic && !Re3View.fullMapLod && !enabled && Re3CampaignProviderAbsent();
+    }
+    ~NativeScanScope(){ nativeScan = previous; }
+};
 static Generator generate;
 static float longestDetail, longestStreet, longestCoast;
 
@@ -243,6 +254,7 @@ static RpAtomic* select(Model* mi,float d,CEntity* entity=nullptr){
     return cache.variant?cache.variant:a;
 }
 static RpAtomic* shell(Model* mi,float d,CEntity* ent){
+    if(nativeScan)return mi->GetAtomicFromDistance(d);
     auto* a=select(mi,Gta2kHorizonLodDistance(d,limit(mi)));
     if(!a || !enabled || d>3000.f)return a;
     // A terrain LOD can include several separate streets, even when its

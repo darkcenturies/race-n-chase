@@ -9,7 +9,7 @@ from tests.engine import staged
 
 
 class ViewSettingsTest(unittest.TestCase):
-    def run_view(self, checks):
+    def run_view(self, checks, definitions=""):
         src = Path(__file__).resolve().parents[1] / "src"
         engine = staged()["core/re3.cpp"]
         begin = engine.index("float Re3ResetDisplayRanges()")
@@ -24,13 +24,16 @@ class ViewSettingsTest(unittest.TestCase):
 #define NOMINMAX
 #include <windows.h>
 extern "C" const Re3ModApi* Re3GetModApi(uint32_t) noexcept { return nullptr; }
-""" + defaults + r"""
+""" + defaults + definitions + r"""
 int main() {
 """ + checks + "\n}\n"
         self.compile_view(src, fixture)
 
     @unittest.skipUnless(shutil.which("cl"), "Requires Visual C++")
     def test_classic_draw_distance(self):
+        scenery = (Path(__file__).resolve().parents[1] / "src/modloader/api/SceneryHost.inc").read_text()
+        start = scenery.index("static bool nativeScan;")
+        scope = scenery[start:scenery.index("\n};", start) + 3]
         self.run_view(r"""
     SetEnvironmentVariableA("RNC_MOD_PROFILE", "Clean re3");
     SetEnvironmentVariableA("RNC_CLASSIC_VIEW", "1");
@@ -48,7 +51,23 @@ int main() {
     assert(v==Re3View.clampDraw(2.571429f));
     Re3SpatialSync();
     assert(!Re3View.fullMapLod && Gta2kVehicleDistance(40)==40 && Gta2kPedDistance(40)==40);
+    assert(Re3NativeBuildingLod && Re3ModelLodDistance(-35)==-35 && Re3ModelLodDistance(35)==35);
+    assert(!nativeScan);
+    {
+        NativeScanScope outer;
+        assert(nativeScan);
+        registered = true;
+        { NativeScanScope nested; assert(!nativeScan); }
+        assert(nativeScan);
+    }
+    assert(!nativeScan);
+    { NativeScanScope withCampaign; assert(!nativeScan); }
+    registered = false;
+    enabled = true;
+    { NativeScanScope withScenery; assert(!nativeScan); }
+    enabled = false;
     Re3View.fullMapLod = 1;
+    { NativeScanScope withSkyline; assert(!nativeScan); }
     for (int i=16; i>=0; --i) {
         if (i==8) assert(v==1.8f);
         assert(std::fabs(Re3View.drawPosition(v)-i/16.f)<1e-6f);
@@ -59,7 +78,14 @@ int main() {
     assert(Re3ResetDisplayRanges()==1.8f && !Re3View.fullMapLod);
     SetEnvironmentVariableA("RNC_CLASSIC_VIEW", nullptr);
     assert(Re3ResetDisplayRanges()==1.8f && !Re3View.classic);
-""")
+    Re3SpatialSync();
+    assert(!Re3NativeBuildingLod);
+    Re3View.fullMapLod = 0;
+    { NativeScanScope unrelated; assert(!nativeScan); }
+""", r"""
+static bool enabled, registered;
+bool Re3CampaignProviderAbsent() { return !registered; }
+""" + scope)
 
     @unittest.skipUnless(shutil.which("cl"), "Requires Visual C++")
     def test_population_ranges_are_independent(self):

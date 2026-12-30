@@ -51,6 +51,7 @@ const Re3SpatialService* Re3CampaignSpatial(){
     const auto* api=campaign->spatial;return api->size>=sizeof(*api) && api->version==1?api:nullptr;
 }
 namespace {float factors[2][8]={{1,1,1,1,1,1,1,1},{1,1,1,1,1,1,1,1}};}
+bool Re3NativeBuildingLod = false;
 void Re3SpatialSync(){
     if(const auto* api=Re3CampaignSpatial()){
         Re3DistancePreferences values{};values.size=sizeof(values);api->get_preferences(api->user,&values);
@@ -72,6 +73,9 @@ void Re3SpatialSync(){
             sign[RE3_DISTANCE_PED_VISIBLE]=sign[RE3_DISTANCE_PED_SPAWN]=Gta2kPedSpawnScale;
         }
     }
+    // Publish alongside the two signed policies. Mod settings can change at runtime.
+    Re3NativeBuildingLod = Re3View.classic && factors[0][RE3_DISTANCE_BUILDING_LOD] == 1.f &&
+        factors[1][RE3_DISTANCE_BUILDING_LOD] == 1.f;
 }
 namespace {float Distance(uint32_t kind,float value){return value*factors[value<0?1:0][kind];}}
 float Gta2kBuildingLodDistance(float value){return Distance(RE3_DISTANCE_BUILDING_LOD,value);}

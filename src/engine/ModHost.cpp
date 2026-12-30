@@ -33,6 +33,10 @@ std::string requiredError;
 extern "C" __declspec(dllexport) const Re3ModApi* Re3GetModApi(uint32_t version) noexcept {
     return version==RE3_MOD_API_VERSION && CanQueryServices()?&api:nullptr;
 }
+bool Re3CampaignProviderAbsent(){
+    // A provider can be registered even if it temporarily returns a null service.
+    return CanQueryServices() && !registry.Contains("gta2k-campaign");
+}
 void Re3ModHostStart(){if(owner || stopping)std::terminate();owner=GetCurrentThreadId();hostThread=true;}
 void Re3ModHostEvent(uint32_t event){
     if(!hostThread)std::terminate();
