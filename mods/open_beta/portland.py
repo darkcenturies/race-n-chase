@@ -8,6 +8,58 @@ from .recipes import digest
 HARWOOD = 'modloader/GTA III Beta/Portland Final/City/files/ind_land054.dff'
 TERRAIN = '3437247f4f9e3abbe6112fe5fdf99ded1e7c275f2e7366b33eae59d26dcc9311'
 CLASSIC = '1c230e38f491054bf91e80d8458326523e61ae22c3adfe02954a67e247924fa2'
+COURT = callahan.CITY + "basketballcourt.dff"
+COURT_INPUT = "4afb3ea896b4aa85a4e477a233c3379cceaf1e59c01e20d4c56383cf9d905d7d"
+
+
+def court_bank(data):
+    """Close the exposed east bank where the Beta court omits the mural."""
+    if digest(data) != COURT_INPUT:
+        raise ValueError("Unexpected Portland basketball court")
+    clump = callahan.get(data, 16)
+    gl = callahan.get(clump, 26)
+    geo = callahan.get(gl, 15)
+    geom = callahan.get(geo, 1)
+    flags, nt, nv, morphs = struct.unpack_from("<4I", geom)
+    uv, faces = 28 + 4*nv, 28 + 12*nv
+    bounds = faces + 8*nt
+
+    # ind_land105 vertices 234, 231 and 227 in court-local space. Both
+    # lighting variants share the crest. Follow the six existing collision
+    # triangles, reusing every vertex along the court's grass edge.
+    crest = ((25.265259, 3.711914, .2004223),
+             (25.259277, -1.347046, 1.0884218),
+             (25.236267, -4.437073, .7214222))
+    a, b, c = range(nv, nv+3)
+    bank = ((80, 112, a), (a, 81, 80), (c, 59, 61),
+            (c, b, 59), (112, 59, a), (59, b, a))
+    # Continue Grass_128HV at one repeat per three metres up the slope.
+    light = geom[28+4*80:28+4*81] * len(crest)
+    tex = b"".join(struct.pack("<2f", 319.055 + (z+1.348)/3, (y-846.433)/3)
+                   for x, y, z in crest)
+    triangles = b"".join(struct.pack("<4H", j, i, 1, k) for i, j, k in bank)
+    points = b"".join(struct.pack("<3f", *p) for p in crest)
+    header = struct.pack("<4I", flags, nt+len(bank), nv+len(crest), morphs)
+    new = (header + geom[16:uv] + light + geom[uv:faces] + tex +
+           geom[faces:bounds] + triangles + geom[bounds:] + points)
+
+    # The renderer uses the parallel BinMesh index list grouped by material.
+    bins = callahan.get(geo, 3, 0x50e)
+    mode, groups, total = struct.unpack_from("<3I", bins)
+    indices = b"".join(struct.pack("<3I", *face) for face in bank)
+    out = bytearray(struct.pack("<3I", mode, groups, total+3*len(bank)))
+    p = 12
+    for _ in range(groups):
+        count, slot = struct.unpack_from("<2I", bins, p)
+        p += 8
+        extra = indices if slot == 1 else b""
+        out += struct.pack("<2I", count+len(extra)//4, slot)
+        out += bins[p:p+4*count] + extra
+        p += 4*count
+    ext = added_roofs._replace(callahan.get(geo, 3), {0x50e: out})
+    result = added_roofs._replace(geo, {1: new, 3: ext})
+    rebuilt = added_roofs._replace(gl, {15: result})
+    return added_roofs._replace(data, {16: added_roofs._replace(clump, {26: rebuilt})})
 
 
 def verge(data, classic_img):
@@ -134,6 +186,7 @@ def seawall(name, data, source):
 
 
 OUTPUTS = {
+    COURT: "a06c47a8fe08a738f1dadc35703feb9c3b1be48548493bcefce92eed18f3545f",
     **added_roofs.OUTPUTS,
     **hospital_roofs.OUTPUTS,
     **stair_details.OUTPUTS,
@@ -153,7 +206,9 @@ OUTPUTS = {
 
 
 def repair(name, data, source):
-    if name in added_roofs.INPUTS:
+    if name == COURT:
+        result = court_bank(data)
+    elif name in added_roofs.INPUTS:
         result = added_roofs.repair(name, data, source)
     elif name in hospital_roofs.INPUTS:
         result = hospital_roofs.repair(name, data, source)

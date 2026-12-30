@@ -257,12 +257,13 @@ class StandaloneTests(unittest.TestCase):
         inputs.update({name: row[3] for name, row in callahan.WALL.items()})
         inputs[callahan.STREETS] = callahan.OVERLAY
         inputs.update(portland.SHORE)
+        inputs[portland.COURT] = portland.COURT_INPUT
         inputs.update(portland.added_roofs.INPUTS)
         inputs.update(portland.hospital_roofs.INPUTS)
         inputs.update(portland.stair_details.INPUTS)
         inputs.update(road_seams.INPUTS)
         self.assertEqual(inputs.keys(), portland.OUTPUTS.keys())
-        self.assertEqual(len(inputs), 21)
+        self.assertEqual(len(inputs), 22)
         expected = {}
         for path, sha in inputs.items():
             if path != callahan.STREETS:  # Southwest layer is edited by Chinatown first.
@@ -287,6 +288,47 @@ class StandaloneTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "map file"):
                     build.check_map_files(Path(), manifest, portland.OUTPUTS)
                 row.set("sha", portland.OUTPUTS[path])
+
+    def test_court_bank_faces_follow_the_grass_edge_in_both_lists(self):
+        from mods.open_beta import portland
+        from mods.open_beta.callahan import chunk, get
+        from mods.open_beta.recipes import digest as sha
+        from collections import Counter
+
+        # A synthetic court with the five edge vertices in their source slots.
+        n = 113
+        edge = (81, 80, 112, 59, 61)
+        vertices = bytearray(n * 12)
+        for i, y in zip(edge, (10.648, 4.974, 3.821, -1.280, -11.163)):
+            struct.pack_into("<3f", vertices, 12*i, 25.147, y, -1.348)
+        geom = (struct.pack("<4I", 0x1006e, 1, n, 1) + bytes(12) + bytes(range(n))*4 +
+                bytes(8*n) + struct.pack("<4H", 1, 0, 0, 2) + bytes(24) + vertices)
+        bins = struct.pack("<10I", 0, 2, 3, 3, 0, 0, 1, 2, 0, 1)
+        geo = chunk(1, geom) + chunk(8, b"materials") + chunk(3, chunk(0x50e, bins))
+        data = chunk(16, chunk(26, chunk(15, geo)))
+        with patch.object(portland, "COURT_INPUT", sha(data)):
+            result = get(portland.court_bank(data), 16, 26, 15)
+        self.assertEqual(get(result, 8), b"materials")
+        out = get(result, 1)
+        self.assertEqual(struct.unpack_from("<4I", out), (0x1006e, 7, n+3, 1))
+        start = 28 + (n+3)*12
+        faces = [(a, b, c) for b, a, slot, c in
+                 struct.iter_unpack("<4H", out[start+8:start+56]) if slot == 1]
+        self.assertEqual(len(faces), 6)
+        self.assertEqual(get(result, 3, 0x50e), struct.pack("<10I", 0, 2, 21, 3, 0, 0, 1, 2, 18, 1)
+                         + b"".join(struct.pack("<3I", *f) for f in faces))
+        points = list(struct.iter_unpack("<3f", out[start+56+24:]))
+        self.assertEqual(out[start+56+24:][:12*n], vertices)
+        edges = Counter()
+        for face in faces:
+            (x,y,z), (u,v,w), (r,s,t) = (points[i] for i in face)
+            self.assertLess((v-y)*(t-z) - (w-z)*(s-y), 0)  # west
+            self.assertGreater((u-x)*(s-y) - (v-y)*(r-x), 0)  # up
+            edges.update(tuple(sorted(pair)) for pair in zip(face, face[1:]+face[:1]))
+        outline = edge + (n+2, n+1, n, edge[0])
+        self.assertEqual({e for e, count in edges.items() if count == 1},
+                         {tuple(sorted(pair)) for pair in zip(outline, outline[1:])})
+        self.assertEqual(max(edges.values()), 2)
 
     def test_new_street_repair_providers(self):
         from mods.open_beta import road_seams
