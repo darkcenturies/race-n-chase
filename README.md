@@ -2,7 +2,7 @@
 
 Race'n'Chase is a modding framework for the classic PC version of *Grand Theft Auto III*. Its first modpack, **Open Beta**, recreates an earlier Liberty City using footage, screenshots and community research.
 
-This branch targets [Open Beta 1.1](CHANGELOG.md). The downloads below follow the latest published stable release. To try [1.1-RC1](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.1-RC1), download Windows Updater 1.1 from its release page and enable **Include release candidates** in **Settings**.
+[Open Beta 1.1](CHANGELOG.md) includes the fixes from the 1.0 revisions and 1.1-RC1, plus the Portland park repairs. You can update from 1.1-RC1 with **Include release candidates** on or off.
 
 ## First time installing?
 
@@ -262,7 +262,9 @@ Keep game data, private inputs, saves and builds out of Git. Check licenses, ups
 
 Set the release in the heading of the [player guide](mods/open_beta/Read%20Me.txt) before packaging. The builder uses it for the menu and the mounted version file. Check Options and its submenus against the release tag after extracting or updating.
 
-Use Kalcor versioning separately for the game and updater. Keep compatible fixes on the current line and start a new one for a milestone. Leave `1.1-RC1` marked as a prerelease. For the stable `1.1` release, verify updates from both `1.0-R9` and `1.1-RC1` with release candidates enabled and disabled. Check that switching channels never downgrades the game.
+Use Kalcor versioning separately for the game and updater. Keep compatible fixes on the current line and start a new one for a milestone. For each full version, combine all changes since the previous full version, including every R and RC release, in the changelog and release notes. Group related fixes, describe the final behavior once and keep the original entries below the summary.
+
+Leave `1.1-RC1` marked as a prerelease. For the stable `1.1` release, verify updates from both `1.0-R9` and `1.1-RC1` with release candidates enabled and disabled. Check that switching channels never downgrades the game.
 
 Verify the Windows updater separately. The new selective download feature starts **Windows updater 1.1**. Its first compatible correction is **1.1-R2**. Keep the same updater label and binary when only game files change.
 

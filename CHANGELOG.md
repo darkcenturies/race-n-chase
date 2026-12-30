@@ -1,11 +1,45 @@
 # Race'n'Chase changelog
 
-## 1.1 — Unreleased
+## [1.1](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.1) — 2026-12-30
 
-Includes the fixes in 1.1-RC1, plus these changes in Story and Demo.
+This release brings together the changes from 1.0-R2 through 1.0-R9 and 1.1-RC1, plus the Portland park repairs.
 
-- Closed the hole beside Portland’s basketball courts and fixed the court surfaces, markings and hoops.
-- Reconnected the park path to the sidewalk, removed a raised strip of grass and fixed uneven ground around the benches.
+### Liberty City
+
+- Closed the hole beside Portland’s basketball courts in Story and Demo. Fixed the court surfaces, markings and hoops, reconnected the path to the sidewalk, removed a raised strip of grass and leveled the ground around the benches.
+- Fixed disappearing roads, gaps in streets and sidewalks, and invisible obstacles across Liberty City, including the Harwood and Callahan Point waterfronts and Bedford Point.
+- Restored the Chinatown wall behind the fire escapes and the Bedford Point storefront. The buildings, distant models and collision now line up. The package checks that the Bedford Point road, building and bounds match.
+- Restored shop doors, glass entrances and white tunnel walls that could disappear with **E3 Lit Tiles** on Direct3D 9.
+- Restored detailed fire escapes up close, including above Eddie’s garage. Distant railings keep their black silhouettes. Corrected roof textures and lighting in Saint Mark’s, Hepburn Heights and at Portland Hospital.
+- Buildings, bridges, streetlights and distant textures load earlier during camera moves and scene changes. **Scenery LODs** smooths the transition between nearby and distant models that share vertices.
+
+### Missions and vehicles
+
+- Restored the moving garage shutter in **Salvatore’s Called a Meeting** while keeping the Beta mansion and garden.
+- Moved the Story ambulance farther into the Portland hospital courtyard. The hospital tutorial uses a separate departure point.
+- Fixed the crease in damaged taxi trunks that bent the plate and tail lights.
+- Loose car doors now swing consistently across frame rates, settle at the correct angle and move more smoothly in replays. Adapted from [Hezkore’s GTA III fixes](https://github.com/Hezkore/hez-gta-re3/compare/4b9007403805304b0c8eeb1f87a40b46ac99b9eb...5f84f8d3f1ee1c7a81f82dd0b325726a69c96aaf).
+
+### Menus and controls
+
+- **Options** and its submenus show the installed version below the Race & Chase logo.
+- **Options → Extras** groups Graphics Setup, Gameplay, Menus and Cutscenes, Advanced Controls and Mod Loader in Story, Demo and Classic. Resolution, VSync and the frame limit are in **Display Setup**.
+- Restored Classic’s missing settings labels and original draw distance and population defaults. The sliders still allow higher values. Standardized capitalization in the keyboard and gamepad action lists.
+- The E3 GTA III logo in Story and Demo fades out for pager and help messages and returns when they clear.
+- Fixed lost input and trouble quitting after switching Trainer off and back on in Mod Loader.
+
+### Windows updates
+
+- **Windows Updater 1.1** shows the download size and fetches only new and changed files when the server supports it. Release candidates are optional. Players on 1.1-RC1 can update to 1.1 with that setting on or off.
+- Verified installations update in place, including the original 1.0 and R2 releases. The updater preserves saves, settings and custom mods, checks for conflicts and skips unnecessary warnings about old bundled mods.
+- The compact updater checks for its own updates and leaves the game closed afterward. It leaves unverified copies alone and only starts a fresh installation in an empty folder you select.
+- Added cumulative manual updates for supported versions. Removed an unrelated graphics add-on, its settings and the optional vehicle physics provider from Open Beta.
+
+### Engine and modding
+
+- Separated the engine, Open Beta pack and updater. The native engine builds directly with CMake without Python.
+- Added world boundary checks and support for custom colour shaders before the HUD. Modders can enable larger maps, higher model, texture and sector limits, and multiple water and radar grids.
+- Batched Direct3D 9 light sprites and reduced repeated work when checking visibility, shadows, pickups and shaders.
 
 ## [1.1-RC1](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.1-RC1) — 2026-12-30
 
