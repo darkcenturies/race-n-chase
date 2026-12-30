@@ -31,8 +31,13 @@ class Test {
     static int Main(string[] args) {
         try {
             if (args.Length != 0 && args[0] == "--finish-updater" && File.Exists("restart-failure") &&
-                Assembly.GetExecutingAssembly().GetName().Version.Build == 5) return 7;
-            if (SelfUpdate.HandleCommandLine(args)) return 0;
+                Assembly.GetExecutingAssembly().GetName().Version.Minor == 1) return 7;
+            if (SelfUpdate.HandleCommandLine(args, delegate {
+                string version = Assembly.GetExecutingAssembly().GetName().Version.ToString();
+                File.AppendAllText("prepared", version + Environment.NewLine);
+                if (File.Exists("window-failure") && version == "1.1.0.1")
+                    throw new InvalidOperationException("Window initialization failed");
+            })) return 0;
             const string name = "Race-n-Chase-Updater.exe";
             string path = Path.GetFullPath(Path.Combine("next", name));
             var asset = new Asset {name=name, digest="sha256:" + UpdateEngine.Digest(path), size=new FileInfo(path).Length};
@@ -55,7 +60,7 @@ class SelfUpdateTests(unittest.TestCase):
         area = tempfile.TemporaryDirectory()
         cls.addClassCleanup(area.cleanup)
         cls.build = Path(area.name)
-        for version in ("1.0.4.0", "1.0.5.0"):
+        for version in ("1.0.4.6", "1.1.0.1"):
             directory = cls.build / version
             directory.mkdir()
             (directory / "Probe.cs").write_text(PROBE.replace("VERSION", version), encoding="utf-8")
@@ -73,10 +78,10 @@ class SelfUpdateTests(unittest.TestCase):
         self.player = self.root / NAME
         self.next = self.root / "next" / NAME
         self.next.parent.mkdir()
-        shutil.copyfile(self.build / "1.0.4.0" / NAME, self.player)
-        shutil.copyfile(self.build / "1.0.5.0" / NAME, self.next)
+        shutil.copyfile(self.build / "1.0.4.6" / NAME, self.player)
+        shutil.copyfile(self.build / "1.1.0.1" / NAME, self.next)
         self.previous = self.player.read_bytes()
-        (self.root / "advertised").write_text("1.0.5.0")
+        (self.root / "advertised").write_text("1.1.0.1")
 
     @staticmethod
     def cleanup_probe(temp):
@@ -109,23 +114,46 @@ class SelfUpdateTests(unittest.TestCase):
             self.fail("Updater failed to restart: " + repr(list(self.root.iterdir())))
         self.assertEqual(list(self.root.glob(".rnc-update-*")), [])
 
+    def test_r9_reopens_new_updater_once(self):
+        self.run_probe()
+        self.completed("1.1.0.1")
+        self.assertEqual(self.player.read_bytes(), self.next.read_bytes())
+        self.assertEqual((self.root / "prepared").read_text().splitlines(), ["1.1.0.1"])
+        self.run_probe()
+        self.assertEqual((self.root / "prepared").read_text().splitlines(), ["1.1.0.1"])
+        self.assertEqual(list(self.root.glob(".rnc-update-*")), [])
+
+    def test_failed_window_initialization_reopens_previous_updater(self):
+        (self.root / "window-failure").touch()
+        self.run_probe()
+        self.completed("1.0.4.6")
+        self.assertEqual(self.player.read_bytes(), self.previous)
+        self.assertEqual((self.root / "prepared").read_text().splitlines(), ["1.1.0.1", "1.0.4.6"])
+
+    def test_preview_leaves_updater_alone(self):
+        (self.root / "preview").touch()
+        self.run_probe()
+        self.completed("1.0.4.6")
+        self.assertEqual(self.player.read_bytes(), self.previous)
+        self.assertFalse((self.root / "prepared").exists())
+
     def test_self_replacement_of_numbered_download(self):
         self.player = self.player.rename(self.root / "Race-n-Chase-Updater (1).exe")
         self.run_probe()
-        self.completed("1.0.5.0")
+        self.completed("1.1.0.1")
         self.assertEqual(self.player.read_bytes(), self.next.read_bytes())
         self.assertFalse((self.root / NAME).exists())
 
     def test_rollback_when_replacement_cannot_restart(self):
         (self.root / "restart-failure").touch()
         self.run_probe()
-        self.completed("1.0.4.0")
+        self.completed("1.0.4.6")
         self.assertEqual(self.player.read_bytes(), self.previous)
 
     def test_locked_target_restarts_original(self):
         with self.player.open("rb"):
             self.run_probe()
-            self.completed("1.0.4.0")
+            self.completed("1.0.4.6")
         self.assertEqual(self.player.read_bytes(), self.previous)
 
     def test_interrupted_download_cleans_staging(self):
@@ -138,11 +166,11 @@ class SelfUpdateTests(unittest.TestCase):
         (self.root / "tamper").touch()
         self.run_probe(failure=True)
         (self.root / "tamper").unlink()
-        (self.root / "advertised").write_text("1.0.6.0")
+        (self.root / "advertised").write_text("1.1.0.2")
         self.run_probe(failure=True)
         (self.root / "advertised").write_text("1.0.3.0")
         self.run_probe()
-        self.completed("1.0.4.0")
+        self.completed("1.0.4.6")
         self.assertEqual(self.player.read_bytes(), self.previous)
 
     def test_unrelated_file_and_direct_invocation(self):
@@ -151,5 +179,5 @@ class SelfUpdateTests(unittest.TestCase):
         self.assertFalse((self.root / "finished").exists())
         self.player = self.player.rename(self.root / "Different.exe")
         self.run_probe()
-        self.completed("1.0.4.0")
+        self.completed("1.0.4.6")
         self.assertEqual(self.player.read_bytes(), self.previous)

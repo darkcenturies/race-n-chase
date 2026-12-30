@@ -260,7 +260,11 @@ Keep game data, private inputs, saves and builds out of Git. Check licenses, ups
 
 Set the release in the heading of the [player guide](mods/open_beta/Read%20Me.txt) before packaging. The builder uses it for the menu and the mounted version file. Check Options and its submenus against the release tag after extracting or updating.
 
-Always upload the verified Windows ZIP. Updater 1.0.5.0 reads its directory and checks the embedded inventory against the published hash. It requests new and changed files by byte range, including changes to the executable and symbols. Use the existing packager's single-volume ZIP format. Test an in-place upgrade against that exact file. If the server cannot serve ranges, the updater shows the size of the available patch or Windows ZIP before proceeding.
+Use Kalcor versioning separately for the game and updater. The new selective download feature starts **Windows updater 1.1**. Its first compatible correction is **1.1-R2**. Keep the same updater label and binary when only game files change.
+
+Set the public label in `AssemblyInformationalVersion` in `updater/Program.cs`. Older updaters read four numbers from the release description. Encode the base, zero and revision in `AssemblyVersion`, counting the base release as revision one. The build checks that both values agree. Copy the build's updater label and the entire three-line HTML comment into the release notes. Keep the machine line inside the comment, on its own line, exactly once. Verify the published feed with the previous updater.
+
+Always upload the verified Windows ZIP. Windows updater 1.1 reads its directory and checks the embedded inventory against the published hash. It requests new and changed files by byte range, including changes to the executable and symbols. Use the existing packager's single-volume ZIP format. Test an in-place upgrade against that exact file. If the server cannot serve ranges, the updater shows the size of the available patch or Windows ZIP before proceeding.
 
 For an optional manual patch that keeps the same `re3.exe`, generate one cumulative ZIP from verified releases. Include every supported starting version.
 
@@ -271,7 +275,7 @@ python -B -m mods.open_beta.patch R4.zip output --to-version 1.0-R4 `
 
 Use the two download headings at the top of this README for release notes. Link the full ZIP and updater to the published tag. Put the manual patch and eligible versions in a collapsed section. Keep changes short and link the changelog for details.
 
-Attach the full ZIP and verified updater. Include `Manifest SHA-256:` followed by the hash of the ZIP’s `engine/manifest.json` in the release description. If a cumulative ZIP is available, attach it and include its generated update lines. Include `Updater version: 1.0.5.0` on its own line, using the exact assembly version of the uploaded updater. Increase that version whenever the updater changes. Keep the verified manifest hash for each shipped version in `ReleaseInventories` so it can still be recognized if the release is withdrawn.
+Attach the full ZIP and verified updater. Include `Manifest SHA-256:` followed by the hash of the ZIP’s `engine/manifest.json` in the release description. If a cumulative ZIP is available, attach it and include its generated update lines. Keep the verified manifest hash for each shipped version in `ReleaseInventories` so it can still be recognized if the release is withdrawn.
 
 </details>
 

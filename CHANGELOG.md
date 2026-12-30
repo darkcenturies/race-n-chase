@@ -1,14 +1,14 @@
 # Race'n'Chase changelog
 
 Each section covers one [Open Beta release](https://github.com/darkcenturies/race-n-chase/releases).
-Following the [SA-MP revision convention](https://github.com/Struptos/sa-mp-archive/tree/ebdc9a94467a51fce69fdd285cf26af9b858b457), compatible fixes and small additions use revisions such as `1.0-R2` and `1.0-R3`. A major gameplay or content milestone starts a new line such as `1.1`, followed by `1.1-R2`. Only a published player package advances the revision.
+The game and updater follow Kalcor’s [SA-MP revision convention](https://github.com/Struptos/sa-mp-archive/tree/ebdc9a94467a51fce69fdd285cf26af9b858b457) independently. Compatible fixes and small additions use revisions such as `1.0-R2` and `1.0-R3`. A major gameplay or content milestone starts a new line such as `1.1`, followed by `1.1-R2`. Only a published player package advances the game revision.
 
 ## Unreleased
 
 - Restored the railings and steps above Eddie's garage and on other fire escapes. Kept the black silhouettes on distant models and restored the pump house stair texture.
 - Fixed roof textures and lighting on the Beta apartments in Saint Mark's and Hepburn Heights and on the Portland hospital.
 - Fixed the sharp fold in the damaged taxi trunk. The dent now leaves the plate and tail lights in place.
-- The Windows updater checks which files changed and shows the download size before updating your existing folder.
+- Windows updater 1.1 downloads only changed files when available and shows the download size first. It restores the previous updater if the new window fails to open.
 - The new choice at the dam in Story is planned for a later update.
 
 ## [1.0-R9](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.0-R9) — 2026-12-30

@@ -8,7 +8,8 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Race’n’Chase Updater")]
-[assembly: AssemblyVersion("1.0.5.0")]
+[assembly: AssemblyInformationalVersion("1.1")]
+[assembly: AssemblyVersion("1.1.0.1")]
 [assembly: AssemblyProduct("Race’n’Chase")]
 
 namespace RaceNChase.Updater
@@ -34,11 +35,21 @@ namespace RaceNChase.Updater
         [STAThread]
         static void Main(string[] args)
         {
-            if (SelfUpdate.HandleCommandLine(args)) return;
+            Updater window = null;
+            if (SelfUpdate.HandleCommandLine(args, delegate {
+                window = CreateWindow();
+                // Force native window creation before acknowledging the replacement.
+                if (window.Handle == IntPtr.Zero) throw new InvalidOperationException();
+            })) return;
+            Application.Run(window ?? CreateWindow());
+        }
+
+        static Updater CreateWindow()
+        {
             Application.SetCompatibleTextRenderingDefault(false);
             string state = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 @"Race-n-Chase\Updater\settings.json");
-            Application.Run(new Updater(new Preferences(AppDomain.CurrentDomain.BaseDirectory, state)));
+            return new Updater(new Preferences(AppDomain.CurrentDomain.BaseDirectory, state));
         }
 
         static T Put<T>(Control parent, T item, int x, int y, int width, int height) where T : Control
@@ -89,7 +100,7 @@ namespace RaceNChase.Updater
         {
             prefs = preferences;
             SuspendLayout();
-            Text = "Race’n’Chase Updater";
+            Text = "Race’n’Chase Updater " + Application.ProductVersion;
             AutoScaleDimensions = new SizeF(96, 96);
             AutoScaleMode = AutoScaleMode.Dpi;
             Font = new Font("Microsoft Sans Serif", 8.25f);
@@ -364,9 +375,18 @@ namespace RaceNChase.Updater
             if (SelfUpdate.Available(release))
             {
                 Status("Updating the updater", "The updater will reopen automatically.", ActionKind.None, "");
-                if (await Task.Run(() => SelfUpdate.Start(release, Report)))
+                try
                 {
-                    closeAfter = true;
+                    if (await Task.Run(() => SelfUpdate.Start(release, Report)))
+                    {
+                        closeAfter = true;
+                        return;
+                    }
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    Status("Can’t replace the updater", "Move the updater to a folder you can write to, then run it again. Your game hasn’t changed.",
+                        ActionKind.Check, "Try again");
                     return;
                 }
                 if (closeAfter) return;

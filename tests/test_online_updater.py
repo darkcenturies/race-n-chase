@@ -337,6 +337,14 @@ class OnlineUpdaterTests(unittest.TestCase):
         item["body"] = "Open Beta\r\nManifest SHA-256: " + digest(inventory) + "\r\n"
         return item, data, files
 
+    def test_kalcor_updater_label_keeps_the_legacy_reader_line(self):
+        item, _, _ = self.compact()
+        item["tag_name"] = "open-beta-win64-1.0-R10"
+        body = item["body"]
+        for label, machine in (("1.1", "1.1.0.1"), ("1.1-R2", "1.1.0.2")):
+            item["body"] = body + f"Windows updater {label}\r\n<!--\r\nUpdater version: {machine}\r\n-->\r\n"
+            self.assertEqual(self.probe([item], download="self")[-1], machine + " 902")
+
     def test_direct_recovery_patch_requires_a_pinned_withdrawn_base(self):
         bases = WITHDRAWN
         target = digest(b"new inventory")

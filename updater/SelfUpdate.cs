@@ -107,7 +107,7 @@ namespace RaceNChase.Updater
             catch (UnauthorizedAccessException) {}
         }
 
-        internal static bool HandleCommandLine(string[] args)
+        internal static bool HandleCommandLine(string[] args, Action prepareWindow)
         {
             if (args.Length == 0) return false;
             if (args.Length != 1 || (args[0] != Apply && args[0] != Finish)) return true;
@@ -127,6 +127,9 @@ namespace RaceNChase.Updater
                     string previous = Console.ReadLine(), expected = Console.ReadLine();
                     Version callerVersion = Verify(caller, previous);
                     if (Verify(Image, expected) != Current || (apply && callerVersion >= Current)) return true;
+                    // The staged helper deletes the rollback copy on "ready". Make sure
+                    // the installed version can load its settings, artwork and window first.
+                    if (!apply) prepareWindow();
                     Console.WriteLine("ready");
                     Console.Out.Flush();
                     if (!parent.WaitForExit(30000)) return true;

@@ -15,4 +15,16 @@ if (Test-Path -LiteralPath $exe) { throw 'Choose an output folder without an exi
     (Join-Path $PSScriptRoot 'ChangedFiles.cs') (Join-Path $PSScriptRoot 'Preferences.cs') (Join-Path $PSScriptRoot 'DevelopmentBuild.cs') `
     (Join-Path $PSScriptRoot 'SelfUpdate.cs') (Join-Path $PSScriptRoot 'Program.cs')
 if ($LASTEXITCODE -ne 0) { throw 'The Windows updater did not compile.' }
+# Kalcor labels are public. Keep the four numbers read by already shipped updaters.
+$version = [Reflection.AssemblyName]::GetAssemblyName($exe).Version
+$label = "$($version.Major).$($version.Minor)"
+if ($version.Revision -gt 1) { $label += "-R$($version.Revision)" }
+$product = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion
+if ($version.Build -ne 0 -or $version.Revision -lt 1 -or $product -cne $label) {
+    throw "Updater label '$product' does not match the Kalcor release for $version."
+}
+Write-Host "Windows updater $label"
+Write-Host "<!--"
+Write-Host "Updater version: $version"
+Write-Host "-->"
 Get-FileHash -LiteralPath $exe -Algorithm SHA256
