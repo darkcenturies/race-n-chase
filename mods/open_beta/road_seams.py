@@ -10,6 +10,7 @@ INDUSTSE_OVERLAY = ('modloader/GTA III Beta/Beta Liberty City/Portland View Hosp
                     'files/collision-overlays/data/maps/industse/industse.col')
 
 ROAD = "modloader/GTA III Beta/Mixed Lighting/files/ind_customroad047.dff"
+PARK_ROAD = "modloader/GTA III Beta/Mixed Lighting/files/ind_customroad005.dff"
 SIDEWALK = "4ccab59e043a3f7817723e7e8c7b44b68c3c7a80e2eac33ea1cd6996b2841df7"
 
 CAMPUS_SECTOR = 'data/maps/comroad/comroad.col'
@@ -20,6 +21,7 @@ CAMPUS_RECORD = 'ac5e90bcdb0d955ba6e6c7d185bda1114c13030919077d79d2b716614490bf2
 INPUTS = {
     CAMPUS_OVERLAY: 'c80786dfbd5859390621456c7092cd19ed8924346f1bb31fd2fa40290814f2d3',
     ROAD: SIDEWALK,
+    PARK_ROAD: "ce2a65abd72af7131d869aa2f35e7e943c14b9a5654d5a26dce499dca6986574",
     INDROADS_OVERLAY: '36ecba68e50f90103ed2167306a68619f20003d980bac59289712b91b3afc366',
     INDUSTSE_OVERLAY: '481bdabdf2fef95768ebbcdffa5e3001276fe94ac3a4256f02479c9a0fe9ebd3',
 }
@@ -136,6 +138,17 @@ def generic_roads(sector):
     if digest(out) != OUTPUT:
         raise ValueError("Unexpected generic road repairs")
     return out
+
+
+def park_road(data):
+    if digest(data) != INPUTS[PARK_ROAD]:
+        raise ValueError("Unexpected Portland park road")
+    # Join both sidewalks, curbs and the road to ind_customroad006.
+    # Their origins differ by 32.5 m. The old seam exposed 2 mm of sky.
+    out = bytearray(data)
+    for i in (*range(4), *range(24, 32), *range(72, 75)):
+        struct.pack_into("<f", out, 2161 + 12*i, 19.999000549316406 - 32.5)
+    return bytes(out)
 
 
 def sidewalk(data):

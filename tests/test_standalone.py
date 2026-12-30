@@ -265,7 +265,7 @@ class StandaloneTests(unittest.TestCase):
         inputs.update(portland.stair_details.INPUTS)
         inputs.update(road_seams.INPUTS)
         self.assertEqual(inputs.keys(), portland.OUTPUTS.keys())
-        self.assertEqual(len(inputs), 27)
+        self.assertEqual(len(inputs), 28)
         expected = {}
         for path, sha in inputs.items():
             if path != callahan.STREETS:  # Southwest layer is edited by Chinatown first.
@@ -292,6 +292,34 @@ class StandaloneTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "map file"):
                     build.check_map_files(Path(), manifest, portland.OUTPUTS)
                 row.set("sha", portland.OUTPUTS[path])
+
+    def test_park_path_keeps_the_slope_and_has_a_clear_exit(self):
+        from mods.open_beta import park_path
+        # Two mirrored strips of path, with a crest between the ends.
+        vertices = [((0, 0, 0), (0, 0), (90, 90, 90, 255))] * 746
+        for y, row in enumerate(((212, 376, 312), (210, 374, 3), (370, 375, 2))):
+            for x, i in enumerate(row):
+                vertices[i] = ((11+x, y, int(y == 1)), *vertices[i][1:])
+        for i in (667, 666, 669, 670):
+            vertices[i] = ((9, 0, 0), *vertices[i][1:])
+        path = [(370, 210, 374), (370, 374, 375), (212, 376, 374), (374, 210, 212),
+                (375, 3, 2), (375, 374, 3), (376, 312, 3), (3, 374, 376)]
+        groups = [[] for _ in range(7)]
+        groups[0] = [(1, 2, 3)] * 233 + path
+        groups[4] = [(1, 2, 3)] * 24
+        park_path._bend(vertices, groups)
+        park_path._opening(vertices, groups)
+        self.assertEqual(len(groups[0]), 233)
+        self.assertEqual(len(groups[1]), 8)
+        for old, new in zip(path, groups[1]):
+            for i, j in zip(old, new):
+                self.assertEqual(vertices[i][0], vertices[j][0])
+                self.assertNotEqual(i, j)
+                self.assertEqual(vertices[j][1][1] > .5, i in (375, 374, 376))
+        self.assertEqual(len(groups[4]), 20)
+        for tri in groups[4]:
+            xs = [vertices[i][0][0] for i in tri]
+            self.assertTrue(max(xs) < 11 or min(xs) > 13)
 
     def test_court_markings_stay_inside_the_slab_and_follow_its_slope(self):
         from mods.open_beta import park

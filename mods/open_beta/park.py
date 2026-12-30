@@ -230,9 +230,19 @@ def _hoops(vertices, faces):
     faces[NET] += [(a, c, b) for a, b, c in faces[NET]]
 
 
-def finish(data):
-    if digest(data) != BANKED:
-        raise ValueError("Unexpected Portland basketball court")
+def _court(vertices, faces):
+    faces[STRIPE].clear()
+    faces[CIRCLE].clear()
+    _turf(vertices)
+    _extend(vertices, faces)
+    _join_apron(vertices, faces)
+    _lines(vertices, faces, -9.605, -1.7035, -1.324020)
+    _lines(vertices, faces, 14.337, -2.1145, -1.305023)
+    _hoops(vertices, faces)
+
+
+def edit_mesh(data, slots, edit):
+    """Edit a verified park mesh with prelighting, one UV set and no normals."""
     clump = get(data, 16)
     gl = get(clump, 26)
     geo = get(gl, 15)
@@ -243,18 +253,12 @@ def finish(data):
     vertices = list(zip(struct.iter_unpack("<3f", geom[end+24:]),
                         struct.iter_unpack("<2f", geom[uv:start]),
                         struct.iter_unpack("<4B", geom[28:uv])))
-    faces = [[] for _ in range(9)]
+    faces = [[] for _ in range(slots)]
     for j, i, mat, k in struct.iter_unpack("<4H", geom[start:end]):
-        if mat not in (STRIPE, CIRCLE):
-            faces[mat].append((i, j, k))
-    _turf(vertices)
-    _extend(vertices, faces)
-    _join_apron(vertices, faces)
-    _lines(vertices, faces, -9.605, -1.7035, -1.324020)
-    _lines(vertices, faces, 14.337, -2.1145, -1.305023)
-    _hoops(vertices, faces)
+        faces[mat].append((i, j, k))
+    edit(vertices, faces)
 
-    # Discard the unused original paint vertices. Generate both RenderWare
+    # Discard unused vertices. Generate both RenderWare
     # lists from the same triangles and preserve the original bounding sphere.
     used = sorted({i for group in faces for tri in group for i in tri})
     index = {i: n for n, i in enumerate(used)}
@@ -278,3 +282,9 @@ def finish(data):
     ext = _replace(get(geo, 3), {0x50e: bins})
     result = _replace(geo, {1: new, 3: ext})
     return _replace(data, {16: _replace(clump, {26: _replace(gl, {15: result})})})
+
+
+def finish(data):
+    if digest(data) != BANKED:
+        raise ValueError("Unexpected Portland basketball court")
+    return edit_mesh(data, 9, _court)

@@ -2,7 +2,7 @@
 import math
 import struct
 
-from . import added_roofs, callahan, hospital_roofs, park, park_edges, road_seams, stair_details
+from . import added_roofs, callahan, hospital_roofs, park, park_edges, park_path, road_seams, stair_details
 from .recipes import digest
 
 HARWOOD = 'modloader/GTA III Beta/Portland Final/City/files/ind_land054.dff'
@@ -187,19 +187,20 @@ def seawall(name, data, source):
 
 OUTPUTS = {
     COURT: "079591cea51f32a905462dd68b507d030d5d7128c66a1174dcd511e9a7a76885",
-    **park_edges.OUTPUTS,
+    park_edges.PARK: park_edges.OUTPUTS[park_edges.PARK],
+    **park_path.OUTPUTS,
     **added_roofs.OUTPUTS,
     **hospital_roofs.OUTPUTS,
     **stair_details.OUTPUTS,
     road_seams.CAMPUS_OVERLAY: "04ffd67b6a765466d11a129d7c33d6412664971d689b1faa6b20dffdf961bf94",
     road_seams.ROAD: "c10fad55c978a0b98e3c513711d4bcf9ba981dc7119029aa15fec446894e07ee",
+    road_seams.PARK_ROAD: "7681541f2623104a63a835ba61c65283363b9700428b17723fe201511089e0e7",
     road_seams.INDROADS_OVERLAY: "a9ec78603e16be4173fd5be140315b06ce937472aa959da29bb08555972b1821",
     road_seams.INDUSTSE_OVERLAY: "f906a630a25cfa237a5dd159218fb77bf878c12e0eecf45da6e4bb295a68d5ad",
     TEXT: "35b697217c0168e2d1f3315a0df88652baec50aca8170a032fbd8ccad5884a75",
     GRID: "6f80dd9bf49a975dbab76d4dbef4be3010909d810bc3ae0e367c1e7135517065",
     callahan.CITY + "dinerind02.dff": "3162c5ac6850bb548d47762bd04a5ed4473430ac27f9be4a1341a9f6c9b0e7f9",
     callahan.CITY + "loderind02.dff": "ddd7fb600331eb45c071aa7452b3792a2d8cd9574934ce34786a9b4ac1e573d5",
-    callahan.STREETS: "ab3279e3506e339badfd578e9485a2cca635a106fc3033084eb85cec3a31c868",
     HARWOOD: 'd3fd9044434e37fab94d69789aa6faa259b8b3c212e47c3aa6ec05aae0ba2ea8',
     HEPBURN: '506e42958269fe3c7e8340ee0b34cc25f909328b0b8411073e33fcaeff2be6a0',
     HEPBURN_OVERLAY: '3d3434942d6403b61b11650188b1c9f77006a639546019a6301f8c071d3280e0',
@@ -210,7 +211,14 @@ def repair(name, data, source):
     if name == COURT:
         # A previous in-place update may already have sealed the east bank.
         result = park.finish(court_bank(data) if digest(data) == COURT_INPUT else data)
-    elif name in park_edges.INPUTS:
+    elif name in park_path.INPUTS:
+        # A fresh build needs the earlier repairs. In-place updates can
+        # already contain the corrected hedge, seats and diner collision.
+        if digest(data) != park_path.INPUTS[name]:
+            previous = callahan if name == callahan.STREETS else park_edges
+            data = previous.repair(name, data, source)
+        result = park_path.repair(name, data, source)
+    elif name == park_edges.PARK:
         result = park_edges.repair(name, data, source)
     elif name in added_roofs.INPUTS:
         result = added_roofs.repair(name, data, source)
@@ -228,6 +236,8 @@ def repair(name, data, source):
         result = road_seams.close_embankment(data)
     elif name == road_seams.ROAD:
         result = road_seams.sidewalk(data)
+    elif name == road_seams.PARK_ROAD:
+        result = road_seams.park_road(data)
     elif name == road_seams.CAMPUS_OVERLAY:
         result = road_seams.close_campus_seam(data, source(road_seams.CAMPUS_SECTOR))
     elif name in SHORE:
