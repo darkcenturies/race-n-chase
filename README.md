@@ -2,6 +2,8 @@
 
 Race'n'Chase is a modding framework for the classic PC version of *Grand Theft Auto III*. Its first modpack, **Open Beta**, recreates an earlier Liberty City using footage, screenshots and community research.
 
+To try [Open Beta 1.1-RC1](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.1-RC1), download Windows Updater 1.1 from the release page and enable **Include release candidates** in **Settings**. The links below follow the stable release.
+
 ## First time installing?
 
 [**Download Open Beta for Windows x64**](https://github.com/darkcenturies/race-n-chase/releases/latest/download/Race-n-Chase-Open-Beta-Win64.zip)

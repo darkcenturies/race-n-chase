@@ -1,6 +1,6 @@
 # Race'n'Chase changelog
 
-## 1.1-RC1
+## [1.1-RC1](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.1-RC1) — 2026-12-30
 
 - Restored detailed fire escapes up close, including above Eddie’s garage. Distant railings keep their black silhouettes.
 - Fixed roof textures and lighting in Saint Mark’s, Hepburn Heights and at Portland Hospital.
