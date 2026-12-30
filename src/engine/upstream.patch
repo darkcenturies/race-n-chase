@@ -7627,7 +7627,7 @@ index 8f135d5..16dcd8b 100644
 +bool IntroMoviesWanted(void);
  #endif
 diff --git a/engine/src/core/re3.cpp b/engine/src/core/re3.cpp
-index 3d14fe7..31f665f 100644
+index 3d14fe7..1f3b07e 100644
 --- a/engine/src/core/re3.cpp
 +++ b/engine/src/core/re3.cpp
 @@ -1,6 +1,11 @@
@@ -7735,6 +7735,12 @@ index 3d14fe7..31f665f 100644
 +    char profile[128] = {};
 +    if (GetEnvironmentVariableA("RNC_MOD_PROFILE", profile, sizeof(profile)) >= sizeof(profile))
 +        profile[0] = 0;
++    char classic[2] = {};
++    if (!strcmp(profile, "Clean re3") &&
++        GetEnvironmentVariableA("RNC_CLASSIC_VIEW", classic, sizeof(classic)) == 1 && classic[0] == '1') {
++        Re3View = Re3ViewSettings{1.0f, 1.0f, 0, true};
++        return 1.8f;
++    }
 +    if (!strcmp(profile, "GTA III Beta")) {
 +        Re3View = Re3ViewSettings{1.0f, 1.0f, 1};
 +        return 0.8f;
@@ -7744,12 +7750,6 @@ index 3d14fe7..31f665f 100644
 +        return 0.8f;
 +    }
 +    Re3View = Re3ViewSettings{};
-+    char classic[2] = {};
-+    if (!strcmp(profile, "Clean re3") &&
-+        GetEnvironmentVariableA("RNC_CLASSIC_VIEW", classic, sizeof(classic)) == 1 && classic[0] == '1') {
-+        Re3View.classic = true;
-+        Re3View.fullMapLod = 0;
-+    }
 +    return 1.8f;
 +}
 +
