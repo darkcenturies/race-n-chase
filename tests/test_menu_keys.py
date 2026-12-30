@@ -1,10 +1,36 @@
+import os
+from pathlib import Path
 import re
+import subprocess
+from tempfile import TemporaryDirectory
 import unittest
 
 from tests.engine import staged
 
 
 class MenuKeyTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows native text fallback")
+    def test_control_action_captions_keep_their_case(self):
+        vswhere = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
+        if not vswhere.is_file():
+            self.skipTest("Visual Studio discovery unavailable")
+        flags = subprocess.CREATE_NO_WINDOW
+        setup = subprocess.check_output([vswhere, "-latest", "-products", "*", "-requires",
+            "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-find", r"VC\Auxiliary\Build\vcvars64.bat"],
+            text=True, creationflags=flags).strip()
+        if not setup:
+            self.skipTest("C++ tools unavailable")
+        root = Path(__file__).resolve().parents[1]
+        with TemporaryDirectory() as temp:
+            command = (f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /DINTEGRATED_BETA '
+                       f'/I"{root / "src/modloader/api"}" /I"{root / "src/modloader/services"}" '
+                       f'"{root / "tests/ControlCaptions.cpp"}" "{root / "src/engine/TextHost.cpp"}"')
+            subprocess.run(command, cwd=temp, shell=True, check=True, creationflags=flags)
+            for linked in (False, True):
+                args = [Path(temp) / "ControlCaptions.exe"] + (["linked"] if linked else [])
+                env = dict(os.environ, GTA_COLLECTION_LINKED_BETA=str(int(linked)))
+                subprocess.run(args, cwd=temp, env=env, check=True, timeout=15, creationflags=flags)
+
     def test_partial_dictionary_contains_every_menu_control(self):
         font = staged()["renderer/Font.cpp"]
         keys = font.split("static bool MenuKey(", 1)[1].split("}", 1)[0]

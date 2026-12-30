@@ -273,6 +273,17 @@ class Probe {
         choices.Add(reload);
         PortableBeta.Save(story, choices, sample);
         Check(PortableBeta.Selection(delivery, sample, true).Mods.SetEquals(choices), "reload on not shared");
+        var logo = Part("e3-logo");
+        logo.DefaultEnabled = true;
+        sample.Add(logo);
+        var upgraded = PortableBeta.Selection(story, sample, true);
+        Check(upgraded.HasNewDropIns && upgraded.Mods.Remove(logo.Id) && upgraded.Mods.SetEquals(choices),
+              "upgrading Story must add only the gameplay logo");
+        PortableBeta.Save(story, upgraded.Mods, sample);
+        Check(PortableBeta.Selection(delivery, sample, true).Mods.SetEquals(choices),
+              "switching shortcuts re-enabled a disabled logo");
+        File.WriteAllText(ini, saved + "[Profiles.Story.PausedMods]\ne3-logo\n");
+        Check(!PortableBeta.Selection(story, sample, true).Mods.Contains(logo.Id), "paused logo enabled itself");
         if (args.Length == 4) {
             File.Copy(args[2], ini, true);
             File.Copy(Path.Combine(args[1], "runtime", "bundled-mods.xml"),
@@ -321,6 +332,8 @@ class Probe {
                       !enabled.Contains(Collection.BetaMenuColours), "coloured menu should start off");
                 Check(enabled.Contains("e3-hud") && menu.Any(row => row.StartsWith("mod\te3-hud\t1\t")),
                       "Beta HUD should start on for both shortcuts");
+                Check(enabled.Contains("e3-logo") && menu.Contains("mod\te3-logo\t1\tE3 GTA III Logo") &&
+                      owners["e3-logo"] == "e3-logo", "logo must be independent of the booth mission and loading screens");
                 Check(!enabled.Contains("e3-fonts") && menu.Contains("mod\te3-fonts\t0\tBasic Money Font"),
                       "Basic Money Font should stay opt-in");
                 var current = menu.Concat(enabled).ToArray();
@@ -531,9 +544,9 @@ class LiveProfileTest(unittest.TestCase):
                     from mods.open_beta.additions import preset
                     expanded = root / "complete.ini"
                     expanded.write_bytes(preset(defaults.read_bytes()))
-                    inputs = [content, expanded, "53"]
+                    inputs = [content, expanded, "54"]
                 else:
-                    inputs = [content, defaults, "35"]
+                    inputs = [content, defaults, "36"]
             result = subprocess.run([exe, root, *inputs], timeout=45, cwd=binary, capture_output=True,
                                     text=True, creationflags=subprocess.CREATE_NO_WINDOW)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -594,18 +607,30 @@ class LiveEngineTest(unittest.TestCase):
             root = Path(temp)
             for header in ("CollectionFeatures.h", "RncPlugin.h"):
                 (root / header).write_text(self.files["core/" + header], encoding="latin1")
+            (root / "E3LogoFade.h").write_text(self.files["renderer/E3LogoFade.h"], encoding="latin1")
             (root / "publish.cpp").write_text(r'''
 #include "CollectionFeatures.h"
 void publish() { CollectionFeatures::InvalidateProfile(); }
 ''')
             (root / "check.cpp").write_text(r'''
 #include "CollectionFeatures.h"
+#include "E3LogoFade.h"
 #include <cassert>
 void publish();
 bool pending = false;
 bool BetaSessionDemo(bool wanted) { return pending ? false : wanted; }
 int main() {
     using namespace CollectionFeatures;
+    E3LogoFade logo;
+    assert(logo.update(true, 16) == 0); // Pager already on screen at load.
+    assert(logo.update(false, 120) == 0);
+    assert(logo.update(false, 125) == 128);
+    assert(logo.update(false, 125) == 255);
+    assert(logo.update(true, 50) == 128 && logo.update(true, 0) == 128);
+    assert(logo.update(true, 50) == 0);
+    assert(logo.update(false, 100) == 0 && logo.update(true, 10) == 0);
+    for (int i = 0; i < 37; ++i) logo.update(false, 10);
+    assert(logo.update(false, 0) == 255);
     _putenv_s("GTA_COLLECTION_COMPONENTS","0");
     _putenv_s("GTA_COLLECTION_III_BETA","0");
     assert(Component("prefix",true) && !IiiBeta());

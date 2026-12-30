@@ -136,6 +136,7 @@ The **Engine** rows describe Race'n'Chase. The other rows describe Open Beta.
 | Interface | **Blinking Blips** | Flashes objective triangles and squares every 600 ms without black outlines. |
 | Interface | **Pager Help Messages** | Queues full-length tips alongside regular pages. A two-beep Bravo-style alert announces incoming messages. |
 | Interface | **Loading Screens and Menus** | Adds blue loading art.<br><sub>Blue Loading Screens</sub> |
+| Interface | **E3 GTA III Logo** | Shows the upper-left logo during play. It fades away for pager and help messages. |
 | Interface | **Beta Menu Colours** | Off by default in the current preset. Enable it to recolour the main menu, Options, Start Game and controls backgrounds. |
 | Audio | **Radio and Dialogue** | Alternate Head Radio and Lips 106 mixes, the PS2 police scanner, Asuka’s original Mafia reference in *Under Surveillance* and Catalina’s longer line in *The Exchange*.<br><sub>PS2 Cutscene Dialogue · Beta Radios Lite · PS2 Police Radio</sub> |
 | Audio | **Sound Effects** | Early and teaser-based sound banks, the M16 sample pair for the Uzi, six panel impacts and five heavier crash sounds. The retail carjacking voice stays in place.<br><sub>Beta Sound Effects · Teaser Sound Effects</sub> |
@@ -241,6 +242,8 @@ Run `python -B -m unittest discover -s tests` in Developer PowerShell with Pytho
 
 Keep game data, private inputs, saves and builds out of Git. Check licenses, upstream links, attribution and distribution rights. Scan the staged player before testing and distribution. Stop on any detection. Verify launch, saves and updates separately for Classic, Demo and Story. Keep automation builds out of the download. Publish only tested main with the owner's approval.
 
+Set the release in the heading of the [player guide](mods/open_beta/Read%20Me.txt) before packaging. The builder uses it for the menu and the mounted version file. Check Options and its submenus against the release tag after extracting or updating.
+
 Use the full Windows ZIP for an engine change. For a pack update that keeps the same `re3.exe`, generate one cumulative ZIP from the verified full releases. Include every supported starting version.
 
 ```powershell
@@ -250,7 +253,7 @@ python -B -m mods.open_beta.patch R4.zip output --to-version 1.0-R4 `
 
 Use the two download headings at the top of this README for release notes. Link the full ZIP and updater to the published tag. Put the manual patch and eligible versions in a collapsed section. Keep changes short and link the changelog for details.
 
-Attach the full ZIP and verified updater. Include `Manifest SHA-256:` followed by the hash of the ZIP’s `engine/manifest.json` in the release description. If a cumulative ZIP is available, attach it and include its generated update lines. Include `Updater version: 1.0.4.5` on its own line, using the exact assembly version of the uploaded updater. Increase that version whenever the updater changes. Keep the verified manifest hash for each shipped version in `ReleaseInventories` so it can still be recognized if the release is withdrawn.
+Attach the full ZIP and verified updater. Include `Manifest SHA-256:` followed by the hash of the ZIP’s `engine/manifest.json` in the release description. If a cumulative ZIP is available, attach it and include its generated update lines. Include `Updater version: 1.0.4.6` on its own line, using the exact assembly version of the uploaded updater. Increase that version whenever the updater changes. Keep the verified manifest hash for each shipped version in `ReleaseInventories` so it can still be recognized if the release is withdrawn.
 
 </details>
 

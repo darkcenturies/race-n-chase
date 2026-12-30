@@ -148,7 +148,7 @@ static bool BetaSimpleSwitch(const std::string& id)
     static const std::string direct[] = {
         "valkyrie-trainer-settings", "vehicle-dynamics", "rc-vehicle-antennas",
         "fusionfix-re3", "extended-manual-reload", "pixelgfx", "e3-player",
-        "e3-fonts", "beta-blips", "e3-hud", "beta-menu-colours",
+        "e3-fonts", "beta-blips", "e3-hud", "e3-logo", "beta-menu-colours",
         "beta-no-camera-shake", "beta-pager-help", "beta-credits", "beta-scene-skip",
         "pack-beta-interface", "valkyrie-buskers"
     };
@@ -1482,6 +1482,8 @@ bool CollectionVerifyLiveSwitches(bool frontend)
 #endif
     flag("beta-no-camera-shake", BetaNoCameraShake());
     flag("beta-pager-help", BetaPagerHelpEnabled());
+    if (std::any_of(mods.begin(), mods.end(), [](const auto& m) { return m.id=="e3-logo"; }))
+        flag("e3-logo", BetaLogo());
     if (std::any_of(mods.begin(), mods.end(), [](const auto& m) { return m.id=="beta-scene-skip"; }))
         flag("beta-scene-skip", BetaSceneSkip());
     if (std::any_of(mods.begin(), mods.end(), [](const auto& m) { return m.id=="beta-credits"; }))

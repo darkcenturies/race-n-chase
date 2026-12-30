@@ -1,6 +1,9 @@
 RACE'N'CHASE
 ============
-Windows x64  |  Open Beta 1.0-R8
+Windows x64  |  Open Beta 1.0-R9
+
+When reporting a bug, include the version shown at the bottom of the
+Options menu and tell us whether you chose Story, Demo or Classic.
 
 FIRST TIME INSTALLING?
 ----------------------
@@ -105,11 +108,8 @@ UPDATING RACE'N'CHASE
 Download the Windows updater from the latest release.
 https://github.com/darkcenturies/race-n-chase/releases/latest
 
-Manual patch for R6 and R7
---------------------------
-If you prefer to update by hand, extract Update-Race-n-Chase-1.0-R8.zip
-to a separate folder and follow Instructions.txt. There are no files
-to remove. Skip this step if you used the updater.
+This release replaces the game executable. The updater downloads the
+full package and updates your verified installation in place.
 
 Manual installation
 -------------------

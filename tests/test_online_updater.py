@@ -425,11 +425,11 @@ class OnlineUpdaterTests(unittest.TestCase):
         releases.append(row)
         return bases, target, releases, payload
 
-    def stage_cumulative(self, old, payload):
+    def stage_install(self, old, payload, asset=402):
         root = self.root / "existing"
         (self.root / "responses").mkdir()
         (self.root / "download").mkdir()
-        (self.root / "responses/402").write_bytes(payload)
+        (self.root / "responses" / str(asset)).write_bytes(payload)
         for key, data in old.items():
             path = root / key
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -443,7 +443,7 @@ class OnlineUpdaterTests(unittest.TestCase):
         for version, old in bases.items():
             with self.subTest(version=version), tempfile.TemporaryDirectory(dir=self.folder) as temp:
                 self.root = Path(temp)
-                root = self.stage_cumulative({**old, **personal}, payload)
+                root = self.stage_install({**old, **personal}, payload)
                 self.assertIn("parts=1", self.probe(releases, download="apply"))
                 for path, data in {**target, **personal}.items():
                     self.assertEqual((root / path).read_bytes(), data, path)
@@ -462,7 +462,7 @@ class OnlineUpdaterTests(unittest.TestCase):
             for full in (False, True):
                 with self.subTest(version=version, full=full), tempfile.TemporaryDirectory(dir=self.folder) as temp:
                     self.root = Path(temp)
-                    installed = self.stage_cumulative({**old, **personal}, patch)
+                    installed = self.stage_install({**old, **personal}, patch)
                     items, target = [history, releases[-1]], patch_target
                     if full:
                         self.assertEqual(self.probe([history, latest], download="plan")[3:],
@@ -478,6 +478,42 @@ class OnlineUpdaterTests(unittest.TestCase):
                         self.assertEqual((installed / path).read_bytes(), data, path)
                     self.assertFalse((installed / "modloader/City/Old.dff").exists())
 
+    def test_full_r9_update_ignores_the_older_r8_patch(self):
+        bases, history = {}, []
+        patch = "Update-Race-n-Chase-1.0-R8.zip"
+        for day in (6, 7, 8):
+            version = f"1.0-R{day}"
+            old = {**fixture(), "Read Me.txt": version.encode()}
+            old["engine/manifest.json"] = json.dumps({k: digest(v) for k, v in old.items()}).encode()
+            source = digest(old["engine/manifest.json"])
+            assets = {PREFIX + ".zip": bytes(16000)}
+            lines = ["Manifest SHA-256: " + source]
+            if day == 8:
+                assets[patch] = b"earlier cumulative patch"
+                for label, files in bases.items():
+                    lines.append(f"{patch}: {label} {digest(files['engine/manifest.json'])} {source}")
+            history.append(dict(release(day, assets), tag_name="open-beta-win64-" + version, body="\n".join(lines)))
+            bases[version] = old
+
+        latest, payloads, target = self.compact(player=b"R9 replacement engine")
+        latest["tag_name"] = "open-beta-win64-1.0-R9"
+        latest["body"] += "Updater version: 1.0.4.6\r\n"
+        feed = [*history, latest]
+        self.assertEqual(self.probe(feed, download="self")[-1], "1.0.4.6 902")
+        personal = {"race-n-chase.ini": b"[Game]\nDataPath=C:\\GTA\n", "modloader/Loose/Car.txd": b"mine"}
+        for profile in ("classic", "demo", "story"):
+            personal[f"userfiles/{profile}/GTA3sf1.b"] = profile.encode()
+        for version, files in bases.items():
+            with self.subTest(version=version), tempfile.TemporaryDirectory(dir=self.folder) as temp:
+                self.root = Path(temp)
+                root = self.stage_install({**files, **personal}, payloads[PREFIX + ".zip"], asset=901)
+                if version != "1.0-R8":
+                    self.assertIn("parts=1", self.probe(history, download="plan"))
+                self.assertEqual(self.probe(feed, download="apply")[3:],
+                                 ["parts=0", "base=" + digest(files["engine/manifest.json"])])
+                for key, data in {**target, **personal}.items():
+                    self.assertEqual((root / key).read_bytes(), data, key)
+
     def test_pinned_recovery_requires_a_newer_stable_release(self):
         item = self.compact()[0]
         for version, preview, expected in (("1.0", False, "-1"), ("1.0-R2", False, "0"),
@@ -491,7 +527,7 @@ class OnlineUpdaterTests(unittest.TestCase):
         bases, _, rows, patch = self.cumulative()
         source = rows[2]
         old = bases["1.0-R3"]
-        root = self.stage_cumulative(old, patch)
+        root = self.stage_install(old, patch)
         candidate = self.compact()[0]  # Published later than every base in this feed.
         prefix = "open-beta-win64-"
         def plan(version, sources=(source,), preview=False):
@@ -529,7 +565,7 @@ class OnlineUpdaterTests(unittest.TestCase):
     def test_development_receipt_must_match_local_files_and_reviewed_successor(self):
         bases, _, rows, payload = self.cumulative()
         old = bases["1.0-R3"]
-        folder = self.stage_cumulative(old, payload)
+        folder = self.stage_install(old, payload)
         path = folder / "userfiles/development.json"
         path.parent.mkdir(exist_ok=True)
         commit, inventory = "a" * 40, digest(old["engine/manifest.json"])
@@ -556,7 +592,7 @@ class OnlineUpdaterTests(unittest.TestCase):
     def test_development_transition_requires_unique_exact_selected_release_approval(self):
         bases, _, rows, patch = self.cumulative()
         installed = bases["1.0-R3"]
-        self.stage_cumulative(installed, patch)
+        self.stage_install(installed, patch)
         base = "open-beta-win64-1.0-R3"
         commit, inventory = "a" * 40, digest(installed["engine/manifest.json"])
         candidate = dict(self.compact()[0], tag_name="open-beta-win64-1.0-R10")
@@ -603,7 +639,7 @@ class OnlineUpdaterTests(unittest.TestCase):
                             ("edited player", {**old, "re3.exe": b"locally modified"})):
             with self.subTest(case=case), tempfile.TemporaryDirectory(dir=self.folder) as temp:
                 self.root = Path(temp)
-                self.stage_cumulative(files, patch)
+                self.stage_install(files, patch)
                 for items in ([releases[0], releases[-1]], [releases[0], latest]):
                     self.assertEqual(self.probe(items, download="plan")[3:], ["parts=0", "base=none"])
 
@@ -618,13 +654,13 @@ class OnlineUpdaterTests(unittest.TestCase):
             with self.subTest(change=change), tempfile.TemporaryDirectory(dir=self.folder) as temp:
                 self.root = Path(temp)
                 bases, _, releases, payload = self.cumulative(change)
-                root = self.stage_cumulative(bases["1.0-R3"], payload)
+                root = self.stage_install(bases["1.0-R3"], payload)
                 self.probe(releases, failure=True, download="apply")
                 self.assertEqual((root / "Read Me.txt").read_bytes(), b"1.0-R3")
 
     def test_cumulative_rejects_ambiguous_or_unverified_routes(self):
         bases, _, releases, payload = self.cumulative()
-        root = self.stage_cumulative(bases["1.0-R3"], payload)
+        root = self.stage_install(bases["1.0-R3"], payload)
         row = releases[-1]
         self.assertIn("parts=0", self.probe([row], download="patch"))
         row["body"] += "\n" + row["body"].splitlines()[-1]

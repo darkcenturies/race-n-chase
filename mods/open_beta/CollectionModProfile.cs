@@ -144,7 +144,7 @@ namespace GtaCollection
                 return m => m.PackId;
             // Story uses its blue screens with the shared loading delay. Leaving
             // the delay in the Demo-only pack makes that row vanish when disabled.
-            return m => edition.IsBetaStory && m.Id == "e3-loading-hold" ? m.Id :
+            return m => edition.IsBetaStory && (m.Id == "e3-loading-hold" || m.Id == "e3-logo") ? m.Id :
                 m.PackId ?? (m.Scope == edition.ContentPreset && CityParts.Contains(m.Id) ? City : null);
         }
 
@@ -206,8 +206,11 @@ namespace GtaCollection
             add("pack-beta-loading", "Loading Screens and Menus",
                 edition.IsBetaStory ? "story-blue-loading e3-loading-hold" : "pack-e3-presentation");
             if (edition.IsBetaStory)
+            {
+                add("e3-logo", "E3 GTA III Logo", "e3-logo");
                 add("pack-beta-story-cars", "Story Mission Revisions",
                     "beta-story-cars beta-campus-heights beta-love-butler beta-luigis-girls beta-marty");
+            }
 
             // Keep individual live switch IDs. Show added mods and enabled overrides
             // even if the collection has grown since the preset was created.

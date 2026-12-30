@@ -1,11 +1,14 @@
 # Race'n'Chase changelog
 
 Each section covers one [Open Beta release](https://github.com/darkcenturies/race-n-chase/releases).
-Following the [SA-MP revision convention](https://github.com/Struptos/sa-mp-archive/tree/ebdc9a94467a51fce69fdd285cf26af9b858b457), a release line starts with a bare version such as `1.0`. Compatible public updates continue with `1.0-R2`, `1.0-R3` and so on. Only a published player package advances the revision.
+Following the [SA-MP revision convention](https://github.com/Struptos/sa-mp-archive/tree/ebdc9a94467a51fce69fdd285cf26af9b858b457), compatible fixes and small additions use revisions such as `1.0-R2` and `1.0-R3`. A major gameplay or content milestone starts a new line such as `1.1`, followed by `1.1-R2`. Only a published player package advances the revision.
 
 ## Unreleased
 
 - Fixed disappearing roads, holes in streets and sidewalks, and invisible obstacles across Liberty City. Closed gaps along the Harwood and Callahan Point waterfronts and around Bedford Point storefronts and offices.
+- Options and its submenus now show the installed version below the Race & Chase logo.
+- Fixed inconsistent capitalization in the keyboard and gamepad action lists.
+- Story and Demo now show the E3 GTA III logo during play. It fades out for pager and help messages and returns when they clear.
 - The new choice at the dam in Story is planned for a later update.
 
 ## [1.0-R8](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.0-R8) — 2026-12-29

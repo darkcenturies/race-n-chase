@@ -1,5 +1,6 @@
 from pathlib import Path
 import re
+import struct
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -12,6 +13,25 @@ from mods.open_beta.recipes import Recipes, spans
 
 
 class StandaloneTests(unittest.TestCase):
+    def test_footer_mounts_transparent_trailer_logo(self):
+        from mods.open_beta.build import MENU_LOGO
+        self.assertEqual(destination(MENU_LOGO, {}), "engine/resources/models/race-n-chase.png")
+        png = (SOURCE / "race-n-chase.png").read_bytes()
+        self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(struct.unpack_from(">IIBB", png, 16), (150, 136, 8, 6))
+
+    def test_menu_version_follows_pack_even_with_the_same_engine(self):
+        from mods.open_beta.build import player_version, version_file
+        guide = (SOURCE / "Read Me.txt").read_bytes()
+        current = player_version(guide)
+        for label in ("1.0", "1.0-R9", "1.0-R10", "1.1", "1.1.1-R2"):
+            changed = guide.replace(current.encode(), label.encode())
+            self.assertEqual(player_version(changed), label)
+            self.assertEqual(version_file(label), ("Version: Open Beta " + label + "\r\n").encode())
+        for bad in (b"1.0~r~", b"1.0-R0", b"1.0-R", b"1." + b"2" * 24, b""):
+            with self.assertRaisesRegex(ValueError, "Open Beta release"):
+                player_version(guide.replace(current.encode(), bad))
+
     def test_only_referenced_files_in_approved_folders(self):
         from xml.etree import ElementTree as ET
         from mods.open_beta import build, redux

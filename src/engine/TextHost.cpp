@@ -13,6 +13,15 @@ const uint16_t* Re3ModLoaderText(const char* key){
     return service && service->size>=sizeof(*service) && service->version==1 && service->lookup?service->lookup(service->user,key):nullptr;
 }
 
+static bool IsControlActionCaption(const char* key){
+    // Match the mixed-case actions in the GXT on both the binding lists and
+    // controller diagram. The FEC_ family also contains headings and key names.
+    return !std::strcmp(key,"FEC_WAL") || !std::strcmp(key,"FEC_RZO") ||
+           !std::strcmp(key,"FEC_REL") || !std::strcmp(key,"FEC_ATK") ||
+           !std::strcmp(key,"FEC_NRS") || !std::strcmp(key,"FEC_PRS") ||
+           !std::strcmp(key,"FEC_RTC");
+}
+
 const uint16_t* Re3ModTextFallback(const char* key,const uint16_t* original,const uint16_t* missing){
     if(original==missing)if(const auto* fallback=Re3CampaignTextFallback(key))return fallback;
     // Use existing labels only for controls absent from the Beta GXT.
@@ -29,6 +38,7 @@ const uint16_t* Re3ModTextFallback(const char* key,const uint16_t* original,cons
         !std::strcmp(key,"FEM_NON") || !std::strcmp(key,"FEM_SIM") ||
         !std::strcmp(key,"FEM_NRM") || !std::strcmp(key,"FEM_MOB"))) {
         if(auto* label=ExtendedFallbackText(key)) {
+            if(betaControl && IsControlActionCaption(key))return label;
             // The English fallback uses the upright slots of the GTA III heading font.
             for(auto* c=label; *c; ++c) if(*c>='a' && *c<='z') *c -= 'a'-'A';
             return label;

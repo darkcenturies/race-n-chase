@@ -808,6 +808,9 @@ namespace GtaCollection
                     string nativeFolder = (string)xml.Attribute("nativeFolder") ?? "";
                     string component = (string)xml.Attribute("componentOf") ?? "";
                     string needs = (string)xml.Attribute("needs") ?? "";
+                    // The original pair tied this HUD texture to the booth mission.
+                    // Both linked shortcuts now use Story's catalog and save their own missions.
+                    if (edition.IsBetaStory && id == "e3-logo" && needs == "iii-beta-demo") needs = "";
                     // Older catalogs tied these stock-slot replacements to the Alpha world archive.
                     if (needs == "iii-alpha-demo" && (id == "alpha-cars" || id == "alpha-pedestrians")) needs = "";
                     string mount = (string)xml.Attribute("mountAs") ?? "";
@@ -2106,7 +2109,8 @@ namespace GtaCollection
                         if (!stock && !configure && betaActor != null && (direct || useBeta || active.Contains(betaActor.Id)))
                             StageBetaPlayer(scratch,betaActor,modFiles,dropIns);
                         var betaLogo = available.FirstOrDefault(m => m.Id == "e3-logo");
-                        if ((useBeta || (edition.IsBetaStory && active.Contains("e3-logo"))) && !stock && !configure && betaLogo != null)
+                        // The live switch also needs the texture after starting with the logo off.
+                        if ((useBeta || edition.IsBetaStory) && !stock && !configure && betaLogo != null)
                         {
                             const string relative = @"collection-live\e3-logo\logo.txd";
                             string source = Path.Combine(betaLogo.AssetRoot, relative);

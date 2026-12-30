@@ -141,6 +141,7 @@ repo|engine/src/renderer/BetaPaintLight.inc|src/engine/integration/BetaPaintLigh
 repo|engine/src/renderer/BetaResults.h|src/renderer/BetaResults.h
 repo|engine/src/renderer/CollectionBetaHud.inc|src/renderer/CollectionBetaHud.inc
 repo|engine/src/renderer/CollectionE3Logo.inc|src/engine/integration/CollectionE3Logo.inc
+repo|engine/src/renderer/E3LogoFade.h|src/engine/integration/E3LogoFade.h
 repo|engine/src/renderer/CollectionFixtureLights.inc|src/engine/integration/CollectionFixtureLights.inc
 repo|engine/src/renderer/CollectionVehicleWhips.inc|src/engine/integration/CollectionVehicleWhips.inc
 repo|engine/src/renderer/HudBridge.h|src/modloader/api/HudBridge.h

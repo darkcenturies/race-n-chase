@@ -4,6 +4,8 @@ The [MIT license](LICENSE) covers only the original Race'n'Chase work listed the
 
 ## Code and assets
 
+Options uses the Race & Chase mark from the [Open Beta trailer](https://youtu.be/uPg8pPWMj1I). Its owner retains the rights to the mark.
+
 - The [dependency manifest](dependencies/dependencies.json) records source versions and SHA-256 checksums. The build downloads upstream archives and two [.NET SDK headers](https://github.com/dotnet/runtime/blob/v8.0.0/LICENSE.TXT), `metahost.h` and `mscoree.h`.
 - Players supply their own GTA III data. The [Open Beta asset list](mods/open_beta/additions.json) identifies separately supplied Alpha weapon models and Uzi artwork, Canopy Shadows, Cartel Summer D, Petrol Advertising and the reconstructed magazine title. Original creators retain their rights. Some individual credits and reuse terms remain unconfirmed. Check redistribution rights before publishing.
 

@@ -2050,7 +2050,9 @@ index 28c52af..9ab3c05 100644
  	// there was a unused static bool
  	static uint32 LastFlash = 0;
  	int32 alpha;
-@@ -1240,6 +1313,12 @@ CMenuManager::DoSettingsBeforeStartingAGame()
+@@ -1240,6 +1313,14 @@ CMenuManager::DoSettingsBeforeStartingAGame()
++#include "ReleaseFooter.h"
++
  void
  CMenuManager::Draw()
  {
@@ -2072,7 +2074,7 @@ index 28c52af..9ab3c05 100644
  #endif
  	CFont::SetWrapx(MENU_X_RIGHT_ALIGNED(MENU_X_MARGIN));
  	CFont::SetRightJustifyWrap(MENU_X_LEFT_ALIGNED(MENU_X_MARGIN - 2.0f));
-@@ -1274,16 +1353,30 @@ CMenuManager::Draw()
+@@ -1274,16 +1355,30 @@ CMenuManager::Draw()
  	}
  
  	// Header height isn't accounted, we will add that later.
@@ -2482,8 +2484,10 @@ index 28c52af..9ab3c05 100644
  	RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void*)rwFILTERNEAREST);
  	RwRenderStateSet(rwRENDERSTATETEXTUREADDRESS, (void*)rwTEXTUREADDRESSCLAMP);
  	RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)FALSE);
-@@ -3623,6 +3789,7 @@ CMenuManager::DrawFrontEndNormal()
+@@ -3623,6 +3791,9 @@ CMenuManager::DrawFrontEndNormal()
  
++	if (!Re3CampaignMenuLayoutActive() && ReleaseFooter::InOptions(m_nCurrScreen, m_bGameNotLoaded))
++		ReleaseFooter::Draw(FadeIn(255));
  	CFont::DrawFonts();
  
 +	if (!betaPause) Re3CampaignMenuFrame(*this);
@@ -3384,6 +3388,14 @@ index 28c52af..9ab3c05 100644
  }
  #endif
  
+@@ -6669,6 +6976,7 @@ CMenuManager::UnloadTextures()
+ {
++	ReleaseFooter::Unload();
+ 	if (!m_bSpritesLoaded)
+ 		return;
+ 
+ 	printf("REMOVE frontend\n");
+ 	for (int i = 0; i < ARRAY_SIZE(FrontendFilenames); ++i)
 @@ -6710,9 +7013,8 @@ CMenuManager::WaitForUserCD()
  
  #ifdef GAMEPAD_MENU

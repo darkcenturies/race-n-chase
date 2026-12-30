@@ -506,6 +506,8 @@ namespace GtaCollection
                     if (Hash(BetaAssets.CheckedPath(Root, "engine/Flac.dll")) != (string)map.Attribute("decoder"))
                         throw new InvalidDataException("The audio decoder does not match this build.");
                     SetupGuard.CheckEngine(engine, (string)map.Attribute("player"), Hash);
+                    // A pack update can change the revision without replacing the engine.
+                    Environment.SetEnvironmentVariable("GTA_COLLECTION_RELEASE", (string)map.Attribute("release"));
                     if (!session && !test && !install) RefreshIcons(cache);
                     string profiles = BetaAssets.CheckedPath(cache, "profiles");
                     Directory.CreateDirectory(profiles);

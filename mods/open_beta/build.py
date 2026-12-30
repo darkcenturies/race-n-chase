@@ -4,6 +4,7 @@ import base64
 import gzip
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import struct
@@ -38,6 +39,22 @@ LAUNCH = {
     "GTA III Beta.lnk": "--story",
 }
 DATA = "engine/"
+
+
+def player_version(guide):
+    """Keep the printed guide, mounted VERSION.txt and menu on the same release."""
+    header = guide.splitlines()[2:3]
+    match = re.fullmatch(rb"Windows x64  \|  Open Beta (\d+\.\d+(?:\.\d+){0,2}(?:-R[1-9]\d*)?)",
+                         header[0] if header else b"")
+    require(match and len(match[1]) <= 20, "Missing or invalid Open Beta release in player guide")
+    return match[1].decode("ascii")
+
+
+def version_file(version):
+    return f"Version: Open Beta {version}\r\n".encode("ascii")
+
+
+MENU_LOGO = "runtime/re3/models/race-n-chase.png"
 
 
 def layout():
@@ -195,7 +212,9 @@ def stage(archive, base, root, work, compiled, player, extra, *, qa=False, repla
     require(set(compiled) - PAYLOADS.keys() <= set(archive.namelist()), "Source components missing from layout")
     routes = layout()
     recipes = Recipes(base, archive)
-    manifest = ET.Element("layout", player=player, target="qa" if qa else "player")
+    guide = (SOURCE / "Read Me.txt").read_bytes()
+    version = player_version(guide)
+    manifest = ET.Element("layout", player=player, target="qa" if qa else "player", release=version)
     used = set()
 
     def save(name, data):
@@ -208,7 +227,8 @@ def stage(archive, base, root, work, compiled, player, extra, *, qa=False, repla
     for folder in routes.values():
         (root / folder).mkdir(parents=True, exist_ok=True)
     require(road_seams.OVERLAY not in extra, "Duplicate Staunton curb repair")
-    extra = {**extra, road_seams.OVERLAY: road_seams.generic_roads(recipes.source(road_seams.SECTOR))}
+    extra = {**extra, MENU_LOGO: (SOURCE / "race-n-chase.png").read_bytes(),
+             road_seams.OVERLAY: road_seams.generic_roads(recipes.source(road_seams.SECTOR))}
     require(not set(extra).intersection(archive.namelist()), "Overlapping mod inputs")
     for name in sorted([*archive.namelist(), *extra], key=lambda n: not n.startswith("runtime/")):
         if name.endswith("/"):
@@ -218,7 +238,9 @@ def stage(archive, base, root, work, compiled, player, extra, *, qa=False, repla
         if "/" not in name or name == PRESET or name.removeprefix("runtime/re3/") in OMIT:
             continue
         dest = destination(name, routes)
-        if name in compiled:
+        if name == "runtime/re3/VERSION.txt":
+            data = version_file(version)
+        elif name in compiled:
             data = compiled[name].read_bytes()
         elif replacements and name in replacements:
             data = replacements[name]
@@ -254,7 +276,7 @@ def stage(archive, base, root, work, compiled, player, extra, *, qa=False, repla
         save(path, payload)
         ET.SubElement(manifest, "native", path=path, id=component, sha=sha(payload))
     save(DATA + "Beta-defaults.ini", additions.preset(compiled[PRESET].read_bytes()))
-    save("Read Me.txt", (SOURCE / "Read Me.txt").read_bytes())
+    save("Read Me.txt", guide)
     save("race-n-chase.ini", (SOURCE / "race-n-chase.ini").read_bytes())
     chinatown.restore(root, manifest)
     portland.restore(root, manifest, recipes.source)
@@ -317,6 +339,12 @@ def verify_tree(root, player):
     with gzip.open(root / DATA / "recipes.gz") as stream:
         recipes = ET.parse(stream).getroot()
     check_payload(names, manifest, recipes)
+    version = player_version((root / "Read Me.txt").read_bytes())
+    require(manifest.get("release") == version and
+            (root / DATA / "resources/VERSION.txt").read_bytes() == version_file(version),
+            "Menu version differs from the player guide")
+    require((root / destination(MENU_LOGO, {})).read_bytes() == (SOURCE / "race-n-chase.png").read_bytes(),
+            "Wrong Race & Chase logo")
     check_bedford(root, manifest)
     check_map_files(root, manifest, portland.OUTPUTS | {road_seams.OVERLAY: road_seams.OUTPUT})
     wall = [r for r in recipes.findall("file") if r.get("path") == road_seams.WALL]

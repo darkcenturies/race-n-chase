@@ -56,6 +56,7 @@ namespace GtaCollection
         }
 
         static string Child(Edition edition) { return edition.IsBetaStory ? "Story" : "Demo"; }
+        const string StoryLogoMarker = "# story-logo-v1";
         static string Key(string profile, string section)
         {
 #if RNC_STANDALONE
@@ -168,6 +169,12 @@ namespace GtaCollection
             ids.RemoveWhere(id => id.StartsWith("loose-vehicle-", StringComparison.Ordinal) && !available.Any(m => m.Id == id));
             if (configure) ids.IntersectWith(available.Select(m => m.Id));
             var selected = new LaunchProfile(ids);
+            // Existing shared presets predate the Story switch. Migrate once,
+            // preserving an explicit off choice and any saved paused component.
+            if (edition.IsBetaStory && !lines.Any(line => line.Trim() == StoryLogoMarker) &&
+                available.Any(mod => mod.Id == "e3-logo" && mod.DefaultEnabled) &&
+                !Section(lines, "Story", "PausedMods").Contains("e3-logo") && ids.Add("e3-logo"))
+                selected.HasNewDropIns = true;
             if (!lines.Any(line => line.Trim() == "# loading-hold-v1") &&
                 available.Any(mod => mod.Id == "e3-loading-hold"))
             {
@@ -234,6 +241,9 @@ namespace GtaCollection
                     Set(lines, "Beta", "KnownFolders", folders);
                 Set(lines, "Beta", "IncludeMods", selection.Where(id => !Local.Contains(id)));
                 Set(lines, Child(edition), "IncludeMods", selection.Where(Local.Contains));
+                if (edition.IsBetaStory && available.Any(mod => mod.Id == "e3-logo") &&
+                    !lines.Any(line => line.Trim() == StoryLogoMarker))
+                    lines.Add(StoryLogoMarker);
                 if (!lines.Any(line => line.Trim() == "# loading-hold-v1"))
                     lines.Add("# loading-hold-v1");
             });
