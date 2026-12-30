@@ -250,11 +250,13 @@ namespace GtaCollection
                             finally { if (File.Exists(merged)) File.Delete(merged); }
                         }
                     }
-                    foreach (var pair in archive.Value.Where(p => BetaMount.Model(p.Key)).ToList())
-                    {
-                        mount.Stream(pair.Key, pair.Value, handles);
-                        archive.Value.Remove(pair.Key);
-                    }
+                    var models = archive.Value.Where(p => BetaMount.Model(p.Key)).ToList();
+#if RNC_STANDALONE
+                    mount.StageModels(models, handles);
+#else
+                    foreach (var pair in models) mount.Stream(pair.Key, pair.Value, handles);
+#endif
+                    foreach (var pair in models) archive.Value.Remove(pair.Key);
                     if (archive.Value.Count == 0) continue;
                 }
                 // Only the first patch must detach the shared base. Later priority groups

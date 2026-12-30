@@ -397,8 +397,64 @@ using System.IO;
 using System.Linq;
 using GtaCollection;
 class MountProbe {
+    static void CheckModelBatches(string root) {
+        string folder = Path.Combine(root, "batched");
+        var source = Directory.CreateDirectory(Path.Combine(root, "model-input")).FullName;
+        var models = new List<KeyValuePair<string,string>>();
+        var overrides = new List<KeyValuePair<string,string>>();
+        for (int i = 0; i < 64; ++i) {
+            string name = "mesh" + i + ".dff", path = Path.Combine(source, name);
+            File.WriteAllText(path, "base" + i);
+            models.Add(new KeyValuePair<string,string>(name, path));
+            if (i >= 32) continue;
+            string replacement = Path.Combine(source, "override" + name);
+            File.WriteAllText(replacement, "override" + i);
+            overrides.Add(new KeyValuePair<string,string>(name.ToUpperInvariant(), replacement));
+        }
+        var handles = new List<FileStream>();
+        Action release = () => { foreach (var h in handles) h.Dispose(); handles.Clear(); };
+        var mods = new List<Mod>();
+        bool hud;
+        Func<BetaMount,string,bool> open = (m,key) =>
+            m.Open(new Dictionary<string,string>(), mods, mods, root, handles, out hud, key);
+        var mount = new BetaMount(folder, root);
+        if (open(mount, "v1")) throw new Exception("expected cold model mount");
+        mount.StageModels(models, handles);
+        mount.StageModels(overrides, handles);
+        if (mount.Streams.Count != 64 ||
+            !handles.Select(h => h.Name).SequenceEqual(models.Concat(overrides).Select(p => p.Value)))
+            throw new Exception("model batch order");
+        for (int i = 0; i < models.Count; ++i)
+            if (File.ReadAllText(mount.Streams[models[i].Key]) != (i < 32 ? "override" : "base") + i)
+                throw new Exception("model priority " + i);
+        mount.Complete(false);
+        release();
+        if (!open(new BetaMount(folder, root), "v1") || handles.Count != 64)
+            throw new Exception("warm model inventory");
+        release();
+
+        // A changed recipe should reuse matching hard links even when deletion is denied.
+        var rebuild = new BetaMount(folder, root);
+        if (open(rebuild, "v2")) throw new Exception("stale model mount");
+        using (File.OpenRead(mount.Streams[models[63].Key]))
+            rebuild.StageModels(overrides.Concat(models.Skip(32)).ToList(), handles);
+        if (handles.Count != 64 || rebuild.Streams.Count != 64) throw new Exception("reused models");
+        rebuild.Complete(false);
+        release();
+
+        var failed = new BetaMount(Path.Combine(root, "failed-batch"), root);
+        if (open(failed, "broken")) throw new Exception("unexpected model cache");
+        using (File.Open(models[63].Value, FileMode.Open, FileAccess.Read, FileShare.None)) {
+            try { failed.StageModels(models, handles); throw new Exception("accepted locked source"); }
+            catch (IOException) {}
+        }
+        if (handles.Count != 0 || failed.Streams.Count != 0) throw new Exception("partial batch");
+        foreach (var model in models) using (File.OpenWrite(model.Value)) {}
+    }
+
     static int Main() {
         var root = Directory.CreateDirectory(Collection.Root).FullName;
+        CheckModelBatches(root);
         var folder = Path.Combine(root, "fixture");
         var handles = new List<FileStream>();
         var mods = new List<Mod>();

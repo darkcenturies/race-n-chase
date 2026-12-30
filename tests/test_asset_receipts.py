@@ -1,4 +1,5 @@
 """Exercise the real standalone data cache without opening a game."""
+import gzip
 import hashlib
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Xml.Linq;
 using GtaCollection;
 
@@ -58,9 +60,45 @@ class Probe {
         action();
     }
 
+    static XElement ReadRecipes() {
+        var owner = Thread.CurrentThread;
+        using (var started = new ManualResetEventSlim())
+        using (var ready = new ManualResetEventSlim())
+        using (var read = new FirstLaunch.PendingRecipes(() => {
+            started.Set();
+            Check(Thread.CurrentThread != owner && ready.Wait(5000), "recipe reader did not overlap setup");
+            return BetaAssets.LoadRecipes();
+        })) {
+            Check(started.Wait(5000), "reader did not start before Finish");
+            ready.Set();
+            return read.Finish();
+        }
+    }
+
+    static void CheckRecipeFailure() {
+        var failure = new InvalidDataException("recipe error");
+        try {
+            using (var read = new FirstLaunch.PendingRecipes(() => { throw failure; }))
+                read.Finish();
+            throw new Exception("accepted recipe error");
+        } catch (InvalidDataException ex) { Check(ex == failure, "changed recipe error"); }
+        bool locked = false;
+        try {
+            using (SetupGuard.OpenSession(cache))
+            using (var read = new FirstLaunch.PendingRecipes(() => {
+                try { using (SetupGuard.OpenSession(cache)) {} }
+                catch (InvalidOperationException) { locked = true; }
+                throw failure;
+            })) throw new IOException("layout error");
+        } catch (IOException ex) {
+            Check(ex.Message == "layout error" && locked, "lost layout error or released session before reader");
+        }
+    }
+
     static int Main(string[] args) {
         try {
-            recipes = XElement.Load("recipe");
+            CheckRecipeFailure();
+            recipes = ReadRecipes();
             const int size = 4194304;
             string source = Path.Combine(original, "data/main.scm");
             string output = Path.Combine(cache, "generated/data.bin");
@@ -204,7 +242,8 @@ class AssetReceipts(unittest.TestCase):
                 recipe += (f'<source path="data/{name}" sha="{sha}"/>'
                            f'<file path="generated/{output}" size="{size}" sha="{sha}">'
                            f'<copy source="data/{name}" size="{size}"/></file>')
-            (root / "recipe").write_text(recipe + "</assets>", encoding="ascii")
+            (root / "engine").mkdir()
+            (root / "engine/recipes.gz").write_bytes(gzip.compress((recipe + "</assets>").encode("ascii")))
             payload = hashlib.sha256(b"test").hexdigest()
             expected = hashlib.sha256(b"\0\0test").hexdigest()
             base = hashlib.sha256(bytes(24)).hexdigest()

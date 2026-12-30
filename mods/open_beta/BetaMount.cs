@@ -482,6 +482,48 @@ namespace GtaCollection
             File.WriteAllLines(Path.Combine(root, "collection-stream-sources.txt"), rows, new UTF8Encoding(false));
         }
 
+#if RNC_STANDALONE
+        // The resolver has already chosen one file per case-insensitive name
+        // in this priority group. Finish the group before a later one reads it.
+        internal void StageModels(List<KeyValuePair<string,string>> models, List<FileStream> handles)
+        {
+            if (liveLayer || models.Count < 32)
+            {
+                foreach (var model in models) Stream(model.Key, model.Value, handles);
+                return;
+            }
+            string folder = StreamFolder;
+            Directory.CreateDirectory(folder);
+            var opened = new List<FileStream>[models.Count];
+            var destinations = new string[models.Count];
+            try
+            {
+                var options = new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 };
+                System.Threading.Tasks.Parallel.For(0, models.Count, options, i => {
+                    var model = models[i];
+                    var target = destinations[i] = Path.Combine(folder, model.Key);
+                    var locks = opened[i] = new List<FileStream>(1);
+                    bool prior = previous.Contains(model.Key);
+                    if (prior && KeepLink(model.Value, target, locks)) return;
+                    if (prior || Streams.ContainsKey(model.Key)) File.Delete(target);
+                    Collection.LinkOrCopy(model.Value, target, locks);
+                });
+            }
+            catch (AggregateException error)
+            {
+                foreach (var locks in opened)
+                    if (locks != null) foreach (var file in locks) file.Dispose();
+                throw error.GetBaseException();
+            }
+            for (int i = 0; i < models.Count; ++i)
+            {
+                previous.Remove(models[i].Key);
+                Streams[models[i].Key] = destinations[i];
+                handles.AddRange(opened[i]);
+            }
+        }
+#endif
+
         internal void Stream(string name, string source, List<FileStream> handles)
         {
             string target = Path.Combine(StreamFolder, name);

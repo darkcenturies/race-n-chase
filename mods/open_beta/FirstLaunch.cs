@@ -491,6 +491,7 @@ namespace GtaCollection
                 // Keep the lock across both phases, even on a direct launch.
                 string engine = BetaAssets.CheckedPath(Root, "re3.exe");
                 using (SetupGuard.OpenSession(cache))
+                using (var pendingRecipes = new PendingRecipes(BetaAssets.LoadRecipes))
                 {
 #if !RNC_PLAYER
                     // Resolve the pinned verification translator concurrently with
@@ -541,7 +542,7 @@ namespace GtaCollection
                         count => System.Threading.Interlocked.Add(ref mounted, count)));
                     try
                     {
-                        var recipes = BetaAssets.LoadRecipes();
+                        var recipes = pendingRecipes.Finish();
                         string original = Original(cache, supplied, Pick, recipes);
                         if (original == null) return 0;
                         // Use the renderer's real HWND on this same STA. A prepare
@@ -609,6 +610,30 @@ namespace GtaCollection
                 }
                 else MessageBox.Show(SetupGuard.Describe(ex), "Race'n'Chase", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
+            }
+        }
+
+        // Decompress and parse the recipes while the owner checks the layout
+        // and binaries. Only the owner may validate an import or stage assets.
+        internal sealed class PendingRecipes : IDisposable
+        {
+            Task<XElement> read;
+
+            internal PendingRecipes(Func<XElement> load) { read = Task.Run(load); }
+
+            internal XElement Finish()
+            {
+                var recipes = read.GetAwaiter().GetResult();
+                read = null;
+                return recipes;
+            }
+
+            public void Dispose()
+            {
+                // A failed layout check still owns the session. Drain the read
+                // before releasing its lock and preserve the original error.
+                if (read != null)
+                    try { read.Wait(); } catch (AggregateException) { }
             }
         }
 
