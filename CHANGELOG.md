@@ -23,7 +23,8 @@ This release brings together the changes from 1.0-R2 through 1.0-R9 and 1.1-RC1,
 
 ### Menus and controls
 
-- The Demo shortcut now starts the delivery mission directly. Story still opens the main menu. Both modes keep your shared mod selections.
+- The Demo shortcut starts the delivery mission directly and skips a second two-second wait. Story still opens the main menu. Both modes keep your shared mod selections.
+- Player Setup leaves dates blank for bundled skins. Imported skins keep their file dates.
 - **Options** and its submenus show the installed version below the Race & Chase logo.
 - **Options → Extras** groups Graphics Setup, Gameplay, Menus and Cutscenes, Advanced Controls and Mod Loader in Story, Demo and Classic. Resolution, VSync and the frame limit are in **Display Setup**.
 - Restored Classic’s missing settings labels and original draw distance and population defaults. The sliders still allow higher values. Standardized capitalization in the keyboard and gamepad action lists.
@@ -39,6 +40,7 @@ This release brings together the changes from 1.0-R2 through 1.0-R9 and 1.1-RC1,
 
 ### Engine and modding
 
+- The first launch prepares radio audio alongside maps and sound effects. Game updates skip redundant checks of files from the previous build.
 - Separated the engine, Open Beta pack and updater. The native engine builds directly with CMake without Python.
 - Added world boundary checks and support for custom colour shaders before the HUD. Modders can enable larger maps, higher model, texture and sector limits, and multiple water and radar grids.
 - Batched Direct3D 9 light sprites and reduced repeated work when checking visibility, shadows, pickups and shaders.

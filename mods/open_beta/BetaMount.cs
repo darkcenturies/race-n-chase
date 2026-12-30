@@ -170,6 +170,11 @@ namespace GtaCollection
         }
 
 #if RNC_STANDALONE
+        // A launcher update always invalidates its old mount. Recognize it
+        // before opening thousands of files that cannot be reused. A matching
+        // prefix is only a hint to start the normal inventory and lock pass.
+        static readonly string BuildPrefix = typeof(BetaMount).Module.ModuleVersionId.ToString("N") + ":";
+
         static string[] ReadInputs(List<Mod> available)
         {
             // Read all sources afresh, then compose the exact discovery order.
@@ -204,12 +209,15 @@ namespace GtaCollection
 
             internal PendingInventory(BetaMount mount, List<Mod> available)
             {
-                if (!File.Exists(Path.Combine(mount.root, Receipt))) return;
+                string receipt = Path.Combine(mount.root, Receipt);
+                if (!File.Exists(receipt)) return;
                 mount.ClearLiveOutputs();
                 // Selection and restoration are complete. Read the mod folders
                 // while the owner builds the overlay, before it writes any files.
                 if (available != null)
                     inputs = System.Threading.Tasks.Task.Run(() => ReadInputs(available));
+                using (var reader = File.OpenText(receipt))
+                    if (!(reader.ReadLine() ?? "").StartsWith(BuildPrefix, StringComparison.Ordinal)) return;
                 scan = System.Threading.Tasks.Task.Run(() => {
                     var files = new List<FileInfo>();
                     var lines = mount.Inventory(files).ToArray();
@@ -276,6 +284,9 @@ namespace GtaCollection
             using (var hash = SHA256.Create())
 #endif
                 key = Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(data.ToString())));
+#if RNC_STANDALONE
+            key = BuildPrefix + key;
+#endif
             string receipt = Path.Combine(root, Receipt);
             if (File.Exists(receipt))
             {

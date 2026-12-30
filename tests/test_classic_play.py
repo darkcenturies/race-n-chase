@@ -62,6 +62,9 @@ class ClassicPlayTests(unittest.TestCase):
         self.assertIn("e3-loading-hold", preset.split("[Profiles.Beta.IncludeMods]")[1].split("[")[0])
         portable = (ROOT / "mods/open_beta/PortableBeta.cs").read_text(encoding="utf-8")
         self.assertIn("# loading-hold-v1", portable)
+        # Direct Demo has already drawn the loading art in GS_INIT_ONCE.
+        self.assertIn('LongerLoadingScreens() && !CollectionFeatures::Enabled("GTA_COLLECTION_DELIVERY")',
+                      staged()["skel/win/win.cpp"])
         menu = staged()["core/MenuScreensCustom.cpp"]
         self.assertIn('&Re3CutsceneBlur, "Cutscenes", "Blur"', menu)
         host = (ROOT / "src/modloader/services/SmaaHost.cpp").read_text(encoding="utf-8")

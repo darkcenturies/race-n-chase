@@ -2,6 +2,7 @@
 class CMenuManager;
 void Re3PlayerSetupEnter();
 bool Re3PlayerSetupActive();
+bool Re3PlayerSetupShowFileDate(const char* key);
 int Re3PlayerSetupRows();
 float Re3PlayerSetupScrollHeight();
 bool Re3PlayerSetupBeforeInput(CMenuManager&,bool& goBack);

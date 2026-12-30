@@ -2859,7 +2859,7 @@ index cd31b40..ba8e3c2 100644
  					{
 +                        static bool holdingSplash = false;
 +                        static DWORD splashStart = 0;
-+                        if (CollectionFeatures::LongerLoadingScreens()) {
++                        if (CollectionFeatures::LongerLoadingScreens() && !CollectionFeatures::Enabled("GTA_COLLECTION_DELIVERY")) {
 +                            if (!holdingSplash) {
 +                                LoadingScreen(nil, nil, GetRandomSplashScreen());
 +                                splashStart = GetTickCount();

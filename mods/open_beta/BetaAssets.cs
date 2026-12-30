@@ -151,6 +151,13 @@ namespace GtaCollection
         }
 #endif
 
+        // The framework hashes streams in 4 KiB chunks. Buffer sequential reads
+        // below the large object heap threshold. Stamp hits never read the data.
+        static FileStream OpenForVerification(string path, FileShare share = FileShare.Read)
+        {
+            return new FileStream(path, FileMode.Open, FileAccess.Read, share, 64 * 1024, FileOptions.SequentialScan);
+        }
+
         static void Verify(Stream stream, XElement entry)
         {
 #if STANDALONE
@@ -367,7 +374,7 @@ namespace GtaCollection
             // over the same archive is unnecessary. Use one read handle for
             // both identity and contents. Package inputs still require Verify.
             if (entry.Name == "source" && String.Equals(root, validatedRoot, StringComparison.OrdinalIgnoreCase))
-                using (var input = File.OpenRead(path))
+                using (var input = OpenForVerification(path))
                 using (var reader = new BinaryReader(input))
                 {
                     if (!validatedSources.Contains(Stamp(input, (string)entry.Attribute("sha")))) Verify(input, entry);
@@ -428,7 +435,7 @@ namespace GtaCollection
                 var current = new HashSet<string>();
                 BindReceipt(xml, original, previous, current);
                 foreach (var source in xml.Elements("source"))
-                    using (var stream = File.OpenRead(CheckedPath(original, (string)source.Attribute("path"))))
+                    using (var stream = OpenForVerification(CheckedPath(original, (string)source.Attribute("path"))))
                         CheckData(stream, source, previous, current);
                 SaveReceipt(receipt, previous, current);
                 validatedSources = current;
@@ -437,7 +444,7 @@ namespace GtaCollection
             }
 #endif
             foreach (var source in xml.Elements("source"))
-                using (var stream = File.OpenRead(CheckedPath(original, source.Attribute("path").Value)))
+                using (var stream = OpenForVerification(CheckedPath(original, source.Attribute("path").Value)))
                     Verify(stream, source);
         }
 
@@ -452,119 +459,172 @@ namespace GtaCollection
             using (File.Open(CheckedPath(user, "assets.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
             {
                 var xml = recipes ?? LoadRecipes();
-                var sources = xml.Elements("source").ToDictionary(e => (string)e.Attribute("path"));
-                var inputs = new Dictionary<string, byte[]>();
                 string receipt = CheckedPath(user, "verified-assets.txt");
                 var previous = File.Exists(receipt) ? new HashSet<string>(File.ReadAllLines(receipt)) : new HashSet<string>();
                 var current = new HashSet<string>();
 #if STANDALONE
                 validatedAssets = null;
                 BindReceipt(xml, root, previous, current);
-                var outputs = new LayoutFiles(root);
-                var installed = new LayoutFiles(package);
-                var library = xml.Element("library");
 #endif
-                byte[] changes = null;
+                var library = new Lazy<byte[]>(() => {
+#if STANDALONE
+                    var entry = xml.Element("library");
+                    if (entry == null || (string)entry.Attribute("path") != "engine/import.bin")
+                        throw new InvalidDataException("Missing engine import data.");
+                    return Read(package, entry);
+#else
+                    return Resource("changes");
+#endif
+                });
+                var files = xml.Elements("file").ToList();
 #if RNC_STANDALONE
-                int assetCount = xml.Elements("file").Count(), assetIndex = 0;
-#endif
-                foreach (var file in xml.Elements("file"))
+                // Decode one track at a time alongside the map and SFX. Keep
+                // the worker's caches and stamps private until both passes succeed.
+                var tracks = IndependentTracks(root, files);
+                if (tracks.Count != 0)
                 {
-#if RNC_STANDALONE
-                    DirectBeta.Loading(DirectBeta.Step.Assets, assetIndex++, assetCount);
-#endif
-#if STANDALONE
-                    string relative = (string)file.Attribute("path");
-                    string install = (string)file.Attribute("install");
-                    var target = outputs.Resolve(relative);
-                    if (install != null)
-                    {
-                        string ext = Path.GetExtension(install).ToLowerInvariant();
-                        if (!install.StartsWith("modloader/", StringComparison.Ordinal) ||
-                            !relative.StartsWith("modloader/", StringComparison.Ordinal) ||
-                            !String.Equals(ext, Path.GetExtension(relative), StringComparison.OrdinalIgnoreCase) ||
-                            !new[] { ".txd", ".dff", ".cfg", ".ifp", ".scm", ".gxt" }.Contains(ext))
-                            throw new InvalidDataException("Invalid loose asset " + install);
-                        target = installed.Resolve(install);
-                    }
-                    string path = target.FullName;
-                    if (target.Exists)
-#else
-                    string path = CheckedPath(root, (string)file.Attribute("path"));
-                    if (File.Exists(path))
-#endif
-                    {
-                        using (var existing = File.OpenRead(path)) CheckData(existing, file, previous, current);
-#if STANDALONE
-                        if (install != null) FirstLaunch.Mount(target, outputs.Resolve(relative), null);
-#endif
-                        continue;
-                    }
-#if STANDALONE
-                    if (changes == null && file.Element("literal") != null)
-                    {
-                        if (library == null || (string)library.Attribute("path") != "engine/import.bin")
-                            throw new InvalidDataException("Missing engine import data.");
-                        changes = Read(package, library);
-                    }
-#else
-                    if (changes == null) changes = Resource("changes");
-#endif
-                    Directory.CreateDirectory(Path.GetDirectoryName(path));
-                    string temp = Path.Combine(Path.GetDirectoryName(path), Guid.NewGuid().ToString("N") + ".tmp");
+                    var stamps = new HashSet<string>();
+                    var worker = System.Threading.Tasks.Task.Run(() =>
+                        BuildFiles(root, original, package, xml, tracks, library, previous, stamps, false));
                     try
                     {
-                        using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
-                        {
-                            foreach (var part in file.Elements())
-                            {
-                                int size = (int)part.Attribute("size");
-                                byte[] data = changes;
-                                if (part.Name == "copy")
-                                {
-                                    string key = (string)part.Attribute("source");
-                                    if (!inputs.TryGetValue(key, out data))
-                                        inputs[key] = data = Read(original, sources[key]);
-                                }
-                                else if (part.Name == "reuse")
-                                {
-                                    string key = (string)part.Attribute("path");
-                                    if (!inputs.TryGetValue("package/" + key, out data))
-                                        inputs["package/" + key] = data = Read(root, part);
-                                }
-                                else if (part.Name == "sample") data = Read(package, part);
-                                else if (part.Name == "flac") data = Track(package, part, size);
-                                else if (part.Name != "literal") throw new InvalidDataException("Unknown Beta recipe.");
-                                output.Write(data, (int?)part.Attribute("start") ?? 0, size);
-                            }
-                            if (output.Length != (long)file.Attribute("size")) throw new InvalidDataException(path);
-#if !STANDALONE
-                            output.Position = 0;
-                            Verify(output, file);
-#endif
-                        }
-#if STANDALONE
-                        // Capture the final change stamp after the rename, while
-                        // retaining the same read-only handle used to verify it.
-                        using (var generated = File.Open(temp, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
-                        {
-                            Verify(generated, file);
-                            File.Move(temp, path);
-                            if (install != null) FirstLaunch.Mount(installed.Resolve(install), outputs.Resolve(relative), null);
-                            string stamp = Stamp(generated, (string)file.Attribute("sha"));
-                            if (stamp != null) current.Add(stamp);
-                        }
-#else
-                        File.Move(temp, path);
-#endif
+                        BuildFiles(root, original, package, xml, files.Except(tracks), library, previous, current, true);
+                        while (!worker.IsCompleted && !((IAsyncResult)worker).AsyncWaitHandle.WaitOne(50))
+                            DirectBeta.PumpStartup();
+                        worker.GetAwaiter().GetResult();
+                        current.UnionWith(stamps);
                     }
-                    finally { if (File.Exists(temp)) File.Delete(temp); }
+                    finally
+                    {
+                        // Keep the asset lock even if the owner cancels or fails.
+                        if (!worker.IsCompleted)
+                            try { worker.Wait(); } catch (AggregateException) { }
+                    }
                 }
+                else
+#endif
+                    BuildFiles(root, original, package, xml, files, library, previous, current, true);
                 // Failed checks must never advance the receipt.
                 SaveReceipt(receipt, previous, current);
 #if STANDALONE
                 validatedAssets = current;
 #endif
+            }
+        }
+
+#if RNC_STANDALONE
+        internal static List<XElement> IndependentTracks(string root, List<XElement> files)
+        {
+            var tracks = files.Where(f => f.Element("flac") != null && f.Attribute("install") == null &&
+                f.Elements().All(p => p.Name == "literal" || p.Name == "flac") &&
+                !File.Exists(CheckedPath(root, (string)f.Attribute("path")))).ToList();
+            if (tracks.Count == 0) return tracks;
+            // A recipe that feeds another output must retain declaration order.
+            var dependencies = new HashSet<string>(files.Elements("reuse").Select(p => (string)p.Attribute("path")),
+                                                   StringComparer.OrdinalIgnoreCase);
+            tracks.RemoveAll(f => {
+                string path = (string)f.Attribute("path");
+                return dependencies.Contains(path) || files.Any(other => other != f &&
+                    String.Equals(path, (string)other.Attribute("path"), StringComparison.OrdinalIgnoreCase));
+            });
+            return tracks;
+        }
+#endif
+
+        static void BuildFiles(string root, string original, string package, XElement xml,
+            IEnumerable<XElement> files, Lazy<byte[]> library, HashSet<string> previous, HashSet<string> current, bool owner)
+        {
+            var sources = xml.Elements("source").ToDictionary(e => (string)e.Attribute("path"));
+            var inputs = new Dictionary<string, byte[]>();
+#if STANDALONE
+            var outputs = new LayoutFiles(root);
+            var installed = new LayoutFiles(package);
+#endif
+#if RNC_STANDALONE
+            int assetCount = xml.Elements("file").Count(), assetIndex = 0;
+#endif
+            foreach (var file in files)
+            {
+#if RNC_STANDALONE
+                if (owner) DirectBeta.Loading(DirectBeta.Step.Assets, assetIndex++, assetCount);
+#endif
+#if STANDALONE
+                string relative = (string)file.Attribute("path");
+                string install = (string)file.Attribute("install");
+                var target = outputs.Resolve(relative);
+                if (install != null)
+                {
+                    string ext = Path.GetExtension(install).ToLowerInvariant();
+                    if (!install.StartsWith("modloader/", StringComparison.Ordinal) ||
+                        !relative.StartsWith("modloader/", StringComparison.Ordinal) ||
+                        !String.Equals(ext, Path.GetExtension(relative), StringComparison.OrdinalIgnoreCase) ||
+                        !new[] { ".txd", ".dff", ".cfg", ".ifp", ".scm", ".gxt" }.Contains(ext))
+                        throw new InvalidDataException("Invalid loose asset " + install);
+                    target = installed.Resolve(install);
+                }
+                string path = target.FullName;
+                if (target.Exists)
+#else
+                string path = CheckedPath(root, (string)file.Attribute("path"));
+                if (File.Exists(path))
+#endif
+                {
+                    using (var existing = OpenForVerification(path)) CheckData(existing, file, previous, current);
+#if STANDALONE
+                    if (install != null) FirstLaunch.Mount(target, outputs.Resolve(relative), null);
+#endif
+                    continue;
+                }
+                byte[] changes = file.Element("literal") == null ? null : library.Value;
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                string temp = Path.Combine(Path.GetDirectoryName(path), Guid.NewGuid().ToString("N") + ".tmp");
+                try
+                {
+                    using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+                    {
+                        foreach (var part in file.Elements())
+                        {
+                            int size = (int)part.Attribute("size");
+                            byte[] data = changes;
+                            if (part.Name == "copy")
+                            {
+                                string key = (string)part.Attribute("source");
+                                if (!inputs.TryGetValue(key, out data))
+                                    inputs[key] = data = Read(original, sources[key]);
+                            }
+                            else if (part.Name == "reuse")
+                            {
+                                string key = (string)part.Attribute("path");
+                                if (!inputs.TryGetValue("package/" + key, out data))
+                                    inputs["package/" + key] = data = Read(root, part);
+                            }
+                            else if (part.Name == "sample") data = Read(package, part);
+                            else if (part.Name == "flac") data = Track(package, part, size);
+                            else if (part.Name != "literal") throw new InvalidDataException("Unknown Beta recipe.");
+                            output.Write(data, (int?)part.Attribute("start") ?? 0, size);
+                        }
+                        if (output.Length != (long)file.Attribute("size")) throw new InvalidDataException(path);
+#if !STANDALONE
+                        output.Position = 0;
+                        Verify(output, file);
+#endif
+                    }
+#if STANDALONE
+                    // Capture the final change stamp after the rename, while
+                    // retaining the same read-only handle used to verify it.
+                    using (var generated = OpenForVerification(temp, FileShare.Read | FileShare.Delete))
+                    {
+                        Verify(generated, file);
+                        File.Move(temp, path);
+                        if (install != null) FirstLaunch.Mount(installed.Resolve(install), outputs.Resolve(relative), null);
+                        string stamp = Stamp(generated, (string)file.Attribute("sha"));
+                        if (stamp != null) current.Add(stamp);
+                    }
+#else
+                    File.Move(temp, path);
+#endif
+                }
+                finally { if (File.Exists(temp)) File.Delete(temp); }
             }
         }
     }

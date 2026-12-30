@@ -4,6 +4,7 @@
 #include "MenuPresentationHost.h"
 #include "MenuHost.h"
 #include "AppearanceHost.h"
+#include "collection-appearance/source/SkinPresentation.h"
 #include "CampaignService.h"
 #include "Re3ModApi.h"
 #include "Frontend.h"
@@ -44,6 +45,10 @@ struct DrawScope {
 };
 }
 bool Re3PlayerSetupActive(){return FrontEndMenuManager.m_nCurrScreen==MENUPAGE_SKIN_SELECT && Service() && Re3CampaignMenuLayoutActive();}
+bool Re3PlayerSetupShowFileDate(const char* key){
+    // Stock skins such as playa2 are ordinary BMPs alongside imported skins.
+    return gta2k_skin::SkinLabel(key)==nullptr;
+}
 int Re3PlayerSetupRows(){const auto* s=Service();if(!s || !s->layout || !Re3PlayerSetupActive())return 30;Re3PlayerSetupLayout value{sizeof(value)};s->layout(s->user,&value);return int(std::clamp(value.rows,1u,30u));}
 float Re3PlayerSetupScrollHeight(){const auto* s=Service();if(!s || !s->layout || !Re3PlayerSetupActive())return 263;Re3PlayerSetupLayout value{sizeof(value)};s->layout(s->user,&value);return value.scroll_height;}
 bool Re3PlayerSetupBeforeInput(CMenuManager& menu,bool& goBack) try {

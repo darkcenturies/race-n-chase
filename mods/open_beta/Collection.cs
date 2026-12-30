@@ -205,7 +205,7 @@ namespace GtaCollection
                         case "Run": case "Discover": case "ReadProfile": case "Resolve": case "StartGame":
                         case "AddTree": case "PrepareSelection": case "BuildImage": case "Restore":
                         case "Open": case "StampFiles": case "PrepareCatalog": case "EnterGame":
-                        case "PrepareProfile": case "Build": case "TrackMounts": case "StageModule":
+                        case "PrepareProfile": case "Build": case "BuildFiles": case "TrackMounts": case "StageModule":
                         case "StageClassicSwitches": case "StageClassicPlugins": case "StageInPlaceLoader":
                         case "StageCleanFeatures": case "ResolveFiles": case "ModInputs": case "Tree":
                             if (method.ContainsGenericParameters) continue;

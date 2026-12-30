@@ -409,6 +409,17 @@ class MountProbe {
         var names = Enumerable.Range(0,128).Select(i => Path.Combine(folder, i+".dat")).ToArray();
         foreach (var name in names) File.WriteAllText(name, "fixture");
         mount.Complete(false);
+        // An older launcher can never reuse this mount. Preparing it must not
+        // touch files that are locked by another reader, even speculatively.
+        string receipt = Path.Combine(folder, ".beta-inputs");
+        var saved = File.ReadAllLines(receipt);
+        if (!saved[0].StartsWith(typeof(BetaMount).Module.ModuleVersionId.ToString("N") + ":")) return 21;
+        File.WriteAllLines(receipt, new[] {"old-build"}.Concat(saved.Skip(1)));
+        var outdated = new BetaMount(folder, root);
+        using (File.Open(names[64], FileMode.Open, FileAccess.Read, FileShare.None))
+        using (var pending = outdated.BeginInventory(mods))
+            if (pending.Take(saved, saved[0], handles) || handles.Count != 0) return 22;
+        File.WriteAllLines(receipt, saved);
         using (File.Open(names[64], FileMode.Open, FileAccess.Read, FileShare.None)) {
             try { open(new BetaMount(folder, root)); return 2; }
             catch (IOException) {}

@@ -13,6 +13,7 @@ PROBE = r"""
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Xml.Linq;
 using GtaCollection;
@@ -22,12 +23,14 @@ class Probe {
     static extern bool CreateHardLink(string link, string source, IntPtr reserved);
     [DllImport("kernel32.dll")]
     static extern bool GetProcessIoCounters(IntPtr process, [Out] ulong[] counters);
-    static long BytesRead() {
+    static long ReadCounter(int index) {
         var counts = new ulong[6];
         using (var process = Process.GetCurrentProcess())
             if (!GetProcessIoCounters(process.Handle, counts)) throw new IOException("I/O counters");
-        return (long)counts[3];
+        return (long)counts[index];
     }
+    static long ReadOperations() { return ReadCounter(0); }
+    static long BytesRead() { return ReadCounter(3); }
 
     static void Check(bool value, string message) {
         if (!value) throw new Exception(message);
@@ -68,6 +71,24 @@ class Probe {
                   "receipt must include new files and small files");
             var first = File.ReadAllText(assets);
             Check(Stage() < size / 2 && File.ReadAllText(assets) == first, "warm reread");
+            var audio = new XElement(recipes);
+            var track = XElement.Parse("<file path='radio.wav' size='2' sha='bad'>" +
+                "<flac path='broken.flac' size='2' sha='bad'/></file>");
+            audio.Add(track);
+            Func<int> workers = () => BetaAssets.IndependentTracks(cache, audio.Elements("file").ToList()).Count;
+            Check(workers() == 1, "independent track should overlap");
+            var dependent = XElement.Parse("<file path='later'><reuse path='RADIO.wav'/></file>");
+            audio.Add(dependent);
+            Check(workers() == 0, "reuse must wait for its source");
+            dependent.Remove();
+            File.WriteAllText(Path.Combine(cache, "broken.flac"), "broken");
+            try { BetaAssets.Build(cache, original, cache, cache, audio); throw new Exception("accepted bad track"); }
+            catch (InvalidDataException ex) { Check(ex.Message.Contains("broken.flac"), "wrong worker failure"); }
+            Check(!File.Exists(Path.Combine(cache, "radio.wav")) && !Directory.GetFiles(cache, "*.tmp").Any(),
+                  "worker left incomplete output");
+            Check(File.ReadAllText(assets) == first && Stage() < size/2, "worker failure advanced receipt or held lock");
+            File.WriteAllText(Path.Combine(cache, "radio.wav"), "existing");
+            Check(workers() == 0, "warm track scheduled for decode");
             string sha = (string)recipes.Element("source").Attribute("sha");
             Check(BetaAssets.ValidatedSource(original, "data/main.scm", sha), "missing validation");
             Check(!Collection.VerifiedImport(original), "engine pin ignored");
@@ -116,11 +137,22 @@ class Probe {
             Check(!BetaAssets.ValidatedSource(original, "data/main.scm", sha), "replacement trusted");
             long delta = Stage();
             Check(delta >= size && delta < size + size/2, "expected only one rehash");
+            // Invalidate both receipts after JIT and fixture creation. Check actual
+            // file reads, independent of disk speed or the Windows page cache.
             recipes.SetAttributeValue("revision", "2");
+            long start = ReadOperations();
             Check(Stage() >= 2*size, "recipe change did not invalidate both receipts");
+            long coldReads = ReadOperations() - start;
+            start = ReadOperations();
             Check(Stage() < size/2, "warm cache after recipe change");
+            long warmReads = ReadOperations() - start;
+            Console.WriteLine("Read operations: cold={0} warm={1}", coldReads, warmReads);
+            Check(coldReads > warmReads && coldReads <= 2*size / 16384,
+                  "expected large reads on cold validation and fewer reads on warm validation");
             File.Delete(output);
+            start = ReadOperations();
             Stage();
+            Check(ReadOperations() - start <= size / 16384, "small reads while verifying generated data");
             Check(File.Exists(output) && Stage() < size/2, "missing output recovery");
             // Simulate an import with one original span, one shared block, and
             // an editable directory that must never accept code or traversal.
@@ -189,4 +221,4 @@ class AssetReceipts(unittest.TestCase):
                             "/addmodule:Collection.netmodule", "Probe.cs"], cwd=root, check=True)
             result = subprocess.run([root / "Probe.exe", "--test", "fixture", "verify"], cwd=root,
                                     capture_output=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
-            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
