@@ -24,7 +24,11 @@ class StandaloneTests(unittest.TestCase):
         from mods.open_beta.build import player_version, version_file
         guide = (SOURCE / "Read Me.txt").read_bytes()
         current = player_version(guide)
+        footer = Path(__file__).resolve().parents[1] / "src/engine/integration/ReleaseFooter.h"
+        alphabet = re.search(r'strspn\(release, "([^"]+)"', footer.read_text()).group(1)
+        self.assertFalse(set(current) - set(alphabet))
         for label in ("1.0", "1.0-R9", "1.0-R10", "1.1-RC1", "1.1-RC10", "1.1", "1.1.1-R2"):
+            self.assertFalse(set(label) - set(alphabet), label)
             changed = guide.replace(current.encode(), label.encode())
             self.assertEqual(player_version(changed), label)
             self.assertEqual(version_file(label), ("Version: Open Beta " + label + "\r\n").encode())

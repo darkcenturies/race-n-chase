@@ -54,7 +54,7 @@ static void Draw(uint8 alpha)
     const char* release = std::getenv("GTA_COLLECTION_RELEASE");
     if (!release || !*release || !alpha) return;
     const size_t length = std::strlen(release);
-    if (length > 20 || std::strspn(release, "0123456789.-R") != length) return;
+    if (length > 20 || std::strspn(release, "0123456789.-RC") != length) return;
 
     if (!loaded) {
         Load();
