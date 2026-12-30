@@ -1,6 +1,6 @@
 RACE'N'CHASE
 ============
-Windows x64  |  Open Beta 1.0-R9
+Windows x64  |  Open Beta 1.1-RC1
 
 When reporting a bug, include the version shown at the bottom of the
 Options menu and tell us whether you chose Story, Demo or Classic.
@@ -15,9 +15,11 @@ FIRST TIME INSTALLING?
 
 ALREADY INSTALLED?
 ------------------
-Close the game and run Race-n-Chase-Updater.exe. If asked, select the
-folder containing re3.exe. Click Update. The updater keeps your saves,
-settings and custom mods. You only need the updater.
+Close the game and run Windows Updater 1.1 from the 1.1-RC1 release.
+Select your existing game folder if asked. Open Settings, check
+Include release candidates and click Done. Check that the update
+says 1.1-RC1 before clicking Update. Your saves, settings and custom
+mods stay in place.
 
 FIRST LAUNCH
 ------------
@@ -125,8 +127,11 @@ https://github.com/sannybuilder/library/tree/871aaf55ce3fe2cdaa8ed25029270bdefe5
 
 UPDATING RACE'N'CHASE
 =====================
-Download the Windows updater from the latest release.
-https://github.com/darkcenturies/race-n-chase/releases/latest
+Download the Windows updater from the release candidate page.
+https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.1-RC1
+
+Release candidates are optional. Turn off Include release candidates
+to wait for a newer stable release. This will not roll back your game.
 
 The updater checks your installation and shows the download size.
 It updates the existing folder and keeps saves, settings and custom mods.

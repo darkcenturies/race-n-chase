@@ -9,9 +9,11 @@ import unittest
 from tools.open_beta.build import scan_defender
 
 if __package__:
-    from .test_online_updater import CSC, ROOT, bundle, release
+    from .test_online_updater import CSC, ROOT, PREFIX, bundle, release
 else:
-    from test_online_updater import CSC, ROOT, bundle, release
+    from test_online_updater import CSC, ROOT, PREFIX, bundle, release
+
+RC = "open-beta-win64-1.1-RC1"
 
 CLI = r'''
 using System;
@@ -65,7 +67,9 @@ class UpdaterPreferencesTests(unittest.TestCase):
         self.settings = self.root / "preferences/updater.json"
         self.original = self.game("Open Beta")
         payloads = bundle()
-        for name, response in [("stable", release(4, payloads)), ("preview", release(8, payloads, preview=True))]:
+        preview = release(8, {PREFIX + ".zip": payloads[PREFIX + ".zip"]}, preview=True)
+        preview.update(tag_name=RC, body="Manifest SHA-256: " + "a" * 64)
+        for name, response in [("stable", release(4, payloads)), ("preview", preview)]:
             (self.root / (name + ".json")).write_text(json.dumps([response]), encoding="utf-8")
 
     def game(self, name):
@@ -108,9 +112,9 @@ class UpdaterPreferencesTests(unittest.TestCase):
     def test_restart_prefers_latest_sibling_and_keeps_version_after_channel_change(self):
         upgraded = self.game("Open Beta - Updated")
         self.probe(self.original, upgraded, True, "preview")
-        self.assertEqual(self.probe(self.original)[:5], [str(upgraded), "True", "v1.8", "True", "False"])
+        self.assertEqual(self.probe(self.original)[:5], [str(upgraded), "True", RC, "True", "False"])
         self.probe(self.original, upgraded, False)
-        self.assertEqual(self.probe(self.root)[:5], [str(upgraded), "False", "v1.8", "True", "False"])
+        self.assertEqual(self.probe(self.root)[:5], [str(upgraded), "False", RC, "True", "False"])
         (upgraded / "modloader/.data/layout.gz").write_bytes(b"manual replacement")
         self.assertEqual(self.probe(self.original)[2:5], ["", "False", "False"])
 
@@ -121,7 +125,7 @@ class UpdaterPreferencesTests(unittest.TestCase):
         self.assertEqual(selected[:5], [str(other), "False", "", "False", "False"])
         self.assertEqual(self.probe(self.root), selected)
         self.assertEqual(self.probe(other), selected)
-        self.assertEqual(self.probe(self.original)[:3], [str(self.original), "True", "v1.8"])
+        self.assertEqual(self.probe(self.original)[:3], [str(self.original), "True", RC])
 
     def test_missing_remembered_game_does_not_select_old_saves(self):
         updated = self.game("Open Beta - Updated")
@@ -136,5 +140,5 @@ class UpdaterPreferencesTests(unittest.TestCase):
             self.assertEqual(self.probe(self.original)[:3], [str(self.original), "False", ""])
         self.settings = self.settings.parent
         self.assertEqual(self.probe(self.original, self.original, True, "preview", success=False)[:3],
-                         [str(self.original), "True", "v1.8"])
+                         [str(self.original), "True", RC])
         self.assertEqual([p.name for p in self.settings.iterdir()], ["updater.json"])

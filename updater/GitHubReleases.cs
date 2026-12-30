@@ -22,6 +22,7 @@ namespace RaceNChase.Updater
         public long Size { get { return Files.Last().size; } }
         public string Zip { get { return Files.Last().name; } }
         public bool Preview { get; internal set; }
+        internal bool CandidateAvailable;
         internal bool Private;
         internal string ManifestHash;
         internal GitHubReleases.Asset[] Files;
@@ -49,7 +50,12 @@ namespace RaceNChase.Updater
         const string Route = "/repos/" + Repo + "/releases";
         const string Api = "https://api.github.com";
         const string StableTag = "open-beta-win64-";
-        const string VersionLabel = @"(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){1,3}(?:-R[1-9][0-9]{0,5})?";
+        const string Number = @"(?:0|[1-9][0-9]{0,5})";
+        const string BaseLabel = Number + @"(?:\." + Number + @"){1,3}";
+        const string StableLabel = BaseLabel + @"(?:-R[1-9][0-9]{0,5})?";
+        const string CandidateLabel = BaseLabel + @"-RC[1-9][0-9]{0,5}";
+        const string VersionLabel = BaseLabel + @"(?:-RC?[1-9][0-9]{0,5})?";
+        static readonly Regex CandidateTag = new Regex(@"\A" + StableTag + CandidateLabel + @"\z");
         const string Prefix = "Race-n-Chase-Open-Beta-Win64";
         const int Limit = 16 * 1024 * 1024;
         const string Login = "This release feed needs access. Sign in with GitHub CLI (gh auth login) using an account that can read " + Repo + ".";
@@ -134,25 +140,25 @@ namespace RaceNChase.Updater
             return reviewed == null || reviewed == listed ? listed : null;
         }
 
-        // Compare numeric components before the release revision. Treat 1.0,
-        // 1.0.0 and 1.0-R1 as the same version, regardless of publication time.
+        // Compare the release line, then candidate/final, then revision.
+        // 1.0-R9 < 1.1-RC1 < 1.1-RC2 < 1.1 == 1.1-R1 < 1.1-R2.
         static int[] VersionParts(string tag, string prefix)
         {
             if (tag == null || !tag.StartsWith(prefix, StringComparison.Ordinal)) return null;
             string label = tag.Substring(prefix.Length);
-            if (!Regex.IsMatch(label, @"\A" + VersionLabel + @"\z")) return null;
+            bool candidate = CandidateTag.IsMatch(tag);
+            if (!candidate && !Regex.IsMatch(label, @"\A" + StableLabel + @"\z")) return null;
             string[] parts = label.Split('-'), numbers = parts[0].Split('.');
-            int[] value = { 0, 0, 0, 0, 1 };
+            int[] value = { 0, 0, 0, 0, candidate ? 0 : 1, 1 };
             for (int i = 0; i < numbers.Length; ++i)
                 value[i] = int.Parse(numbers[i], CultureInfo.InvariantCulture);
-            if (parts.Length == 2) value[4] = int.Parse(parts[1].Substring(1), CultureInfo.InvariantCulture);
+            if (parts.Length == 2) value[5] = int.Parse(parts[1].Substring(candidate ? 2 : 1), CultureInfo.InvariantCulture);
             return value;
         }
 
-        static int? Compare(Release release, string installedTag, string prefix)
+        static int? Compare(string targetTag, string installedTag, string prefix)
         {
-            if (release == null || release.Preview) return null;
-            int[] source = VersionParts(installedTag, prefix), target = VersionParts(release.Tag, prefix);
+            int[] source = VersionParts(installedTag, prefix), target = VersionParts(targetTag, prefix);
             if (source == null || target == null) return null;
             for (int i = 0; i < target.Length; ++i)
                 if (target[i] != source[i]) return target[i].CompareTo(source[i]);
@@ -161,18 +167,19 @@ namespace RaceNChase.Updater
 
         internal static bool IsNewerStable(Release release, string installedTag)
         {
-            return Compare(release, installedTag, StableTag) > 0;
+            return release != null && !release.Preview && Compare(release.Tag, installedTag, StableTag) > 0;
         }
 
         // A release can be listed or withdrawn. Its publication date alone
         // gives no ordering guarantee, and its digest still needs local verification.
         internal static int? CompareInventory(Release release, string digest)
         {
-            if (release.ManifestHash == null || InventoryTag(release, release.ManifestHash) != release.Tag)
+            if (release.ManifestHash == null || InventoryTag(release, release.ManifestHash) != release.Tag ||
+                release.Preview != CandidateTag.IsMatch(release.Tag ?? ""))
                 return null;
             string source = InventoryTag(release, digest);
             // Legacy numeric v-tags may upgrade only within their own family.
-            return Compare(release, source, StableTag) ?? Compare(release, source, "v");
+            return Compare(release.Tag, source, StableTag) ?? Compare(release.Tag, source, "v");
         }
 
         internal static bool SupersedesDevelopment(Release release, string baseTag, string commit, string digest)
@@ -188,12 +195,18 @@ namespace RaceNChase.Updater
 
         static Release Choose(IEnumerable<Item> items, bool previews)
         {
-            var item = items.Where(i => i.draft == false && i.prerelease.HasValue && (previews || !i.prerelease.Value)
+            var listed = items.Where(i => i.draft == false && i.prerelease.HasValue &&
+                (i.prerelease.Value ? CandidateTag.IsMatch(i.tag_name ?? "") :
+                    (i.tag_name ?? "").IndexOf("-RC", StringComparison.OrdinalIgnoreCase) < 0)
                 && i.published_at != null && i.assets != null && i.assets.Any(a => a.name != null &&
                     a.name.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) &&
                     (a.name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || a.name.EndsWith(".zip.sha256", StringComparison.OrdinalIgnoreCase)
                      || a.name.EndsWith(".manifest.json", StringComparison.OrdinalIgnoreCase))))
-                .OrderByDescending(i => DateTimeOffset.Parse(i.published_at, CultureInfo.InvariantCulture)).FirstOrDefault();
+                .OrderByDescending(i => DateTimeOffset.Parse(i.published_at, CultureInfo.InvariantCulture)).ToArray();
+            var stable = listed.FirstOrDefault(i => !i.prerelease.Value);
+            var candidate = listed.FirstOrDefault(i => i.prerelease.Value &&
+                (stable == null || Compare(i.tag_name, stable.tag_name, StableTag) > 0));
+            var item = previews && candidate != null ? candidate : stable;
             if (item == null) return null;
             if (String.IsNullOrWhiteSpace(item.tag_name) || item.tag_name.Length > 120 || item.tag_name.Any(Char.IsControl))
                 throw new InvalidDataException("Invalid GitHub release tag.");
@@ -206,6 +219,9 @@ namespace RaceNChase.Updater
             string manifestHash = null;
             bool embedded = !item.assets.Any(a => a.name != null && a.name.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)
                 && (a.name.EndsWith(".manifest.json", StringComparison.OrdinalIgnoreCase) || a.name.EndsWith(".zip.sha256", StringComparison.OrdinalIgnoreCase)));
+            if (item.prerelease.Value && (!embedded || packages[0].url != Api + PathFor(packages[0].id) ||
+                item.assets.Count(a => a.id == packages[0].id) != 1))
+                throw new InvalidDataException("A release candidate requires a verified GitHub package.");
             if (embedded)
             {
                 var lines = Regex.Matches(item.body ?? "", @"(?im)^Manifest SHA-256: ([0-9a-f]{64})\r?$");
@@ -224,6 +240,7 @@ namespace RaceNChase.Updater
                 files.Add(asset);
             }
             var result = new Release { Tag = item.tag_name, Preview = item.prerelease.Value, Files = files.ToArray(), ManifestHash = manifestHash,
+                CandidateAvailable = candidate != null,
                 Published = DateTimeOffset.Parse(item.published_at, CultureInfo.InvariantCulture),
                 Page = "https://github.com/" + Repo + "/releases/tag/" + Uri.EscapeDataString(item.tag_name) };
             if (embedded)
@@ -238,8 +255,7 @@ namespace RaceNChase.Updater
                     string digest = m.Groups[2].Value;
                     result.Development[digest] = result.Development.ContainsKey(digest) ? null : m.Groups[1].Value;
                 }
-                foreach (var row in items.Where(r => r.draft == false && r.prerelease.HasValue &&
-                    (previews || !r.prerelease.Value) && r.published_at != null && r.assets != null))
+                foreach (var row in listed)
                 {
                     var hashes = Regex.Matches(row.body ?? "", @"(?im)^Manifest SHA-256: ([0-9a-f]{64})\r?$");
                     if (hashes.Count != 1 || row.assets.Count(a => a.name != null && Bundle.IsMatch(a.name) &&
@@ -248,6 +264,9 @@ namespace RaceNChase.Updater
                     string previous;
                     result.Known[hash] = result.Known.TryGetValue(hash, out previous) && previous != row.tag_name
                         ? null : row.tag_name;
+                    // Stable users may already have an RC installed. Recognize its
+                    // inventory for ordering, but never route through its patches.
+                    if (row.prerelease.Value && !result.Preview) continue;
                     var lines = PatchLine.Matches(row.body).Cast<Match>().ToArray();
                     var sources = lines.ToLookup(m => m.Groups["file"].Value + ":" + m.Groups["source"].Value);
                     var versions = lines.ToLookup(m => m.Groups["file"].Value + ":" + m.Groups["start"].Value);
@@ -276,7 +295,7 @@ namespace RaceNChase.Updater
             // Ambiguous metadata must never authorize running a download.
             var versionsFound = Regex.Matches(item.body ?? "", @"(?im)^Updater version: ([^\r\n]*)\r?$");
             var installers = item.assets.Where(a => a.name == "Race-n-Chase-Updater.exe").ToArray();
-            if (!result.Preview && Regex.IsMatch(result.Tag, @"\Aopen-beta-win64-" + VersionLabel + @"\z") &&
+            if (!result.Preview && Regex.IsMatch(result.Tag, @"\Aopen-beta-win64-" + StableLabel + @"\z") &&
                 versionsFound.Count == 1 && installers.Length == 1)
             {
                 Version version;

@@ -17,8 +17,8 @@ def git(*args):
 def record(folder, base, commit, inventory):
     # The caller supplies the three values from its reviewed build, never
     # inferred from editable preferences or the installed folder's timestamp.
-    require(re.fullmatch(r'open-beta-win64-(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){1,3}(?:-R[1-9]\d{0,5})?', base, re.ASCII),
-            'Use a stable Open Beta base tag')
+    require(re.fullmatch(r'open-beta-win64-(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){1,3}(?:-RC?[1-9]\d{0,5})?', base, re.ASCII),
+            'Use an Open Beta base tag')
     require(re.fullmatch('[a-f0-9]{40}', commit) and re.fullmatch('[a-f0-9]{64}', inventory),
             'Use the full source commit and tested inventory SHA-256')
     source = git('rev-parse', '--verify', 'refs/tags/' + base + '^{commit}')

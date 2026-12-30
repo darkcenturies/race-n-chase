@@ -73,13 +73,17 @@ def _check_bytes(archive, expected):
             require(file_digest(stream, "sha256").hexdigest() == value, "Incorrect digest for " + name)
 
 
+VERSION = re.compile(r"((?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){1,3})"
+                     r"(?:-(RC|R)([1-9][0-9]{0,5}))?")
+
+
 def _version(label):
-    base, _, revision = label.partition("-R")
-    require(re.fullmatch(r"(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){1,3}", base)
-            and (base == label or re.fullmatch(r"[1-9][0-9]{0,5}", revision)),
-            "Use two to four numeric components and an optional -R revision")
+    match = VERSION.fullmatch(label)
+    require(match, "Use two to four numeric components and an optional -RC or -R number")
+    base, stage, number = match.groups()
     parts = tuple(map(int, base.split(".")))
-    return parts + (0,) * (4 - len(parts)) + (int(revision or "1"),)
+    # Candidates precede the final release, whose first revision is implicit.
+    return parts + (0,) * (4 - len(parts)) + (stage != "RC", int(number or "1"))
 
 
 def _check_notes(notes):

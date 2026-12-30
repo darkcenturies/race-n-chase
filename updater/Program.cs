@@ -20,6 +20,7 @@ namespace RaceNChase.Updater
         readonly Preferences prefs;
         readonly Label title, message, folderHint;
         readonly TextBox folder, warnings;
+        readonly CheckBox candidates;
         readonly Button primary, options, secondary;
         readonly Panel home, settings, review;
         readonly ProgressBar progressBar;
@@ -29,7 +30,7 @@ namespace RaceNChase.Updater
         DevelopmentBuild development;
         Plan plan;
         string download, chosen, destination, emptySelection;
-        bool busy, closeAfter, canCancel;
+        bool busy, closeAfter, canCancel, includeCandidates;
         volatile bool cancelled;
 
         [STAThread]
@@ -99,6 +100,7 @@ namespace RaceNChase.Updater
         internal Updater(Preferences preferences)
         {
             prefs = preferences;
+            includeCandidates = prefs.Previews && Preferences.Valid(prefs.Folder);
             SuspendLayout();
             Text = "Race’n’Chase Updater " + Application.ProductVersion;
             AutoScaleDimensions = new SizeF(96, 96);
@@ -119,12 +121,13 @@ namespace RaceNChase.Updater
             message.TextAlign = ContentAlignment.TopLeft;
             progressBar = Put(home, new ProgressBar { Style = ProgressBarStyle.Blocks, Visible = false }, 0, 37, 315, 17);
 
-            settings = Put(this, new Panel { Visible = false }, 80, 30, 315, 65);
-            folderHint = Line(settings, "", 0, 2, 315, 18);
+            settings = Put(this, new Panel { Visible = false }, 80, 30, 315, 70);
+            folderHint = Line(settings, "", 0, 0, 315, 18);
             folder = Put(settings, new TextBox { ReadOnly = true, AccessibleName = "Game folder" },
-                0, 30, 232, 21);
-            var change = Command(settings, "Browse...", 238, 27, 77);
+                0, 21, 232, 21);
+            var change = Command(settings, "Browse...", 238, 18, 77);
             change.Click += delegate { PickFolder(); };
+            candidates = Put(settings, new CheckBox { Text = "Include release candidates" }, 0, 46, 315, 22);
 
             review = Put(this, new Panel { Visible = false }, 80, 33, 315, 62);
             warnings = Put(review, new TextBox { ReadOnly = true, Multiline = true,
@@ -188,6 +191,7 @@ namespace RaceNChase.Updater
         void ShowSettings()
         {
             chosen = emptySelection ?? prefs.Folder;
+            candidates.Checked = includeCandidates;
             folderHint.Text = prefs.CanInstallFresh ? "Choose a game folder or an empty folder to install." :
                 "Choose the game folder to update in place.";
             folder.Text = String.IsNullOrEmpty(chosen) ? "Choose your game folder" : chosen;
@@ -210,6 +214,8 @@ namespace RaceNChase.Updater
                         "Choose a different folder", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return false;
                 }
+                if (!String.IsNullOrEmpty(chosen) && !String.Equals(chosen, dialog.SelectedPath, StringComparison.OrdinalIgnoreCase))
+                    candidates.Checked = false;
                 folder.Text = chosen = dialog.SelectedPath;
                 return true;
             }
@@ -219,10 +225,11 @@ namespace RaceNChase.Updater
         // saved preferences or a failed attempt to verify an existing game.
         async Task UseSelection()
         {
+            bool optIn = action == ActionKind.Save && candidates.Checked;
             if (Preferences.Valid(chosen))
             {
                 emptySelection = null;
-                prefs.Save(chosen, false);
+                prefs.Save(chosen, optIn);
                 if (!String.Equals(prefs.Folder, chosen.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
                 {
                     Status("Couldn’t select this folder", "Choose a local Open Beta folder.", ActionKind.Pick, "Choose folder");
@@ -235,6 +242,7 @@ namespace RaceNChase.Updater
                 Status("Folder changed", "Select your game folder or an empty folder.", ActionKind.Pick, "Choose folder");
                 return;
             }
+            includeCandidates = optIn;
             await Check();
         }
 
@@ -357,7 +365,7 @@ namespace RaceNChase.Updater
             }
             Status("Checking for updates…", "Contacting GitHub...", ActionKind.None, "");
             WebException offline = null;
-            try { release = await Task.Run(() => GitHubReleases.Find(false)); }
+            try { release = await Task.Run(() => GitHubReleases.Find(includeCandidates)); }
             catch (WebException ex) { offline = ex; }
             if (release == null)
             {
@@ -424,7 +432,9 @@ namespace RaceNChase.Updater
                 finally { Cleanup(); }
                 if (matches)
                 {
-                    Status("You’re up to date", "Open Beta " + version + " is installed.", ActionKind.Check, "Check again");
+                    string hint = !includeCandidates && release.CandidateAvailable ?
+                        "\r\nTo try a release candidate, open Settings." : "";
+                    Status("You’re up to date", "Open Beta " + version + " is installed." + hint, ActionKind.Check, "Check again");
                     return;
                 }
                 if (!prefs.IsOlder(release))
@@ -556,7 +566,7 @@ namespace RaceNChase.Updater
 
         void Complete(string heading)
         {
-            bool saved = prefs.Save(destination, false, release);
+            bool saved = prefs.Save(destination, includeCandidates, release);
             Reset();
             Status(heading, saved ? "Your game is ready to play." :
                 "Your game is ready. Select its folder next time you check for updates.", ActionKind.Open, "Open game folder");

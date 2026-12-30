@@ -4,7 +4,6 @@ import base64
 import gzip
 import json
 import os
-import re
 from pathlib import Path
 import shutil
 import struct
@@ -14,6 +13,7 @@ from xml.etree import ElementTree as ET
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from .source import binaries, inputs
+from .patch import VERSION
 from .plugins import PAYLOADS
 from . import additions, chinatown, garage, portland, road_seams, taxi
 from . import bedford as avenue
@@ -44,10 +44,11 @@ DATA = "engine/"
 def player_version(guide):
     """Keep the printed guide, mounted VERSION.txt and menu on the same release."""
     header = guide.splitlines()[2:3]
-    match = re.fullmatch(rb"Windows x64  \|  Open Beta (\d+\.\d+(?:\.\d+){0,2}(?:-R[1-9]\d*)?)",
-                         header[0] if header else b"")
-    require(match and len(match[1]) <= 20, "Missing or invalid Open Beta release in player guide")
-    return match[1].decode("ascii")
+    prefix = b"Windows x64  |  Open Beta "
+    label = header[0][len(prefix):] if header and header[0].startswith(prefix) else b""
+    require(len(label) <= 20 and label.isascii() and VERSION.fullmatch(label.decode("ascii")),
+            "Missing or invalid Open Beta release in player guide")
+    return label.decode("ascii")
 
 
 def version_file(version):

@@ -79,6 +79,26 @@ class PatchTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.build(end=end)
 
+    def test_release_candidates_sort_numerically_before_final(self):
+        labels = ("1.0-R9", "1.0-R10", "1.1-RC1", "1.1-RC9", "1.1-RC10",
+                  "1.1-RC999999", "1.1", "1.1-R2", "1.1.1-RC1")
+        for start, end in zip(labels, labels[1:]):
+            self.assertLess(builder._version(start), builder._version(end))
+        self.assertEqual(builder._version("1.1.0.0-RC1"), builder._version("1.1-RC1"))
+        with self.assertRaisesRegex(ValueError, "increase"):
+            self.build("1.1", "1.1-RC1")
+        result = self.cumulative({"1.0-R9": self.previous}, "1.1-RC1")
+        self.assertEqual(result.name, "Update-Race-n-Chase-1.1-RC1.zip")
+        with ZipFile(result) as update:
+            self.assertIn("Remove-1.0-R9.txt", update.namelist())
+            self.assertIn(b"Open Beta 1.1-RC1", update.read("Instructions.txt"))
+
+    def test_invalid_candidate_labels(self):
+        for label in ("1.1-RC", "1.1-RC0", "1.1-RC01", "1.1-RC1000000", "1.1-rc1",
+                      "1.1-RC1-R1", "1.1-R1-RC1", "1.1-RC1\n", "1.01-RC1", "1.1-RC\u0661"):
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                builder._version(label)
+
     def test_only_retired_file(self):
         release(self.previous, {**self.files, OLD: b"old"})
         with ZipFile(self.build()) as delta:

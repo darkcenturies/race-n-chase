@@ -19,6 +19,7 @@ else:
 REPO = "darkcenturies/race-n-chase"
 ASSETS = f"https://api.github.com/repos/{REPO}/releases/assets/"
 PREFIX = "Race-n-Chase-Open-Beta-Win64"
+TAG = "open-beta-win64-"
 WITHDRAWN = {
     "1.0": "edefabcd9ac10439c3060c6751dafb8838b2c3b45951a73241b2e2fe1dbd217d",
     "1.0-R2": "13340952a1ad4cab2343e38ef1cfd917b2b3c556bde095b06447402bd3667a4e",
@@ -44,6 +45,10 @@ class OnlineProbe {
             Console.WriteLine(release.Tag);
             Console.WriteLine(release.Page);
             Console.WriteLine(release.Size);
+            if (args[2] == "hint") {
+                Console.WriteLine(release.CandidateAvailable);
+                return 0;
+            }
             if (args[2] == "self") {
                 Console.WriteLine(release.Updater == null ? "none" :
                     release.UpdaterVersion.ToString() + " " + release.Updater.id);
@@ -196,7 +201,8 @@ class OnlineUpdaterTests(unittest.TestCase):
             return self.probe([data], previews=True, download="self")[-1]
 
         self.assertEqual(selected(row()), "1.0.4.0 404")
-        for overrides in ({"body": ""}, {"body": row()["body"] * 2}, {"prerelease": True},
+        self.assertEqual(self.probe([dict(row(), prerelease=True)], previews=True, download="self"), [])
+        for overrides in ({"body": ""}, {"body": row()["body"] * 2},
                           {"body": "Updater version: 1.0"}, {"tag_name": "other"}):
             self.assertEqual(selected({**row(), **overrides}), "none")
         for changes in ({"url": "https://example.org/update"}, {"digest": None}, {"size": 0},
@@ -236,12 +242,14 @@ class OnlineUpdaterTests(unittest.TestCase):
         self.assertTrue(matches())
 
     def test_select_latest_complete_package_by_publication_time(self):
-        preview = release(6, bundle("-v1.6"), preview=True)
+        preview = self.candidate()[0]
         draft = release(8, self.files, draft=True)
         source = release(7, {"Source.zip": b"source"})
         old = release(2, self.files)
-        choices = [old, preview, self.stable, source, draft]
-        for include, chosen in [(False, self.stable), (True, preview)]:
+        tag = TAG + "1.0-R9"
+        stable = dict(self.stable, tag_name=tag, html_url=f"https://github.com/{REPO}/releases/tag/{tag}")
+        choices = [old, preview, stable, source, draft]
+        for include, chosen in [(False, stable), (True, preview)]:
             with self.subTest(previews=include):
                 self.assertEqual(self.probe(choices, include),
                                  [chosen["tag_name"], chosen["html_url"], str(chosen["assets"][0]["size"])])
@@ -336,6 +344,53 @@ class OnlineUpdaterTests(unittest.TestCase):
         item = release(9, data)
         item["body"] = "Open Beta\r\nManifest SHA-256: " + digest(inventory) + "\r\n"
         return item, data, files
+
+    def candidate(self, label="1.1-RC1"):
+        row, payloads, files = self.compact(player=label.encode())
+        row.update(tag_name=TAG + label, prerelease=True,
+                   html_url=f"https://github.com/{REPO}/releases/tag/{TAG}{label}")
+        row["body"] += "Updater version: 1.1.0.1\r\n"
+        return row, payloads, files
+
+    def test_candidate_requires_opt_in_strict_channel_and_verified_asset(self):
+        rc, _, _ = self.candidate()
+        self.assertEqual(self.probe([rc]), [])
+        self.assertEqual(self.probe([rc], previews=True, download="self")[-1], "none")
+        for label in ("1.1", "1.1-R1", "01.1-RC1", "1.1-rc1", "1.1-RC", "1.1-RC0",
+                      "1.1-RC01", "1.1-RC1000000", "1.1-RC1-R2", "1.1-RC1\n"):
+            self.assertEqual(self.probe([dict(rc, tag_name=TAG + label)], previews=True), [], label)
+        for malformed in (dict(rc, draft=True), dict(rc, prerelease=False), dict(rc, tag_name="v1.1-RC1")):
+            self.assertEqual(self.probe([malformed], previews=True), [])
+            self.assertEqual(self.probe([malformed]), [])
+        for key in ("url", "digest"):
+            assets = [dict(rc["assets"][0], **{key: None}), rc["assets"][1]]
+            self.probe([dict(rc, assets=assets)], previews=True, failure=True)
+        self.probe([dict(rc, body="")], previews=True, failure=True)
+        self.probe([dict(rc, assets=self.stable["assets"])], previews=True, failure=True)
+
+    def test_candidate_in_place_rollback_guard_and_final_promotion(self):
+        rc, payloads, target = self.candidate()
+        row, _, old = self.compact(player=b"R9")
+        r9 = dict(row, tag_name=TAG + "1.0-R9", published_at=release(8, {})["published_at"])
+        personal = {"userfiles/story/GTA3sf1.b": b"story", "modloader/Loose/Car.txd": b"custom"}
+        root = self.stage_install({**old, **personal}, payloads[PREFIX + ".zip"], asset=901)
+        feed = [r9, rc]
+        self.assertEqual(self.probe(feed, download="hint")[::3], [r9["tag_name"], "True"])
+        self.assertEqual(self.probe(feed, previews=True, download="apply")[3:],
+                         ["parts=0", "base=" + digest(old["engine/manifest.json"])])
+        for path, data in {**target, **personal}.items():
+            self.assertEqual((root / path).read_bytes(), data, path)
+        self.assertEqual(self.probe(feed, download="order")[4:], ["base=none", "newer=True"])
+        self.assertEqual(self.probe([r9], download="order")[4], "base=none")
+        rc2 = self.candidate("1.1-RC2")[0]
+        final = dict(self.compact(player=b"final")[0], tag_name=TAG + "1.1")
+        expected = "base=" + digest(target["engine/manifest.json"])
+        self.assertEqual(self.probe([rc2, *feed], previews=True, download="plan")[4], expected)
+        for opt_in in (False, True):
+            output = self.probe([rc, final, r9], previews=opt_in, download="plan")
+            self.assertEqual((output[0], output[4]), (final["tag_name"], expected))
+        (root / "re3.exe").write_bytes(b"edited")
+        self.assertEqual(self.probe([rc, final], download="plan")[4], "base=none")
 
     def test_kalcor_updater_label_keeps_the_legacy_reader_line(self):
         item, _, _ = self.compact()
@@ -522,10 +577,14 @@ class OnlineUpdaterTests(unittest.TestCase):
                 for key, data in {**target, **personal}.items():
                     self.assertEqual((root / key).read_bytes(), data, key)
 
-    def test_pinned_recovery_requires_a_newer_stable_release(self):
+    def test_pinned_inventories_order_stable_releases_and_opted_in_candidates(self):
         item = self.compact()[0]
+        r9 = "7d8b722395be9c35b8f46e61e3a2550ad5dae8b5d87a7514007df993830b4a78"
+        rc = self.candidate()[0]
+        self.assertEqual(self.probe([rc], previews=True, download="version", extra=(r9,))[-1], "1")
+        self.assertEqual(self.probe([rc], download="version", extra=(r9,)), [])
         for version, preview, expected in (("1.0", False, "-1"), ("1.0-R2", False, "0"),
-                                           ("1.0-R3", True, "unknown"), ("1.0-R10", False, "1")):
+                                           ("1.1-RC1", True, "1"), ("1.0-R10", False, "1")):
             with self.subTest(version=version, preview=preview):
                 row = dict(item, tag_name="open-beta-win64-" + version, prerelease=preview)
                 self.assertEqual(self.probe([row], previews=True, download="version",
@@ -590,6 +649,10 @@ class OnlineUpdaterTests(unittest.TestCase):
             with self.subTest(contents=contents[:16]):
                 path.write_text(contents, encoding="utf-8")
                 self.assertEqual(result(approved), ["unknown", "none"])
+        path.write_text(json.dumps(dict(receipt, Base=TAG + "1.1-RC1")), encoding="utf-8")
+        self.assertEqual(result(approved), ["1.1-RC1 + aaaaaaa False", "none"])
+        final = dict(approved, tag_name=TAG + "1.1")
+        self.assertEqual(result(final), ["1.1-RC1 + aaaaaaa True", inventory])
         path.write_text(json.dumps(receipt), encoding="utf-8")
         self.assertEqual(result(target), ["1.0-R3 + aaaaaaa False", "none"])
         self.assertEqual(result(approved), ["1.0-R3 + aaaaaaa True", inventory])
@@ -624,7 +687,7 @@ class OnlineUpdaterTests(unittest.TestCase):
             self.assertEqual(check(approved, tag=tag)[:2], ["False", "False"], tag)
         for item in (candidate, declared(line, line), declared(line, line.replace(commit, "b" * 40)),
                      declared(line.upper()), declared(line + " junk"), declared(other),
-                     dict(approved, prerelease=True), dict(approved, tag_name="open-beta-win64-bad"),
+                     dict(approved, prerelease=True, tag_name=TAG + "1.1-RC1"), dict(approved, tag_name="open-beta-win64-bad"),
                      dict(approved, body=approved["body"].replace(target, inventory))):
             self.assertEqual(check(item)[1], "False", item["body"])
         self.assertEqual(check(approved, revision="d" * 40)[1], "False")

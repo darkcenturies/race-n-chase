@@ -260,7 +260,9 @@ Keep game data, private inputs, saves and builds out of Git. Check licenses, ups
 
 Set the release in the heading of the [player guide](mods/open_beta/Read%20Me.txt) before packaging. The builder uses it for the menu and the mounted version file. Check Options and its submenus against the release tag after extracting or updating.
 
-Use Kalcor versioning separately for the game and updater. The new selective download feature starts **Windows updater 1.1**. Its first compatible correction is **1.1-R2**. Keep the same updater label and binary when only game files change.
+Use Kalcor versioning separately for the game and updater. Keep compatible fixes on the current line and start a new one for a milestone. Mark the GitHub release for `1.1-RC1` as a prerelease and leave the stable download unchanged. Test the opt-in from the previous stable release and check that switching back does not downgrade the game.
+
+Verify the Windows updater separately. The new selective download feature starts **Windows updater 1.1**. Its first compatible correction is **1.1-R2**. Keep the same updater label and binary when only game files change.
 
 Set the public label in `AssemblyInformationalVersion` in `updater/Program.cs`. Older updaters read four numbers from the release description. Encode the base, zero and revision in `AssemblyVersion`, counting the base release as revision one. The build checks that both values agree. Copy the build's updater label and the entire three-line HTML comment into the release notes. Keep the machine line inside the comment, on its own line, exactly once. Verify the published feed with the previous updater.
 

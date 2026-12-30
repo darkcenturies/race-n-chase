@@ -24,13 +24,25 @@ class StandaloneTests(unittest.TestCase):
         from mods.open_beta.build import player_version, version_file
         guide = (SOURCE / "Read Me.txt").read_bytes()
         current = player_version(guide)
-        for label in ("1.0", "1.0-R9", "1.0-R10", "1.1", "1.1.1-R2"):
+        for label in ("1.0", "1.0-R9", "1.0-R10", "1.1-RC1", "1.1-RC10", "1.1", "1.1.1-R2"):
             changed = guide.replace(current.encode(), label.encode())
             self.assertEqual(player_version(changed), label)
             self.assertEqual(version_file(label), ("Version: Open Beta " + label + "\r\n").encode())
-        for bad in (b"1.0~r~", b"1.0-R0", b"1.0-R", b"1." + b"2" * 24, b""):
+        for bad in (b"1.0~r~", b"1.0-R0", b"1.0-R", b"1.1-RC0", b"1.1-RC01", b"1.1-RC",
+                    b"1.1-rc1", b"1.1-RC1-R2", b"1.1-RC1000000", b"1.01-RC1", b"1.1-RC\xff",
+                    b"111111.222222.333333-RC1", b"1." + b"2" * 24, b""):
             with self.assertRaisesRegex(ValueError, "Open Beta release"):
                 player_version(guide.replace(current.encode(), bad))
+
+    def test_development_base_accepts_candidate_release_tags(self):
+        from tools.open_beta import development
+        prefix = "open-beta-win64-1.1-"
+        # Stop at the next validation step, before reading git or an installation.
+        with self.assertRaisesRegex(ValueError, "source commit"):
+            development.record(None, prefix + "RC1", "", "")
+        for bad in ("RC", "RC0", "RC01", "RC1-R2", "RC1000000", "rc1"):
+            with self.assertRaisesRegex(ValueError, "base tag"):
+                development.record(None, prefix + bad, "", "")
 
     def test_only_referenced_files_in_approved_folders(self):
         from xml.etree import ElementTree as ET

@@ -31,7 +31,7 @@ namespace RaceNChase.Updater
                     var parser = new JavaScriptSerializer { MaxJsonLength = limit, RecursionLimit = 3 };
                     var build = parser.Deserialize<DevelopmentBuild>(reader.ReadToEnd());
                     return build != null && build.Format == 1 &&
-                        Regex.IsMatch(build.Base ?? "", @"\Aopen-beta-win64-(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){1,3}(?:-R[1-9][0-9]{0,5})?\z") &&
+                        Regex.IsMatch(build.Base ?? "", @"\Aopen-beta-win64-(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){1,3}(?:-RC?[1-9][0-9]{0,5})?\z") &&
                         Regex.IsMatch(build.Commit ?? "", @"\A[0-9a-f]{40}\z") &&
                         Regex.IsMatch(build.Inventory ?? "", @"\A[0-9a-f]{64}\z") ? build : null;
                 }
