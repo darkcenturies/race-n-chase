@@ -5,6 +5,7 @@
 #include "PixelHost.h"
 #include "CollectionFeatures.h"
 #include "PixelHostScene.h"
+#include "SpatialHost.h"
 #include "PixelService.h"
 #include "CampaignService.h"
 #include "Re3ModApi.h"
@@ -193,19 +194,33 @@ unsigned DrawAtomic(rw::Atomic* atomic){
     auto* pipeline=atomic->getPipeline();if(!pipeline)return 0;pipeline->render(atomic);return 1;
 }
 bool shadowPass=false;
-unsigned Draw(CEntity* entity,rw::Camera* camera){
-    if(!entity || !entity->m_rwObject || !entity->bIsVisible)return 0;
-    // Cull before classifying each candidate for every shadow cascade.
+struct ShadowCandidate {
+    CEntity* entity;
+    CBaseModelInfo* model;
+    rw::Sphere bounds;
+};
+// The shadow cameras render synchronously. Keep all eligible objects, including
+// those outside the first camera, only until this capture group ends.
+std::vector<ShadowCandidate> shadowCandidates;
+
+bool GetCandidate(CEntity* entity,ShadowCandidate& candidate){
+    if(!entity || !entity->m_rwObject || !entity->bIsVisible)return false;
     // These are the bounds used by CEntity::GetBoundCentre/GetBoundRadius.
     const int id=entity->GetModelIndex();
-    if(id<0 || id>=MODELINFOSIZE)return 0;
+    if(id<0 || id>=MODELINFOSIZE)return false;
     auto* model=CModelInfo::GetModelInfo(id);
     auto* collision=model?model->GetColModel():nullptr;
-    if(!collision)return 0;
+    if(!collision)return false;
     const auto centre=entity->GetMatrix()*collision->boundingSphere.center;
     const float radius=collision->boundingSphere.radius;
-    if(!std::isfinite(radius) || radius<=0 || !std::isfinite(centre.x) || !std::isfinite(centre.y) || !std::isfinite(centre.z))return 0;
-    const rw::Sphere bound{{centre.x,centre.y,centre.z},radius};
+    if(!std::isfinite(radius) || radius<=0 || !std::isfinite(centre.x) || !std::isfinite(centre.y) || !std::isfinite(centre.z))return false;
+    candidate={entity,model,{{centre.x,centre.y,centre.z},radius}};
+    return true;
+}
+unsigned DrawCandidate(const ShadowCandidate& candidate,rw::Camera* camera){
+    auto* entity=candidate.entity;
+    auto* model=candidate.model;
+    const auto& bound=candidate.bounds;
     if(camera->frustumTestSphere(&bound)==rw::Camera::SPHEREOUTSIDE)return 0;
     // The campaign's timed window cards are additive decoration, not walls.
     // Replaying their full quads into a shadow depth buffer blocks the actual
@@ -227,13 +242,34 @@ unsigned Draw(CEntity* entity,rw::Camera* camera){
         *static_cast<unsigned*>(data)+=DrawAtomic(atomic);return atomic;
     },&count);return count;
 }
+unsigned Draw(CEntity* entity,rw::Camera* camera){
+    ShadowCandidate candidate;
+    return GetCandidate(entity,candidate)?DrawCandidate(candidate,camera):0;
+}
+template<class Pool,class Visitor> void VisitPixelPool(Pool* pool,Visitor visit){
+    if(!pool)return;
+    if(Re3View.classic){
+        pool->ForEachOccupied(visit);
+        return;
+    }
+    for(int i=0;i<pool->GetSize();++i)
+        if(auto* entity=pool->GetSlot(i))visit(entity);
+}
 template<class Pool> unsigned DrawPool(Pool* pool,rw::Camera* camera){
-    if(!pool)return 0;unsigned count=0;
-    for(int i=0;i<pool->GetSize();++i)count+=Draw(pool->GetSlot(i),camera);return count;
+    unsigned count=0;
+    VisitPixelPool(pool,[&](CEntity* entity){
+        ShadowCandidate candidate;
+        if(!GetCandidate(entity,candidate))return;
+        if(Re3View.classic)shadowCandidates.push_back(candidate);
+        count+=DrawCandidate(candidate,camera);
+    });
+    return count;
 }
 uint32_t CaptureCamera(void*,uint32_t index,float matrix[16],uint32_t* casters){
     if(index>=cameras.size() || !cameras[index] || !matrix || !casters || !Scene.camera)return 0;
-    if(!capturing){
+    const bool firstCamera=!capturing;
+    if(firstCamera){
+        shadowCandidates.clear();
         for(unsigned i=0;i<7;++i)captureStates[i]=rw::GetRenderState(stateNames[i]);
         rw::d3d::flushCache();RwCameraEndUpdate(Scene.camera);capturing=true;
     }
@@ -245,8 +281,14 @@ uint32_t CaptureCamera(void*,uint32_t index,float matrix[16],uint32_t* casters){
         rw::SetRenderState(rw::ZTESTENABLE,TRUE);rw::SetRenderState(rw::ZWRITEENABLE,TRUE);
         rw::SetRenderState(rw::VERTEXALPHA,FALSE);rw::SetRenderState(rw::FOGENABLE,FALSE);rw::SetRenderState(rw::CULLMODE,rw::CULLNONE);
         shadowPass=true;
-        *casters=DrawPool(CPools::GetBuildingPool(),camera)+DrawPool(CPools::GetTreadablePool(),camera)+
-            DrawPool(CPools::GetObjectPool(),camera)+DrawPool(CPools::GetVehiclePool(),camera)+DrawPool(CPools::GetPedPool(),camera);
+        if(Re3View.classic && !firstCamera){
+            *casters=0;
+            for(const auto& candidate:shadowCandidates)
+                *casters+=DrawCandidate(candidate,camera);
+        }else{
+            *casters=DrawPool(CPools::GetBuildingPool(),camera)+DrawPool(CPools::GetTreadablePool(),camera)+
+                DrawPool(CPools::GetObjectPool(),camera)+DrawPool(CPools::GetVehiclePool(),camera)+DrawPool(CPools::GetPedPool(),camera);
+        }
         shadowPass=false;
         rw::d3d::flushCache();float view[16];std::memcpy(view,&camera->devView,sizeof(view));const auto& eye=eyes[index];
         for(unsigned j=0;j<3;++j)view[12+j]+=eye.x*view[j]+eye.y*view[4+j]+eye.z*view[8+j];
@@ -257,6 +299,7 @@ uint32_t CaptureCamera(void*,uint32_t index,float matrix[16],uint32_t* casters){
     return 1u;
 }
 void EndCapture(void*){
+    shadowCandidates.clear();
     if(!capturing)return;
     RwCameraBeginUpdate(Scene.camera);
     for(unsigned i=0;i<7;++i)rw::SetRenderState(stateNames[i],captureStates[i]);
@@ -675,8 +718,7 @@ void Re3PixelBeginWorld(){
             fixtureLightSubmission=api;
             const float night=NightFixtureIntensity();
             auto gather=[night](auto* pool){
-                for(int i=0;i<pool->GetSize();++i){
-                    if(auto* entity=pool->GetSlot(i)){
+                VisitPixelPool(pool,[night](CEntity* entity){
                         // Most entities have no fixtures. Avoid classifying their
                         // model name and entering a scoped light context.
                         auto* model=CModelInfo::GetModelInfo(entity->GetModelIndex());
@@ -684,8 +726,7 @@ void Re3PixelBeginWorld(){
                         if(night>0.f && entity->IsBuilding() &&
                            entity->GetModelIndex()==StadiumModel)
                             SubmitStadiumFloodlights(entity,night);
-                    }
-                }
+                });
             };
             gather(CPools::GetBuildingPool());gather(CPools::GetTreadablePool());
             gather(CPools::GetDummyPool());gather(CPools::GetObjectPool());
@@ -731,6 +772,18 @@ static int FixtureModel(CEntity* entity){
        _stricmp(CModelInfo::GetModelInfo(id)->GetModelName(),"lamppost1")))return -1;
     return id;
 }
+// Only the material replay writes vertex c240/c241 inside the mesh loop.
+// librw's material and fog updates use c12-c14, and facade data is pixel-stage.
+struct MaterialConstants {
+    float previous[2][4];
+    bool valid=false;
+    void Upload(IDirect3DDevice9* device,const float (&data)[2][4],bool reuse){
+        if(reuse && valid && std::memcmp(data,previous,sizeof(data))==0)return;
+        const auto result=device->SetVertexShaderConstantF(240,&data[0][0],2);
+        valid=reuse && SUCCEEDED(result);
+        if(valid)std::memcpy(previous,data,sizeof(data));
+    }
+};
 struct MaterialCapture {
     const Re3PixelMaterialCapture& request;
     const float night;
@@ -772,6 +825,9 @@ struct MaterialCapture {
             const float window[]={windowTint.x,windowTint.y,windowTint.z,night};
             device->SetVertexShaderConstantF(242,window,1);
         }
+        // Start fresh after every shader switch and skin/matrix upload.
+        MaterialConstants constants;
+        const bool reuse=Re3View.classic && header->numMeshes>1;
         for(unsigned i=0;i<header->numMeshes;++i){
             auto& mesh=header->inst[i];auto* material=mesh.material;
             if(!material || material->color.alpha<250 || Re3PixelSkipLightCard(material->texture?material->texture->name:nullptr,model))continue;
@@ -787,7 +843,7 @@ struct MaterialCapture {
                 {emission?1.f:request.prelight_gain,emission?1.f:0.f,material->texture?1.f:0.f,sign},
                 {request.ambient_gain,(geometry->flags&rw::Geometry::NORMALS)?1.f:0.f,
                  material->texture && !_stricmp(material->texture->name,"neonwhite64")?1.f:0.f,vehicle?1.f+coat:0.f}};
-            device->SetVertexShaderConstantF(240,&data[0][0],2);
+            constants.Upload(device,data,reuse);
             rw::d3d::flushCache();
             // The native texture binder may restore fixed-function alpha
             // state. This pass uses an HLSL clip and writes all MRTs opaquely.

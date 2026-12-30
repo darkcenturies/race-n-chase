@@ -2847,7 +2847,7 @@ index c38f12c..4a94bdb 100644
  void
  CEntity::PreRender(void)
  {
-+    if(Re3DarkelCutsceneActive() && IsObject() && ((CObject*)this)->bIsPickup)return;
++    if(IsObject() && ((CObject*)this)->bIsPickup && Re3DarkelCutsceneActive())return;
  	switch(m_type){
  	case ENTITY_TYPE_BUILDING:
  		if(GetModelIndex() == MI_RAILTRACKS){
@@ -3389,7 +3389,7 @@ index 2a7de2c..9a5b08f 100644
  void
  CObject::Render(void)
  {
-+    if(Re3DarkelCutsceneActive() && bIsPickup)return;
++    if(bIsPickup && Re3DarkelCutsceneActive())return;
  	if(bDoNotRender)
  		return;
  
