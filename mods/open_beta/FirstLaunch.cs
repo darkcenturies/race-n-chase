@@ -512,6 +512,8 @@ namespace GtaCollection
                     string profiles = BetaAssets.CheckedPath(cache, "profiles");
                     Directory.CreateDirectory(profiles);
                     if (name != null) mode = RaceControl.Select(Root, name);
+                    // Named presets may also use Clean re3 as their base.
+                    Environment.SetEnvironmentVariable("RNC_CLASSIC_VIEW", mode == "--stock" && name == null ? "1" : "0");
                     string supplied = null;
 #if !RNC_PLAYER
                     if (test)

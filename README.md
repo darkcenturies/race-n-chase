@@ -48,7 +48,9 @@ Open **Options → Extras** for five more menus.
 - **Advanced Controls** includes gamepad settings and configuration, joystick detection and the first-person camera.
 - **Mod Loader** lets you manage mods, set priorities and choose whether to skip startup videos.
 
-Under **Gameplay**, **Vehicle Spawn Range** and **Ped Spawn Range** start at 1× and can be raised independently to 3×. They control how far away traffic and pedestrians can appear. The density sliders control how many appear. **Full Map LOD** keeps distant low-detail buildings visible by default. Switch it off to use each model’s original distance limit while keeping the same nearby detail and water horizon.
+Under **Gameplay**, **Vehicle Spawn Range** and **Ped Spawn Range** start at 1× and can be raised independently to 3×. They control how far away traffic and pedestrians can appear. The density sliders control how many appear. In Classic, **Full Map LOD** starts off. Turn it on for the extended skyline and water horizon.
+
+Classic starts at the original re3 draw distance, halfway along the **Draw Distance** slider. Move right for extra detail. The maximum reaches as far as the previous Classic default. The spawn range controls stay independent.
 
 **Options → Extras → Mod Loader → Skip Startup Videos** is on by default for all profiles, including empty presets. Turn it off to restore the logo and title videos on the next launch. This shared setting leaves in-game scenes unchanged.
 

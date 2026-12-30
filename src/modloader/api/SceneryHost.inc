@@ -1,5 +1,6 @@
 #include "ModelServices.h"
 #include "SceneryPolicy.h"
+#include "SpatialHost.h"
 #include "Pools.h"
 #include "GameDataPath.h"
 #include <unordered_map>
@@ -17,7 +18,10 @@ static float longestDetail, longestStreet, longestCoast;
 
 // Keep the existing model handoff and any smaller camera-specific limit.
 static float modelBoundary(){
-    return Gta2kBuildingLodDistance(LOD_DISTANCE)*Max(1.f,TheCamera.LODDistMultiplier);
+    const float boundary=Gta2kBuildingLodDistance(LOD_DISTANCE);
+    // LOD_DISTANCE already includes the camera scale in the stock renderer.
+    if(Re3View.classic && !enabled)return boundary;
+    return boundary*Max(1.f,TheCamera.LODDistMultiplier);
 }
 
 static float sectorDistance(){

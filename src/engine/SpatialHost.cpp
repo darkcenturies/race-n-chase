@@ -7,6 +7,33 @@
 #include "DistanceControls.h"
 extern "C" const Re3ModApi* Re3GetModApi(uint32_t) noexcept;
 Re3ViewSettings Re3View;
+namespace {
+constexpr float minimumDraw = 0.8f;
+constexpr float stockDraw = 1.8f;
+// Restore the former maximum at the right edge, without extending population range.
+constexpr float extendedDraw = stockDraw * (100.f / 70.f);
+}
+float Re3ViewSettings::clampDraw(float value) const {
+    if (!std::isfinite(value)) return stockDraw;
+    const float limit = classic ? extendedDraw : stockDraw;
+    return value < minimumDraw ? minimumDraw : value > limit ? limit : value;
+}
+float Re3ViewSettings::drawPosition(float value) const {
+    if (!classic) return value - minimumDraw;
+    value = clampDraw(value);
+    // Keep saved distances in renderer units. Only the slider uses a split scale.
+    if (value <= stockDraw) return 0.5f * (value - minimumDraw) / (stockDraw - minimumDraw);
+    return 0.5f + 0.5f * (value - stockDraw) / (extendedDraw - stockDraw);
+}
+float Re3ViewSettings::stepDraw(float value, int direction, int bars) const {
+    if (!classic) return clampDraw(value + float(direction) / bars);
+    const float position = (std::round(drawPosition(value) * bars) + direction) / bars;
+    if (position <= 0.f) return minimumDraw;
+    if (position >= 1.f) return extendedDraw;
+    if (position == 0.5f) return stockDraw;
+    if (position < 0.5f) return minimumDraw + 2.f * position * (stockDraw - minimumDraw);
+    return stockDraw + (2.f * position - 1.f) * (extendedDraw - stockDraw);
+}
 void Re3ViewSettings::normalize(){
     auto range=[](float v){return !std::isfinite(v) || v<1.f ? 1.f : v>3.f ? 3.f : v;};
     vehicleRange=range(vehicleRange);

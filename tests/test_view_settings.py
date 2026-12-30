@@ -9,8 +9,7 @@ from tests.engine import staged
 
 
 class ViewSettingsTest(unittest.TestCase):
-    @unittest.skipUnless(shutil.which("cl"), "Requires Visual C++")
-    def test_population_ranges_are_independent(self):
+    def run_view(self, checks):
         src = Path(__file__).resolve().parents[1] / "src"
         engine = staged()["core/re3.cpp"]
         begin = engine.index("float Re3ResetDisplayRanges()")
@@ -20,12 +19,51 @@ class ViewSettingsTest(unittest.TestCase):
 #include "DistanceControls.h"
 #include "Re3ModApi.h"
 #include <cassert>
+#include <cmath>
 #include <limits>
 #define NOMINMAX
 #include <windows.h>
 extern "C" const Re3ModApi* Re3GetModApi(uint32_t) noexcept { return nullptr; }
 """ + defaults + r"""
 int main() {
+""" + checks + "\n}\n"
+        self.compile_view(src, fixture)
+
+    @unittest.skipUnless(shutil.which("cl"), "Requires Visual C++")
+    def test_classic_draw_distance(self):
+        self.run_view(r"""
+    SetEnvironmentVariableA("RNC_MOD_PROFILE", "Clean re3");
+    SetEnvironmentVariableA("RNC_CLASSIC_VIEW", "1");
+    assert(Re3ResetDisplayRanges()==1.8f);
+    assert(Re3View.classic && !Re3View.fullMapLod);
+    assert(Re3View.drawPosition(1.8f)==0.5f);
+    float v = Re3View.clampDraw(-1.f);
+    assert(v==0.8f);
+    for (int i=0; i<=16; ++i) {
+        assert(std::fabs(Re3View.drawPosition(v)-i/16.f)<1e-6f);
+        if (i==8) assert(v==1.8f);
+        v = Re3View.stepDraw(v,1,16);
+    }
+    assert(std::fabs(300.f*v-540.f*100.f/70.f)<0.001f);
+    assert(v==Re3View.clampDraw(2.571429f));
+    Re3SpatialSync();
+    assert(!Re3View.fullMapLod && Gta2kVehicleDistance(40)==40 && Gta2kPedDistance(40)==40);
+    Re3View.fullMapLod = 1;
+    for (int i=16; i>=0; --i) {
+        if (i==8) assert(v==1.8f);
+        assert(std::fabs(Re3View.drawPosition(v)-i/16.f)<1e-6f);
+        v = Re3View.stepDraw(v,-1,16);
+    }
+    assert(v==0.8f && Re3View.fullMapLod);
+    assert(Re3View.clampDraw(std::numeric_limits<float>::quiet_NaN())==1.8f);
+    assert(Re3ResetDisplayRanges()==1.8f && !Re3View.fullMapLod);
+    SetEnvironmentVariableA("RNC_CLASSIC_VIEW", nullptr);
+    assert(Re3ResetDisplayRanges()==1.8f && !Re3View.classic);
+""")
+
+    @unittest.skipUnless(shutil.which("cl"), "Requires Visual C++")
+    def test_population_ranges_are_independent(self):
+        self.run_view(r"""
     SetEnvironmentVariableA("RNC_MOD_PROFILE", "GTA III Beta");
     Re3View = {2.f, 3.f, 0};
     assert(Re3ResetDisplayRanges()==0.8f);
@@ -50,8 +88,9 @@ int main() {
     Re3View = {};
     Re3SpatialSync();
     assert(Re3View.fullMapLod && Gta2kVehicleDistance(40)==40 && Gta2kPedDistance(40)==40);
-}
-"""
+""")
+
+    def compile_view(self, src, fixture):
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
             (folder / "test.cpp").write_text(fixture, encoding="ascii")

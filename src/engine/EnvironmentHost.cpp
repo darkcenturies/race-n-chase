@@ -64,10 +64,12 @@ float detailRange = 500.f;
 float Gta2kHorizonClip(float value){
     if(const auto* api=Service())return api->horizon_clip(api->user,value,1);
     detailRange=std::isfinite(value) && value>0 ? value : 500.f;
+    if(Re3View.classic && !Re3View.fullMapLod)return detailRange;
     return Max(detailRange,cityRange);
 }
 float Gta2kHorizonWaterDistance(float value){
     if(const auto* api=Service())return api->horizon_clip(api->user,value,0);
+    if(Re3View.classic && !Re3View.fullMapLod)return value;
     return Max(value,cityRange);
 }
 float Gta2kDetailScanClip(float value,float nearLod){
@@ -76,8 +78,6 @@ float Gta2kDetailScanClip(float value,float nearLod){
 }
 float Gta2kHorizonLodDistance(float value,float limit){
     if(const auto* api=Service())return api->lod_distance(api->user,value,limit);
-    // The full-city projection and water horizon are independent of the
-    // distance at which a low-detail building stops drawing.
     if(!Re3View.fullMapLod)return value;
     // GetAtomicFromDistance uses a strict less-than comparison.
     return limit>0 && value>=limit && value<cityRange ? std::nextafter(limit,0.f) : value;
@@ -85,6 +85,7 @@ float Gta2kHorizonLodDistance(float value,float limit){
 int Gta2kHorizonIslandLoading(int value){
     if(const auto* api=Service())return api->island_loading(api->user,value);
 #ifdef NO_ISLAND_LOADING
+    if(Re3View.classic)return value;
     return CMenuManager::ISLAND_LOADING_HIGH;
 #else
     return value;
