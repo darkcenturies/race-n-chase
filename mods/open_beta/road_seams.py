@@ -102,7 +102,9 @@ def remove_invisible_sawdust(data):
 
 SECTOR = "models/coll/generic.col"
 OVERLAY = "modloader/GTA III Beta/Bedford Avenue E3/files/collision-overlays/" + SECTOR
-OUTPUT = "11d2592f5602cb9ab1782db306681109a513fb4e59c62cd6390d2bdb61dc20cf"
+OUTPUT = "9e190940112487f6f991f99fd068e6e81921c1e54bdf9490aa5e0e339352b9f8"
+CURVE_SHA = "11d2592f5602cb9ab1782db306681109a513fb4e59c62cd6390d2bdb61dc20cf"
+JUNCTION_SHA = "1d8fd1f0d8b47bab3bf2493291e55b411a7b4f3392e108c05ecbafd0e0973df2"
 
 
 def curve(sector):
@@ -116,9 +118,24 @@ def curve(sector):
     out = bytearray(record[:308] + tarmac + record[340:])
     struct.pack_into("<I", out, 4, len(out) - 8)
     struct.pack_into("<I", out, 304, 20)
-    if digest(out) != OUTPUT:
+    if digest(out) != CURVE_SHA:
         raise ValueError("Unexpected south curve repair")
     return bytes(out)
+
+
+def generic_roads(sector):
+    record = bytearray(sector[49392:49392 + 944])
+    if digest(record) != JUNCTION_SHA:
+        raise ValueError("Unexpected rd_TJunction22 collision")
+    # Two corners of the shared T-junction tarmac stop 3 cm short of
+    # the curb. Match its exact coordinates in all thirteen placements.
+    struct.pack_into("<2f", record, 88, -15, 10)
+    struct.pack_into("<2f", record, 100, -15, -15)
+    struct.pack_into("<f", record, 128, -15)
+    out = curve(sector) + record
+    if digest(out) != OUTPUT:
+        raise ValueError("Unexpected generic road repairs")
+    return out
 
 
 def sidewalk(data):
@@ -179,6 +196,9 @@ def add_seawall(recipes, dest, save):
     recipes.publish(node, dest, save)
 
 
+CAMPUS_PREVIOUS = "6fa443972d8be191d73eae85a43521f6087a704c8c044ee8924a47fea9737014"
+
+
 def close_campus_seam(data, classic):
     # The Campus South overlay already supplies com_cust_roads20. Append
     # only com_cust_roads29 so unrelated roads keep their current providers.
@@ -190,4 +210,26 @@ def close_campus_seam(data, classic):
     record[676:692] = struct.pack('<8I', 4, 22, 2, 1, 22, 1, 2, 1)
     struct.pack_into('<I', record, 4, len(record) - 8)
     struct.pack_into('<I', record, 640, 68)
-    return data + record
+    return finish_campus(data + record)
+
+
+def finish_campus(data):
+    if digest(data) != CAMPUS_PREVIOUS:
+        raise ValueError('Unexpected Campus South road overlay')
+    start = 3032
+    record = bytearray(data[start:start + 1732])
+    # Mirror the curb bases at the outer sidewalk edge, preserving the
+    # five-unit width and height of each section of com_cust_roads29.
+    points = bytearray()
+    for vertex in (25, 23):
+        x, y, z = struct.unpack_from('<3f', record, 88 + vertex * 12)
+        points.extend(struct.pack('<3f', x, y + 5, z))
+    faces = 88 + 46 * 12 + 4
+    struct.pack_into('<4I', record, faces + 28 * 16, 47, 23, 25, 5)
+    struct.pack_into('<4I', record, faces + 37 * 16, 29, 46, 25, 5)
+    record.extend(struct.pack('<8I', 46, 47, 25, 5, 47, 20, 23, 5))
+    struct.pack_into('<I', record, 84, 48)
+    struct.pack_into('<I', record, faces - 4, 70)
+    record[faces - 4:faces - 4] = points
+    struct.pack_into('<I', record, 4, len(record) - 8)
+    return data[:start] + record + data[start + 1732:]

@@ -151,6 +151,11 @@ class StandaloneTests(unittest.TestCase):
             path = build.BEDFORD + name
             if name in build.BEDFORD_ROAD:
                 self.assertEqual(value, base[path])
+            if path in build.avenue.INPUTS:
+                self.assertEqual(build.avenue.INPUTS[path], value)
+                with self.assertRaisesRegex(ValueError, "Unexpected Bedford"):
+                    build.avenue.repair(path, b"wrong revision")
+                value = build.avenue.OUTPUTS[path]
             src = destination(path, layout())
             self.assertTrue(src.startswith("modloader/City & Roads/Bedford Avenue E3/"))
             expected[Path(src)] = value
@@ -168,6 +173,43 @@ class StandaloneTests(unittest.TestCase):
             manifest[-1].set("sha", base[build.BEDFORD + build.COURT])
             with self.assertRaisesRegex(ValueError, "Bedford"):
                 build.check_bedford(Path(), manifest)
+
+    def test_bedford_only_extends_shop_side_of_pavement(self):
+        import struct
+        from mods.open_beta import bedford
+        from mods.open_beta.recipes import digest as sha
+        road = bytes(11112)
+        sector = bytes(18804)
+        with patch.dict(bedford.INPUTS, {bedford.ROAD: sha(road), bedford.SECTOR: sha(sector)}):
+            mesh = bedford.close_frontage(road)
+            collision = bedford.close_walk(sector)
+        changes = [i for i in range(75) if mesh[4088+12*i:4100+12*i] != bytes(12)]
+        self.assertEqual(changes, list(bedford.FRONT_EDGE))
+        for i in changes:
+            x, y, z = struct.unpack_from("<3f", mesh, 4088+12*i)
+            self.assertAlmostEqual(x, -.015)
+            self.assertAlmostEqual(y, .002 if i == 68 else 0)
+            self.assertAlmostEqual(z, .002)
+        # Neither the previous road nor the adjacent office records may change.
+        self.assertEqual(collision[:16344], sector[:16344])
+        self.assertEqual(collision[16676:], sector[16676:])
+        for index, value in ((0, 4.984375), (6, -35.015625)):
+            self.assertEqual(struct.unpack_from("<f", collision, 16344+88+12*index)[0], value)
+
+    def test_generic_junction_preserves_previous_curve_and_curb(self):
+        import struct
+        from mods.open_beta import road_seams
+        from mods.open_beta.recipes import digest as sha
+        sector = bytes(49392 + 944)
+        curve = b"existing curve"
+        expected = bytearray(944)
+        struct.pack_into("<2f", expected, 88, -15, 10)
+        struct.pack_into("<2f", expected, 100, -15, -15)
+        struct.pack_into("<f", expected, 128, -15)
+        with patch.object(road_seams, "curve", return_value=curve), \
+                patch.object(road_seams, "JUNCTION_SHA", sha(bytes(944))), \
+                patch.object(road_seams, "OUTPUT", sha(curve + expected)):
+            self.assertEqual(road_seams.generic_roads(sector), curve + expected)
 
     def test_portland_near_and_far_meshes_collision_and_water(self):
         from xml.etree import ElementTree as ET
@@ -210,6 +252,10 @@ class StandaloneTests(unittest.TestCase):
                          "modloader/City & Roads/Bedford Avenue E3/collision-overlays/models/coll/generic.col")
         with self.assertRaisesRegex(ValueError, "rd_Road2B50s"):
             road_seams.curve(b"wrong sector")
+        with self.assertRaisesRegex(ValueError, "TJunction22"):
+            road_seams.generic_roads(b"wrong sector")
+        with self.assertRaisesRegex(ValueError, "Campus South"):
+            road_seams.finish_campus(b"wrong revision")
         self.assertNotIn(road_seams.WALL, base)
         self.assertEqual(destination(road_seams.WALL, layout()),
                          "modloader/City & Roads/Mixed Lighting/indncoast6.dff")

@@ -15,6 +15,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from .source import binaries, inputs
 from .plugins import PAYLOADS
 from . import additions, chinatown, portland, road_seams
+from . import bedford as avenue
 from tools.open_beta.build import check_player_hold, scan_defender, verify_re3_release, write_profile_shortcuts
 from tools.open_beta.verify import HERE, HOST, PRESET, digest, require
 from .recipes import Recipes, digest as sha
@@ -124,17 +125,17 @@ def embed_registrations(root, manifest):
 
 # The original standalone input has the avenue road but lacks its paired
 # office frontage. Keep the near mesh, LOD and expanded bounds together.
-BEDFORD = "modloader/GTA III Beta/Bedford Avenue E3/files/"
+BEDFORD = avenue.PREFIX
 COURT = "collision-overlays/data/maps/comsw/comsw.col"
 BEDFORD_INPUTS = {
     "kb_ofis2.dff": "8cf43daea2d4c5e4c2b14ab8e72a7e2b2c81ecf95c0f7c8f786ccaffb35e6700",
     "lodofis2.dff": "114b56f4fc0ed715790ede5d1a896c56b236a3b9cff1bc5eafa4039648bc24df",
-    COURT: "ddd777c036579e3f31cb8d412e0658bc7b6860d49287651ac5a0690516a7d541",
+    COURT: avenue.INPUTS[avenue.SECTOR],
 }
 BEDFORD_ROAD = {
     "broadwaybuild3.dff": "fb5d2db1ad3dfcdd4e3893e13b3bc7b09c3dcf8159170e06a06d5a696133f270",
     "lodadwaybuild3.dff": "8285477628851a0ca506a5c5c40c6aea0b0c1ecfe90ac7426d6c29f0da19a2dd",
-    "road_broadway02.dff": "55e5c7143065436deb6d6fa8337dad0c78873949c41f406edabb42dbfdd57446",
+    "road_broadway02.dff": avenue.INPUTS[avenue.ROAD],
 }
 
 
@@ -148,7 +149,8 @@ def bedford(collection):
 
 
 def check_bedford(root, manifest):
-    check_map_files(root, manifest, {BEDFORD + k: v for k, v in (BEDFORD_ROAD | BEDFORD_INPUTS).items()})
+    files = {BEDFORD + k: v for k, v in (BEDFORD_ROAD | BEDFORD_INPUTS).items()}
+    check_map_files(root, manifest, files | avenue.OUTPUTS)
 
 
 def check_map_files(root, manifest, files):
@@ -206,7 +208,7 @@ def stage(archive, base, root, work, compiled, player, extra, *, qa=False, repla
     for folder in routes.values():
         (root / folder).mkdir(parents=True, exist_ok=True)
     require(road_seams.OVERLAY not in extra, "Duplicate Staunton curb repair")
-    extra = {**extra, road_seams.OVERLAY: road_seams.curve(recipes.source(road_seams.SECTOR))}
+    extra = {**extra, road_seams.OVERLAY: road_seams.generic_roads(recipes.source(road_seams.SECTOR))}
     require(not set(extra).intersection(archive.namelist()), "Overlapping mod inputs")
     for name in sorted([*archive.namelist(), *extra], key=lambda n: not n.startswith("runtime/")):
         if name.endswith("/"):
@@ -229,6 +231,8 @@ def stage(archive, base, root, work, compiled, player, extra, *, qa=False, repla
             require(data == archive.read(name), "Changed base registration " + name)
         else:
             data = archive.read(name)
+        if name in avenue.INPUTS:
+            data = avenue.repair(name, data)
         if not name.endswith((".exe", ".dll", ".asi", ".ini", ".xml")) and recipes.encode(name, name, data):
             node = recipes.xml[-1]
             recipes.publish(node, dest, save)

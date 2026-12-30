@@ -134,7 +134,7 @@ def seawall(name, data, source):
 
 
 OUTPUTS = {
-    road_seams.CAMPUS_OVERLAY: "6fa443972d8be191d73eae85a43521f6087a704c8c044ee8924a47fea9737014",
+    road_seams.CAMPUS_OVERLAY: "04ffd67b6a765466d11a129d7c33d6412664971d689b1faa6b20dffdf961bf94",
     road_seams.ROAD: "c10fad55c978a0b98e3c513711d4bcf9ba981dc7119029aa15fec446894e07ee",
     road_seams.INDROADS_OVERLAY: "a9ec78603e16be4173fd5be140315b06ce937472aa959da29bb08555972b1821",
     road_seams.INDUSTSE_OVERLAY: "f906a630a25cfa237a5dd159218fb77bf878c12e0eecf45da6e4bb295a68d5ad",
