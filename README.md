@@ -36,11 +36,21 @@ The updater checks your files before making changes. If it cannot verify your in
 
 **Development build** means your installed files match a recorded local build. The updater keeps that build when a public download is older or cannot be verified as a replacement. A full ZIP can still update an eligible installation in place.
 
-### Display and startup
+### Display and Extras
 
-**Options → Mod Loader → Skip Startup Videos** is on by default for all profiles, including empty presets. It skips only the logo and title videos before the main menu. Turn it off to restore each profile’s original startup behavior on the next launch. The setting is shared across profiles. In-game scenes still play normally.
+In Story, Demo and Classic, open **Options → Display Setup** for brightness, draw distance, VSync, Limit FPS, motion blur, subtitles, wide screen and screen resolution.
 
-Under **Display**, **Vehicle Spawn Range** and **Ped Spawn Range** start at 1× and can be raised independently to 3×. They control how far away traffic and pedestrians can appear. The density sliders control how many appear. **Full Map LOD** keeps distant low-detail buildings visible by default. Switch it off to use each model’s original distance limit while keeping the same nearby detail and water horizon.
+Open **Options → Extras** for five more menus.
+
+- **Graphics Setup** covers screen format, anti-aliasing, map memory usage, colour filters and rendering effects.
+- **Gameplay** includes GPS, field of view, radio station lock, Full Map LOD and the density and spawn range of traffic and pedestrians.
+- **Menus and Cutscenes** controls menu blur, the menu FPS limit, subtitle size, cutscene borders, cutscene blur and stop motion.
+- **Advanced Controls** includes gamepad settings and configuration, joystick detection and the first-person camera.
+- **Mod Loader** lets you manage mods, set priorities and choose whether to skip startup videos.
+
+Under **Gameplay**, **Vehicle Spawn Range** and **Ped Spawn Range** start at 1× and can be raised independently to 3×. They control how far away traffic and pedestrians can appear. The density sliders control how many appear. **Full Map LOD** keeps distant low-detail buildings visible by default. Switch it off to use each model’s original distance limit while keeping the same nearby detail and water horizon.
+
+**Options → Extras → Mod Loader → Skip Startup Videos** is on by default for all profiles, including empty presets. Turn it off to restore the logo and title videos on the next launch. This shared setting leaves in-game scenes unchanged.
 
 ### Mod presets
 
@@ -53,7 +63,7 @@ For a custom preset, close the game and add these lines to `race-n-chase.ini` be
 My Sunset=70
 ```
 
-Run `re3.exe --preset "City Lights"` to use that list. Change it in **Options → Mod Loader → Modifications**. Priorities range from 1 to 100. Zero disables a mod. Launching `re3.exe` normally uses `[Mods]` again.
+Run `re3.exe --preset "City Lights"` to use that list. Change it in **Options → Extras → Mod Loader → Modifications**. Priorities range from 1 to 100. Zero disables a mod. Launching `re3.exe` normally uses `[Mods]` again.
 
 Classic and all its presets share eight save slots in `userfiles\classic`. Story uses `userfiles\story` and Demo uses `userfiles\demo`. Keep each save with its matching `.darkel` file if present, for example `GTA3sf1.b` and `GTA3sf1.b.darkel`. Start in an empty slot after changing the map or missions.
 
@@ -74,7 +84,7 @@ The **Engine** rows describe Race'n'Chase. The other rows describe Open Beta.
 | Engine | **Driving** | GPS routing, radar zoom, radio icons, burst tyres, breakable windscreens, melee damage to vehicles and the option to shut off the engine by holding the exit button. |
 | Engine | **Window focus** | Switching apps releases the mouse and mutes game audio until you return. The renderer restores vehicle lighting after a display reset. |
 | Engine | **Classic game defaults** | Health regenerates up to 50 after a pause in damage when standing still or in a vehicle. Distant lights are on. Set HealthRegenerationUpToHalf or EnableDistantLights to 0 in `race-n-chase.ini` beside `re3.exe` to turn either off. Open Beta keeps its own settings. |
-| Engine | **Mod Loader** | [LINK/2012’s Mod Loader][ml] and [Cowboy-69’s re3 port][loader] let you add loose folders, set priorities and switch mods under **Options → Mod Loader → Modifications**. Priority defaults to **50**. Higher numbers win file conflicts, and **0** disables the mod. At equal priority the last folder alphabetically wins for the same file or named texture. Texture patches apply after the full dictionary at that priority. Priority edits apply during play. Grouped switches remember which parts you selected. |
+| Engine | **Mod Loader** | [LINK/2012’s Mod Loader][ml] and [Cowboy-69’s re3 port][loader] let you add loose folders, set priorities and switch mods under **Options → Extras → Mod Loader → Modifications**. Priority defaults to **50**. Higher numbers win file conflicts, and **0** disables the mod. At equal priority the last folder alphabetically wins for the same file or named texture. Texture patches apply after the full dictionary at that priority. Priority edits apply during play. Grouped switches remember which parts you selected. |
 | Engine | **Live changes** | Models, textures, collision, handling, weather, audio and compatible scripts can refresh during play. Active scripts and loaded objects may keep the previous version until they reload. The engine reads relocated models from their actual archive positions. |
 | Engine | **Profiles** | The framework keeps original game files intact, caches prepared assets and separates saves. **Race'n'Chase** starts with an empty mod list. Open Beta uses a shared mod selection in the current source. |
 | Engine | **FusionFix** | Our adaptation of [ThirteenAG’s GTA III FusionFix][fusion] addresses timing, water rendering, visibility at steep camera angles, widescreen framing, display modes and input stalls with high-polling-rate mice. Options include subtitle size, menu frame rate, menu blur and a radio station lock.<br><sub>FusionFix for re3</sub> |

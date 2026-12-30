@@ -257,6 +257,8 @@ repo|engine/src/core/CollectionBetaVegetation.inc|src/engine/CollectionBetaVeget
 repo|engine/src/core/CollectionControllerArt.h|src/engine/integration/CollectionControllerArt.h
 repo|engine/src/core/CollectionFeatures.h|src/engine/CollectionFeatures.h
 repo|engine/src/core/ReleaseFooter.h|src/engine/integration/ReleaseFooter.h
+repo|engine/src/core/ExtrasMenu.inc|src/engine/integration/ExtrasMenu.inc
+repo|engine/src/core/ExtrasDefaults.inc|src/engine/integration/ExtrasDefaults.inc
 repo|engine/src/core/CollectionGenericModels.inc|src/engine/integration/CollectionGenericModels.inc
 repo|engine/src/core/CollectionLanguage.h|src/engine/integration/CollectionLanguage.h
 repo|engine/src/core/CollectionList.inc|src/engine/integration/CollectionList.inc

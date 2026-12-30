@@ -1880,6 +1880,10 @@ wchar* CollectionModMenu::Text(const char* key)
     static wchar value[128];
 #ifndef COLLECTION_MENU_VICE
     if (!std::strcmp(key, "ML_FEO") || !std::strcmp(key, "ML_F0HH")) return Widen("MOD LOADER", value);
+    if (!std::strcmp(key, "ML_EXTR")) return Widen("EXTRAS", value);
+    if (!std::strcmp(key, "ML_CITY")) return Widen("GAMEPLAY", value);
+    if (!std::strcmp(key, "ML_FILM")) return Widen("MENUS AND CUTSCENES", value);
+    if (!std::strcmp(key, "ML_CTRL")) return Widen("ADVANCED CONTROLS", value);
 #ifdef COLLECTION_PIXEL_OPTIONS
     if (!std::strcmp(key, "ML_SH")) return Widen("Shadows", value);
     if (!std::strcmp(key, "ML_SHM")) return Widen("Shadow style", value);

@@ -7,6 +7,7 @@ Following the [SA-MP revision convention](https://github.com/Struptos/sa-mp-arch
 
 - Fixed disappearing roads, holes in streets and sidewalks, and invisible obstacles across Liberty City. Closed gaps along the Harwood and Callahan Point waterfronts and around Bedford Point storefronts and offices.
 - Options and its submenus now show the installed version below the Race & Chase logo.
+- Story, Demo and Classic now group Graphics Setup, Gameplay, Menus and Cutscenes, Advanced Controls and Mod Loader under **Options → Extras**. Screen resolution, VSync and the frame limit are back in **Display Setup**.
 - Fixed inconsistent capitalization in the keyboard and gamepad action lists.
 - Story and Demo now show the E3 GTA III logo during play. It fades out for pager and help messages and returns when they clear.
 - The new choice at the dam in Story is planned for a later update.

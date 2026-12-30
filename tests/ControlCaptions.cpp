@@ -23,6 +23,7 @@ int main(int argc, char**)
 {
     if (argc == 1) {
         assert(Re3ModTextFallback("FEC_WAL", missing, missing) == missing);
+        assert(Re3ModTextFallback("FED_MBL", missing, missing) == missing);
         return 0;
     }
 
@@ -38,6 +39,21 @@ int main(int argc, char**)
     check("FEC_R3", "(R3 BUTTON)");
     check("FEC_WAR", "WARNING");
     check("FET_AGC", "GAMEPAD CONFIGURATION");
+    check("FET_AGS", "GAMEPAD SETTINGS");
+    check("FED_MBL", "MOTION BLUR");
+    check("FEM_AUT", "AUTO");
+    check("FEM_SCF", "SCREEN FORMAT");
+    check("FED_WND", "WINDOWED");
+    check("FED_FLS", "FULLSCREEN");
+    check("FED_BRL", "BORDERLESS");
+    check("FED_AAS", "ANTI ALIASING");
+    check("FEM_ISL", "MAP MEMORY USAGE");
+    check("FEM_LOW", "LOW");
+    check("FEM_MED", "MEDIUM");
+    check("FEM_HIG", "HIGH");
+    check("FEM_2PR", "PS2 ALPHA TEST");
+    check("FED_CLF", "COLOUR FILTER");
+    assert(Re3ModTextFallback("FED_MBL", localized, missing) == localized);
     check("PM_EXIT", "EXIT");
 
     assert(Re3ModTextFallback("FEC_WAL", localized, missing) == localized);

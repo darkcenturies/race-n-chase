@@ -3744,7 +3744,7 @@ index ebb5326..1ccbd83 100644
 +	MENUPAGE_MOD_SETTINGS_10,
  	MENUPAGE_UNK, // originally 58. Custom screens are inserted above, because last screen in CMenuScreens should always be empty to make CFO work
 -	MENUPAGES
-+	MENUPAGES = MENUPAGE_UNK + 6 // Mod Loader, list, detail, PixelGFX and Shadows
++	MENUPAGES = MENUPAGE_UNK + 9 // Five provider screens and three Open Beta Extras pages
  
  };
  
@@ -4289,7 +4289,17 @@ index 06eec95..8459495 100644
  				i++;
  				maxAA >>= 1;
  			}
-@@ -499,6 +513,8 @@ CMenuScreenCustom aScreens[MENUPAGES] = {
+@@ -419,6 +433,9 @@
+ }
+ #endif
+ 
++#include "ExtrasDefaults.inc"
++#include "ExtrasMenu.inc"
++
+ CMenuScreenCustom aScreens[MENUPAGES] = {
+ 	// MENUPAGE_NONE = 0
+ 	{ "", MENUPAGE_DISABLED, MENUPAGE_DISABLED, nil, nil, },
+@@ -499,6 +516,8 @@ CMenuScreenCustom aScreens[MENUPAGES] = {
  		ISLAND_LOADING_SELECTOR
  		DUALPASS_SELECTOR
  		CUTSCENE_BORDERS_TOGGLE
@@ -7635,7 +7645,16 @@ index 3d14fe7..fc429de 100644
  #else
  	if (fd = CFileMgr::OpenFile("text/japanese.gxt","r")) {
  		if (fd2 = CFileMgr::OpenFile("models/fonts_j.txd","r")) {
-@@ -208,13 +215,13 @@ CustomFrontendOptionsPopulate(void)
+@@ -200,6 +207,8 @@ CustomFrontendOptionsPopulate(void)
+ 	}
+ #endif
+ 
++	extern void RncArrangeExtras();
++	RncArrangeExtras();
+ }
+ #endif
+ 
+@@ -208,13 +217,13 @@ CustomFrontendOptionsPopulate(void)
  
  #ifdef EX_FEATURES_INI
  #ifdef LIBERTY_EX // LibertyExtended folder - features.ini

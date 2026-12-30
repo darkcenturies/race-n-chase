@@ -28,7 +28,7 @@ The game prepares modified files and decodes the radio tracks. Requires
 CLASSIC  |  re3.exe
 -------------------
 Play GTA III with all mods off on a fresh install. To build your own setup,
-open Options > Mod Loader > Modifications.
+open Options > Extras > Mod Loader > Modifications.
 Classic and custom presets share saves in userfiles\classic.
 
 OPEN BETA
@@ -44,11 +44,29 @@ and reworks parts of the campaign using footage and screenshots as guides.
 Both shortcuts share the same mod selection. Each keeps its own settings
 and saves. In Demo, press Shift+Esc for the full menu.
 
+DISPLAY AND EXTRAS
+==================
+In Story, Demo and Classic, open Options > Display Setup for brightness,
+draw distance, VSync, Limit FPS, motion blur, subtitles, wide screen and
+screen resolution.
+
+Open Options > Extras for these menus.
+
+  Graphics Setup        Screen format, anti-aliasing, map memory usage,
+                        colour filters and rendering effects.
+  Gameplay              GPS, field of view, radio station lock, Full Map LOD,
+                        traffic and pedestrian density and spawn ranges.
+  Menus and Cutscenes   Menu blur, menu FPS limit, subtitle size, cutscene
+                        borders, cutscene blur and stop motion.
+  Advanced Controls     Gamepad settings and configuration, joystick
+                        detection and the first-person camera.
+  Mod Loader            Mod switches, priorities and startup videos.
+
 YOUR OWN MODS
 =============
 Put each compatible mod in its own new folder under modloader, for example
 modloader\My Cars. Keep it separate from the bundled folders. Enable it
-under Options > Mod Loader > Modifications.
+under Options > Extras > Mod Loader > Modifications.
 
 First launch builds the remaining loose assets in their mod folders from
 your original GTA III data and the shared import library in engine. The
@@ -63,9 +81,9 @@ Mod presets
 A preset lets you switch between lists of mods. Double-click re3.exe for
 your usual list ([Mods]). GTA III Beta and Demo share a separate mod list.
 
-Options > Mod Loader > Skip Startup Videos is on by default for all profiles.
-It skips the logo and title videos before the menu. Turn it off to restore
-normal startup on the next launch. This shared switch leaves mission scenes alone.
+Options > Extras > Mod Loader > Skip Startup Videos is on by default for
+all profiles. Turn it off to restore the logo and title videos on the next
+launch. This shared setting leaves in-game scenes unchanged.
 
 Mod switches and priorities apply during play. Large asset sets can take
 several seconds to reload. Start a new game to change the mission program.
@@ -83,8 +101,8 @@ https://github.com/thelink2012/modloader/blob/master/doc/readme/Readme.md#instal
 
    re3.exe --preset "City Lights"
 
-3. Pick mods under Options > Mod Loader > Modifications. An empty preset
-   starts with everything off. Quit normally to save that preset.
+3. Pick mods under Options > Extras > Mod Loader > Modifications.
+   An empty preset starts with everything off. Quit normally to save it.
 
 Run the same command to use or change the preset. To remove it, delete
 its heading and the lines below it, stopping before the next heading.

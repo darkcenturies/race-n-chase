@@ -24,11 +24,18 @@ static bool IsControlActionCaption(const char* key){
 
 const uint16_t* Re3ModTextFallback(const char* key,const uint16_t* original,const uint16_t* missing){
     if(original==missing)if(const auto* fallback=Re3CampaignTextFallback(key))return fallback;
-    // Use existing labels only for controls absent from the Beta GXT.
+    // Classic reads the retail GXT, which predates the extra graphics and
+    // controller settings. Only fill missing labels in the linked player.
     const bool betaControl = original==missing && key &&
         (CollectionFeatures::LinkedBeta()) &&
         (!std::strncmp(key,"FEC_",4) || !std::strncmp(key,"FM_FP",5) ||
-         !std::strcmp(key,"FED_BRL"));
+         !std::strcmp(key,"FED_BRL") || !std::strcmp(key,"FET_AGS") ||
+         !std::strcmp(key,"FED_MBL") || !std::strcmp(key,"FEM_AUT") ||
+         !std::strcmp(key,"FEM_SCF") || !std::strcmp(key,"FED_FLS") ||
+         !std::strcmp(key,"FED_WND") || !std::strcmp(key,"FED_AAS") ||
+         !std::strcmp(key,"FEM_ISL") || !std::strcmp(key,"FEM_LOW") ||
+         !std::strcmp(key,"FEM_MED") || !std::strcmp(key,"FEM_HIG") ||
+         !std::strcmp(key,"FEM_2PR") || !std::strcmp(key,"FED_CLF"));
     // Retain translations and campaign overrides. Retail GXT lacks Extended's GPS and photo labels.
     if(original==missing && key && (betaControl || !std::strncmp(key,"PM_",3) || !std::strcmp(key,"FEM_PHT") || !std::strcmp(key,"FET_AGC") || !std::strcmp(key,"FED_GPS") ||
         !std::strcmp(key,"FEM_PED") || !std::strcmp(key,"FEM_CAR") ||

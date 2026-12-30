@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 
 // The release follows the mounted package, including updates that keep re3.exe.
 namespace ReleaseFooter {
@@ -27,6 +28,16 @@ static void Load()
 {
     const char* path = "models/race-n-chase.png";
     FILE* file = fopen(path, "rb");
+    // Classic runs from the original-data view. Its engine assets stay in
+    // the shared runtime instead of being copied into the game's models.
+    std::string shared;
+    if (!file) {
+        const char* cache = std::getenv("GTA_COLLECTION_CACHE");
+        if (!cache || !*cache) return;
+        shared = std::string(cache) + "/runtime/re3/" + path;
+        path = shared.c_str();
+        file = fopen(path, "rb");
+    }
     if (!file) return;
     fclose(file);
     auto* image = rw::readPNG(path);
