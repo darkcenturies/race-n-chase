@@ -29,6 +29,23 @@ inline float surfaceRange(float nativeRange, float sectorRange, bool coastal) {
     return end < sectorRange ? end : sectorRange;
 }
 
+// Limit the cell walk, never an individual model. The near-sector
+// distance already includes the camera multiplier in fixed re3 builds.
+// Keep the original upper bound for wide views and custom profiles.
+inline float sectorReach(float previous, float natural, float longest,
+                         float street, float coast, float margin) {
+    float reach = longest > natural ? longest : natural;
+    if (street > 0.f) {
+        const float end = surfaceRange(street, previous, false);
+        if (end > reach) reach = end;
+    }
+    if (coast > 0.f) {
+        const float end = surfaceRange(coast, previous, true);
+        if (end > reach) reach = end;
+    }
+    return reach + margin < previous ? reach + margin : previous;
+}
+
 inline int budget(bool jump, int queued) {
     // Movement requests share the live queue with normal streaming. Reserve
     // a texture slot for every new model. A full scene drains synchronously.

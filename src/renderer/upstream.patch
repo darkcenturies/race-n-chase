@@ -495,7 +495,7 @@ index 2b54e85..8ba8da8 100644
  	if(CWeather::Rainbow != 0.0f){
  		RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RwTextureGetRaster(gpCoronaTexture[0]));
 diff --git a/engine/src/renderer/Coronas.cpp b/engine/src/renderer/Coronas.cpp
-index e0fe975..38f91ad 100644
+index e0fe975..d9dca81 100644
 --- a/engine/src/renderer/Coronas.cpp
 +++ b/engine/src/renderer/Coronas.cpp
 @@ -1,3 +1,12 @@
@@ -636,14 +636,14 @@ index e0fe975..38f91ad 100644
  		return;
  
  	if(aCoronas[i].fadeAlpha == 0)
-@@ -226,14 +275,95 @@ CCoronas::UpdateCoronaCoors(uint32 id, const CVector &coors, float drawDist, flo
+@@ -226,14 +275,106 @@ CCoronas::UpdateCoronaCoors(uint32 id, const CVector &coors, float drawDist, flo
  	else{
  		aCoronas[i].coors = coors;
  		aCoronas[i].someAngle = someAngle;
 +		lastPositionFrame[i] = CTimer::GetRenderFrameCounter();
-+	}
-+}
-+
+ 	}
+ }
+ 
 +// Automobile registers the close, head-on pair at lamp IDs + 6. Once the
 +// view moves out of that cone only the regular lamp positions still move.
 +// Follow them during the native fade without renewing the glare's lifetime.
@@ -667,9 +667,9 @@ index e0fe975..38f91ad 100644
 +		}
 +		if(j == coronaEnd)
 +			glare.id = 0; // Lamp switched off, damaged or no longer in the scene.
- 	}
- }
- 
++	}
++}
++
 +bool BetaNoLightStreaks()
 +{
 +    return CollectionFeatures::Component("beta-no-light-streaks", false);
@@ -720,9 +720,20 @@ index e0fe975..38f91ad 100644
 +        CollectionFeatures::Component("beta-headlight-flares", false);
 +}
 +
++#ifdef RW_D3D9
++namespace CoronaSprites { void Select(RwRaster*, bool); }
++#endif
++
  void
  CCoronas::Render(void)
  {
++#ifdef RW_D3D9
++    // A campaign effects provider can draw halos and change raster inside
++    // each light. Leave its whole pass immediate, including custom layers.
++    const bool batch = !Re3EffectsHasHaloProvider();
++#else
++    const bool batch = false;
++#endif
 +    const bool carFlares = BetaHeadlightFlaresEnabled();
 +#ifdef GTA2K_SOURCE_TESTING
 +    // Clouds update after the fixture's before-render callback. Apply the
@@ -732,7 +743,7 @@ index e0fe975..38f91ad 100644
  	int i, j;
  	int screenw, screenh;
  
-@@ -247,7 +377,7 @@ CCoronas::Render(void)
+@@ -247,7 +388,7 @@ CCoronas::Render(void)
  	RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)rwBLENDONE);
  	RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDONE);
  
@@ -741,16 +752,28 @@ index e0fe975..38f91ad 100644
  		if(CTimer::GetLogicalFramesPassed() != 0)
  			for(j = 5; j > 0; j--){
  				aCoronas[i].prevX[j] = aCoronas[i].prevX[j-1];
-@@ -316,6 +446,8 @@ CCoronas::Render(void)
+@@ -308,6 +449,11 @@ CCoronas::Render(void)
+ 				float distanceFade = spriteCoors.z < fadeDistance ? 1.0f : 1.0f - (spriteCoors.z - fadeDistance)/fadeDistance;
+ 				int totalFade = aCoronas[i].fadeAlpha * distanceFade;
+ 
++#ifdef RW_D3D9
++                // Finish the previous run before changing either render state.
++                if(batch) CoronaSprites::Select(aCoronas[i].texture ? RwTextureGetRaster(aCoronas[i].texture) : nullptr,
++                                                !aCoronas[i].LOScheck);
++#endif
+ 				if(aCoronas[i].LOScheck)
+ 					RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)FALSE);
+ 				else
+@@ -316,6 +462,8 @@ CCoronas::Render(void)
  				// render corona itself
  				if(aCoronas[i].texture){
  					float fogscale = CWeather::Foggyness*Min(spriteCoors.z, 40.0f)/40.0f + 1.0f;
 +					const auto glow = GetBetaGlow(i, aCoronas[i]);
-+					Re3EffectsAlphaHalo(aCoronas[i],alphaCoronaClasses[i],spriteCoors,spritew,spriteh,fogscale,totalFade,recipz);
++					if(!batch) Re3EffectsAlphaHalo(aCoronas[i],alphaCoronaClasses[i],spriteCoors,spritew,spriteh,fogscale,totalFade,recipz);
  					if(CCoronas::aCoronas[i].id == SUN_CORE)
  						spriteCoors.z = 0.95f * RwCameraGetFarClipPlane(Scene.camera);
  					RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RwTextureGetRaster(aCoronas[i].texture));
-@@ -325,6 +457,10 @@ CCoronas::Render(void)
+@@ -325,6 +473,10 @@ CCoronas::Render(void)
  						// what's this?
  						float f = 1.0f - aCoronas[i].someAngle*2.0f/PI;
  						float wscale = 6.0f*sq(sq(sq(f))) + 0.5f;
@@ -761,7 +784,7 @@ index e0fe975..38f91ad 100644
  						float hscale = 0.35f - (wscale - 0.5f) * 0.06f;
  						hscale = Max(hscale, 0.15f);
  
-@@ -340,23 +476,71 @@ CCoronas::Render(void)
+@@ -340,23 +492,74 @@ CCoronas::Render(void)
  					}else{
  						CSprite::RenderOneXLUSprite_Rotate_Aspect(
  							spriteCoors.x, spriteCoors.y, spriteCoors.z,
@@ -828,6 +851,9 @@ index e0fe975..38f91ad 100644
 +                        flareType = FLARE_HEADLIGHTS;
 +                }
 +                if(flareType != FLARE_NONE && (direct || Gta2kCoronaFlareVisible(lamp))){
++#ifdef RW_D3D9
++                    if(batch) CoronaSprites::Select(nullptr, false);
++#endif
 +#ifdef GTA2K_SOURCE_TESTING
 +                    // The negative control retains the native depth state too.
 +                    if(!getenv("GTA2K_TEST_CORONA_BASELINE"))
@@ -840,7 +866,7 @@ index e0fe975..38f91ad 100644
  					case FLARE_SUN: flare = SunFlareDef; break;
  					case FLARE_HEADLIGHTS: flare = HeadLightsFlareDef; break;
  					default: assert(0);
-@@ -378,7 +562,7 @@ CCoronas::Render(void)
+@@ -378,7 +581,7 @@ CCoronas::Render(void)
  							(flare->red * aCoronas[i].red)>>8,
  							(flare->green * aCoronas[i].green)>>8,
  							(flare->blue * aCoronas[i].blue)>>8,
@@ -849,7 +875,17 @@ index e0fe975..38f91ad 100644
  							recipz, 255);
  					}
  				}
-@@ -394,7 +578,13 @@ CCoronas::Render(void)
+@@ -386,6 +589,9 @@ CCoronas::Render(void)
+ 		}
+ 	}
+ 
++#ifdef RW_D3D9
++    if(batch) CoronaSprites::Select(nullptr, false);
++#endif
+ 	RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)TRUE);
+ 	RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)FALSE);
+ 	RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)TRUE);
+@@ -394,7 +600,13 @@ CCoronas::Render(void)
  	RwRenderStateSet(rwRENDERSTATETEXTURERASTER, nil);
  
  	// streaks
@@ -864,7 +900,7 @@ index e0fe975..38f91ad 100644
  		if(aCoronas[i].id == 0 || !aCoronas[i].drawStreak)
  			continue;
  
-@@ -430,6 +620,7 @@ CCoronas::Render(void)
+@@ -430,6 +642,7 @@ CCoronas::Render(void)
  	RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)TRUE);
  
  	bFrameRenderedSinceUpdate = true;
@@ -872,7 +908,7 @@ index e0fe975..38f91ad 100644
  	POP_RENDERGROUP();
  }
  
-@@ -440,7 +631,13 @@ CCoronas::RenderReflections(void)
+@@ -440,7 +653,13 @@ CCoronas::RenderReflections(void)
  	CColPoint point;
  	CEntity *entity;
  
@@ -887,7 +923,7 @@ index e0fe975..38f91ad 100644
  		PUSH_RENDERGROUP("CCoronas::RenderReflections");
  
  #ifdef FIX_BUGS
-@@ -455,7 +652,7 @@ CCoronas::RenderReflections(void)
+@@ -455,7 +674,7 @@ CCoronas::RenderReflections(void)
  		RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDONE);
  		RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RwTextureGetRaster(gpCoronaTexture[3]));
  
@@ -896,7 +932,7 @@ index e0fe975..38f91ad 100644
  			if(aCoronas[i].id == 0 ||
  			   aCoronas[i].fadeAlpha == 0 && aCoronas[i].alpha == 0 ||
  			   aCoronas[i].reflection == 0)
-@@ -486,29 +683,52 @@ CCoronas::RenderReflections(void)
+@@ -486,29 +705,52 @@ CCoronas::RenderReflections(void)
  				float spritew, spriteh;
  				if(CSprite::CalcScreenCoors(coors, &spriteCoors, &spritew, &spriteh, true)){
  					float drawDist = 0.75f * aCoronas[i].drawDist;
@@ -958,7 +994,7 @@ index e0fe975..38f91ad 100644
  					}
  				}
  			}
-@@ -523,7 +743,7 @@ CCoronas::RenderReflections(void)
+@@ -523,7 +765,7 @@ CCoronas::RenderReflections(void)
  
  		POP_RENDERGROUP();
  	}else{
@@ -967,7 +1003,7 @@ index e0fe975..38f91ad 100644
  			aCoronas[i].renderReflection = false;
  	}
  }
-@@ -531,13 +751,14 @@ CCoronas::RenderReflections(void)
+@@ -531,13 +773,14 @@ CCoronas::RenderReflections(void)
  void 
  CCoronas::DoSunAndMoon(void)
  {
@@ -983,7 +1019,7 @@ index e0fe975..38f91ad 100644
  		float size = ((CGeneral::GetRandomNumber()&0xFF) * 0.005f + 10.0f) * CTimeCycle::GetSunSize();
  		RegisterCorona(SUN_CORE,
  			CTimeCycle::GetSunCoreRed(), CTimeCycle::GetSunCoreGreen(), CTimeCycle::GetSunCoreBlue(),
-@@ -605,6 +826,8 @@ CRegisteredCorona::Update(void)
+@@ -605,6 +848,8 @@ CRegisteredCorona::Update(void)
  void
  CEntity::ProcessLightsForEntity(void)
  {
@@ -992,7 +1028,7 @@ index e0fe975..38f91ad 100644
  	int i, n;
  	C2dEffect *effect;
  	CVector pos;
-@@ -719,19 +942,22 @@ CEntity::ProcessLightsForEntity(void)
+@@ -719,19 +964,22 @@ CEntity::ProcessLightsForEntity(void)
  		}
  
  		// Corona
@@ -1017,7 +1053,7 @@ index e0fe975..38f91ad 100644
  		// Pointlight
  		if(effect->light.flags & LIGHTFLAG_FOG_ALWAYS){
  			CPointLights::AddLight(CPointLights::LIGHT_FOGONLY_ALWAYS,
-@@ -756,9 +982,9 @@ CEntity::ProcessLightsForEntity(void)
+@@ -756,9 +1004,9 @@ CEntity::ProcessLightsForEntity(void)
  				CPointLights::AddLight(CPointLights::LIGHT_POINT,
  					pos, CVector(0.0f, 0.0f, 0.0f),
  					effect->light.range,
@@ -1030,7 +1066,7 @@ index e0fe975..38f91ad 100644
  					// half-useless because LIGHTFLAG_FOG_ALWAYS can't be on
  					(effect->light.flags & LIGHTFLAG_FOG) >> 1,
  					true);
-@@ -773,9 +999,9 @@ CEntity::ProcessLightsForEntity(void)
+@@ -773,9 +1021,9 @@ CEntity::ProcessLightsForEntity(void)
  					effect->light.shadowSize, 0.0f,
  					0.0f, -effect->light.shadowSize,
  					128,
@@ -1043,7 +1079,7 @@ index e0fe975..38f91ad 100644
  					15.0f, 1.0f, 40.0f, false, 0.0f);
  			}else if(lightFlickering){
  				CShadows::StoreStaticShadow((uintptr)this + i, SHADOWTYPE_ADDITIVE,
-@@ -788,3 +1014,143 @@ CEntity::ProcessLightsForEntity(void)
+@@ -788,3 +1036,143 @@ CEntity::ProcessLightsForEntity(void)
  		}
  	}
  }
@@ -4337,7 +4373,7 @@ index d5c9cca..b34a855 100644
  	static void RenderFogEffect(void);
  };
 diff --git a/engine/src/renderer/Renderer.cpp b/engine/src/renderer/Renderer.cpp
-index 2690a2a..6a44f33 100644
+index 2690a2a..c8931cd 100644
 --- a/engine/src/renderer/Renderer.cpp
 +++ b/engine/src/renderer/Renderer.cpp
 @@ -1,5 +1,17 @@
@@ -4496,13 +4532,13 @@ index 2690a2a..6a44f33 100644
  	CSimpleModelInfo *mi = (CSimpleModelInfo*)CModelInfo::GetModelInfo(ent->m_modelIndex);
  	CTimeModelInfo *ti;
  	int32 other;
-@@ -799,13 +849,13 @@ CRenderer::SetupEntityVisibility(CEntity *ent)
+@@ -799,13 +850,13 @@ CRenderer::SetupEntityVisibility(CEntity *ent)
  
  	// This can only happen with multi-atomic models (e.g. railtracks)
  	// but why do we bump up the distance? can only be fading...
 -	if(LOD_DISTANCE + STREAM_DISTANCE < dist && dist < mi->GetLargestLodDistance())
 -		dist = mi->GetLargestLodDistance();
-+	if((Gta2kBuildingLodDistance(LOD_DISTANCE)*Max(1.f,TheCamera.LODDistMultiplier)) + STREAM_DISTANCE < dist && !SceneryHost::range(mi) && dist < SceneryHost::limit(mi))
++	if(SceneryHost::modelBoundary() + STREAM_DISTANCE < dist && !SceneryHost::range(mi) && dist < SceneryHost::limit(mi))
 +		dist = SceneryHost::limit(mi);
  
  	if(ent->IsObject() && ent->bRenderDamaged)
@@ -4513,7 +4549,7 @@ index 2690a2a..6a44f33 100644
  	if(a){
  		mi->m_isDamaged = false;
  		if(ent->m_rwObject == nil)
-@@ -816,6 +866,10 @@ CRenderer::SetupEntityVisibility(CEntity *ent)
+@@ -816,6 +867,10 @@ CRenderer::SetupEntityVisibility(CEntity *ent)
  		// that of an atomic for another draw distance.
  		if(RpAtomicGetGeometry(a) != RpAtomicGetGeometry(rwobj))
  			RpAtomicSetGeometry(rwobj, RpAtomicGetGeometry(a), rpATOMICSAMEBOUNDINGSPHERE); // originally 5 (mistake?)
@@ -4524,7 +4560,7 @@ index 2690a2a..6a44f33 100644
  		mi->IncreaseAlpha();
  		if(ent->m_rwObject == nil || !ent->bIsVisible)
  			return VIS_INVISIBLE;
-@@ -844,18 +898,18 @@ CRenderer::SetupEntityVisibility(CEntity *ent)
+@@ -844,18 +899,18 @@ CRenderer::SetupEntityVisibility(CEntity *ent)
  	if(mi->m_noFade){
  		mi->m_isDamaged = false;
  		// request model
@@ -4546,7 +4582,7 @@ index 2690a2a..6a44f33 100644
  			return VIS_STREAMME;
  		return VIS_INVISIBLE;
  	}
-@@ -866,6 +920,10 @@ CRenderer::SetupEntityVisibility(CEntity *ent)
+@@ -866,6 +921,10 @@ CRenderer::SetupEntityVisibility(CEntity *ent)
  	RpAtomic *rwobj = (RpAtomic*)ent->m_rwObject;
  	if(RpAtomicGetGeometry(a) != RpAtomicGetGeometry(rwobj))
  		RpAtomicSetGeometry(rwobj, RpAtomicGetGeometry(a), rpATOMICSAMEBOUNDINGSPHERE); // originally 5 (mistake?)
@@ -4557,7 +4593,7 @@ index 2690a2a..6a44f33 100644
  	mi->IncreaseAlpha();
  	if(ent->m_rwObject == nil || !ent->bIsVisible)
  		return VIS_INVISIBLE;
-@@ -883,6 +941,7 @@ CRenderer::SetupEntityVisibility(CEntity *ent)
+@@ -883,6 +942,7 @@ CRenderer::SetupEntityVisibility(CEntity *ent)
  int32
  CRenderer::SetupBigBuildingVisibility(CEntity *ent)
  {
@@ -4565,16 +4601,16 @@ index 2690a2a..6a44f33 100644
  	CSimpleModelInfo *mi = (CSimpleModelInfo *)CModelInfo::GetModelInfo(ent->GetModelIndex());
  	CTimeModelInfo *ti;
  	int32 other;
-@@ -904,7 +963,7 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
+@@ -904,7 +964,7 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
  	// Find out whether to draw below near distance.
  	// This is only the case if there is a non-LOD which is either not
  	// loaded or not completely faded in yet.
 -	if(dist < mi->GetNearDistance() && dist < LOD_DISTANCE + STREAM_DISTANCE){
-+	if((nonLOD != nil || strcmp(mi->GetModelName(), "lodroad_se_18") != 0) && dist < mi->GetNearDistance() && dist < (Gta2kBuildingLodDistance(LOD_DISTANCE)*Max(1.f,TheCamera.LODDistMultiplier)) + STREAM_DISTANCE){
++	if((nonLOD != nil || strcmp(mi->GetModelName(), "lodroad_se_18") != 0) && dist < mi->GetNearDistance() && dist < SceneryHost::modelBoundary() + STREAM_DISTANCE){
  		// No non-LOD or non-LOD is completely visible.
  		if(nonLOD == nil ||
  		   nonLOD->GetRwObject() && nonLOD->m_alpha == 255)
-@@ -920,8 +979,9 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
+@@ -920,8 +980,9 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
  		}
  	}
  
@@ -4585,7 +4621,7 @@ index 2690a2a..6a44f33 100644
  		if(ent->m_rwObject == nil)
  			ent->CreateRwObject();
  		assert(ent->m_rwObject);
-@@ -931,6 +991,10 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
+@@ -931,6 +992,10 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
  		// that of an atomic for another draw distance.
  		if(RpAtomicGetGeometry(a) != RpAtomicGetGeometry(rwobj))
  			RpAtomicSetGeometry(rwobj, RpAtomicGetGeometry(a), rpATOMICSAMEBOUNDINGSPHERE); // originally 5 (mistake?)
@@ -4596,7 +4632,7 @@ index 2690a2a..6a44f33 100644
  		if (!ent->IsVisible() || !ent->GetIsOnScreenComplex())
  			return VIS_INVISIBLE;
  		if(mi->m_drawLast){
-@@ -938,6 +1002,10 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
+@@ -938,6 +1003,10 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
  			ent->bDistanceFade = false;
  			return VIS_INVISIBLE;
  		}
@@ -4607,7 +4643,7 @@ index 2690a2a..6a44f33 100644
  		return VIS_VISIBLE;
  	}
  
-@@ -948,7 +1016,7 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
+@@ -948,7 +1017,7 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
  
  
  	// get faded atomic
@@ -4616,7 +4652,7 @@ index 2690a2a..6a44f33 100644
  	if(a == nil){
  		ent->DeleteRwObject();
  		return VIS_INVISIBLE;
-@@ -961,6 +1029,10 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
+@@ -961,6 +1030,10 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
  	RpAtomic *rwobj = (RpAtomic*)ent->m_rwObject;
  	if(RpAtomicGetGeometry(a) != RpAtomicGetGeometry(rwobj))
  		RpAtomicSetGeometry(rwobj, RpAtomicGetGeometry(a), rpATOMICSAMEBOUNDINGSPHERE); // originally 5 (mistake?)
@@ -4627,7 +4663,7 @@ index 2690a2a..6a44f33 100644
  	if (ent->IsVisible() && ent->GetIsOnScreenComplex())
  		CVisibilityPlugins::InsertEntityIntoSortedList(ent, dist);
  	return VIS_INVISIBLE;
-@@ -969,6 +1041,7 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
+@@ -969,6 +1042,7 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
  void
  CRenderer::ConstructRenderList(void)
  {
@@ -4635,7 +4671,7 @@ index 2690a2a..6a44f33 100644
  #ifdef NEW_RENDERER
  	if(!gbNewRenderer)
  #endif
-@@ -1018,14 +1091,43 @@ enum Corners
+@@ -1018,14 +1092,44 @@ enum Corners
  	CORNER_PRIO_RIGHT,
  };
  
@@ -4665,6 +4701,7 @@ index 2690a2a..6a44f33 100644
  {
 -	float f = RwCameraGetFarClipPlane(TheCamera.m_pRwCamera);
 +	SceneryHost::prepare();
++	const float sectorDistance = SceneryHost::sectorDistance();
 +#ifdef RNC_QA
 +	SceneryHost::drawn=0;
 +#endif
@@ -4672,7 +4709,7 @@ index 2690a2a..6a44f33 100644
 +#ifdef GTA2K_SOURCE_TESTING
 +	Gta2kHorizonProbeReset();
 +#endif
-+	float f = Gta2kDetailScanClip(RwCameraGetFarClipPlane(TheCamera.m_pRwCamera),(Gta2kBuildingLodDistance(LOD_DISTANCE)*Max(1.f,TheCamera.LODDistMultiplier)) + STREAM_DISTANCE);
++	float f = Gta2kDetailScanClip(RwCameraGetFarClipPlane(TheCamera.m_pRwCamera),SceneryHost::modelBoundary() + STREAM_DISTANCE);
  	RwV2d vw = *RwCameraGetViewWindow(TheCamera.m_pRwCamera);
  	CVector vectors[9];
  	RwMatrix *cammatrix;
@@ -4681,24 +4718,24 @@ index 2690a2a..6a44f33 100644
  
  #ifndef MASTER
  	// missing in game but has to be done somewhere
-@@ -1067,12 +1169,12 @@ CRenderer::ScanWorld(void)
+@@ -1067,12 +1171,12 @@ CRenderer::ScanWorld(void)
  
  	if(cammatrix->at.z > 0.0f){
  		// looking up, bottom corners are further away
 -		vectors[CORNER_LOD_LEFT] = vectors[CORNER_FAR_BOTLEFT] * LOD_DISTANCE/f;
 -		vectors[CORNER_LOD_RIGHT] = vectors[CORNER_FAR_BOTRIGHT] * LOD_DISTANCE/f;
-+		vectors[CORNER_LOD_LEFT] = vectors[CORNER_FAR_BOTLEFT] * (Gta2kBuildingLodDistance(LOD_DISTANCE)*Max(1.f,TheCamera.LODDistMultiplier))/f;
-+		vectors[CORNER_LOD_RIGHT] = vectors[CORNER_FAR_BOTRIGHT] * (Gta2kBuildingLodDistance(LOD_DISTANCE)*Max(1.f,TheCamera.LODDistMultiplier))/f;
++		vectors[CORNER_LOD_LEFT] = vectors[CORNER_FAR_BOTLEFT] * sectorDistance/f;
++		vectors[CORNER_LOD_RIGHT] = vectors[CORNER_FAR_BOTRIGHT] * sectorDistance/f;
  	}else{
  		// looking down, top corners are further away
 -		vectors[CORNER_LOD_LEFT] = vectors[CORNER_FAR_TOPLEFT] * LOD_DISTANCE/f;
 -		vectors[CORNER_LOD_RIGHT] = vectors[CORNER_FAR_TOPRIGHT] * LOD_DISTANCE/f;
-+		vectors[CORNER_LOD_LEFT] = vectors[CORNER_FAR_TOPLEFT] * (Gta2kBuildingLodDistance(LOD_DISTANCE)*Max(1.f,TheCamera.LODDistMultiplier))/f;
-+		vectors[CORNER_LOD_RIGHT] = vectors[CORNER_FAR_TOPRIGHT] * (Gta2kBuildingLodDistance(LOD_DISTANCE)*Max(1.f,TheCamera.LODDistMultiplier))/f;
++		vectors[CORNER_LOD_LEFT] = vectors[CORNER_FAR_TOPLEFT] * sectorDistance/f;
++		vectors[CORNER_LOD_RIGHT] = vectors[CORNER_FAR_TOPRIGHT] * sectorDistance/f;
  	}
  	vectors[CORNER_PRIO_LEFT].x = vectors[CORNER_LOD_LEFT].x * 0.2f;
  	vectors[CORNER_PRIO_LEFT].y = vectors[CORNER_LOD_LEFT].y * 0.2f;
-@@ -1083,6 +1185,28 @@ CRenderer::ScanWorld(void)
+@@ -1083,6 +1187,28 @@ CRenderer::ScanWorld(void)
  	RwV3dTransformPoints(vectors, vectors, 9, cammatrix);
  
  	m_loadingPriority = false;
@@ -4727,37 +4764,59 @@ index 2690a2a..6a44f33 100644
  	if(TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_TOPDOWN ||
  #ifdef FIX_BUGS
  	   TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_GTACLASSIC ||
-@@ -1118,9 +1242,9 @@ CRenderer::ScanWorld(void)
+@@ -1118,9 +1244,9 @@ CRenderer::ScanWorld(void)
  			poly[1].y = CWorld::GetSectorY(vectors[CORNER_LOD_LEFT].y);
  			poly[2].x = CWorld::GetSectorX(vectors[CORNER_LOD_RIGHT].x);
  			poly[2].y = CWorld::GetSectorY(vectors[CORNER_LOD_RIGHT].y);
 -			ScanSectorPoly(poly, 3, ScanSectorList_Subway);
-+			ScanSectorPoly(poly, ProjectedSectorCount(poly, *cammatrix, vw, (Gta2kBuildingLodDistance(LOD_DISTANCE)*Max(1.f,TheCamera.LODDistMultiplier)), 1.0f), ScanSectorList_Subway);
++			ScanSectorPoly(poly, ProjectedSectorCount(poly, *cammatrix, vw, sectorDistance, 1.0f), ScanSectorList_Subway);
  		}else{
 -			if(f > LOD_DISTANCE){
-+			if(f > (Gta2kBuildingLodDistance(LOD_DISTANCE)*Max(1.f,TheCamera.LODDistMultiplier))){
++			if(f > sectorDistance){
  				// priority
  				poly[0].x = CWorld::GetSectorX(vectors[CORNER_CAM].x);
  				poly[0].y = CWorld::GetSectorY(vectors[CORNER_CAM].y);
-@@ -1128,7 +1252,7 @@ CRenderer::ScanWorld(void)
+@@ -1128,7 +1254,7 @@ CRenderer::ScanWorld(void)
  				poly[1].y = CWorld::GetSectorY(vectors[CORNER_PRIO_LEFT].y);
  				poly[2].x = CWorld::GetSectorX(vectors[CORNER_PRIO_RIGHT].x);
  				poly[2].y = CWorld::GetSectorY(vectors[CORNER_PRIO_RIGHT].y);
 -				ScanSectorPoly(poly, 3, ScanSectorList_Priority);
-+				ScanSectorPoly(poly, ProjectedSectorCount(poly, *cammatrix, vw, (Gta2kBuildingLodDistance(LOD_DISTANCE)*Max(1.f,TheCamera.LODDistMultiplier)), 0.2f), ScanSectorList_Priority);
++				ScanSectorPoly(poly, ProjectedSectorCount(poly, *cammatrix, vw, sectorDistance, 0.2f), ScanSectorList_Priority);
  
  				// below LOD
  				poly[0].x = CWorld::GetSectorX(vectors[CORNER_CAM].x);
-@@ -1137,7 +1261,7 @@ CRenderer::ScanWorld(void)
+@@ -1137,7 +1263,29 @@ CRenderer::ScanWorld(void)
  				poly[1].y = CWorld::GetSectorY(vectors[CORNER_LOD_LEFT].y);
  				poly[2].x = CWorld::GetSectorX(vectors[CORNER_LOD_RIGHT].x);
  				poly[2].y = CWorld::GetSectorY(vectors[CORNER_LOD_RIGHT].y);
 -				ScanSectorPoly(poly, 3, ScanSectorList);
-+				ScanSectorPoly(poly, ProjectedSectorCount(poly, *cammatrix, vw, (Gta2kBuildingLodDistance(LOD_DISTANCE)*Max(1.f,TheCamera.LODDistMultiplier)), 1.0f), ScanSectorList);
++				ScanSectorPoly(poly, ProjectedSectorCount(poly, *cammatrix, vw, sectorDistance, 1.0f), ScanSectorList);
++                // Trains and aircraft have their own distant geometry. Check
++                // occupied actor cells out to the old depth, using the same
++                // projection and scan code so near entities run only once.
++                const float original = SceneryHost::modelBoundary();
++                if (sectorDistance < original) {
++                    const float depth = Min(f, original);
++                    const bool bottom = f > original && cammatrix->at.z > 0.f;
++                    const CVector origin = vectors[CORNER_CAM];
++                    auto corner = [&](int index) {
++                        auto v = origin + (vectors[index] - origin) * (depth/f);
++                        return RwV2d{CWorld::GetSectorX(v.x), CWorld::GetSectorY(v.y)};
++                    };
++                    poly[0] = corner(CORNER_CAM);
++                    poly[1] = corner(bottom ? CORNER_FAR_BOTLEFT : CORNER_FAR_TOPLEFT);
++                    poly[2] = corner(bottom ? CORNER_FAR_BOTRIGHT : CORNER_FAR_TOPRIGHT);
++                    ScanSectorPoly(poly, ProjectedSectorCount(poly, *cammatrix, vw, depth, 1.f),
++                        [](CPtrList* lists) {
++                            if (lists[ENTITYLIST_VEHICLES].first || lists[ENTITYLIST_VEHICLES_OVERLAP].first ||
++                                lists[ENTITYLIST_PEDS].first || lists[ENTITYLIST_PEDS_OVERLAP].first)
++                                ScanSectorList(lists);
++                        });
++                }
  			}else{
  				poly[0].x = CWorld::GetSectorX(vectors[CORNER_CAM].x);
  				poly[0].y = CWorld::GetSectorY(vectors[CORNER_CAM].y);
-@@ -1145,10 +1269,10 @@ CRenderer::ScanWorld(void)
+@@ -1145,10 +1293,10 @@ CRenderer::ScanWorld(void)
  				poly[1].y = CWorld::GetSectorY(vectors[CORNER_FAR_TOPLEFT].y);
  				poly[2].x = CWorld::GetSectorX(vectors[CORNER_FAR_TOPRIGHT].x);
  				poly[2].y = CWorld::GetSectorY(vectors[CORNER_FAR_TOPRIGHT].y);
@@ -4770,7 +4829,7 @@ index 2690a2a..6a44f33 100644
  				ScanBigBuildingList(CWorld::GetBigBuildingList(LEVEL_INDUSTRIAL));
  				ScanBigBuildingList(CWorld::GetBigBuildingList(LEVEL_COMMERCIAL));
  				ScanBigBuildingList(CWorld::GetBigBuildingList(LEVEL_SUBURBAN));
-@@ -1161,6 +1285,26 @@ CRenderer::ScanWorld(void)
+@@ -1161,6 +1309,26 @@ CRenderer::ScanWorld(void)
  				ScanBigBuildingList(CWorld::GetBigBuildingList(CCollision::ms_collisionInMemory));
  			}
  			ScanBigBuildingList(CWorld::GetBigBuildingList(LEVEL_GENERIC));
@@ -4797,42 +4856,43 @@ index 2690a2a..6a44f33 100644
  		}
  	}
  
-@@ -1185,7 +1329,7 @@ CRenderer::RequestObjectsInFrustum(void)
+@@ -1185,7 +1353,8 @@ CRenderer::RequestObjectsInFrustum(void)
  	RwV2d vw = *RwCameraGetViewWindow(TheCamera.m_pRwCamera);
  	CVector vectors[9];
  	RwMatrix *cammatrix;
 -	RwV2d poly[3];
 +	RwV2d poly[5];
++	const float sectorDistance = SceneryHost::sectorDistance();
  
  	memset(vectors, 0, sizeof(vectors));
  	vectors[CORNER_FAR_TOPLEFT].x = -vw.x * f;
-@@ -1207,12 +1351,12 @@ CRenderer::RequestObjectsInFrustum(void)
+@@ -1207,12 +1376,12 @@ CRenderer::RequestObjectsInFrustum(void)
  
  	if(cammatrix->at.z > 0.0f){
  		// looking up, bottom corners are further away
 -		vectors[CORNER_LOD_LEFT] = vectors[CORNER_FAR_BOTLEFT] * LOD_DISTANCE/f;
 -		vectors[CORNER_LOD_RIGHT] = vectors[CORNER_FAR_BOTRIGHT] * LOD_DISTANCE/f;
-+		vectors[CORNER_LOD_LEFT] = vectors[CORNER_FAR_BOTLEFT] * (Gta2kBuildingLodDistance(LOD_DISTANCE)*Max(1.f,TheCamera.LODDistMultiplier))/f;
-+		vectors[CORNER_LOD_RIGHT] = vectors[CORNER_FAR_BOTRIGHT] * (Gta2kBuildingLodDistance(LOD_DISTANCE)*Max(1.f,TheCamera.LODDistMultiplier))/f;
++		vectors[CORNER_LOD_LEFT] = vectors[CORNER_FAR_BOTLEFT] * sectorDistance/f;
++		vectors[CORNER_LOD_RIGHT] = vectors[CORNER_FAR_BOTRIGHT] * sectorDistance/f;
  	}else{
  		// looking down, top corners are further away
 -		vectors[CORNER_LOD_LEFT] = vectors[CORNER_FAR_TOPLEFT] * LOD_DISTANCE/f;
 -		vectors[CORNER_LOD_RIGHT] = vectors[CORNER_FAR_TOPRIGHT] * LOD_DISTANCE/f;
-+		vectors[CORNER_LOD_LEFT] = vectors[CORNER_FAR_TOPLEFT] * (Gta2kBuildingLodDistance(LOD_DISTANCE)*Max(1.f,TheCamera.LODDistMultiplier))/f;
-+		vectors[CORNER_LOD_RIGHT] = vectors[CORNER_FAR_TOPRIGHT] * (Gta2kBuildingLodDistance(LOD_DISTANCE)*Max(1.f,TheCamera.LODDistMultiplier))/f;
++		vectors[CORNER_LOD_LEFT] = vectors[CORNER_FAR_TOPLEFT] * sectorDistance/f;
++		vectors[CORNER_LOD_RIGHT] = vectors[CORNER_FAR_TOPRIGHT] * sectorDistance/f;
  	}
  	vectors[CORNER_PRIO_LEFT].x = vectors[CORNER_LOD_LEFT].x * 0.2f;
  	vectors[CORNER_PRIO_LEFT].y = vectors[CORNER_LOD_LEFT].y * 0.2f;
-@@ -1255,7 +1399,7 @@ CRenderer::RequestObjectsInFrustum(void)
+@@ -1255,7 +1424,7 @@ CRenderer::RequestObjectsInFrustum(void)
  		poly[1].y = CWorld::GetSectorY(vectors[CORNER_LOD_LEFT].y);
  		poly[2].x = CWorld::GetSectorX(vectors[CORNER_LOD_RIGHT].x);
  		poly[2].y = CWorld::GetSectorY(vectors[CORNER_LOD_RIGHT].y);
 -		ScanSectorPoly(poly, 3, ScanSectorList_RequestModels);
-+		ScanSectorPoly(poly, ProjectedSectorCount(poly, *cammatrix, vw, (Gta2kBuildingLodDistance(LOD_DISTANCE)*Max(1.f,TheCamera.LODDistMultiplier)), 1.0f), ScanSectorList_RequestModels);
++		ScanSectorPoly(poly, ProjectedSectorCount(poly, *cammatrix, vw, sectorDistance, 1.0f), ScanSectorList_RequestModels);
  	}
  }
  
-@@ -1318,6 +1462,7 @@ CalcNewDelta(RwV2d *a, RwV2d *b)
+@@ -1318,6 +1487,7 @@ CalcNewDelta(RwV2d *a, RwV2d *b)
  void
  CRenderer::ScanSectorPoly(RwV2d *poly, int32 numVertices, void (*scanfunc)(CPtrList *))
  {
@@ -4840,7 +4900,7 @@ index 2690a2a..6a44f33 100644
  	float miny, maxy;
  	int y, yend;
  	int x, xstart, xend;
-@@ -1495,7 +1640,7 @@ CRenderer::ScanBigBuildingList(CPtrList &list)
+@@ -1495,7 +1665,7 @@ CRenderer::ScanBigBuildingList(CPtrList &list)
  		// all missing from game actually
  		TestedBigBuildings++;
  #endif
@@ -4849,7 +4909,7 @@ index 2690a2a..6a44f33 100644
  			if(SetupBigBuildingVisibility(ent) == VIS_VISIBLE)
  				InsertEntityIntoList(ent);
  #ifndef MASTER
-@@ -1545,7 +1690,7 @@ CRenderer::ScanSectorList(CPtrList *lists)
+@@ -1545,7 +1715,7 @@ CRenderer::ScanSectorList(CPtrList *lists)
  				case VIS_STREAMME:
  					if(!CStreaming::ms_disableStreaming)
  						if(!m_loadingPriority || CStreaming::ms_numModelsRequested < 10)
@@ -4858,7 +4918,7 @@ index 2690a2a..6a44f33 100644
  					break;
  				}
  #ifndef MASTER
-@@ -1574,7 +1719,7 @@ CRenderer::ScanSectorList(CPtrList *lists)
+@@ -1574,7 +1744,7 @@ CRenderer::ScanSectorList(CPtrList *lists)
  			}else if(IsRoad(ent) && !CStreaming::ms_disableStreaming){
  				if(SetupEntityVisibility(ent) == VIS_STREAMME)
  					if(!m_loadingPriority || CStreaming::ms_numModelsRequested < 10)
@@ -4867,7 +4927,7 @@ index 2690a2a..6a44f33 100644
  			}else{
  #ifndef MASTER
  				EntitiesNotRendered++;
-@@ -1620,7 +1765,7 @@ CRenderer::ScanSectorList_Priority(CPtrList *lists)
+@@ -1620,7 +1790,7 @@ CRenderer::ScanSectorList_Priority(CPtrList *lists)
  					break;
  				case VIS_STREAMME:
  					if(!CStreaming::ms_disableStreaming){
@@ -4876,7 +4936,7 @@ index 2690a2a..6a44f33 100644
  						if(CStreaming::ms_aInfoForModel[ent->GetModelIndex()].m_loadState != STREAMSTATE_LOADED)
  							m_loadingPriority = true;
  					}
-@@ -1652,7 +1797,7 @@ CRenderer::ScanSectorList_Priority(CPtrList *lists)
+@@ -1652,7 +1822,7 @@ CRenderer::ScanSectorList_Priority(CPtrList *lists)
  #endif
  			}else if(IsRoad(ent) && !CStreaming::ms_disableStreaming){
  				if(SetupEntityVisibility(ent) == VIS_STREAMME)
@@ -4885,7 +4945,7 @@ index 2690a2a..6a44f33 100644
  			}else{
  #ifndef MASTER
  				// actually missing in game
-@@ -1752,9 +1897,9 @@ CRenderer::ShouldModelBeStreamed(CEntity *ent)
+@@ -1752,9 +1922,9 @@ CRenderer::ShouldModelBeStreamed(CEntity *ent)
  	CSimpleModelInfo *mi = (CSimpleModelInfo *)CModelInfo::GetModelInfo(ent->GetModelIndex());
  	float dist = (ent->GetPosition() - ms_vecCameraPosition).Magnitude();
  	if(mi->m_noFade)
@@ -4897,7 +4957,7 @@ index 2690a2a..6a44f33 100644
  }
  
  bool
-@@ -1763,7 +1908,7 @@ CRenderer::IsEntityCullZoneVisible(CEntity *ent)
+@@ -1763,7 +1933,7 @@ CRenderer::IsEntityCullZoneVisible(CEntity *ent)
  	CPed *ped;
  	CObject *obj;
  
@@ -5231,7 +5291,7 @@ index f8a81b2..48e3cc4 100644
  		Y += dY;
  		Z += dZ;
 diff --git a/engine/src/renderer/Sprite.cpp b/engine/src/renderer/Sprite.cpp
-index 17099d9..db265ff 100644
+index 17099d9..8d8db71 100644
 --- a/engine/src/renderer/Sprite.cpp
 +++ b/engine/src/renderer/Sprite.cpp
 @@ -51,10 +51,12 @@ CSprite::CalcScreenCoors(const RwV3d &in, RwV3d *out, float *outw, float *outh,
@@ -5249,6 +5309,73 @@ index 17099d9..db265ff 100644
  #else
  	*outw = fovScale * SCREEN_SCALE_AR(recip) * SCREEN_WIDTH;
  #endif
+@@ -68,6 +70,46 @@ static int32 nSpriteBufferIndex;
+ static RwIm2DVertex SpriteBufferVerts[SPRITEBUFFERSIZE*6];
+ static RwIm2DVertex verts[4];
+ 
++#ifdef RW_D3D9
++// Only used during the additive corona pass. Keep these vertices separate
++// from the particle buffer, which can independently change the depth test.
++namespace CoronaSprites {
++static RwIm2DVertex triangles[SPRITEBUFFERSIZE * 6];
++static int count;
++static RwRaster *raster;
++static bool depthTest;
++
++static void Flush()
++{
++    if(count){
++        RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, triangles, count);
++        count = 0;
++    }
++}
++
++void Select(RwRaster *next, bool test)
++{
++    if(next != raster || test != depthTest)
++        Flush();
++    raster = next;
++    depthTest = test;
++}
++
++static bool Append()
++{
++    if(!raster) return false;
++    // Preserve the fan's two triangles in order, including clipped UVs,
++    // packed colour, near fade and reciprocal depth from the immediate path.
++    static constexpr int fan[] = {0, 1, 2, 0, 2, 3};
++    for(int i : fan)
++        triangles[count++] = verts[i];
++    if(count == SPRITEBUFFERSIZE * 6)
++        Flush();
++    return true;
++}
++}
++#endif
++
+ void
+ CSprite::InitSpriteBuffer(void)
+ {
+@@ -155,6 +197,9 @@ CSprite::RenderOneXLUSprite(float x, float y, float z, float w, float h, uint8 r
+ 		RwIm2DVertexSetU(&verts[i], us[i], recipz);
+ 		RwIm2DVertexSetV(&verts[i], vs[i], recipz);
+ 	}
++#ifdef RW_D3D9
++    if(CoronaSprites::Append()) return;
++#endif
+ 	RwIm2DRenderPrimitive(rwPRIMTYPETRIFAN, verts, 4);
+ }
+ 
+@@ -226,6 +271,9 @@ CSprite::RenderOneXLUSprite_Rotate_Aspect(float x, float y, float z, float w, fl
+ 		RwIm2DVertexSetU(&verts[i], us[i], recipz);
+ 		RwIm2DVertexSetV(&verts[i], vs[i], recipz);
+ 	}
++#ifdef RW_D3D9
++    if(CoronaSprites::Append()) return;
++#endif
+ 	RwIm2DRenderPrimitive(rwPRIMTYPETRIFAN, verts, 4);
+ }
+ 
 diff --git a/engine/src/renderer/Sprite2d.cpp b/engine/src/renderer/Sprite2d.cpp
 index 5962251..35dc1cb 100644
 --- a/engine/src/renderer/Sprite2d.cpp

@@ -54,6 +54,7 @@ void ApplyTextures(){CTxdStore::Re3ForAllTextures(FilterTexture);}
 }
 Re3EffectsVehicleScope::Re3EffectsVehicleScope(CEntity* entity):previous(wreckRendering){wreckRendering=entity && entity->IsVehicle() && (entity->bRenderScorched || static_cast<CVehicle*>(entity)->GetStatus()==STATUS_WRECKED);}
 Re3EffectsVehicleScope::~Re3EffectsVehicleScope(){wreckRendering=previous;}
+bool Re3EffectsHasHaloProvider(){return Service()!=nullptr;}
 bool Re3EffectsAlphaLightingActive(){const auto* api=Service();return api && api->active(api->user);}
 float Re3EffectsAlphaSpriteBrightness(float original,bool traffic){const auto* api=Service();return api?api->sprite(api->user,original,Hour(),traffic?1u:0u):original;}
 Re3FixtureLightSettings Re3EffectsFixtureLightSettings(float brightness)

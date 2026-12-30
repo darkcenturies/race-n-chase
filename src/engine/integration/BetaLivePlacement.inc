@@ -378,6 +378,9 @@ void BetaLivePlacementFinish()
     respawningPortlandProps = true;
     for (const auto& row : create) CFileLoader::LoadObjectInstance(row.c_str());
     respawningPortlandProps = previous;
+    // Model ranges and island-list membership may both have changed.
+    extern void SceneryReset();
+    SceneryReset();
     create.clear();
     pending = false;
 }

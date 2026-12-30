@@ -13,6 +13,24 @@ using Setting=bool(*)(const char*,int);
 using Generator=RpGeometry*(*)(const ModelServices&,RpGeometry*,bool,int,int*);
 static bool enabled,ready;
 static Generator generate;
+static float longestDetail, longestStreet, longestCoast;
+
+// Keep the existing model handoff and any smaller camera-specific limit.
+static float modelBoundary(){
+    return Gta2kBuildingLodDistance(LOD_DISTANCE)*Max(1.f,TheCamera.LODDistMultiplier);
+}
+
+static float sectorDistance(){
+    const float previous=modelBoundary();
+    if(!ready)return previous;
+    const float scale=TheCamera.LODDistMultiplier;
+    return SceneryPolicy::sectorReach(previous,Gta2kBuildingLodDistance(LOD_DISTANCE),
+        Gta2kBuildingLodDistance(longestDetail)*scale,
+        Gta2kBuildingLodDistance(longestStreet)*scale,
+        Gta2kBuildingLodDistance(longestCoast)*scale,
+        FADE_DISTANCE+STREAM_DISTANCE);
+}
+
 struct Mesh {
     RpAtomic* source=nullptr;
     RpAtomic* variant=nullptr;
@@ -51,6 +69,18 @@ static void reset(){
 static void prepare(){
     if(ready)return;
     ready=true;
+    // Island lists handle big buildings. Dummies still use sectors.
+    // Read every authored atomic, including the distant rail and sign
+    // meshes. Cache unscaled distances so zoom and the slider remain live.
+    longestDetail=longestStreet=longestCoast=0.f;
+    for(int id=0;id<MODELINFOSIZE;id++){
+        auto* base=CModelInfo::GetModelInfo(id);
+        if(!base || !base->IsSimple())continue;
+        auto* mi=static_cast<Model*>(base);
+        if(mi->m_isBigBuilding && mi->GetObjectID()==-1)continue;
+        for(int i=0;i<mi->m_numAtomics && i<3;i++)
+            longestDetail=Max(longestDetail,mi->m_lodDistances[i]);
+    }
     enabled=ScenerySetting(-1);
 #ifdef RNC_QA
     verify=CollectionVerifying();
@@ -126,6 +156,12 @@ static void prepare(){
         e.roof=cap;
         if(dist)buildings.push_back(i);
     }
+    for(const auto& item:models){
+        if(item.second.surface==Entry::Street)
+            longestStreet=Max(longestStreet,item.first->m_lodDistances[0]);
+        if(item.second.surface==Entry::Coast)
+            longestCoast=Max(longestCoast,item.first->m_lodDistances[0]);
+    }
 #ifdef RNC_QA
     if(verify)if(auto* log=fopen("verify-scenery.txt","a")){
         fprintf(log,"models=%zu placements=%zu linked=%zu\n",models.size(),buildings.size(),linked.size());
@@ -141,7 +177,7 @@ static float range(Model* mi){
     if(row==models.end())return 0;
     if(row->second.surface!=Entry::None)
         return SceneryPolicy::surfaceRange(mi->GetLargestLodDistance(),
-            Gta2kBuildingLodDistance(LOD_DISTANCE)*Max(1.f,TheCamera.LODDistMultiplier),
+            modelBoundary(),
             row->second.surface==Entry::Coast);
     return row->second.range;
 }

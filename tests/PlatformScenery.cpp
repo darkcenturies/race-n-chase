@@ -112,6 +112,19 @@ int main(){
     assert(surfaceRange(400.f,600.f,false)==505.f);
     assert(surfaceRange(320.f,300.f,true)==320.f);
 
+    // High detail uses the camera factor once. A later atomic must
+    // still load before it starts fading, even without the scenery mod.
+    const float zoom=1.8f*100.f/70.f;
+    const float nearRange=300.f*zoom, old=nearRange*zoom;
+    assert(sectorReach(old,nearRange,300.f*zoom,0,0,50)==nearRange+50);
+    assert(sectorReach(old,nearRange,400.f*zoom,0,0,50)==400.f*zoom+50);
+    assert(sectorReach(old,nearRange,500.f*zoom,0,0,50)==500.f*zoom+50);
+    assert(sectorReach(old,nearRange,3000,0,0,50)==old);
+    assert(sectorReach(300,300,500,0,0,50)==300);
+    assert(sectorReach(1200,600,600,522,0,50)==677);
+    assert(sectorReach(1200,600,600,0,522,50)==762);
+    assert(sectorReach(610,600,600,0,522,50)==610);
+
     // High Y and the left world boundary exercise a rectangular sector grid.
     CVector eye(-2046,5090,0);
     CEntity scene[215];

@@ -30,6 +30,33 @@ class NativePlugins(unittest.TestCase):
         registry = ROOT / "src/engine/RncPlugins.inc"
         self.assertEqual(registry.read_text(encoding="utf-8").splitlines(), expected)
 
+    def test_corona_batch_preserves_order_and_provider_halos(self):
+        patch = (ROOT / "src/renderer/upstream.patch").read_text(encoding="utf-8")
+        self.assertIn("const bool batch = !Re3EffectsHasHaloProvider()", patch)
+        self.assertIn("if(!batch) Re3EffectsAlphaHalo(", patch)
+        self.assertIn("fan[] = {0, 1, 2, 0, 2, 3}", patch)
+        self.assertIn("if(next != raster || test != depthTest)", patch)
+        self.assertEqual(patch.count("if(CoronaSprites::Append()) return;"), 2)
+        self.assertEqual(patch.count("if(batch) CoronaSprites::Select(nullptr, false);"), 2)
+
+    def test_sector_radius_matches_streaming_and_refreshes_after_map_changes(self):
+        patch = (ROOT / "src/renderer/upstream.patch").read_text(encoding="utf-8")
+        # Both scans must use the same extent for the frustum corners and
+        # projected hull, including when a camera zooms between frames.
+        scans = patch.split("+\tconst float sectorDistance = SceneryHost::sectorDistance();")
+        self.assertEqual(len(scans), 3)
+        for scan in scans[1:]:
+            scan = scan.split("diff --git ", 1)[0]
+            self.assertIn("* sectorDistance/f", scan)
+            self.assertIn("ProjectedSectorCount(poly, *cammatrix, vw, sectorDistance,", scan)
+            self.assertNotIn("LOD_DISTANCE)*Max(", scan)
+        # Distant aircraft and trains are clumps, without a scenery LOD cap.
+        self.assertIn("lists[ENTITYLIST_VEHICLES_OVERLAP].first", scans[1])
+        self.assertIn("ProjectedSectorCount(poly, *cammatrix, vw, depth,", scans[1])
+        live = (ROOT / "src/engine/integration/BetaLivePlacement.inc").read_text(encoding="utf-8")
+        finish = live.split("void BetaLivePlacementFinish()", 1)[1].split("\n}", 1)[0]
+        self.assertLess(finish.index("CFileLoader::LoadObjectInstance"), finish.index("SceneryReset();"))
+
     def test_scenery_shell_keeps_terrain_until_a_mate_is_approved(self):
         # LOD_land053 and LOD_land145 include adjacent roads that the aligned
         # near terrain lacks. A resident model alone must never replace them.
@@ -70,7 +97,7 @@ class NativePlugins(unittest.TestCase):
             build = [f'call "{setup}" >nul']
             compile_flags = f'cl /nologo /std:c++17 /EHsc /MT /I"{SOURCE}" /I"{ROOT}/src/modloader/api" /I"{ROOT}/src/engine/integration"'
             build.append(compile_flags + f' "{ROOT}/tests/SceneryRoof.cpp" /Fe:roofs.exe')
-            checks = ("PlatformScenery", "RegionGrids", "PlatformColour", "PortlandParking")
+            checks = ("PlatformRegistry", "PlatformScenery", "RegionGrids", "PlatformColour", "PortlandParking")
             for name in checks:
                 build.append(compile_flags + f' /I"{ROOT}/src/engine" /I"{ROOT}/src/gameplay" '
                              f'"{ROOT}/tests/{name}.cpp" /Fe:{name}.exe')

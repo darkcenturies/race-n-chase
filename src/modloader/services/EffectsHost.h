@@ -16,6 +16,7 @@ struct Re3EffectsVehicleScope {
     explicit Re3EffectsVehicleScope(CEntity* entity);
     ~Re3EffectsVehicleScope();
 };
+bool Re3EffectsHasHaloProvider();
 bool Re3EffectsAlphaLightingActive();
 float Re3EffectsAlphaSpriteBrightness(float original,bool traffic=false);
 struct Re3FixtureLightSettings {

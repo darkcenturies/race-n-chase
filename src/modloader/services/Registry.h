@@ -2,14 +2,26 @@
 #include "Re3ModApi.h"
 #include <algorithm>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <cstddef>
 #include <array>
 
 namespace re3mod {
 class Registry {
-    struct Entry {std::string id; Re3ModCallbacks callbacks; uint64_t token;};
+    struct Entry {std::string id; Re3ModCallbacks callbacks; uint64_t token; size_t nextService=0;};
     std::vector<Entry> entries;
+    // Rendering asks for optional providers thousands of times per frame.
+    // Index only providers, by legal ID length. Links are one-based indices,
+    // never addresses into the vector or cached results from a plugin.
+    std::array<size_t,64> services{};
+    void IndexService(size_t index) {
+        auto& e=entries[index];
+        if(!e.callbacks.service)return;
+        auto& head=services[e.id.size()];
+        e.nextService=head;
+        head=index+1;
+    }
     uint64_t next = 1;
     bool dispatching = false, stopped = false;
     std::array<uint64_t,32> queries{};
@@ -36,6 +48,7 @@ public:
         Re3ModCallbacks copy{sizeof(Re3ModCallbacks),callbacks->version,callbacks->event,callbacks->user,nullptr};
         if(callbacks->size>=sizeof(Re3ModCallbacks))copy.service=callbacks->service;
         entries.push_back({name,copy,value});
+        IndexService(entries.size()-1);
         ++next; *token=value;
         return RE3_MOD_OK;
     }
@@ -43,12 +56,19 @@ public:
         if(dispatching || queryDepth)return RE3_MOD_BUSY;
         auto found=std::find_if(entries.begin(),entries.end(),[&](const Entry& e){return e.token==token;});
         if(found==entries.end())return RE3_MOD_NOT_FOUND;
-        entries.erase(found); return RE3_MOD_OK;
+        entries.erase(found);
+        services.fill(0);
+        for(size_t i=0;i<entries.size();i++)IndexService(i);
+        return RE3_MOD_OK;
     }
     const void* Service(const char* id,uint32_t version){
         if(!id || stopped || queryDepth==queries.size())return nullptr;
-        const auto entry=std::find_if(entries.begin(),entries.end(),[&](const Entry& e){return e.id==id;});
-        if(entry==entries.end() || !entry->callbacks.service)return nullptr;
+        const std::string_view name(id);
+        if(name.size()>=services.size())return nullptr;
+        size_t slot=services[name.size()];
+        while(slot && entries[slot-1].id!=name)slot=entries[slot-1].nextService;
+        if(!slot)return nullptr;
+        const auto* entry=&entries[slot-1];
         if(std::find(queries.begin(),queries.begin()+queryDepth,entry->token)!=queries.begin()+queryDepth)return nullptr;
         queries[queryDepth++]=entry->token;
         // Native operations invoked by a module can ask another adapter for
@@ -67,7 +87,7 @@ public:
             }else for(auto& entry:entries)entry.callbacks.event(entry.callbacks.user,event);
         }catch(...){dispatching=false;throw;}
         dispatching=false;
-        if(event==RE3_MOD_HOST_SHUTDOWN){entries.clear();stopped=true;}
+        if(event==RE3_MOD_HOST_SHUTDOWN){entries.clear();services.fill(0);stopped=true;}
         return true;
     }
 };
