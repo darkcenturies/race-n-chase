@@ -2275,17 +2275,15 @@ index 536cab3..db511e6 100644
  #else
  	CTxdStore::LoadTxd(HudTXD, "MODELS/HUD.TXD");
  #endif
-@@ -235,8 +287,16 @@ void CHud::Initialise()
+@@ -235,8 +287,14 @@ void CHud::Initialise()
  	CTxdStore::PopCurrentTxd();
  }
  
-+#include "LocalPager.inc"
 +namespace { void ReleaseCollectionE3Logo(); }
 +namespace BetaHud { static void releaseWeapon(); }
  void CHud::Shutdown()
  {
 +    BetaHud::releaseWeapon();
-+    LocalPager::release();
 +    ReleaseCollectionE3Logo();
 +    Re3DarkelWeaponIconsShutdown();
 +    Re3HudRendererRelease();
@@ -2797,7 +2795,7 @@ index 536cab3..db511e6 100644
  						CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(TIMER_RIGHT_OFFSET) - SCREEN_SCALE_X(61.0f), SCREEN_SCALE_Y(132.0f), TheText.Get(CUserDisplay::OnscnTimer.m_sEntries[0].m_aCounterText));
  					}
  				}
-@@ -1107,16 +1259,20 @@ void CHud::Draw()
+@@ -1107,16 +1257,18 @@ void CHud::Draw()
  				float fStep = PagerXOffset * 0.1f;
  				if (fStep < 2.0f)
  					fStep = 2.0f;
@@ -2809,8 +2807,6 @@ index 536cab3..db511e6 100644
  				}
  			}
 -			Sprites[HUD_PAGER].Draw(CRect(SCREEN_SCALE_X(26.0f) - SCREEN_SCALE_X_FIX(PagerXOffset), SCREEN_SCALE_Y(27.0f), SCREEN_SCALE_X(160.0f) + SCREEN_SCALE_X(26.0f) - SCREEN_SCALE_X_FIX(PagerXOffset), SCREEN_SCALE_Y(80.0f) + SCREEN_SCALE_Y(27.0f)), CRGBA(255, 255, 255, 255));		
-+            if (!LocalPager::draw(m_PagerMessage, SCREEN_SCALE_X(26.0f) - SCREEN_SCALE_X_FIX(PagerXOffset),
-+                                  Gta2kWantedHelpTop(SCREEN_SCALE_Y(27.0f)), SCREEN_SCALE_X(160.0f))) {
 +			Sprites[HUD_PAGER].Draw(CRect(SCREEN_SCALE_X(26.0f) - SCREEN_SCALE_X_FIX(PagerXOffset), Gta2kWantedHelpTop(SCREEN_SCALE_Y(27.0f)), SCREEN_SCALE_X(160.0f) + SCREEN_SCALE_X(26.0f) - SCREEN_SCALE_X_FIX(PagerXOffset), SCREEN_SCALE_Y(80.0f) + Gta2kWantedHelpTop(SCREEN_SCALE_Y(27.0f))), CRGBA(255, 255, 255, 255));		
  			CFont::SetBackgroundOff();
  			CFont::SetScale(SCREEN_SCALE_X(0.84f), SCREEN_SCALE_Y(1.0f));
@@ -2821,14 +2817,13 @@ index 536cab3..db511e6 100644
  			CFont::SetRightJustifyOff();
  			CFont::SetBackgroundOff();
  			CFont::SetCentreOff();
-@@ -1124,7 +1280,9 @@ void CHud::Draw()
+@@ -1124,7 +1276,8 @@ void CHud::Draw()
  			CFont::SetJustifyOff();
  			CFont::SetPropOff();
  			CFont::SetFontStyle(FONT_PAGER);
 -			CFont::PrintString(SCREEN_SCALE_X(52.0f) - SCREEN_SCALE_X_FIX(PagerXOffset), SCREEN_SCALE_Y(54.0f), m_PagerMessage);
 +			CFont::PrintString(SCREEN_SCALE_X((betaPager ? 47.0f : 52.0f)) - SCREEN_SCALE_X_FIX(PagerXOffset),
 +                                SCREEN_SCALE_Y((betaPager ? 47.0f : 54.0f)), m_PagerMessage);
-+            }
  		}
  
  		/*

@@ -112,13 +112,6 @@ Your usual list and all custom presets share save slots. If you change
 missions or the map, start a new game in an empty slot. Load older saves
 with the mods you used to create them. Story and Demo have separate saves.
 
-BETA PAGER
-----------
-With Beta Pager enabled, the original GTA 1 PC pager and font can be read
-from your own installation. Set GTA1_DATA to the full path of the gtadata
-folder containing style001.g24 and pager2.fon. Restart Open Beta.
-Without compatible files, the usual Beta pager still works.
-
 CLEO Redux 1.6.0 for re3 x64
 ----------------------------
 CLEO Redux uses re3.pdb to locate functions in this build of the engine.

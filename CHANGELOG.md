@@ -8,7 +8,6 @@ Following the [SA-MP revision convention](https://github.com/Struptos/sa-mp-arch
 - Restored the open railings and steps on fire escapes, including the one above Eddie's garage. Fixed solid black stairs at a distance and restored the pump house stair texture.
 - Fixed roof textures and lighting on the Beta apartments in Saint Mark's and Hepburn Heights and on the Portland hospital.
 - Fixed the sharp fold in the damaged taxi trunk. The dent now leaves the plate and tail lights in place.
-- Beta Pager can read the original pager and font from your GTA 1 PC installation.
 - The Windows updater checks which files changed and shows the download size before updating your existing folder.
 - The new choice at the dam in Story is planned for a later update.
 

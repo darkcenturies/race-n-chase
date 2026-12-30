@@ -36,9 +36,7 @@ The updater checks your files before making changes. If it cannot verify your in
 
 **Development build** means your installed files match a recorded local build. The updater only replaces a development build when the release explicitly supports it.
 
-### Mods and scripts
-
-**In the next build**, Beta Pager can read the original pager, indicator and lettering from your GTA 1 PC files. Set `GTA1_DATA` to the absolute path of your `gtadata` folder, containing `style001.g24` and `pager2.fon`. The usual Beta artwork remains available when the files or characters are unsupported.
+### CLEO scripts
 
 Open Beta uses [CLEO Redux for re3 x64](https://re.cleo.li/docs/en/installation.html). Use trusted re3-compatible JavaScript or TypeScript scripts in `cleo`, and launch with the supplied shortcuts or `re3.exe`. [CLEO 5](https://github.com/cleolibrary/CLEO5) targets San Andreas. Its compiled `.cs` scripts and Win32 plugins cannot run in this player.
 

@@ -402,6 +402,4 @@ rw|engine/vendor/librw/tools/subrast/main.cpp
 rw|engine/vendor/librw/tools/subrast/subrast.cpp
 rw|engine/vendor/librw/tools/subrast/subrast.h
 repo|engine/src/renderer/RegionWater.inc|src/renderer/RegionWater.inc
-repo|engine/src/renderer/LocalPager.h|mods/open_beta/native/LocalPager.h
-repo|engine/src/renderer/LocalPager.inc|src/renderer/LocalPager.inc
 repo|engine/src/renderer/SceneryHandoff.inc|mods/open_beta/native/SceneryHandoff.inc
