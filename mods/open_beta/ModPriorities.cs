@@ -53,7 +53,8 @@ namespace GtaCollection
         internal static void Load(Edition edition, List<Mod> mods)
         {
             var values = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            foreach (string line in PortableBeta.Active(edition) ? PortableBeta.Priorities(edition) : Lines(Settings(edition)))
+            bool beta = PortableBeta.Active(edition);
+            foreach (string line in beta ? PortableBeta.Priorities(edition) : Lines(Settings(edition)))
             {
                 string[] pair = line.Split('=');
                 int number;
@@ -63,8 +64,11 @@ namespace GtaCollection
             foreach (Mod mod in mods)
             {
                 int value;
-                mod.Priority = values.TryGetValue(mod.Id, out value) ||
-                    values.TryGetValue(Folder(mod), out value) ? value : Default;
+                // Older Beta profiles have no station entry. Keep the tower, banks
+                // and collision together above Portland (99) and Mixed Lighting (85).
+                if (!values.TryGetValue(mod.Id, out value) && !values.TryGetValue(Folder(mod), out value))
+                    value = beta && mod.Id == "torrington-early-hq" ? 100 : Default;
+                mod.Priority = value;
             }
         }
 

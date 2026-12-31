@@ -9,6 +9,10 @@
 - The GTA III loading bar now shows progress while setup checks your files. Open Beta and Demo show the Open Beta portrait. Retail shows the Race'n'Chase logo.
 - Race'n'Chase Updater 1.1-R2 checks the destination before a fresh install. On existing installs it replaces `re3.exe` with `rnc.exe` and updates the supplied shortcuts in place.
 
+### Liberty City
+
+- Fixed a conflict that mixed two versions of Torrington Police Headquarters. The tower, canal walls, ramps and collision now load together in Open Beta and Demo.
+
 ### Weapons
 
 - Restored aiming reticles and added distinct HUD icons for the Magnum and Minigun.

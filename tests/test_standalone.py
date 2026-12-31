@@ -200,6 +200,7 @@ class StandaloneTests(unittest.TestCase):
         preset = (SOURCE / "profiles/Beta.ini").read_text().splitlines()
         self.assertIn("beta-bedford-avenue-e3=100", preset)
         self.assertIn("beta-mixed-lighting=85", preset)
+        self.assertEqual(preset.count("torrington-early-hq=100"), 1)
         with patch.object(build, "digest", side_effect=expected.__getitem__):
             build.check_bedford(Path(), manifest)
             for row in list(manifest):

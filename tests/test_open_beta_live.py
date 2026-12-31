@@ -62,6 +62,21 @@ class Probe {
             File.WriteAllText(ini, initial + priorities);
             ModPriorities.Load(edition, weather);
             Check(weather[1].Priority == 50 && weather[2].Priority == 50, "hidden priority override");
+            var station = Part("torrington-early-hq");
+            station.AssetRoot = Path.Combine(scratch, "Torrington Police Headquarters", "files");
+            var block = new List<Mod> { station, weather[0], Part("beta-mixed-lighting") };
+            foreach (var choice in new[] { "", "torrington-early-hq=0", "torrington-early-hq=50",
+                                          "Torrington Police Headquarters=72" }) {
+                var legacy = initial + priorities + "beta-mixed-lighting=85\n" + choice;
+                File.WriteAllText(ini, legacy);
+                ModPriorities.Load(edition, block);
+                Check(station.Priority == (choice == "" ? 100 : int.Parse(choice.Split('=')[1])),
+                      "wrong station priority for " + choice);
+                Check(File.ReadAllText(ini) == legacy, "station fallback rewrote user settings");
+                if (choice == "") Check(ModPriorities.Wins(station, block[1]) &&
+                    ModPriorities.Wins(station, block[2]), "incomplete station override");
+            }
+            File.WriteAllText(ini, initial + priorities);
             var profile = Collection.ReadProfile(edition, parts, true);
             CollectionModProfile.Stage(scratch, edition, parts, profile);
             var rows = File.ReadLines(Path.Combine(scratch, "collection-mod-catalog.txt"))
