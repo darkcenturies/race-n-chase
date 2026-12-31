@@ -1,4 +1,5 @@
 #pragma once
+#include "Font.h"
 
 // Setup precedes RenderWare and the original folder selection. Use the Latin
 // rows of FONT_BANK from the existing package and the game's own advances.
