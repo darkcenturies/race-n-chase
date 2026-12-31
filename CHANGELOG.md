@@ -1,13 +1,18 @@
 # Race'n'Chase changelog
 
-## Unreleased
+## [1.1-R2](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.1-R2) — 2026-12-31
 
-- Renamed the game to `rnc.exe`. Race'n'Chase Updater 1.1-R2 updates existing installations and the supplied shortcuts in place.
-- The GTA III loading bar now appears while the game checks your files. Open Beta and Demo show the Open Beta portrait. Other profiles show the Race'n'Chase logo.
-- Restored aiming reticles and added distinct HUD icons for the Magnum and Minigun. Corrected the Magnum reload pose.
-- Setup finds nearby classic GTA III or re3 data folders and accepts different original files, including reordered model archives, when the rebuilt assets match.
-- Setup now identifies missing, changed or unreadable GTA III files and explains when the two game folders overlap.
-- Race'n'Chase Updater distinguishes the Open Beta folder from the original GTA III folder and checks the destination before a fresh install.
+### Installation and updates
+
+- Setup finds nearby classic GTA III and re3 data folders. It accepts different file versions and reordered model archives when they produce the expected game assets.
+- Setup identifies missing, changed or unreadable files and explains how to keep the two game folders separate.
+- The GTA III loading bar now shows progress while setup checks your files. Open Beta and Demo show the Open Beta portrait. Retail shows the Race'n'Chase logo.
+- Race'n'Chase Updater 1.1-R2 checks the destination before a fresh install. On existing installs it replaces `re3.exe` with `rnc.exe` and updates the supplied shortcuts in place.
+
+### Weapons
+
+- Restored aiming reticles and added distinct HUD icons for the Magnum and Minigun.
+- Corrected the Magnum reload pose and added muzzle flash, smoke and shell casings to the Minigun.
 
 ## [1.1](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.1) — 2026-12-30
 

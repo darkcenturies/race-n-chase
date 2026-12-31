@@ -2,27 +2,27 @@
 
 Race'n'Chase is a modding framework for the classic PC version of *Grand Theft Auto III*. Its first modpack, **Open Beta**, recreates an earlier Liberty City using footage, screenshots and community research.
 
-[Open Beta 1.1](CHANGELOG.md) includes the fixes from the 1.0 revisions and 1.1-RC1, plus the Portland park repairs. You can update from 1.1-RC1 with **Include release candidates** on or off.
+[Open Beta 1.1-R2](CHANGELOG.md) supports more classic GTA III installations, shows progress during setup and fixes the Magnum and Minigun sights and icons.
 
 ## First time installing?
 
 [**Download Open Beta for Windows x64**](https://github.com/darkcenturies/race-n-chase/releases/latest/download/Race-n-Chase-Open-Beta-Win64.zip)
 
 1. Extract the ZIP to its own writable folder, such as `C:\Games\Open Beta`. Keep your original classic PC installation of GTA III in a separate folder. Neither folder can be inside the other.
-2. Open **GTA III Beta** for Open Beta, **Demo** for the E3 mission or **re3.exe** for Retail in 1.1. Newer builds call the game **rnc.exe**.
-3. When the game asks for GTA III, select the original folder that contains both `data` and `models`. Keep it installed.
+2. Open **GTA III Beta** for Open Beta, **Demo** for the E3 mission or **rnc.exe** for Retail.
+3. If prompted, select a complete classic PC GTA III or clean re3 data folder containing `data`, `models` and `anim`. Keep it installed.
 
 If setup reports missing or incompatible data, check that you selected the folder directly above `data` and `models`. Modified or missing files can also cause this message. Try a clean classic PC copy in a separate folder so you can keep your mods.
 
-**Version compatibility.** The 1.1 download checks 18 original files in full. The [next build](CHANGELOG.md#unreleased) follows [FulGer’s Beta III setup](https://github.com/FulGerNet/III-beta/blob/v0.3.0/docs/installer.md). Choose a complete classic PC GTA III or clean re3 data folder. You don't need `gta3.exe`. Different files and archive layouts are accepted when the rebuilt game assets match exactly.
+**Version compatibility.** As in [FulGer’s Beta III setup](https://github.com/FulGerNet/III-beta/blob/v0.3.0/docs/installer.md), you don't need `gta3.exe`. Setup accepts different files and archive layouts when they produce the expected game assets.
 
 ## Already installed?
 
 [**Download Race'n'Chase Updater**](https://github.com/darkcenturies/race-n-chase/releases/latest/download/Race-n-Chase-Updater.exe)
 
-Close the game and run the updater. If asked, select the **Open Beta** folder containing `re3.exe` (1.1) or `rnc.exe` (newer builds). Only the game asks for your original GTA III folder on first launch. The updater downloads what you need and keeps your saves, settings and custom mods.
+Close the game and run the updater. If asked, select the **Open Beta** folder containing `re3.exe` or `rnc.exe`. Only the game asks for your original GTA III folder on first launch. The updater downloads what you need and keeps your saves, settings and custom mods.
 
-The next Windows build uses `rnc.exe` in the same folder. Let Race'n'Chase Updater 1.1-R2 or later move the game and update the supplied shortcuts. If you made your own shortcuts, point them at `rnc.exe` and keep their arguments. For 1.1 use `re3.exe` in the examples below.
+Race'n'Chase Updater 1.1-R2 replaces `re3.exe` with `rnc.exe` in the same folder and updates the supplied shortcuts. If you made your own shortcuts, point them at `rnc.exe` and keep their arguments.
 
 <details>
 <summary>Manual updates and other downloads</summary>
