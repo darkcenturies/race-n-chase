@@ -4607,6 +4607,15 @@ index 769d080..f1d08b8 100644
  
  #include "main.h"
  #include "RpAnimBlend.h"
+@@ -259,7 +267,7 @@ CPed::SetAttack(CEntity *victim)
+ 	if (m_attackTimer > CTimer::GetTimeInMilliseconds() || m_nWaitState == WAITSTATE_SURPRISE)
+ 		return;
+ 
+-	if (RpAnimBlendClumpGetAssociation(GetClump(), ANIM_STD_HGUN_RELOAD)) {
++	if (RpAnimBlendClumpGetAssociation(GetClump(), ANIM_STD_HGUN_RELOAD) || RpAnimBlendClumpGetAssociation(GetClump(), ANIM_STD_PYTHON_RELOAD)) {
+ 		bIsAttacking = false;
+ 		return;
+ 	}
 @@ -367,7 +375,8 @@ CPed::SetAttack(CEntity *victim)
  			SetPedState(PED_ATTACK);
  			SetMoveState(PEDMOVE_NONE);
@@ -8954,11 +8963,14 @@ index 21166c2..47fdb8f 100644
  			MakePedsJumpAtShot((CPhysical*)shooter, fireSource, &target);
  	}
  
-@@ -845,6 +917,7 @@ CWeapon::FireInstantHit(CEntity *shooter, CVector *fireSource)
+@@ -845,6 +917,10 @@ CWeapon::FireInstantHit(CEntity *shooter, CVector *fireSource)
  			break;
  		}
  
 +		case WEAPONTYPE_MINIGUN:
++			Re3MinigunShot(*this, *shooter, *fireSource);
++			break;
++
  		case WEAPONTYPE_M16:
  		{
  			static uint8 counter = 0;

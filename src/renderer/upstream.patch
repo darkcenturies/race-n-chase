@@ -2350,6 +2350,27 @@ index 536cab3..db511e6 100644
  		bool DrawCrossHair = false;
  #ifdef GTA_PC
  		bool DrawCrossHairPC = false;
+@@ -358,5 +433,5 @@ void CHud::Draw()
+ 
+ 		int32 WeaponType = FindPlayerPed()->m_weapons[FindPlayerPed()->m_currentWeapon].m_eWeaponType;
+ 		int32 Mode = TheCamera.Cams[TheCamera.ActiveCam].Mode;
+-
++		const int sightType = Re3AlphaWeaponIconBase(WeaponType);
+ 		if (Mode == CCam::MODE_SNIPER || Mode == CCam::MODE_ROCKETLAUNCHER || Mode == CCam::MODE_M16_1STPERSON
+@@ -383,5 +458,5 @@ void CHud::Draw()
+ 		    (!CPad::GetPad(0)->GetLookBehindForPed() || TheCamera.m_bPlayerIsInGarage) || Mode == CCam::MODE_1STPERSON_RUNABOUT) {
+ 			if (FindPlayerPed() && !FindPlayerPed()->EnteringCar()) {
+-				if ((WeaponType >= WEAPONTYPE_COLT45 && WeaponType <= WEAPONTYPE_M16) || WeaponType == WEAPONTYPE_FLAMETHROWER)
++				if ((sightType >= WEAPONTYPE_COLT45 && sightType <= WEAPONTYPE_M16) || sightType == WEAPONTYPE_FLAMETHROWER)
+ 					DrawCrossHairPC = true;
+ 			}
+@@ -415,5 +490,5 @@ void CHud::Draw()
+ 				f3rdY -= SCREEN_SCALE_Y(2.0f);
+ #endif
+-				if (FindPlayerPed() && WeaponType == WEAPONTYPE_M16) {
++				if (FindPlayerPed() && sightType == WEAPONTYPE_M16) {
+ 					rect.left = f3rdX - SCREEN_SCALE_X(32.0f * 0.6f);
+ 					rect.top = f3rdY - SCREEN_SCALE_Y(32.0f  * 0.6f);
 @@ -514,12 +589,15 @@ void CHud::Draw()
  			SpriteBrightness = 0;
  		}
@@ -2423,11 +2444,11 @@ index 536cab3..db511e6 100644
  #ifdef EX_PARTICLE // Fix for cropped weapon icon
 -		Sprites[WeaponType].Draw(
 +		if(!Re3DarkelWeaponIcon(CRect(SCREEN_SCALE_FROM_RIGHT(WEAPON_X),SCREEN_SCALE_Y(27.0f),SCREEN_SCALE_FROM_RIGHT(WEAPON_X)+SCREEN_SCALE_X(64.0f),SCREEN_SCALE_Y(27.0f)+weaponHeight),CRGBA(255,255,255,255)))
-+            if (!(betaWeaponHud && betaHudColours && BetaHud::drawWeapon(
-+                    Sprites[Re3AlphaWeaponIconBase(WeaponType)].m_pTexture,
++            if (!BetaHud::drawWeapon(
++                    WeaponType, betaWeaponHud, betaHudColours,
 +                    CRect(SCREEN_SCALE_FROM_RIGHT(WEAPON_X), SCREEN_SCALE_Y(27.0f),
 +                          SCREEN_SCALE_FROM_RIGHT(WEAPON_X)+SCREEN_SCALE_X(64.0f),
-+                          SCREEN_SCALE_Y(27.0f)+weaponHeight), drop)))
++                          SCREEN_SCALE_Y(27.0f)+weaponHeight), drop))
 +                Sprites[Re3AlphaWeaponIconBase(WeaponType)].Draw(
  			CRect(
  				SCREEN_SCALE_FROM_RIGHT(WEAPON_X),
@@ -2439,11 +2460,11 @@ index 536cab3..db511e6 100644
  #else
 -		Sprites[WeaponType].Draw(
 +		if(!Re3DarkelWeaponIcon(CRect(SCREEN_SCALE_FROM_RIGHT(WEAPON_X),SCREEN_SCALE_Y(27.0f),SCREEN_SCALE_FROM_RIGHT(WEAPON_X)+SCREEN_SCALE_X(64.0f),SCREEN_SCALE_Y(27.0f)+weaponHeight),CRGBA(255,255,255,255)))
-+            if (!(betaWeaponHud && betaHudColours && BetaHud::drawWeapon(
-+                    Sprites[Re3AlphaWeaponIconBase(WeaponType)].m_pTexture,
++            if (!BetaHud::drawWeapon(
++                    WeaponType, betaWeaponHud, betaHudColours,
 +                    CRect(SCREEN_SCALE_FROM_RIGHT(WEAPON_X), SCREEN_SCALE_Y(27.0f),
 +                          SCREEN_SCALE_FROM_RIGHT(WEAPON_X)+SCREEN_SCALE_X(64.0f),
-+                          SCREEN_SCALE_Y(27.0f)+weaponHeight), drop)))
++                          SCREEN_SCALE_Y(27.0f)+weaponHeight), drop))
 +                Sprites[Re3AlphaWeaponIconBase(WeaponType)].Draw(
  			CRect(
  				SCREEN_SCALE_FROM_RIGHT(WEAPON_X),

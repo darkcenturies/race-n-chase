@@ -20,12 +20,14 @@
 #include "Object.h"
 #include "Vehicle.h"
 #include "Particle.h"
+#include "PointLights.h"
 #include "Pickups.h"
 #include "PlayerPed.h"
 #include "Pools.h"
 #include "Streaming.h"
 #include "Timer.h"
 #include "Upstate.h"
+#include "Weapon.h"
 #include "WeaponInfo.h"
 #include "World.h"
 #include <array>
@@ -477,27 +479,59 @@ bool Re3AlphaWeaponHandOffset(int model, CMatrix& offset) {
     return true;
 }
 
-static void TimeBombReleaseTransform(CPlayerPed& player, int model, CMatrix& release) {
-    auto* clump = player.GetClump();
+static bool HeldWeaponTransform(CPed& ped, int model, CMatrix& result) {
+    auto* clump = ped.GetClump();
     // Use the same right-hand transform as the renderer for both rig types.
-    const auto* hand = player.m_pFrames[PED_HANDR];
-    if (!clump || !hand) return;
+    const auto* hand = ped.m_pFrames[PED_HANDR];
+    if (!clump || !hand) return false;
     const RwMatrix* handMatrix = nullptr;
     if (IsClumpSkinned(clump)) {
         auto* hierarchy = GetAnimHierarchyFromSkinClump(clump);
-        if (!hierarchy) return;
+        if (!hierarchy) return false;
         const int index = RpHAnimIDGetIndex(hierarchy, hand->nodeID);
-        if (index >= 0) handMatrix = &hierarchy->matrices[index];
+        if (index >= 0 && index < hierarchy->numNodes) handMatrix = &hierarchy->matrices[index];
     } else if (hand->frame) {
         handMatrix = RwFrameGetLTM(hand->frame);
     }
-    if (!handMatrix) return;
+    if (!handMatrix) return false;
     RwMatrix matrix;
     Re3CharacterWeaponAttachment(clump, model, handMatrix, &matrix);
-    release.GetRight() = matrix.right;
-    release.GetForward() = matrix.up;
-    release.GetUp() = matrix.at;
-    release.SetTranslateOnly(matrix.pos);
+    result.GetRight() = matrix.right;
+    result.GetForward() = matrix.up;
+    result.GetUp() = matrix.at;
+    result.SetTranslateOnly(matrix.pos);
+    return true;
+}
+
+void Re3MinigunShot(CWeapon& weapon, CEntity& shooter, const CVector& source) {
+    CVector muzzle = source, axis = shooter.GetForward();
+    if (shooter.IsPed()) {
+        auto& ped = static_cast<CPed&>(shooter);
+        Re3MinigunGripScope grip(ped);
+        CMatrix held;
+        if (ped.m_wepModelID == 5587 && HeldWeaponTransform(ped, ped.m_wepModelID, held)) {
+            const auto& a = gta2k_minigun::Axis;
+            axis = Multiply3x3(held, CVector(a[0], a[1], a[2]));
+            axis.Normalise();
+            muzzle = held * weapon.GetInfo()->m_vecFireOffset;
+        }
+    }
+
+    // The receiver starts 0.77 units behind the tip. Clear its right edge
+    // before handing the case to the usual shell physics and bounce sounds.
+    CVector right(axis.y, -axis.x, 0.f);
+    if (right.MagnitudeSqr() < .0001f) right = shooter.GetRight();
+    right.Normalise2D();
+    const CVector port = muzzle - axis * .80f + right * .15f;
+    weapon.AddGunshell(&shooter, port, CVector2D(right.x, right.y), .025f);
+
+    const CVector still(0.f, 0.f, 0.f);
+    CPointLights::AddLight(CPointLights::LIGHT_POINT, muzzle, still, 5.f,
+                           1.f, .8f, 0.f, CPointLights::FOG_NONE, false);
+    CParticle::AddParticle(PARTICLE_GUNFLASH_NOANIM, muzzle, still, nil, .14f);
+    CParticle::AddParticle(PARTICLE_GUNFLASH_NOANIM, muzzle + axis * .10f, still, nil, .10f);
+    CParticle::AddParticle(PARTICLE_GUNFLASH_NOANIM, muzzle + axis * .19f, still, nil, .06f);
+    CParticle::AddParticle(PARTICLE_GUNSMOKE2, muzzle, axis * .15f);
 }
 
 bool Re3ThrowTimeBomb(CEntity* owner, const CVector& source, float power) {
@@ -529,7 +563,7 @@ bool Re3ThrowTimeBomb(CEntity* owner, const CVector& source, float power) {
 
     auto& release = object->GetMatrix();
     release.SetTranslate(source);
-    TimeBombReleaseTransform(*player, model, release);
+    HeldWeaponTransform(*player, model, release);
     CColPoint hit{};
     CEntity* surface = nullptr;
     const auto position = release.GetPosition();

@@ -56,6 +56,22 @@ def version_file(version):
 
 
 MENU_LOGO = "runtime/re3/models/race-n-chase.png"
+REWARD_POSES = "modloader/GTA III Beta Story/Darkel Missions/files/models/betadk.ifp"
+
+
+def reward_poses(bank):
+    """Keep the three Magnum clips and Minigun fire from the reviewed local PED bank."""
+    data = bank.read_bytes()
+    require(sha(data) == "04d3a51349f0c0569581ad058e6a65608b97e719ca10ec1417b3a5b54c58d9fa",
+            "Unexpected weapon pose bank")
+    # This pinned ANPK starts with the four reward clips. End before the first
+    # mine NAME chunk, keeping every bone and key in the selected DGANs intact.
+    poses = bytearray(data[:data.index(b"NAME\r\0\0\0vc_mine_hold\0")])
+    struct.pack_into("<I", poses, 4, len(poses) - 8)
+    struct.pack_into("<I", poses, 16, 4)
+    require(sha(poses) == "a7b02bf0f583ff5b19b4e022a0027e0866af11e4540b569771b21016d9175a3b",
+            "Unexpected Story weapon clips")
+    return bytes(poses)
 
 
 def layout():
@@ -452,7 +468,7 @@ def check_space(parent, reserve_gb=100):
 
 
 def build(pair, base, header, root, output, source_work=None, collection=None,
-          *, reserve_gb=100, qa=False):
+          *, reserve_gb=100, qa=False, weapon_poses=None):
     if source_work is None:
         # Legacy tester-only invocations remain blocked before any file access.
         check_player_hold(HELD_TESTER)
@@ -468,6 +484,8 @@ def build(pair, base, header, root, output, source_work=None, collection=None,
             "1bca639edf8cec4a77fde3d30d3514324c9f04c2d003fa47f782a2bb57643b77",
             "Rebuild with the locked magazine artwork")
     extra = additions.files(collection)
+    if weapon_poses is not None:
+        extra[REWARD_POSES] = reward_poses(weapon_poses)
     require(not root.exists() and not output.exists() and output.suffix == ".zip", "Use new output paths")
     require(not output.is_relative_to(root) and not root.is_relative_to(base) and not output.is_relative_to(base),
             "Keep builds outside game data")
@@ -517,6 +535,8 @@ if __name__ == "__main__":
         cli.add_argument(key, type=Path)
     cli.add_argument("--source-work", type=Path)
     cli.add_argument("--collection", type=Path)
+    cli.add_argument("--weapon-poses", type=Path,
+                     help="Optional reviewed local weapon IFP for the two Story rewards")
     cli.add_argument("--reserve-gb", type=int, default=100,
                      help="Free space to retain beyond 4 GB staging space (default 100, minimum 20)")
     cli.add_argument("--qa", action="store_true")

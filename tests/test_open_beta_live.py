@@ -719,6 +719,51 @@ int main() {
         self.assertIn("run->hierarchy != cycle", animation)
         self.assertNotIn("CAnimManager::Shutdown(", animation)
 
+    def test_reward_sights_use_the_base_class_but_icons_keep_weapon_identity(self):
+        hud = self.files["renderer/Hud.cpp"]
+        self.assertIn("sightType = Re3AlphaWeaponIconBase(WeaponType)", hud)
+        self.assertIn("sightType >= WEAPONTYPE_COLT45 && sightType <= WEAPONTYPE_M16", hud)
+        self.assertIn("sightType == WEAPONTYPE_M16", hud)
+        self.assertIn("WeaponType, betaWeaponHud, betaHudColours", hud)
+        drawing = self.files["renderer/CollectionBetaHud.inc"]
+        self.assertIn("weapon == WEAPONTYPE_MAGNUM || weapon == WEAPONTYPE_MINIGUN", drawing)
+        self.assertIn("art != weaponArt", drawing)
+        self.assertIn("renderReward(projection, weapon)", drawing)
+        art = self.files["renderer/BetaRewardIcons.h"]
+        self.assertIn("model->GetRwObject()", art)
+        self.assertIn("art.triangle(", art)
+
+    def test_minigun_does_not_share_the_m16_effect_counter(self):
+        fire = self.files["weapons/Weapon.cpp"].split("CWeapon::FireInstantHit(", 1)[1]
+        shot = fire.split("case WEAPONTYPE_MINIGUN:", 1)[1].split("case WEAPONTYPE_M16:", 1)[0]
+        self.assertIn("Re3MinigunShot(*this, *shooter, *fireSource);", shot)
+        self.assertIn("break;", shot)
+        effects = self.files["extras/AlphaWeaponHost.cpp"].split("void Re3MinigunShot(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("HeldWeaponTransform(", effects)
+        self.assertEqual(effects.count("weapon.AddGunshell("), 1)
+        self.assertIn("PARTICLE_GUNFLASH_NOANIM, muzzle", effects)
+
+    def test_story_rewards_use_their_own_fire_and_reload_animations(self):
+        host = self.files["extras/AnimationHost.cpp"]
+        self.assertIn('path(root) / "models/betadk.ifp"', host)
+        self.assertIn("CollectionFeatures::BetaStory() || CollectionFeatures::WeaponEffects()", host)
+        names = re.findall(r'\{ "(vc_\w+)", "\w+", true \}', host)
+        self.assertEqual(names, ["vc_python_fire", "vc_python_cfire", "vc_python_reload", "vc_minigun_fire"])
+        self.assertNotIn("vc_python", self.files["animation/BetaLiveAnimation.inc"])
+        info = self.files["weapons/WeaponInfo.cpp"].split("if (Gta2kHasWeaponPoseAnimations())", 1)[1]
+        magnum, minigun = info.split("case WEAPONTYPE_MAGNUM:", 1)[1].split("case WEAPONTYPE_MINIGUN:", 1)
+        self.assertIn("~WEAPONFLAG_CANAIM_WITHARM", magnum)
+        self.assertIn("m_AnimToPlay = ANIM_STD_PYTHON_FIRE", magnum)
+        self.assertIn("m_Anim2ToPlay = ANIM_STD_PYTHON_CFIRE", magnum)
+        self.assertIn("m_AnimToPlay = ANIM_STD_MINIGUN_FIRE", minigun)
+        self.assertIn("ANIM_STD_PYTHON_FIRE ? ANIM_STD_PYTHON_RELOAD", self.files["extras/AlphaWeaponHost.cpp"])
+        fight = self.files["peds/PedFight.cpp"]
+        self.assertIn("GetAssociation(GetClump(), ANIM_STD_PYTHON_RELOAD)", fight)
+        attack = fight.split("CPed::Attack(void)", 1)[1]
+        self.assertLess(attack.index("reloadAnim = Re3ViceCityGunReload(ourWeapon->m_AnimToPlay)"),
+                        attack.index("BlendAnimation(GetClump(), ASSOCGRP_STD, reloadAnim,"))
+        self.assertIn("Re3ViceCityGunReload(weaponInfo->m_AnimToPlay)", self.files["peds/PlayerPed.cpp"])
+
     def test_new_game_drops_garage_references_from_the_previous_world(self):
         garages = self.files["control/Garages.cpp"]
         reset = garages[:garages.index("NumGarages = 0;")]

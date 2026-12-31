@@ -136,6 +136,7 @@ repo|engine/src/renderer/BetaFireJet.inc|src/engine/integration/BetaFireJet.inc
 repo|engine/src/renderer/BetaHeading.h|src/engine/integration/BetaHeading.h
 repo|engine/src/renderer/BetaHeadlightFlares.h|src/engine/integration/BetaHeadlightFlares.h
 repo|engine/src/renderer/BetaHud.h|src/renderer/BetaHud.h
+repo|engine/src/renderer/BetaRewardIcons.h|src/renderer/BetaRewardIcons.h
 repo|engine/src/renderer/BetaHudGlyphs.h|src/engine/integration/BetaHudGlyphs.h
 repo|engine/src/renderer/BetaPaintLight.inc|src/engine/integration/BetaPaintLight.inc
 repo|engine/src/renderer/BetaResults.h|src/renderer/BetaResults.h

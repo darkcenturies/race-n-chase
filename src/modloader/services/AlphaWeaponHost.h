@@ -18,6 +18,8 @@ const char* Re3AlphaWeaponIconFile();
 
 class CPlayerPed;
 class CPed;
+class CWeapon;
+void Re3MinigunShot(CWeapon& weapon, CEntity& shooter, const CVector& source);
 void Re3ClearAlphaWeaponPoses(CPed& ped, bool switching = false);
 void Re3UpdateHeldWeaponPose(CPed& ped);
 void Re3RenderAlphaWeapon(CPed& ped);

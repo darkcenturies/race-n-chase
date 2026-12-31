@@ -8,7 +8,9 @@
 #include "FileMgr.h"
 #include "Vehicle.h"
 #include "Upstate.h"
+#include <filesystem>
 #include <fstream>
+extern bool BetaDarkelInstalled();
 extern "C" const Re3ModApi* Re3GetModApi(uint32_t) noexcept;
 namespace {
 const Re3AnimationService* Service(){
@@ -37,12 +39,12 @@ gta2k_animation::Bytes Gta2kVehiclePoseAnimations(int file){
     return {result.bytes,result.bytes+result.count};
 }
 namespace {
-struct ClipAlias { const char* target; const char* original; };
+struct ClipAlias { const char* target; const char* original; bool storyReward = false; };
 constexpr ClipAlias weaponClips[] = {
-    { "vc_python_fire", "weapon_hgun_body" },
-    { "vc_python_cfire", "rblock_cshoot" },
-    { "vc_python_reload", "weapon_hgun_rload" },
-    { "vc_minigun_fire", "weapon_pump" },
+    { "vc_python_fire", "weapon_hgun_body", true },
+    { "vc_python_cfire", "rblock_cshoot", true },
+    { "vc_python_reload", "weapon_hgun_rload", true },
+    { "vc_minigun_fire", "weapon_pump", true },
     { "vc_mine_hold", "idle_stance" },
     { "vc_mine_windup", "weapon_start_throw" },
     { "vc_mine_throw", "weapon_throw" },
@@ -54,9 +56,19 @@ const gta2k_animation::Clip* FindClip(const gta2k_animation::Dictionary& bank, c
     return nullptr;
 }
 
-gta2k_animation::Bytes ReadWeaponLayer() {
+gta2k_animation::Bytes ReadWeaponLayer(bool story) {
     using namespace gta2k_animation;
-    std::ifstream file(Gta2kUpstateFile("anim/alpha-weapon-poses.ifp"), std::ios::binary | std::ios::ate);
+    std::filesystem::path path;
+    if (story) {
+        // Story reserves the reward slots at startup, even when the missions
+        // are toggled on later. Its own bank contains no mine animations.
+        const auto* root = _wgetenv(L"GTA_COLLECTION_MOD_MENU");
+        if (!root || !*root || !BetaDarkelInstalled()) return {};
+        path = std::filesystem::path(root) / "models/betadk.ifp";
+    } else {
+        path = Gta2kUpstateFile("anim/alpha-weapon-poses.ifp");
+    }
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
     const auto size = file.tellg();
     if (size <= 0 || size > std::streamoff(MaxBytes)) return {};
     Bytes bytes(static_cast<std::size_t>(size));
@@ -70,7 +82,9 @@ gta2k_animation::Bytes ReadWeaponLayer() {
 bool usingWeaponLayer = false;
 }
 
-bool Gta2kHasWeaponPoseAnimations() { return usingWeaponLayer && CollectionFeatures::WeaponEffects(); }
+bool Gta2kHasWeaponPoseAnimations() {
+    return usingWeaponLayer && (CollectionFeatures::BetaStory() || CollectionFeatures::WeaponEffects());
+}
 
 gta2k_animation::Bytes Gta2kWeaponPoseAnimations(int file, gta2k_animation::Bytes base) {
     using namespace gta2k_animation;
@@ -96,14 +110,18 @@ gta2k_animation::Bytes Gta2kWeaponPoseAnimations(int file, gta2k_animation::Byte
     }
 
     const auto stock = Parse(base);
-    const auto layer = ReadWeaponLayer();
+    const bool story = CollectionFeatures::BetaStory();
+    const auto layer = ReadWeaponLayer(story);
     Dictionary donor;
     if (!layer.empty()) {
         try {
             donor = Parse(layer, true);
             usingWeaponLayer = donor.block == stock.block;
-            for (const auto& alias : weaponClips)
-                usingWeaponLayer = usingWeaponLayer && FindClip(donor, alias.target);
+            for (const auto& alias : weaponClips) {
+                if (story && !alias.storyReward) continue;
+                const auto* clip = FindClip(donor, alias.target);
+                usingWeaponLayer = usingWeaponLayer && clip && !clip->tracks.empty();
+            }
         } catch (const std::runtime_error&) {
             usingWeaponLayer = false;
         }
@@ -111,9 +129,10 @@ gta2k_animation::Bytes Gta2kWeaponPoseAnimations(int file, gta2k_animation::Byte
     auto count = static_cast<uint32_t>(stock.clips.size());
     for (const auto& alias : weaponClips) {
         if (FindClip(stock, alias.target)) continue;
-        const auto* clip = usingWeaponLayer ? FindClip(donor, alias.target) : FindClip(stock, alias.original);
+        const bool authored = usingWeaponLayer && (!story || alias.storyReward);
+        const auto* clip = authored ? FindClip(donor, alias.target) : FindClip(stock, alias.original);
         Require(clip != nullptr, "Missing equivalent animation in the pedestrian dictionary");
-        const auto& input = usingWeaponLayer ? layer : base;
+        const auto& input = authored ? layer : base;
         const Bytes motion(input.begin() + clip->motion.start, input.begin() + clip->motion.end);
         const auto length = std::strlen(alias.target) + 1;
         const auto nameAt = base.size();

@@ -1,6 +1,7 @@
 #include "BetaHeading.h"
 #include "BetaHud.h"
 #include "BetaResults.h"
+#include "BetaRewardIcons.h"
 
 namespace BetaHud {
 struct Batch {
@@ -75,6 +76,8 @@ static bool drawCash(const wchar* text, const CRGBA& colour, float shadowPixels)
 // accidentally reuse the same address for a different weapon.
 static RwTexture* weaponSource;
 static CSprite2d weaponSprite;
+static int weaponArt;
+static bool weaponFrame, weaponShade;
 
 static void releaseWeapon() {
     weaponSprite.Delete();
@@ -82,9 +85,15 @@ static void releaseWeapon() {
     weaponSource = nullptr;
 }
 
-static bool drawWeapon(RwTexture* texture, const CRect& rect, float drop) {
+static bool drawWeapon(int weapon, bool framed, bool shaded, const CRect& rect, float drop) {
+    const int art = weapon == WEAPONTYPE_MAGNUM || weapon == WEAPONTYPE_MINIGUN ? weapon : 0;
+    if (!art && !(framed && shaded)) return false;
+    const int base = art ? WEAPONTYPE_COLT45 : Re3AlphaWeaponIconBase(weapon);
+    auto* texture = CHud::Sprites[base].m_pTexture;
     if (!texture || !texture->raster) return false;
-    if (texture != weaponSource) {
+    if (texture != weaponSource || art != weaponArt || framed != weaponFrame || shaded != weaponShade) {
+        RewardArt projection;
+        if (art && !renderReward(projection, weapon)) return false;
         releaseWeapon();
         auto* img = texture->raster->toImage();
         if (!img) return false;
@@ -95,6 +104,8 @@ static bool drawWeapon(RwTexture* texture, const CRect& rect, float drop) {
                 const float t = float(y)/(img->height-1);
                 auto* pixel = img->pixels + y*img->stride;
                 for (int x = 0; x < img->width; ++x, pixel += 4) {
+                    if (art) rewardPixel(pixel, projection, x*64/img->width, y*64/img->height, framed);
+                    if (!framed || !shaded) continue;
                     const unsigned ink = weaponInk(pixel[0], t);
                     pixel[0] = ink >> 16;
                     pixel[1] = (ink >> 8) & 255;
@@ -117,8 +128,12 @@ static bool drawWeapon(RwTexture* texture, const CRect& rect, float drop) {
         RwTextureSetFilterMode(weaponSprite.m_pTexture,rwFILTERNEAREST);
         texture->addRef();
         weaponSource = texture;
+        weaponArt = art;
+        weaponFrame = framed;
+        weaponShade = shaded;
     }
-    weaponSprite.Draw(CRect(rect.left+drop, rect.top+drop, rect.right+drop, rect.bottom+drop), CRGBA(0,0,0,255));
+    if (framed && shaded)
+        weaponSprite.Draw(CRect(rect.left+drop, rect.top+drop, rect.right+drop, rect.bottom+drop), CRGBA(0,0,0,255));
     weaponSprite.Draw(rect, CRGBA(255,255,255,255));
     return true;
 }
