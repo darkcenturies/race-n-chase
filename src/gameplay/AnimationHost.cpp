@@ -79,6 +79,44 @@ gta2k_animation::Bytes ReadWeaponLayer(bool story) {
 
 #include "CollectionPoseClips.inc"
 
+// The first weapon bank converted a partial clip as if its missing lower
+// spine had already applied the bind-axis change. Match only that track so
+// newly converted motion and custom replacements pass through untouched.
+void RepairLegacyPythonReload(gta2k_animation::Bytes& bytes, const gta2k_animation::Dictionary& bank) {
+    using namespace gta2k_animation;
+    const auto* clip = FindClip(bank, "vc_python_reload");
+    if (!clip || clip->tracks.count("smid")) return;
+    const auto track = clip->tracks.find("storso");
+    if (track == clip->tracks.end() || track->second.format != "KR00" || track->second.frames != 27) return;
+    const auto& motion = clip->motion;
+    const auto info = ReadChunk(bytes, motion.body, motion.end, "INFO");
+    for (auto at = info.end; at < motion.end;) {
+        const auto part = ReadChunk(bytes, at, motion.end, "CPAN");
+        const auto bone = ReadChunk(bytes, part.body, part.end, "ANIM");
+        at = part.end;
+        if (Name(bytes, bone.body, 28) != "storso") continue;
+        const auto keys = ReadChunk(bytes, bone.end, part.end, "KR00");
+        std::uint32_t fingerprint = 2166136261u;
+        for (auto i = keys.body; i < keys.end; ++i)
+            fingerprint = (fingerprint ^ bytes[i]) * 16777619u;
+        if (fingerprint != 0xa7d719e4u) return;
+
+        // The IFP stores inverse rotations. Apply the spine bind change on
+        // the right in file space and leave the fifth float (time) intact.
+        constexpr float x = .695231285f, y = .718786102f, z = .00000191051f;
+        for (auto i = keys.body; i < keys.end; i += 5 * sizeof(float)) {
+            float q[4];
+            std::memcpy(q, bytes.data() + i, sizeof(q));
+            const float corrected[] = {
+                q[3]*x + q[1]*z - q[2]*y, q[3]*y + q[2]*x - q[0]*z,
+                q[3]*z + q[0]*y - q[1]*x, -q[0]*x - q[1]*y - q[2]*z
+            };
+            std::memcpy(bytes.data() + i, corrected, sizeof(corrected));
+        }
+        return;
+    }
+}
+
 bool usingWeaponLayer = false;
 }
 
@@ -111,11 +149,12 @@ gta2k_animation::Bytes Gta2kWeaponPoseAnimations(int file, gta2k_animation::Byte
 
     const auto stock = Parse(base);
     const bool story = CollectionFeatures::BetaStory();
-    const auto layer = ReadWeaponLayer(story);
+    auto layer = ReadWeaponLayer(story);
     Dictionary donor;
     if (!layer.empty()) {
         try {
             donor = Parse(layer, true);
+            RepairLegacyPythonReload(layer, donor);
             usingWeaponLayer = donor.block == stock.block;
             for (const auto& alias : weaponClips) {
                 if (story && !alias.storyReward) continue;
