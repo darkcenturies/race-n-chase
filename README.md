@@ -297,7 +297,7 @@ Attach the full ZIP and verified updater. Include `Manifest SHA-256:` followed b
 
 ### Open Beta team
 
-- **techvalkyrie** (project lead)
+- **tecvalkyrie** (valkyrie/darkcenturies)
 - **Norbi** (restoredguy)
 - **Alex Moreau** (AlexMoreau888)
 - **rebeldavid2010** (RomanianDavid)
