@@ -183,7 +183,7 @@ Keep those files when moving the game so deleted saves stay deleted.
 CREDITS AND NOTICES
 ===================
 Open Beta team
-  techvalkyrie (project lead)
+  tecvalkyrie (valkyrie/darkcenturies)
   Norbi (restoredguy)
   Alex Moreau (AlexMoreau888)
   rebeldavid2010 (RomanianDavid)

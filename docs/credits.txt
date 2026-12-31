@@ -20,7 +20,7 @@
                               Race'n'Chase   /   C R E D I T S
 /// ==================================================================================== ///
 
-  techvalkyrie                       | Project lead and creative direction. Engine
+  tecvalkyrie                        | Project lead and creative direction. Engine
                                        integration, E3 reconstruction, gameplay, campaign,
                                        interface, conversions, tools and packaging.
 
@@ -2887,7 +2887,6 @@ Torrington Police Headquarters
 --------------------------------------------------------------------------------------------
 Original city, textures and ground-level geometry by Rockstar Games / DMA Design.
 Early tower and canal reconstructed from the supplied image. Unseen details are inferred.
-For private use with the owner's local game.
 
 Oicho-Kabu Casino
 --------------------------------------------------------------------------------------------
