@@ -11,6 +11,7 @@ from xml.etree import ElementTree as ET
 
 TRACKS = ("head.wav", "lips.wav", "police.wav")
 BANK = "/files/audio/sfx."
+CORE_FILES = ("models/gta3.img", "models/gta3.dir", "data/main.scm")
 
 
 def digest(data):
@@ -257,11 +258,38 @@ class Recipes:
                 start += length
                 pos += length
 
+    def write_sources(self):
+        # A Windows file can be referenced under more than one spelling. Give
+        # every use one source row, including both particle.cfg recipes.
+        names = {path.casefold(): path for path in CORE_FILES}
+        copies = defaultdict(list)
+        for part in self.xml.findall("file/copy"):
+            path = part.attrib["source"]
+            key = names.setdefault(path.casefold(), path)
+            if key != path:
+                if self.source(key) != self.source(path):
+                    raise ValueError("Conflicting original files " + key + " and " + path)
+                part.set("source", key)
+            copies[key].append(part)
+        for path in sorted(names.values()):
+            data = self.source(path)
+            row = ET.SubElement(self.xml, "source", path=path, sha=digest(data))
+            if path in CORE_FILES:
+                continue
+            # Hash in reconstruction order, including repeated reads. Only
+            # the digest goes in the package, never extra original bytes.
+            used = hashlib.sha256()
+            view = memoryview(data)
+            for part in copies[path]:
+                start, size = int(part.get("start", "0")), int(part.attrib["size"])
+                if start < 0 or size <= 0 or start + size > len(data):
+                    raise ValueError("Invalid original span in " + path)
+                used.update(view[start:start + size])
+            row.set("copySha", used.hexdigest())
+
     def write(self, folder, save):
         if self.pool:
             save("engine/import.bin", self.pool)
             ET.SubElement(self.xml, "library", path="engine/import.bin", sha=digest(self.pool))
-        required = {"models/gta3.img", "models/gta3.dir", "data/main.scm"}
-        for k in sorted(required | {c.get("source") for c in self.xml.iter("copy")}):
-            ET.SubElement(self.xml, "source", path=k, sha=digest(self.source(k)))
+        self.write_sources()
         (folder / "recipes.gz").write_bytes(gzip.compress(ET.tostring(self.xml, encoding="utf-8"), mtime=0))

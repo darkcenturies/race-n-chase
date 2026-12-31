@@ -6,7 +6,9 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from xml.etree import ElementTree as ET
 
+from mods.open_beta.recipes import Recipes
 from tools.open_beta.build import build_profile_library
 
 
@@ -73,6 +75,65 @@ class Probe {
             ready.Set();
             return read.Finish();
         }
+    }
+
+    static void CheckCompatibleInputs() {
+        var saved = recipes;
+        recipes = XElement.Load("variants.xml");
+        string source = Path.Combine(original, "data/particle.cfg");
+        string output = Path.Combine(cache, "generated/particle.bin");
+        string receipt = Path.Combine(cache, "verified-original.txt");
+        var entry = recipes.Elements("source").Single(f => (string)f.Attribute("path") == "data/particle.cfg");
+        string canonical = (string)entry.Attribute("sha");
+        File.WriteAllText(source, "ABzzEF-translation");
+        Stage();
+        Check(File.ReadAllText(output) == "EFABAB", "wrong output from alternate original");
+        Check(!BetaAssets.ValidatedSource(original, "data/particle.cfg", canonical), "variant became a full-file match");
+        string before = File.ReadAllText(receipt);
+        File.Delete(output);
+        Stage();
+        Check(File.ReadAllText(output) == "EFABAB" && File.ReadAllText(receipt) == before, "warm variant rebuild");
+        using (BetaAssets.TrackMounts(cache, original, recipes)) {
+            Check(CreateHardLink(source+".link", source, IntPtr.Zero), "variant hardlink");
+            try { using (File.OpenWrite(source+".link")) throw new Exception("variant lost lock"); }
+            catch (IOException) {}
+            File.Delete(source+".link");
+        }
+        before = File.ReadAllText(receipt);
+        File.Delete(output);
+        File.WriteAllText(source, "ABzzXF");
+        try { Build(); throw new Exception("trusted source changed after validation"); }
+        catch (InvalidDataException) {}
+        Check(!File.Exists(output), "installed partial output");
+        foreach (var bad in new[] {"ABzzXF", "ABzzE", "XBzzEF"}) {
+            File.WriteAllText(source, bad);
+            try { Import(); throw new Exception("accepted missing or changed copy"); }
+            catch (InvalidDataException) {}
+            Check(File.ReadAllText(receipt) == before, "failed variant advanced receipt");
+        }
+        File.WriteAllText(source, "ABzzEF");
+        var digest = entry.Attribute("copySha").Value;
+        entry.Attribute("copySha").Remove();
+        try { Import(); throw new Exception("legacy recipe accepted another file"); }
+        catch (InvalidDataException) {}
+        entry.SetAttributeValue("copySha", digest);
+        foreach (var core in recipes.Elements("source").Where(node => node != entry).ToList()) {
+            var corrupt = new XElement(recipes);
+            string name = (string)core.Attribute("path");
+            var row = corrupt.Elements("source").Single(e => (string)e.Attribute("path") == name);
+            row.SetAttributeValue("copySha", (string)row.Attribute("sha"));
+            row.SetAttributeValue("sha", canonical);
+            corrupt.Add(new XElement("file", new XElement("copy", new XAttribute("source", name),
+                new XAttribute("size", new FileInfo(Path.Combine(original, name)).Length))));
+            try { BetaAssets.ValidateImport(original, corrupt, cache); throw new Exception("unverified core " + name); }
+            catch (InvalidDataException) {}
+        }
+        // A valid source check does not authorize an incorrect generated file.
+        recipes.Element("file").SetAttributeValue("sha", canonical);
+        try { Stage(); throw new Exception("accepted incorrect final digest"); }
+        catch (InvalidDataException) {}
+        Check(!File.Exists(output), "published unverified output");
+        recipes = saved;
     }
 
     static void CheckRecipeFailure() {
@@ -216,6 +277,7 @@ class Probe {
                 try { install(); throw new Exception("accepted invalid install path"); }
                 catch (InvalidDataException) {}
             }
+            CheckCompatibleInputs();
             recipes.Element("source").SetAttributeValue("path", "../escape");
             try { Import(); throw new Exception("accepted traversal"); }
             catch (InvalidDataException) {}
@@ -243,6 +305,21 @@ class AssetReceipts(unittest.TestCase):
                            f'<file path="generated/{output}" size="{size}" sha="{sha}">'
                            f'<copy source="data/{name}" size="{size}"/></file>')
             (root / "engine").mkdir()
+            (root / "original/models").mkdir()
+            for name in ("gta3.dir", "gta3.img"):
+                (root / "original/models" / name).write_bytes(b"fixture")
+            variant = Recipes.__new__(Recipes)
+            variant.base = root / "original"
+            variant.sources = {"data/particle.cfg": b"ABCDEF", "data/PARTICLE.CFG": b"ABCDEF"}
+            variant.xml = ET.Element("assets")
+            file = ET.SubElement(variant.xml, "file", path="generated/particle.bin",
+                                 size="6", sha=hashlib.sha256(b"EFABAB").hexdigest())
+            for offset, key in [(4, "particle.cfg"), (0, "PARTICLE.CFG"), (0, "particle.cfg")]:
+                ET.SubElement(file, "copy", source="data/" + key, start=str(offset), size="2")
+            variant.write_sources()
+            self.assertEqual(len(variant.xml.findall("source")), 4)
+            self.assertEqual(len(variant.xml.findall("source[@copySha]")), 1)
+            ET.ElementTree(variant.xml).write(root / "variants.xml")
             (root / "engine/recipes.gz").write_bytes(gzip.compress((recipe + "</assets>").encode("ascii")))
             payload = hashlib.sha256(b"test").hexdigest()
             expected = hashlib.sha256(b"\0\0test").hexdigest()

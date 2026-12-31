@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Restored aiming reticles and added distinct HUD icons for the Magnum and Minigun. Corrected the Magnum reload pose.
+- Open Beta accepts more classic PC installations when file differences leave the data it needs unchanged. Setup can also find GTA III from a common game subfolder or a parent folder containing one installation.
 - Setup now identifies missing, changed or unreadable GTA III files and explains when the two game folders overlap.
 - Race'n'Chase Updater distinguishes the Open Beta folder from the original GTA III folder and checks the destination before a fresh install.
 

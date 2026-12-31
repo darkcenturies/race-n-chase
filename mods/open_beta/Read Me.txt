@@ -15,8 +15,14 @@ FIRST TIME INSTALLING?
    contains both data and models. Keep it installed. Neither game
    folder can be inside the other.
 
+Setup can find the game from its data, models, anim, TEXT or audio folder.
+If you select a folder containing several installations, choose the one
+you want to use. The version of gta3.exe does not affect this check.
+
 If setup reports a missing or changed file, check the selected folder
 and try a clean classic PC installation. Keep your modded copy separate.
+The mission script (data\main.scm) and the main archive and index
+(models\gta3.img and models\gta3.dir) must match the supported originals.
 
 ALREADY INSTALLED?
 ------------------

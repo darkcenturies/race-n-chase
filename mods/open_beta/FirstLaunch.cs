@@ -309,6 +309,61 @@ namespace GtaCollection
             }
         }
 
+        // Only a manual choice can be expanded. Markers locate a candidate,
+        // never establish compatibility or replace ValidateImport.
+        static bool GameCandidate(DirectoryInfo folder)
+        {
+            try
+            {
+                if ((File.GetAttributes(folder.FullName) & FileAttributes.ReparsePoint) != 0) return false;
+                foreach (string marker in new[] { "models/gta3.img", "models/gta3.dir", "data/main.scm", "anim/ped.ifp" })
+                    if (!File.Exists(BetaAssets.CheckedPath(folder.FullName, marker))) return false;
+                return true;
+            }
+            catch (InvalidDataException) { return false; }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
+        static bool Searchable(DirectoryInfo folder)
+        {
+            if (folder.Parent == null || folder.FullName.StartsWith(@"\\", StringComparison.Ordinal))
+                return false;
+            foreach (var location in new[] { Environment.SpecialFolder.Windows, Environment.SpecialFolder.System,
+                Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86,
+                Environment.SpecialFolder.UserProfile, Environment.SpecialFolder.DesktopDirectory,
+                Environment.SpecialFolder.MyDocuments, Environment.SpecialFolder.LocalApplicationData,
+                Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.CommonApplicationData })
+                if (String.Equals(folder.FullName.TrimEnd('\\'), Environment.GetFolderPath(location), StringComparison.OrdinalIgnoreCase))
+                    return false;
+            return new DriveInfo(folder.Root.FullName).DriveType != DriveType.Network;
+        }
+
+        static string ResolvePickedFolder(string path)
+        {
+            var folder = new DirectoryInfo(path);
+            if (folder.Parent == null) return path;
+            // A junction above an ordinary-looking selection can also redirect the search.
+            for (var ancestor = folder.Parent; ancestor.Parent != null; ancestor = ancestor.Parent)
+                if ((ancestor.Attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException("This path contains a folder link. Choose the actual GTA III folder.");
+            // Respect a directly selected installation, even if it is incomplete.
+            if (Directory.Exists(Path.Combine(path, "data")) || Directory.Exists(Path.Combine(path, "models")) ||
+                Directory.Exists(Path.Combine(path, "anim"))) return path;
+            if (new[] { "data", "models", "anim", "TEXT", "audio" }.Contains(folder.Name, StringComparer.OrdinalIgnoreCase))
+                return Searchable(folder.Parent) && GameCandidate(folder.Parent) ? folder.Parent.FullName : path;
+            if (!Searchable(folder)) return path;
+            string found = null;
+            foreach (var child in folder.EnumerateDirectories())
+            {
+                if (!GameCandidate(child)) continue;
+                if (found != null)
+                    throw new InvalidDataException("More than one GTA III installation found. Select the one you want to use.");
+                found = child.FullName;
+            }
+            return found ?? path;
+        }
+
         internal static string Original(string cache, string supplied, Func<string, string> pick, XElement recipes = null)
         {
             string saved = BetaAssets.CheckedPath(cache, "profiles/GTA III.path");
@@ -318,7 +373,8 @@ namespace GtaCollection
             string reason = "";
             for (;;)
             {
-                if (String.IsNullOrWhiteSpace(original))
+                bool picked = String.IsNullOrWhiteSpace(original);
+                if (picked)
                 {
                     original = pick(reason);
                     if (original == null) return null;
@@ -332,6 +388,7 @@ namespace GtaCollection
                         throw new InvalidDataException("This folder is a link. Choose the actual GTA III folder.");
                     if ((attributes & FileAttributes.Directory) == 0)
                         throw new InvalidDataException("Choose the GTA III folder containing data and models.");
+                    if (picked) original = ResolvePickedFolder(original);
                     string data = original.TrimEnd('\\') + "\\";
                     string package = Root.TrimEnd('\\') + "\\";
                     if (data.StartsWith(package, StringComparison.OrdinalIgnoreCase) ||

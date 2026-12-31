@@ -68,10 +68,18 @@ class SetupTests(unittest.TestCase):
                 (source / name).write_bytes(b"excluded fixture")
             root = Path(temp) / "package"
             root.mkdir()
+            library = root.parent / "library"
+            for name in ("data/main.scm", "models/gta3.img", "models/gta3.dir", "anim/ped.ifp",
+                         "TEXT/american.gxt", "audio/sfx.raw"):
+                fixture = library / "Clean re3" / name
+                fixture.parent.mkdir(parents=True, exist_ok=True)
+                fixture.write_bytes(b"fixture")
             shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
             subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command",
                             "$ErrorActionPreference='Stop'; New-Item -ItemType Junction -Path linked "
-                            "-Target (Resolve-Path ../retail).Path | Out-Null"], cwd=root, check=True)
+                            "-Target (Resolve-Path ../retail).Path | Out-Null; "
+                            "New-Item -ItemType Junction -Path ../library/alias "
+                            "-Target (Resolve-Path '../library/Clean re3').Path | Out-Null"], cwd=root, check=True)
             recipe = '<assets><source path="data/main.scm" sha="' + digest(source / "data/main.scm") + '"/></assets>'
             (root / "engine").mkdir(parents=True)
             (root / "engine/recipes.gz").write_bytes(gzip.compress(recipe.encode()))
@@ -82,6 +90,48 @@ using System.IO;
 using System.Xml.Linq;
 using GtaCollection;
 class StageTest {
+    static void CheckPickedFolders() {
+        string library = Path.GetFullPath(@"..\library");
+        string game = Path.Combine(library, "Clean re3");
+        foreach (var selection in new[] { library, game, game + @"\data", game + @"\models\", game + @"\anim",
+                                          game + @"\TEXT", game + @"\audio" }) {
+            RaceControl.Write(".", "Game", "DataPath", "");
+            string path = FirstLaunch.Original("cache", null, reason => {
+                if (reason.Length != 0) throw new Exception(reason);
+                return selection;
+            });
+            if (path != game || RaceControl.Read(".", "Game", "DataPath") != game ||
+                    File.ReadAllText("cache/profiles/GTA III.path").Trim() != game)
+                throw new Exception("Wrong root for " + selection);
+        }
+        // A saved or supplied path must never switch installations on its own.
+        RaceControl.Write(".", "Game", "DataPath", library);
+        CheckPrompt(null, "Missing data/main.scm");
+        try {
+            FirstLaunch.Original("cache", library, reason => { throw new Exception("Unexpected picker"); });
+            throw new Exception("Unexpected automatic search");
+        } catch (InvalidDataException) {}
+        RaceControl.Write(".", "Game", "DataPath", "");
+        CheckPrompt(@"..\library\alias\data", "folder link");
+        Directory.CreateDirectory(game + @"\other");
+        CheckPrompt(game + @"\other", "Missing data/main.scm");
+        string nested = Path.Combine(library, "wrapper", "second");
+        foreach (string marker in new[] { "models/gta3.img", "models/gta3.dir", "data/main.scm", "anim/ped.ifp" }) {
+            string copy = Path.Combine(nested, marker);
+            Directory.CreateDirectory(Path.GetDirectoryName(copy));
+            File.Copy(Path.Combine(game, marker), copy);
+        }
+        if (FirstLaunch.Original("cache", null, reason => reason.Length == 0 ? library : null) != game)
+            throw new Exception("Found a nested game");
+        RaceControl.Write(".", "Game", "DataPath", "");
+        Directory.Move(nested, Path.Combine(library, "second"));
+        CheckPrompt(library, "More than one");
+        File.WriteAllText(game + @"\data\main.scm", "different");
+        CheckPrompt(game + @"\models", "data/main.scm differs");
+        if (!String.IsNullOrEmpty(RaceControl.Read(".", "Game", "DataPath")))
+            throw new Exception("Remembered an unsuccessful selection");
+    }
+
     static void CheckPrompt(string selected, string expected) {
         string warning = null;
         var result = FirstLaunch.Original("cache", null, reason => {
@@ -129,6 +179,7 @@ class StageTest {
         File.WriteAllText(@"..\retail\data\main.scm", "different");
         CheckPrompt(null, "data/main.scm differs");
         if (File.ReadAllText("race-n-chase.ini") != control) return 10;
+        CheckPickedFolders();
         Directory.CreateDirectory("modloader/Custom");
         File.WriteAllText("modloader/Custom/data.txt", "user mod");
         Directory.CreateDirectory("cache/modloader/Old");

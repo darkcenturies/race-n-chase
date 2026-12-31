@@ -14,6 +14,8 @@ Race'n'Chase is a modding framework for the classic PC version of *Grand Theft A
 
 If setup reports missing or incompatible data, check that you selected the folder directly above `data` and `models`. Modified or missing files can also cause this message. Try a clean classic PC copy in a separate folder so you can keep your mods.
 
+**Version compatibility.** Open Beta uses the original game data and does not check the version of `gta3.exe`. The 1.1 download checks 18 original files in full. The [unreleased changes](CHANGELOG.md#unreleased) allow differences outside the portions used to rebuild assets in 15 of those files. The engine still needs matching copies of `data\main.scm`, `models\gta3.dir` and `models\gta3.img`.
+
 ## Already installed?
 
 [**Download Race'n'Chase Updater**](https://github.com/darkcenturies/race-n-chase/releases/latest/download/Race-n-Chase-Updater.exe)

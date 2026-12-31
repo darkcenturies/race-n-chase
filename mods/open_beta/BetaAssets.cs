@@ -158,6 +158,67 @@ namespace GtaCollection
             return new FileStream(path, FileMode.Open, FileAccess.Read, share, 64 * 1024, FileOptions.SequentialScan);
         }
 
+#if STANDALONE
+        // Only recipe inputs can use a copy digest. The engine independently
+        // checks the script, archive and index and can read them outside setup.
+        static string CopyDigest(XElement entry)
+        {
+            if (entry.Name != "source" || entry.Attribute("copySha") == null) return null;
+            string path = (string)entry.Attribute("path");
+            if (String.Equals(path, "data/main.scm", StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(path, "models/gta3.img", StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(path, "models/gta3.dir", StringComparison.OrdinalIgnoreCase)) return null;
+            return (string)entry.Attribute("copySha");
+        }
+
+        static string ReceiptDigest(XElement entry)
+        {
+            // A successful recipe check must never stand in for proof that
+            // the entire original equals a pinned file.
+            string used = CopyDigest(entry);
+            return used == null ? (string)entry.Attribute("sha") :
+                "copy:" + (string)entry.Attribute("path") + ":" + used;
+        }
+
+        static IEnumerable<XElement> Copies(XElement entry)
+        {
+            string name = (string)entry.Attribute("path");
+            return entry.Parent.Elements("file").Elements("copy")
+                .Where(part => (string)part.Attribute("source") == name);
+        }
+
+        // The extra pass only runs on a whole-file mismatch. Verify every
+        // requested byte in recipe order, including repeated or overlapping
+        // spans, before allowing a different classic PC file into the cache.
+        static bool MatchesCopies(Stream stream, XElement entry)
+        {
+            string expected = CopyDigest(entry);
+            if (expected == null || entry.Parent == null) return false;
+            using (var hash = new SHA256Cng())
+            {
+                var buffer = new byte[64 * 1024];
+                bool any = false;
+                foreach (var part in Copies(entry))
+                {
+                    int start = (int?)part.Attribute("start") ?? 0;
+                    int size = (int)part.Attribute("size");
+                    if (start < 0 || size <= 0 || start > stream.Length - size) return false;
+                    if (stream.Position != start) stream.Position = start;
+                    while (size > 0)
+                    {
+                        int count = stream.Read(buffer, 0, Math.Min(size, buffer.Length));
+                        if (count == 0) return false;
+                        hash.TransformBlock(buffer, 0, count, null, 0);
+                        size -= count;
+                    }
+                    any = true;
+                }
+                hash.TransformFinalBlock(buffer, 0, 0);
+                return any && BitConverter.ToString(hash.Hash).Replace("-", "").ToLowerInvariant() == expected;
+            }
+        }
+#endif
+
         static void Verify(Stream stream, XElement entry)
         {
 #if STANDALONE
@@ -167,9 +228,12 @@ namespace GtaCollection
 #endif
             {
                 string hash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
-                if (hash != (string)entry.Attribute("sha"))
-                    throw new InvalidDataException("Unexpected file " + entry.Attribute("path").Value +
-                        ". Use the matching clean classic PC data and a fresh extraction of this Beta.");
+                if (hash == (string)entry.Attribute("sha")) return;
+#if STANDALONE
+                if (MatchesCopies(stream, entry)) return;
+#endif
+                throw new InvalidDataException("Unexpected file " + entry.Attribute("path").Value +
+                    ". Use the matching clean classic PC data and a fresh extraction of this Beta.");
             }
         }
 
@@ -212,14 +276,15 @@ namespace GtaCollection
             var size = (long?)entry.Attribute("size");
             if (size.HasValue && size.Value != stream.Length)
                 throw new InvalidDataException("Unexpected file size " + (string)entry.Attribute("path"));
+            string stamp = Stamp(stream, ReceiptDigest(entry));
 #else
             if (stream.Length != (long)entry.Attribute("size") || stream.Length < 1024 * 1024)
             {
                 Verify(stream, entry);
                 return;
             }
-#endif
             string stamp = Stamp(stream, (string)entry.Attribute("sha"));
+#endif
             if (stamp == null || !previous.Contains(stamp)) Verify(stream, entry);
             if (stamp != null) current.Add(stamp);
         }
@@ -296,7 +361,7 @@ namespace GtaCollection
                 var group = new List<Held>();
                 foreach (var entry in recipes.Elements(element))
                 {
-                    string relative = (string)entry.Attribute("path"), digest = (string)entry.Attribute("sha");
+                    string relative = (string)entry.Attribute("path"), digest = ReceiptDigest(entry);
                     var stream = File.Open(files.Resolve(relative).FullName, FileMode.Open, FileAccess.Read,
                                            FileShare.Read | FileShare.Delete);
                     var item = new Held { Stream = stream, Digest = digest, Relative = relative };
@@ -377,9 +442,12 @@ namespace GtaCollection
                 using (var input = OpenForVerification(path))
                 using (var reader = new BinaryReader(input))
                 {
-                    if (!validatedSources.Contains(Stamp(input, (string)entry.Attribute("sha")))) Verify(input, entry);
+                    if (!validatedSources.Contains(Stamp(input, ReceiptDigest(entry)))) Verify(input, entry);
                     input.Position = 0;
-                    int count = checked((int)input.Length);
+                    // A compatible edition may append unrelated data. Only
+                    // buffer through the last byte this recipe will consume.
+                    int count = CopyDigest(entry) == null ? checked((int)input.Length) :
+                        Copies(entry).Max(part => checked(((int?)part.Attribute("start") ?? 0) + (int)part.Attribute("size")));
                     var data = reader.ReadBytes(count);
                     if (data.Length != count) throw new EndOfStreamException(path);
                     return data;
