@@ -9,7 +9,7 @@ FIRST TIME INSTALLING?
 ----------------------
 1. Extract Race-n-Chase-Open-Beta-Win64.zip to a new writable folder
    outside your classic PC installation of GTA III.
-2. Open GTA III Beta for Open Beta, Demo for the E3 mission or re3.exe
+2. Open GTA III Beta for Open Beta, Demo for the E3 mission or rnc.exe
    for Retail.
 3. If prompted, select a complete classic PC GTA III or clean re3 data
    folder containing models, data and anim. Keep it installed. Neither
@@ -25,18 +25,20 @@ selected folder and try a clean copy. Keep your modded copy separate.
 
 ALREADY INSTALLED?
 ------------------
-Close the game and run Race'n'Chase Updater 1.1. Select the Open Beta
-folder containing re3.exe if asked. Check that the update says Open Beta 1.1
-before clicking Update. Your saves, settings and custom mods stay
-in place.
+Close the game and run Race'n'Chase Updater 1.1-R2 or later. Select the
+Open Beta folder containing re3.exe or rnc.exe if asked. The updater
+replaces re3.exe with rnc.exe and updates the supplied shortcuts.
+Point any shortcuts you made yourself at rnc.exe and keep their arguments.
+Your saves, settings and custom mods stay in place.
 
 FIRST LAUNCH
 ------------
 Allow several minutes and at least 4 GB of free space for the first launch.
-The game prepares modified files and decodes the radio tracks. Requires
+The loading bar starts when the game checks your GTA III files. The game
+then prepares modified files and decodes the radio tracks. Requires
 .NET Framework 4.
 
-RETAIL  |  re3.exe
+RETAIL  |  rnc.exe
 ------------------
 Play GTA III with all mods off on a fresh install. To build your own setup,
 open Options > Extras > Mod Loader > Modifications.
@@ -89,7 +91,7 @@ The updater keeps your custom folders separate from bundled content.
 
 Mod presets
 -----------
-A preset lets you switch between lists of mods. Double-click re3.exe for
+A preset lets you switch between lists of mods. Double-click rnc.exe for
 your usual list ([Mods]). GTA III Beta and Demo share a separate mod list.
 
 Options > Extras > Mod Loader > Skip Startup Videos is on by default for
@@ -102,7 +104,7 @@ several seconds to reload. Start a new game to change the mission program.
 Mod Loader is included. See the original guide for mod folder examples.
 https://github.com/thelink2012/modloader/blob/master/doc/readme/Readme.md#installing-modifications
 
-1. Close the game. Open race-n-chase.ini beside re3.exe in Notepad.
+1. Close the game. Open race-n-chase.ini beside rnc.exe in Notepad.
    Add this line at the end and save the file.
 
    [Preset.City Lights]
@@ -110,7 +112,7 @@ https://github.com/thelink2012/modloader/blob/master/doc/readme/Readme.md#instal
 2. In File Explorer, open the game folder. Type cmd in the address bar,
    press Enter and run this command.
 
-   re3.exe --preset "City Lights"
+   rnc.exe --preset "City Lights"
 
 3. Pick mods under Options > Extras > Mod Loader > Modifications.
    An empty preset starts with everything off. Quit normally to save it.
@@ -126,8 +128,8 @@ with the mods you used to create them. Open Beta and Demo have separate saves.
 CLEO Redux 1.6.0 for re3 x64
 ----------------------------
 CLEO Redux uses re3.pdb to locate functions in this build of the engine.
-Keep cleo_redux64.asi, bass64.dll, re3.pdb and cleo beside re3.exe.
-Put trusted .js or .ts scripts in cleo. Launch using re3.exe or the supplied
+Keep cleo_redux64.asi, bass64.dll, re3.pdb and cleo beside rnc.exe.
+Put trusted .js or .ts scripts in cleo. Launch using rnc.exe or the supplied
 shortcuts. CLEO 5 for San Andreas and compiled .cs scripts are incompatible
 with this 64-bit re3 player.
 https://github.com/cleolibrary/CLEO-Redux/releases/tag/1.6.0
@@ -165,16 +167,16 @@ and compare the result with the published SHA-256. Stop if it differs.
    files and the engine folder. Check compatibility before reinstalling
    scripts and plugins.
 
-Launch re3.exe in the new folder and check your profiles. If missions or
+Launch rnc.exe in the new folder and check your profiles. If missions or
 maps changed, use an empty slot. To roll back, quit and launch the old copy.
 New saves stay in the new folder.
 
 Save folders
 ------------
-Each profile's save folder is under userfiles beside re3.exe.
+Each profile's save folder is under userfiles beside rnc.exe.
 The first time you play an older profile, missing saves are copied from
 %LOCALAPPDATA%\Race-n-Chase\Open Beta\profiles or the older Open Beta\profiles
-folder beside re3.exe. The original files stay there. If slots conflict,
+folder beside rnc.exe. The original files stay there. If slots conflict,
 your current saves win. Check .import-*.txt in the save folder for details.
 Keep those files when moving the game so deleted saves stay deleted.
 

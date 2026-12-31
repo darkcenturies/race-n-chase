@@ -76,7 +76,7 @@ class PackageTests(unittest.TestCase):
     def test_player_guides_cover_shared_slots_and_presets(self):
         for path in ("README.md", "mods/open_beta/Read Me.txt"):
             guide = (ROOT / path).read_text(encoding="utf-8")
-            for term in ("[Mods]", "[Preset.City Lights]", 're3.exe --preset "City Lights"',
+            for term in ("[Mods]", "[Preset.City Lights]", 'rnc.exe --preset "City Lights"',
                          "race-n-chase.ini", "empty slot",
                          "https://github.com/thelink2012/modloader/blob/master/doc/readme/Readme.md#installing-modifications"):
                 self.assertIn(term, guide, path)
@@ -118,7 +118,10 @@ class PackageTests(unittest.TestCase):
             self.assertIn(text, guide)
 
     def test_windows_icon(self):
-        data = (ROOT / "src/platform/race-n-chase.ico").read_bytes()
+        for name in ("race-n-chase.ico", "rnc.ico"):
+            self.check_windows_icon((ROOT / "src/platform" / name).read_bytes())
+
+    def check_windows_icon(self, data):
         sizes = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
         self.assertEqual(struct.unpack_from("<HHH", data), (0, 1, len(sizes)))
         for i, size in enumerate(sizes):

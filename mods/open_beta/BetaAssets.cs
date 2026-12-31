@@ -650,7 +650,8 @@ namespace GtaCollection
 #endif
 
         // Reject a mismatched PC import before it can become the persistent base.
-        internal static void ValidateImport(string original, XElement recipes = null, string cache = null, XElement layout = null)
+        internal static void ValidateImport(string original, XElement recipes = null, string cache = null,
+                                            XElement layout = null, Action sourceChecked = null)
         {
             var xml = recipes ?? LoadRecipes();
 #if STANDALONE
@@ -677,7 +678,10 @@ namespace GtaCollection
                 }
                 var changed = new HashSet<string>();
                 foreach (var source in xml.Elements("source"))
+                {
                     CheckOriginal(original, source, previous, current, changed);
+                    if (sourceChecked != null) sourceChecked();
+                }
                 CheckOutputs(original, xml, layout, changed);
                 SaveReceipt(receipt, previous, current);
                 if (OutputValidation(xml)) checkedRecipes = xml;

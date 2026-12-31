@@ -94,7 +94,7 @@ def layout():
 
 def destination(name, routes):
     if name == HOST:
-        return "re3.exe"
+        return "rnc.exe"
     if name.startswith("runtime/"):
         relative = name.removeprefix("runtime/").removeprefix("re3/")
         if relative.startswith("modloader/.data/"):
@@ -359,7 +359,7 @@ def compile_support(root, work, header, notices):
 def write_links(root):
     with TemporaryDirectory(dir=root.anchor, prefix=".rnc-") as directory:
         folder = Path(directory)
-        write_profile_shortcuts(folder, LAUNCH, portable_target="re3.exe")
+        write_profile_shortcuts(folder, LAUNCH, portable_target="rnc.exe", icon=r".\rnc.exe", icon_index=1)
         for name in LAUNCH:
             shutil.move(folder / name, root / name)
 
@@ -367,11 +367,11 @@ def write_links(root):
 def verify_tree(root, player):
     check_player_hold(player)
     require({p.name for p in root.iterdir()} == set(LAUNCH) | {
-                "Read Me.txt", "credits.txt", "re3.exe", "engine", "modloader", "modloader.asi",
+                "Read Me.txt", "credits.txt", "rnc.exe", "engine", "modloader", "modloader.asi",
                 "OpenAL32.dll", "libmpg123-0.dll", "race-n-chase.ini",
                 "cleo_redux64.asi", "cleo", "bass64.dll", "re3.pdb"},
             "Unexpected standalone root")
-    require(list(root.rglob("*.exe")) == [root / "re3.exe"], "Unexpected additional executable")
+    require(list(root.rglob("*.exe")) == [root / "rnc.exe"], "Unexpected additional executable")
     visible = {p.name for p in (root / "modloader").iterdir() if p.is_dir()}
     require(visible == MOD_FOLDERS, "Mod folders differ from switches")
     names = {f.relative_to(root).as_posix() for f in root.rglob("*") if f.is_file()}
@@ -394,13 +394,13 @@ def verify_tree(root, player):
     require(len(wall) == 1 and wall[0].get("sha") == road_seams.WALL_SHA and
             wall[0].get("install") == destination(road_seams.WALL, layout()),
             "Missing or mismatched Harwood seawall")
-    require(digest(root / "re3.exe") == player, "Game changed")
+    require(digest(root / "rnc.exe") == player, "Game changed")
     require(not any(p.name.lower() in OMIT for p in root.rglob("*.dll")), "Unused runtime dependency")
     for name, args in LAUNCH.items():
         raw = (root / name).read_bytes()
-        require(int.from_bytes(raw[20:24], "little") == 0xA9, name)
+        require(int.from_bytes(raw[20:24], "little") == 0xE9 and int.from_bytes(raw[56:60], "little") == 1, name)
         offset = 78 + int.from_bytes(raw[76:78], "little")
-        for value in (r".\re3.exe", args):
+        for value in (r".\rnc.exe", args, r".\rnc.exe"):
             field = len(value).to_bytes(2, "little") + value.encode("utf-16le")
             require(raw.startswith(field, offset), name)
             offset += len(field)
@@ -417,10 +417,10 @@ def check_payload(names, manifest, recipes):
     expected.update(row.attrib["path"] for row in recipes.iter() if row.tag in ("sample", "flac"))
     # Read directly by the launcher, Mod Loader and CLEO rather than mounted.
     expected.update(LAUNCH)
-    expected.update({"Read Me.txt", "credits.txt", "re3.exe", "race-n-chase.ini",
+    expected.update({"Read Me.txt", "credits.txt", "rnc.exe", "race-n-chase.ini",
                      "engine/Beta-defaults.ini", "engine/Flac.dll", "engine/import.bin",
                      "engine/layout.gz", "engine/recipes.gz",
-                     "re3.pdb", "bass64.dll", "cleo_redux64.asi", "cleo/LICENSE.txt"})
+                     "re3.pdb", "bass64.dll", "cleo_redux64.asi", "cleo/LICENSE.txt", "cleo/.config/manifest.json"})
     expected.update("cleo/cleo_plugins/" + name for name in redux.PLUGINS)
     expected.update("cleo/.config/" + name + ".json" for name in redux.DEFINITIONS)
     difference = expected ^ (set(names) - {"engine/manifest.json"})
@@ -456,7 +456,7 @@ def scan_staging(root, player):
         return {f.relative_to(root).as_posix(): digest(f) for f in root.rglob("*") if f.is_file()}
 
     files = snapshot()
-    require(files.get("re3.exe") == player, "Staged engine changed")
+    require(files.get("rnc.exe") == player, "Staged engine changed")
     for name, value in files.items():
         if name.lower().endswith((".exe", ".dll", ".asi", ".cleo", ".val")):
             check_player_hold(value)
@@ -510,7 +510,7 @@ def build(pair, base, header, root, output, source_work=None, collection=None,
         layout_file.write_bytes(gzip.compress(ET.tostring(manifest, encoding="utf-8"), mtime=0))
         compile_support(root, work, header, archive.read("credits.txt"))
     verify_tree(root, player)
-    verify_re3_release(root / "re3.exe", player)
+    verify_re3_release(root / "rnc.exe", player)
     verify_re3_release(root / DATA / "Flac.dll", digest(root / DATA / "Flac.dll"))
     # The download carries its own per-file inventory. Its digest is published
     # with the release notes, so update checks need no extra download.

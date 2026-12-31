@@ -8,8 +8,8 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Race’n’Chase Updater")]
-[assembly: AssemblyInformationalVersion("1.1")]
-[assembly: AssemblyVersion("1.1.0.1")]
+[assembly: AssemblyInformationalVersion("1.1-R2")]
+[assembly: AssemblyVersion("1.1.0.2")]
 [assembly: AssemblyProduct("Race’n’Chase")]
 
 namespace RaceNChase.Updater
@@ -193,7 +193,7 @@ namespace RaceNChase.Updater
             chosen = emptySelection ?? prefs.Folder;
             candidates.Checked = includeCandidates;
             folderHint.Text = prefs.CanInstallFresh ? "Choose Open Beta or an empty folder to install." :
-                "Choose the Open Beta folder containing re3.exe.";
+                "Choose the Open Beta folder containing rnc.exe or re3.exe.";
             folder.Text = String.IsNullOrEmpty(chosen) ? "Choose your Open Beta folder" : chosen;
             View(settings, ActionKind.Save, "Done");
         }
@@ -201,8 +201,8 @@ namespace RaceNChase.Updater
         static string FolderGuide(bool fresh)
         {
             return fresh
-                ? "Install in an empty folder outside GTA III or update your Open Beta folder containing re3.exe."
-                : "Select your existing Open Beta folder containing re3.exe. Updates stay in this folder.";
+                ? "Install in an empty folder outside GTA III or update your Open Beta folder containing rnc.exe or re3.exe."
+                : "Select your existing Open Beta folder containing rnc.exe or re3.exe. Updates stay in this folder.";
         }
 
         bool PickFolder()

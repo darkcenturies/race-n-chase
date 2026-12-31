@@ -58,10 +58,10 @@ class StandaloneTests(unittest.TestCase):
         ET.SubElement(layout, "native", path="modloader/Trainer/trainer-re3.dll")
         recipes = ET.fromstring('<assets><file><sample path="modloader/Sound Effects/one.wav"/></file></assets>')
         files = set(LAUNCH) | {
-            "Read Me.txt", "credits.txt", "re3.exe", "race-n-chase.ini", "re3.pdb",
+            "Read Me.txt", "credits.txt", "rnc.exe", "race-n-chase.ini", "re3.pdb",
             "engine/Beta-defaults.ini", "engine/Flac.dll", "engine/import.bin", "engine/layout.gz",
             "engine/recipes.gz", "bass64.dll",
-            "cleo_redux64.asi", "cleo/LICENSE.txt", "modloader/Trainer/keys.ini",
+            "cleo_redux64.asi", "cleo/LICENSE.txt", "cleo/.config/manifest.json", "modloader/Trainer/keys.ini",
             "modloader/Trainer/trainer-re3.dll", "modloader/Sound Effects/one.wav"}
         files.update("cleo/cleo_plugins/" + name for name in redux.PLUGINS)
         files.update("cleo/.config/" + name + ".json" for name in redux.DEFINITIONS)
@@ -93,6 +93,7 @@ class StandaloneTests(unittest.TestCase):
                 commands[0]["versions"] = ["1.0"]
                 self.assertEqual(json.loads(result["cleo/.config/gta3.json"]), original)
                 self.assertEqual(result["cleo/.config/unknown_x64.json"], b"{}")
+                self.assertEqual(json.loads(result["cleo/.config/manifest.json"]), {"host": "re3"})
                 game.write_bytes(b"changed")
                 with self.assertRaisesRegex(ValueError, "Unverified command definitions"):
                     redux.definitions(cache)
@@ -441,7 +442,7 @@ class StandaloneTests(unittest.TestCase):
             "modloader/Oicho-Kabu Casino/casino.dff": "modloader/City & Roads/Oicho-Kabu Casino/casino.dff",
             "modloader/shared/Classic Wheels/Dark Wheels/variants/GTA III Beta/texture-overlays/models/misc.txd":
                 "modloader/Beta Vehicles/Dark Wheels/variants/Beta/texture-overlays/models/misc.txd",
-            HOST: "re3.exe",
+            HOST: "rnc.exe",
             "runtime/re3/modloader.asi": "modloader.asi",
             "runtime/re3/OpenAL32.dll": "OpenAL32.dll",
             "runtime/re3/models/menu.txd": DATA + "resources/models/menu.txd",

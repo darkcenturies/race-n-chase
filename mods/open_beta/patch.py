@@ -18,7 +18,8 @@ INVENTORY = "engine/manifest.json"
 # Include mutable settings only when the target ships them. Historical targets
 # used a separate vehicle INI. A newer target must never recreate that folder.
 TEMPLATES = {"race-n-chase.ini", "modloader/Vehicle Dynamics/VehicleDynamics.ini"}
-REQUIRED = {"re3.exe", "race-n-chase.ini", "engine/layout.gz", "engine/recipes.gz",
+PLAYERS = {"re3.exe", "rnc.exe"}
+REQUIRED = {"race-n-chase.ini", "engine/layout.gz", "engine/recipes.gz",
             "modloader.asi", "OpenAL32.dll", "libmpg123-0.dll", "engine/Flac.dll",
             "engine/Beta-defaults.ini", "GTA III Beta.lnk"}
 DEVICE = re.compile(r"(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³]) *(?:\.|$)", re.I)
@@ -58,6 +59,7 @@ def _validate(archive):
     raw = archive.read(INVENTORY)
     files = json.loads(raw.decode("utf-8"), object_pairs_hook=_inventory)
     require(isinstance(files, dict) and REQUIRED <= files.keys() and INVENTORY not in files
+            and len(PLAYERS.intersection(files)) == 1
             and files.keys() | {INVENTORY} == set(archive.namelist()),
             "Expected a complete player ZIP matching its inventory")
     for name, value in files.items():
@@ -149,7 +151,7 @@ def build(previous, target, output, from_version, to_version, notes=None):
 
 def _manual_paths(files):
     """Only stock package paths may be copied or listed for manual removal."""
-    roots = REQUIRED | {"Demo.lnk", "GTA III Beta Demo.lnk", "Race'n'Chase.lnk", "Read Me.txt",
+    roots = REQUIRED | PLAYERS | {"Demo.lnk", "GTA III Beta Demo.lnk", "Race'n'Chase.lnk", "Read Me.txt",
                         "credits.txt", "re3.pdb", "cleo_redux64.asi", "bass64.dll"}
     paths = {INVENTORY: INVENTORY}
     folders = {"engine"}
@@ -172,7 +174,7 @@ def _instructions(sources, version, move_aside):
     return f"""Race'n'Chase Open Beta {version} manual update
 
 1. Close the game. Extract the update to a separate folder.
-2. Find your installed version in Read Me.txt next to re3.exe. If unsure,
+2. Find your installed version in Read Me.txt in the game folder. If unsure,
    open PowerShell in your game folder and run Get-FileHash engine/manifest.json
    Compare the SHA-256 value with the list below. If none matches, use the
    full ZIP in a new folder. Back up any bundled files you edited yourself.
@@ -180,10 +182,10 @@ def _instructions(sources, version, move_aside):
    and shortcuts outside your game folder so retired mods stay inactive.
    Keep any custom files. Skip missing files.
 4. Open only Remove-<your installed version>.txt from this update. Delete
-   only those old game files, relative to the folder containing re3.exe.
+   only those old game files, relative to your game folder.
    Skip missing files. An empty list means nothing needs removing.
    Never delete a whole mod folder, custom files, settings or saves.
-5. Copy the contents of Files into the folder containing re3.exe. Merge
+5. Copy the contents of Files into your game folder. Merge
    folders and replace matching files. Leave Defaults alone unless you're
    restoring a missing shortcut or settings file. Keep your own edits.
 
@@ -212,8 +214,9 @@ def build_cumulative(bases, target, output, to_version, notes=None):
         for label in sorted(bases, key=_version):
             with ZipFile(bases[label]) as base:
                 old, source_hash = _validate(base)
-            require(old["re3.exe"] == new["re3.exe"],
-                    "The game executable changed. Use the full package for an engine update.")
+            player = next(iter(PLAYERS.intersection(new)))
+            require(old.get(player) == new[player],
+                    "The game executable changed. Use Race'n'Chase Updater for an engine update.")
             require(old != new, "The release payload is unchanged for " + label)
             require(source_hash not in sources.values(), "Duplicate base inventory")
             sources[label] = source_hash

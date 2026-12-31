@@ -37,15 +37,16 @@ namespace GtaCollection
             try
             {
                 dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-                string exe = Path.Combine(Root, "re3.exe");
+                string exe = Path.Combine(Root, "rnc.exe");
                 for (int i = 0; i < Links.Length; ++i)
                 {
                     string path = BetaAssets.CheckedPath(Root, Links[i]);
                     if (!File.Exists(path)) continue;
                     dynamic link = shell.CreateShortcut(path);
-                    if (link.Arguments != Modes[i] || link.IconLocation == exe + ",0") continue;
+                    string icon = exe + (BetaProfile(Modes[i]) ? ",1" : ",0");
+                    if (link.Arguments != Modes[i] || (link.IconLocation == icon && link.TargetPath == exe)) continue;
                     link.TargetPath = exe;
-                    link.IconLocation = exe + ",0";
+                    link.IconLocation = icon;
                     link.Save();
                 }
             }
@@ -236,7 +237,7 @@ namespace GtaCollection
                 string expected = (string)file.Attribute("sha");
                 if (!relative.Contains("/"))
                 {
-                    // Program dependencies live beside re3.exe, never in the data cache.
+                    // Program dependencies live beside rnc.exe, never in the data cache.
                     if (Hash(source.FullName) != expected) throw new InvalidDataException("Unverified program file " + source);
                     continue;
                 }
@@ -294,6 +295,11 @@ namespace GtaCollection
                 }
             if (old == null || !owned.SetEquals(old))
                 File.WriteAllLines(list, owned);
+        }
+
+        static bool BetaProfile(string mode)
+        {
+            return mode == "--story" || mode == "--demo";
         }
 
         static string Pick(string reason)
@@ -395,8 +401,45 @@ namespace GtaCollection
             return found ?? path;
         }
 
+        // Keep dialogs and painting on the window thread while large archives
+        // are checked. Only one import can run under the session lock.
+        static void CheckGame(string original, XElement recipes, string cache, XElement layout,
+                              Action<int, int> progress)
+        {
+            if (progress == null)
+            {
+                BetaAssets.ValidateImport(original, recipes, cache, layout);
+                return;
+            }
+            int done = 0, total = recipes.Elements("source").Count() + 1;
+            progress(0, total);
+            using (var stop = new System.Threading.CancellationTokenSource())
+            {
+                var check = Task.Run(() => BetaAssets.ValidateImport(original, recipes, cache, layout, () => {
+                    stop.Token.ThrowIfCancellationRequested();
+                    System.Threading.Interlocked.Increment(ref done);
+                }));
+                try
+                {
+                    while (!check.IsCompleted && !((IAsyncResult)check).AsyncWaitHandle.WaitOne(25))
+                        progress(System.Threading.Volatile.Read(ref done), total);
+                    check.GetAwaiter().GetResult();
+                    progress(total, total);
+                }
+                finally
+                {
+                    if (!check.IsCompleted)
+                    {
+                        stop.Cancel();
+                        try { check.Wait(); } catch (AggregateException) { }
+                    }
+                }
+            }
+        }
+
         internal static string Original(string cache, string supplied, Func<string, string> pick,
-                                        XElement recipes = null, XElement layout = null)
+                                        XElement recipes = null, XElement layout = null,
+                                        Action<int, int> progress = null)
         {
             string saved = BetaAssets.CheckedPath(cache, "profiles/GTA III.path");
             RaceControl.Ensure(Root);
@@ -436,7 +479,7 @@ namespace GtaCollection
                         throw new InvalidDataException("Keep Race'n'Chase and original GTA III in separate folders. " +
                             "Neither folder can be inside the other.");
                     checkingFolder = false;
-                    BetaAssets.ValidateImport(original, recipes, cache, layout);
+                    CheckGame(original, recipes, cache, layout, progress);
                     break;
                 }
                 catch (Exception ex)
@@ -595,14 +638,14 @@ namespace GtaCollection
                 if (mode == "--preset") RaceControl.CheckName(name);
                 if ((!Modes.Contains(mode) && mode != "--preset" && mode != "--stock") || (args.Length > 1 && !install && !test && !(session && args.Length == 2)) ||
                     (test && !new[] { "play", "verify", "prepare" }.Contains(args[3])))
-                    throw new ArgumentException("Open re3.exe or use --preset followed by the preset name.");
+                    throw new ArgumentException("Open rnc.exe or use --preset followed by the preset name.");
                 cache = CacheFor(test);
                 Directory.CreateDirectory(cache);
                 Plain(cache);
                 BetaAssets.CheckedPath(cache, "session.lock");
                 // This STA owns the session from validation through game exit.
                 // Keep the lock across both phases, even on a direct launch.
-                string engine = BetaAssets.CheckedPath(Root, "re3.exe");
+                string engine = BetaAssets.CheckedPath(Root, "rnc.exe");
                 using (SetupGuard.OpenSession(cache))
                 using (var pendingRecipes = new PendingRecipes(BetaAssets.LoadRecipes))
                 {
@@ -655,11 +698,8 @@ namespace GtaCollection
                         count => System.Threading.Interlocked.Add(ref mounted, count)));
                     try
                     {
-                        var recipes = pendingRecipes.Finish();
-                        string original = Original(cache, supplied, Pick, recipes, map);
-                        if (original == null) return 0;
-                        // Use the renderer's real HWND on this same STA. A prepare
-                        // pass has no UI, and verification never shows the window.
+                        // Verify the renderer before creating its window. Use the
+                        // resolved preset for the very first paint, including retries.
 #if !RNC_PLAYER
                         if (renderer != null && renderer.GetAwaiter().GetResult() !=
                             "c126316f7478eaff1ad8087702eda5930f2400187b9c8b3592219c34f6632780")
@@ -667,7 +707,17 @@ namespace GtaCollection
                         Environment.SetEnvironmentVariable("GTA_COLLECTION_VERIFY_DXVK", dxvk ? "1" : "0");
 #endif
                         open = window != null && !install && !(test && args[3] == "prepare");
-                        if (open) window(test && args[3] == "verify" ? 1 : 0);
+                        Action<int, int> progress = null;
+                        if (open)
+                        {
+                            window((BetaProfile(mode) ? 4 : 0) | (test && args[3] == "verify" ? 1 : 0));
+#if RNC_STANDALONE
+                            progress = (done, total) => DirectBeta.Loading(DirectBeta.Step.Original, done, total);
+#endif
+                        }
+                        var recipes = pendingRecipes.Finish();
+                        string original = Original(cache, supplied, Pick, recipes, map, progress);
+                        if (original == null) return 0;
 #if RNC_STANDALONE
                         int mountCount = map.Elements("file").Count();
                         DirectBeta.Loading(DirectBeta.Step.Library, System.Threading.Volatile.Read(ref mounted), mountCount);

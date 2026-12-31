@@ -40,7 +40,7 @@ class Probe {
                 if (text.Contains("new copy") || (text.EndsWith("complete") && value != 100))
                     throw new Exception("Misleading progress");
                 foreach (string temp in Directory.EnumerateDirectories(Path.GetDirectoryName(args[1]), ".rnc-*")) {
-                    if (File.Exists(Path.Combine(temp, "re3.exe")))
+                    if (File.Exists(Path.Combine(temp, "re3.exe")) || File.Exists(Path.Combine(temp, "rnc.exe")))
                         throw new Exception("Player was placed beside a temporary layout");
                     if (!args[0].StartsWith("fresh") &&
                         (File.Exists(Path.Combine(temp, "OpenAL32.dll")) ||
@@ -101,13 +101,23 @@ def xml(tree):
     return gzip.compress(ET.tostring(tree), mtime=0)
 
 
-def shortcut(arg):
+def shortcut(arg, player="re3.exe"):
     data = bytearray(78)
     struct.pack_into("<I", data, 0, 76)
-    struct.pack_into("<I", data, 20, 0xA9)
-    for field in (r".\re3.exe", arg):
+    beta = player == "rnc.exe" and arg != "--stock"
+    struct.pack_into("<I", data, 20, 0xE9 if beta else 0xA9)
+    struct.pack_into("<I", data, 56, int(beta))
+    target = ".\\" + player
+    for field in ((target, arg, target) if beta else (target, arg)):
         data += struct.pack("<H", len(field)) + field.encode("utf-16le")
     return bytes(data) + bytes(4)
+
+
+def rename_player(files):
+    files["rnc.exe"] = files.pop("re3.exe")
+    files["GTA III Beta.lnk"] = shortcut("--story", "rnc.exe")
+    files["Demo.lnk"] = shortcut("--demo", "rnc.exe")
+    files["cleo/.config/manifest.json"] = b'{"host":"re3"}\n'
 
 
 def fixture(legacy=False):
@@ -255,8 +265,84 @@ class UpdateEngineTests(unittest.TestCase):
         return {p.relative_to(self.old).as_posix(): p.read_bytes() for p in self.old.rglob("*") if p.is_file()}
 
     def fresh_package(self):
+        self.files.pop("engine/manifest.json", None)
         self.files["engine/manifest.json"] = json.dumps({k: digest(v) for k, v in self.files.items()}).encode()
         self.pack()
+
+    def test_rnc_fresh_install_and_rollback(self):
+        rename_player(self.files)
+        self.fresh_package()
+        self.new.mkdir()
+        self.probe("fresh-abort", "Injected commit failure")
+        self.assertFalse(any(self.new.iterdir()))
+        self.probe("fresh")
+        self.assertEqual({p.relative_to(self.new).as_posix(): p.read_bytes()
+                          for p in self.new.rglob("*") if p.is_file()}, self.files)
+
+    def test_upgrade_refreshes_resolved_shortcut_and_rolls_back_both_player_and_links(self):
+        self.installed_release()
+        rename_player(self.files)
+        self.fresh_package()
+        host = self.old / "cleo/.config/manifest.json"
+        host.parent.mkdir()
+        host.write_bytes(self.files["cleo/.config/manifest.json"])
+        identity = host.stat().st_ino
+        # Reproduce the old game's icon refresh without executing the target.
+        (self.old / "Demo.lnk").unlink()
+        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", r"""
+            $ErrorActionPreference = 'Stop'
+            $shell = New-Object -ComObject WScript.Shell
+            $exe = (Resolve-Path .\re3.exe).Path
+            $link = $shell.CreateShortcut((Join-Path $PWD 'Demo.lnk'))
+            $link.TargetPath = $exe
+            $link.IconLocation = $exe + ',0'
+            $link.Arguments = '--demo'
+            $link.Save()
+        """], cwd=self.old, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        before = self.snapshot()
+        self.probe("inplace-abort", "Injected commit failure")
+        self.assertEqual(self.snapshot(), before)
+        self.probe("inplace")
+        self.assertFalse((self.old / "re3.exe").exists())
+        self.assertEqual(host.stat().st_ino, identity)
+        for key in ("rnc.exe", "Demo.lnk", "GTA III Beta.lnk", "re3.pdb", "cleo/.config/manifest.json"):
+            self.assertEqual((self.old / key).read_bytes(), self.files[key])
+        for key in ("userfiles/classic/GTA3sf1.b", "userfiles/demo/GTA3sf5.b", "userfiles/story/GTA3sf3.b",
+                    "modloader/Loose/Car.txd", "re3.ini"):
+            self.assertEqual((self.old / key).read_bytes(), before[key])
+        self.assertIn(b"Night=83", (self.old / "race-n-chase.ini").read_bytes())
+        self.assertIn("True", self.probe("compare"))
+
+    def test_upgrade_rejects_conflicting_files(self):
+        self.installed_release()
+        rename_player(self.files)
+        self.fresh_package()
+        for key, error in (("rnc.exe", "exactly one game executable"), ("Demo.lnk", "Locally modified"),
+                           ("cleo/.config/manifest.json", "conflicts with this release")):
+            with self.subTest(key=key):
+                path = self.old / key
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"personal")
+                before = self.snapshot()
+                self.probe("inplace", error)
+                self.assertEqual(self.snapshot(), before)
+                path.unlink()
+
+    def test_rnc_requires_one_player_and_matching_shortcuts(self):
+        rename_player(self.files)
+        self.files["re3.exe"] = self.files["rnc.exe"]
+        self.pack()
+        self.probe(failure="exactly one game executable")
+        del self.files["re3.exe"]
+        link = self.files["Demo.lnk"]
+        for incorrect, error in (
+                (shortcut("--demo"), "portable game shortcut"),
+                (link[:56] + bytes(4) + link[60:], "portable game shortcut"),
+                (shortcut("--story", "rnc.exe"), "unexpected program or profile"),
+                (link[:-22] + r".\re3.exe".encode("utf-16le") + bytes(4), "unexpected program or profile")):
+            self.files["Demo.lnk"] = incorrect
+            self.pack()
+            self.probe(failure=error)
 
     def test_fresh_install_requires_an_existing_empty_local_folder(self):
         self.fresh_package()
@@ -387,14 +473,20 @@ class UpdateEngineTests(unittest.TestCase):
         self.pack()
         # Only the console probe runs. Its executable name exercises the process guard.
         probe = self.app.read_bytes()
-        self.app = self.root / "re3.exe"
-        self.app.write_bytes(probe)
-        self.probe(cwd=self.old)
-        self.app = self.old / "re3.exe"
-        self.app.write_bytes(probe)
-        before = self.snapshot()
-        self.probe(failure="Close the game", cwd=self.root)
-        self.assertEqual(self.snapshot(), before)
+        for name in ("re3.exe", "rnc.exe"):
+            self.app = self.root / name
+            self.app.write_bytes(probe)
+            self.probe(cwd=self.old)
+            self.app = self.old / name
+            before = self.snapshot()
+            self.app.write_bytes(probe)
+            self.probe(failure="Close the game", cwd=self.root)
+            self.assertEqual(self.app.read_bytes(), probe)
+            if name in before:
+                self.app.write_bytes(before[name])
+            else:
+                self.app.unlink()
+            self.assertEqual(self.snapshot(), before)
 
     def check_legacy_retirement(self, custom, collision=False):
         self.installed_release(mods_only=True, legacy=True)

@@ -99,6 +99,10 @@ class UpdaterPreferencesTests(unittest.TestCase):
         self.assertEqual(allowed(self.original), "False")
         self.probe(self.original, self.original)
         self.assertEqual(allowed(self.root), "False")
+        (self.original / "re3.exe").rename(self.original / "rnc.exe")
+        self.assertEqual(allowed(self.original), "False")
+        self.assertEqual(allowed(self.root), "False")
+        self.assertEqual(self.probe(self.root)[0], str(self.original))
 
     def test_empty_folder_is_never_an_automatic_destination(self):
         empty = self.root / "Empty"

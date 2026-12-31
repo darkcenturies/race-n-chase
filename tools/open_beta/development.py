@@ -34,7 +34,7 @@ def record(folder, base, commit, inventory):
     manifest = local('engine/manifest.json')
     require(digest(manifest) == inventory, 'The installed inventory differs from the build result')
     files = json.loads(manifest.read_bytes())
-    for name in ('re3.exe', 're3.pdb', 'engine/layout.gz', 'engine/recipes.gz'):
+    for name in ('rnc.exe', 're3.pdb', 'engine/layout.gz', 'engine/recipes.gz'):
         require(digest(local(name)) == files[name], f'Unexpected release component {name}')
 
     path = root / 'userfiles/development.json'

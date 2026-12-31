@@ -11,9 +11,9 @@ import zipfile
 
 from tools.open_beta.build import scan_defender
 if __package__:
-    from .test_update_engine import CSC, ROOT, digest, fixture, xml
+    from .test_update_engine import CSC, ROOT, digest, fixture, rename_player, xml
 else:
-    from test_update_engine import CSC, ROOT, digest, fixture, xml
+    from test_update_engine import CSC, ROOT, digest, fixture, rename_player, xml
 
 INVENTORY = "engine/manifest.json"
 LAYOUT = "engine/layout.gz"
@@ -142,6 +142,32 @@ class ChangedFilesTests(unittest.TestCase):
     def test_engine_and_companions_without_mod_downloads(self):
         self.change(engine=True)
         self.update()
+
+    def test_selective_upgrade_renames_player_and_both_shortcuts(self):
+        self.change(engine=True)
+        rename_player(self.new)
+        del self.personal["Demo.lnk"]
+        (self.root / "Demo.lnk").write_bytes(self.old["Demo.lnk"])
+        self.update()
+
+    def test_migration_must_not_reuse_an_old_shortcut(self):
+        rename_player(self.new)
+        self.new["Demo.lnk"] = self.old["Demo.lnk"]
+        self.assertIn("updated game shortcuts", self.update("stale-link"))
+
+    def test_mod_only_after_migration_preserves_rnc_and_local_shortcut(self):
+        rename_player(self.old)
+        (self.root / "re3.exe").unlink()
+        for key, data in {**self.old, INVENTORY: inventory(self.old), **self.personal}.items():
+            path = self.root / key
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_bytes(data)
+        self.new = self.old.copy()
+        player = self.root / "rnc.exe"
+        identity = player.stat().st_ino
+        self.change(mod=True)
+        self.update()
+        self.assertEqual(player.stat().st_ino, identity)
 
     def test_mod_only_skips_player_and_other_mods(self):
         self.change(mod=True)

@@ -23,7 +23,7 @@ namespace RaceNChase.Updater
         public string CurrentPlayerHash { get; internal set; }
         public int FileCount { get; internal set; }
         public long RequiredBytes { get; internal set; }
-        internal string Source, Zip, LayoutHash, InventoryHash, RetiredTuning;
+        internal string Source, Zip, LayoutHash, InventoryHash, RetiredTuning, CurrentPlayer;
         internal string Basis, Target;
         internal HashSet<string> Reused;
         internal Dictionary<string,string> Personal;
@@ -33,6 +33,7 @@ namespace RaceNChase.Updater
 
     public static class UpdateEngine
     {
+        internal const string Player = "rnc.exe", LegacyPlayer = "re3.exe";
         internal const string Control = "race-n-chase.ini";
         internal const string Dynamics = "modloader/Vehicle Dynamics/VehicleDynamics.ini";
         const string Layout = "engine/layout.gz";
@@ -52,6 +53,21 @@ namespace RaceNChase.Updater
         static void Check(bool ok, string error)
         {
             if (!ok) throw new InvalidDataException(error);
+        }
+
+        static string PackagePlayer(Dictionary<string,string> files)
+        {
+            Check(files.ContainsKey(Player) ^ files.ContainsKey(LegacyPlayer),
+                "Expected exactly one game executable in the release inventory.");
+            return files.ContainsKey(Player) ? Player : LegacyPlayer;
+        }
+
+        static string InstalledPlayer(string root)
+        {
+            bool current = File.Exists(Path.Combine(root, Player));
+            bool legacy = File.Exists(Path.Combine(root, LegacyPlayer));
+            Check(current ^ legacy, "The Open Beta folder must contain exactly one game executable (rnc.exe or re3.exe).");
+            return current ? Player : LegacyPlayer;
         }
 
         internal static string Relative(string name)
@@ -114,6 +130,7 @@ namespace RaceNChase.Updater
             string root = Local(installed);
             Idle(root);
             var files = Manifest(manifest);
+            if (PackagePlayer(files) != InstalledPlayer(root)) return false;
             foreach (string key in Required) Check(files.ContainsKey(key), "Incomplete release. Missing " + key);
             Check(!Holds().Overlaps(files.Values), "A component is on security hold. Do not install this release.");
             // A repack may change assets without replacing the player. Compare
@@ -150,7 +167,8 @@ namespace RaceNChase.Updater
 
         static void Idle(string source)
         {
-            foreach (var task in Process.GetProcessesByName("re3"))
+            foreach (string player in new[] { Player, LegacyPlayer })
+            foreach (var task in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(player)))
             using (task)
             {
                 try
@@ -163,7 +181,7 @@ namespace RaceNChase.Updater
                 catch (InvalidOperationException) { if (!task.HasExited) throw; }
                 catch (System.ComponentModel.Win32Exception)
                 {
-                    if (!task.HasExited) throw new IOException("Close re3.exe so the updater can verify the game is idle.");
+                    if (!task.HasExited) throw new IOException("Close " + player + " so the updater can verify the game is idle.");
                 }
             }
         }
@@ -224,22 +242,64 @@ namespace RaceNChase.Updater
             }
         }
 
-        static void VerifyLink(ZipArchiveEntry entry, string mode)
+        static string LinkMode(string key)
+        {
+            return Names.Equals(key, "GTA III Beta.lnk") ? "--story" :
+                Names.Equals(key, "Race'n'Chase.lnk") ? "--stock" : "--demo";
+        }
+
+        static bool LinkField(byte[] data, ref int pos, string field, StringComparison comparison = StringComparison.Ordinal)
+        {
+            if (pos + 2 + field.Length * 2 > data.Length || BitConverter.ToUInt16(data, pos) != field.Length ||
+                !String.Equals(Encoding.Unicode.GetString(data, pos + 2, field.Length * 2), field, comparison))
+                return false;
+            pos += 2 + field.Length * 2;
+            return true;
+        }
+
+        // FirstLaunch on older builds saved the two shortcuts with an absolute
+        // icon path. Recognize that local form without asking the shell to
+        // resolve a link. Leave user-defined profiles, icons and targets alone.
+        static bool ResolvedBetaLink(string path, string key, string root, string digest)
+        {
+            if (!Names.Equals(key, "GTA III Beta.lnk") && !Names.Equals(key, "Demo.lnk")) return false;
+            byte[] data;
+            using (var file = File.OpenRead(Local(path)))
+            {
+                if (file.Length < 84 || file.Length >= 8192 || Hash(file) != digest) return false;
+                file.Position = 0;
+                using (var reader = new BinaryReader(file)) data = reader.ReadBytes((int)file.Length);
+            }
+            int flags = BitConverter.ToInt32(data, 20);
+            if (BitConverter.ToInt32(data, 0) != 76 || (flags & ~0x4010) != 0xEB ||
+                BitConverter.ToInt32(data, 56) != 0 || BitConverter.ToInt32(data, 60) != 1 ||
+                BitConverter.ToUInt16(data, 64) != 0) return false;
+            int pos = 78 + BitConverter.ToUInt16(data, 76);
+            if (pos + 4 > data.Length) return false;
+            int info = BitConverter.ToInt32(data, pos);
+            if (info < 28 || info > data.Length - pos) return false;
+            pos += info;
+            return LinkField(data, ref pos, @".\" + LegacyPlayer, StringComparison.OrdinalIgnoreCase) &&
+                ((flags & 0x10) == 0 || LinkField(data, ref pos, root, StringComparison.OrdinalIgnoreCase)) &&
+                LinkField(data, ref pos, LinkMode(key)) &&
+                LinkField(data, ref pos, Path.Combine(root, LegacyPlayer), StringComparison.OrdinalIgnoreCase);
+        }
+
+        static void VerifyLink(ZipArchiveEntry entry, string player)
         {
             Check(entry.Length >= 84 && entry.Length < 8192, "Unexpected shortcut size.");
             using (var reader = new BinaryReader(entry.Open()))
             {
                 byte[] b = reader.ReadBytes((int)entry.Length);
                 int pos = 78 + BitConverter.ToUInt16(b, 76);
-                Check(BitConverter.ToInt32(b, 0) == 76 && BitConverter.ToInt32(b, 20) == 0xA9,
+                string mode = LinkMode(entry.FullName);
+                bool beta = player == Player && mode != "--stock";
+                string target = @".\" + player;
+                Check(BitConverter.ToInt32(b, 0) == 76 && BitConverter.ToInt32(b, 20) == (beta ? 0xE9 : 0xA9) &&
+                    BitConverter.ToInt32(b, 56) == (beta ? 1 : 0),
                     "Expected a portable game shortcut.");
-                foreach (string field in new [] { @".\re3.exe", mode })
-                {
-                    Check(pos + 2 + field.Length * 2 <= b.Length && BitConverter.ToUInt16(b, pos) == field.Length
-                        && Encoding.Unicode.GetString(b, pos + 2, field.Length * 2) == field,
-                        "The game shortcut points to an unexpected program or profile.");
-                    pos += 2 + field.Length * 2;
-                }
+                foreach (string field in beta ? new[] { target, mode, target } : new[] { target, mode })
+                    Check(LinkField(b, ref pos, field), "The game shortcut points to an unexpected program or profile.");
                 Check(pos + 4 == b.Length && BitConverter.ToUInt32(b, pos) == 0, "Unexpected shortcut extension.");
             }
         }
@@ -292,7 +352,7 @@ namespace RaceNChase.Updater
             // Older player packages predate the target attribute.
             Check(map.Attribute("target") == null || (string)map.Attribute("target") == "player",
                 "This package is not a player build.");
-            match("re3.exe", (string)map.Attribute("player"));
+            match(PackagePlayer(files), (string)map.Attribute("player"));
             match("engine/Flac.dll", (string)map.Attribute("decoder"));
             if (map.Attribute("symbols") != null || files.ContainsKey("re3.pdb") || files.ContainsKey("cleo_redux64.asi"))
             {
@@ -367,7 +427,7 @@ namespace RaceNChase.Updater
         const string DetachedPlayer = ".player/pending.exe";
         static string Stored(string key)
         {
-            return Names.Equals(key, "re3.exe") ? DetachedPlayer : key;
+            return Names.Equals(key, Player) || Names.Equals(key, LegacyPlayer) ? DetachedPlayer : key;
         }
 
         static bool NeedsStaging(string key, string hash, Dictionary<string,string> previous)
@@ -403,7 +463,7 @@ namespace RaceNChase.Updater
             }
         }
 
-        static readonly string[] Required = { "re3.exe", Control, "modloader.asi", "OpenAL32.dll",
+        static readonly string[] Required = { Control, "modloader.asi", "OpenAL32.dll",
             "libmpg123-0.dll", Layout, Recipes, "engine/Flac.dll", "engine/Beta-defaults.ini",
             "GTA III Beta.lnk" };
 
@@ -413,6 +473,7 @@ namespace RaceNChase.Updater
             Check(Names.Equals(Path.GetExtension(plan.Zip), ".zip"), "Select a Race'n'Chase release ZIP.");
             string checksum = ReadText(plan.Zip + ".sha256", 2048).Trim();
             files = Manifest(Path.ChangeExtension(plan.Zip, ".manifest.json"));
+            string player = PackagePlayer(files);
             var held = Holds();
             Check(!held.Overlaps(files.Values), "A component is on security hold. Do not install this release.");
             foreach (string key in Required) Check(files.ContainsKey(key), "Incomplete release. Missing " + key);
@@ -443,14 +504,14 @@ namespace RaceNChase.Updater
                         Check(e.Length >= 0 && e.Length <= 2L << 30 && (bytes += e.Length) <= 16L << 30, "Package is too large.");
                         if (key.Contains("/"))
                             Check(key.StartsWith("modloader/") || key.StartsWith("engine/") || key.StartsWith("cleo/"), "Unrecognized package folder: " + key);
-                        else Check(Required.Contains(key, Names) || new [] { "re3.pdb", "cleo_redux64.asi",
+                        else Check(Names.Equals(key, player) || Required.Contains(key, Names) || new [] { "re3.pdb", "cleo_redux64.asi",
                             "bass64.dll", "credits.txt", "Read Me.txt", "Demo.lnk", "GTA III Beta Demo.lnk",
                             "Race'n'Chase.lnk" }.Contains(key, Names),
                             "Unrecognized release file: " + key);
                         Check(!key.EndsWith(".hpm", StringComparison.OrdinalIgnoreCase),
                             "Unrecognized release file: " + key);
                         if (key.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                            Check(Names.Equals(key, "re3.exe"), "Unexpected additional player.");
+                            Check(Names.Equals(key, player), "Unexpected additional player.");
                         if (NeedsStaging(key, files[key], previous)) stagedBytes += e.Length;
                         found.Add(key, e);
                     }
@@ -465,6 +526,8 @@ namespace RaceNChase.Updater
                         foreach (var key in reuse)
                         {
                             string expected;
+                            Check(player == plan.CurrentPlayer || !key.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase),
+                                "Player changes require updated game shortcuts.");
                             Check(old.TryGetValue(key, out expected) && expected == files[key],
                                 "Missing changed file: " + key);
                             string local = Local(Path.Combine(plan.Source, key));
@@ -491,15 +554,11 @@ namespace RaceNChase.Updater
                     }
                     progress("Checking profiles and dependencies", 70);
                     foreach (var pair in found.Where(p => p.Key.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)))
-                    {
-                        string mode = Names.Equals(pair.Key, "GTA III Beta.lnk") ? "--story" :
-                            Names.Equals(pair.Key, "Race'n'Chase.lnk") ? "--stock" : "--demo";
-                        VerifyLink(pair.Value, mode);
-                    }
+                        VerifyLink(pair.Value, player);
                     XElement map;
                     using (var stream = found[Layout].Open()) map = Document(stream, "layout");
                     using (var stream = found[Recipes].Open()) VerifyLayout(map, Document(stream, "assets"), files);
-                    plan.PlayerHash = files["re3.exe"];
+                    plan.PlayerHash = files[player];
                     files.TryGetValue(Inventory, out plan.InventoryHash);
                     plan.FileCount = files.Count;
                     if (stage == null) plan.RequiredBytes = bytes;
@@ -632,7 +691,8 @@ namespace RaceNChase.Updater
             Idle(plan.Source);
             string oldMap = InstalledLayout(plan.Source);
             plan.LayoutHash = Digest(oldMap);
-            plan.CurrentPlayerHash = Digest(Path.Combine(plan.Source, "re3.exe"));
+            plan.CurrentPlayer = InstalledPlayer(plan.Source);
+            plan.CurrentPlayerHash = Digest(Path.Combine(plan.Source, plan.CurrentPlayer));
             XElement before;
             using (var input = File.OpenRead(oldMap)) before = Document(input, "layout");
             Check(Names.Equals(plan.CurrentPlayerHash, (string)before.Attribute("player")),
@@ -723,7 +783,8 @@ exit 0";
         static void Unchanged(Plan plan)
         {
             Idle(plan.Source);
-            Check(Digest(Path.Combine(plan.Source, "re3.exe")) == plan.CurrentPlayerHash &&
+            Check(InstalledPlayer(plan.Source) == plan.CurrentPlayer &&
+                Digest(Path.Combine(plan.Source, plan.CurrentPlayer)) == plan.CurrentPlayerHash &&
                 Digest(InstalledLayout(plan.Source)) == plan.LayoutHash,
                 "The installation changed. Review it again.");
             Check(plan.UserFiles.SetEquals(Paths(plan.Source, "userfiles", true)),
@@ -820,6 +881,9 @@ exit 0";
             string root = Local(plan.Source);
             Check(plan.Basis == null || plan.Basis == expectedBaseHash, "Wrong update base.");
             var previous = InventoryFiles(root, expectedBaseHash);
+            string current = PackagePlayer(previous);
+            Check(current == plan.CurrentPlayer && previous[current] == plan.CurrentPlayerHash,
+                "The installed game executable does not match the previous release.");
             string parent = Path.GetDirectoryName(root);
             string id = Guid.NewGuid().ToString("N");
             string stage = Path.Combine(parent, ".rnc-ready-" + id);
@@ -833,6 +897,7 @@ exit 0";
                     (text, percent) => progress(text, percent * 9 / 10));
                 Check(plan.InventoryHash != null, "In-place updates require a release inventory.");
                 var next = InventoryFiles(stage, plan.InventoryHash);
+                string player = PackagePlayer(next);
                 var remove = new Dictionary<string,string>(Names);
                 var write = new Dictionary<string,string>(Names);
                 progress("Checking for local changes", 91);
@@ -848,6 +913,11 @@ exit 0";
                         "A verified game file is missing: " + key);
                     if (exists)
                     {
+                        // Some players configured Redux's re3 host themselves.
+                        // An identical declaration can remain in place. Never
+                        // replace a different personal configuration.
+                        if (!owned && Names.Equals(key, "cleo/.config/manifest.json") && Digest(path) == newHash)
+                            continue;
                         Check(owned, "A local file conflicts with this release: " + key);
                         string actual = Digest(path);
                         if (Names.Equals(key, Control))
@@ -866,7 +936,8 @@ exit 0";
                         }
                         else if (key.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && oldHash == newHash)
                             continue; // FirstLaunch resolves portable links locally.
-                        else Check(actual == oldHash, "Locally modified release file: " + key);
+                        else Check(actual == oldHash || (current == LegacyPlayer && player == Player &&
+                            wanted && ResolvedBetaLink(path, key, root, actual)), "Locally modified release file: " + key);
                         if (actual == newHash) continue;
                         remove.Add(key, actual);
                     }
@@ -881,14 +952,13 @@ exit 0";
                 try
                 {
                     // Keep the game unavailable until every other file is in place.
-                    const string player = "re3.exe";
-                    bool retainPlayer = !remove.ContainsKey(player);
+                    bool retainPlayer = current == player && !remove.ContainsKey(current);
                     if (retainPlayer)
                     {
                         remove.Add(player, previous[player]);
                         write.Add(player, next[player]);
                     }
-                    foreach (var pair in remove.OrderByDescending(x => Names.Equals(x.Key, player)))
+                    foreach (var pair in remove.OrderByDescending(x => Names.Equals(x.Key, current)))
                     {
                         string path = ManagedPath(root, pair.Key);
                         string saved = ManagedPath(backup, Stored(pair.Key));
@@ -1044,7 +1114,8 @@ exit 0";
                         Directory.CreateDirectory(path);
                         created.Push(path);
                     }
-                    foreach (var key in files.Keys.OrderBy(k => Names.Equals(k, "re3.exe")))
+                    string player = PackagePlayer(files);
+                    foreach (var key in files.Keys.OrderBy(k => Names.Equals(k, player)))
                     {
                         File.Move(Local(Path.Combine(stage, Stored(key))), ManagedPath(Local(root), key));
                         moved.Push(key);

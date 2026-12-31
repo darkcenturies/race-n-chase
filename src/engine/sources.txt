@@ -256,6 +256,7 @@ repo|engine/src/core/BetaPress.h|src/engine/BetaPress.h
 repo|engine/src/core/CollectionBetaVegetation.inc|src/engine/CollectionBetaVegetation.inc
 repo|engine/src/core/CollectionControllerArt.h|src/engine/integration/CollectionControllerArt.h
 repo|engine/src/core/CollectionFeatures.h|src/engine/CollectionFeatures.h
+repo|engine/src/core/GtaLoadingBar.h|src/engine/GtaLoadingBar.h
 repo|engine/src/core/ReleaseFooter.h|src/engine/integration/ReleaseFooter.h
 repo|engine/src/core/ExtrasMenu.inc|src/engine/integration/ExtrasMenu.inc
 repo|engine/src/core/ExtrasDefaults.inc|src/engine/integration/ExtrasDefaults.inc

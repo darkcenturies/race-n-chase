@@ -12,9 +12,9 @@ import zipfile
 from tools.open_beta.build import scan_defender
 
 if __package__:
-    from .test_update_engine import CSC, ROOT, LEGACY_SETTINGS, digest, fixture
+    from .test_update_engine import CSC, ROOT, LEGACY_SETTINGS, digest, fixture, rename_player
 else:
-    from test_update_engine import CSC, ROOT, LEGACY_SETTINGS, digest, fixture
+    from test_update_engine import CSC, ROOT, LEGACY_SETTINGS, digest, fixture, rename_player
 
 REPO = "darkcenturies/race-n-chase"
 ASSETS = f"https://api.github.com/repos/{REPO}/releases/assets/"
@@ -328,12 +328,14 @@ class OnlineUpdaterTests(unittest.TestCase):
         for key in ("re3.exe", "engine/layout.gz"):
             (existing / key).write_bytes(files[key])
 
-    def compact(self, player=None):
+    def compact(self, player=None, renamed=False):
         files = fixture()
         if player is not None:
             layout = gzip.decompress(files["engine/layout.gz"])
             layout = layout.replace(digest(files["re3.exe"]).encode(), digest(player).encode())
             files.update({"re3.exe": player, "engine/layout.gz": gzip.compress(layout, mtime=0)})
+        if renamed:
+            rename_player(files)
         inventory = json.dumps({name: digest(data) for name, data in files.items()}).encode()
         files["engine/manifest.json"] = inventory
         buf = io.BytesIO()
@@ -498,6 +500,21 @@ class OnlineUpdaterTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
         return root
+
+    def test_11_to_r2_recognizes_the_updater_and_migrates_via_windows_zip(self):
+        source, data, old = self.compact()
+        history = dict(release(8, data), tag_name=TAG + "1.1", body=source["body"])
+        latest, payloads, target = self.compact(player=b"next player", renamed=True)
+        latest["tag_name"] = TAG + "1.1-R2"
+        latest["body"] += "Race'n'Chase Updater 1.1-R2\r\n<!--\r\nUpdater version: 1.1.0.2\r\n-->\r\n"
+        items = [history, latest]
+        self.assertEqual(self.probe(items, download="self")[-1], "1.1.0.2 902")
+        installed = self.stage_install(old, payloads[PREFIX + ".zip"], 901)
+        self.assertEqual(self.probe(items, download="apply")[3:],
+                         ["parts=0", "base=" + digest(old["engine/manifest.json"])])
+        self.assertFalse((installed / "re3.exe").exists())
+        for key, data in target.items():
+            self.assertEqual((installed / key).read_bytes(), data, key)
 
     def test_cumulative_updates_all_bases_with_one_asset(self):
         bases, target, releases, payload = self.cumulative()

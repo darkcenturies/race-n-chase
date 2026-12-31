@@ -6,7 +6,7 @@ using System.Text;
 
 namespace GtaCollection
 {
-    // Global control beside re3.exe. Comments keep the banner and notes.
+    // Global control beside rnc.exe. Comments keep the banner and notes.
     static class RaceControl
     {
         internal const string FileName = "race-n-chase.ini";

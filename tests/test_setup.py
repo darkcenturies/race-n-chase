@@ -28,7 +28,7 @@ class SetupTests(unittest.TestCase):
     def test_defender_scans_full_stage_and_rejects_changes(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            player = root / "re3.exe"
+            player = root / "rnc.exe"
             player.write_bytes(b"fixture")
             plugin = root / "modloader/Trainer/trainer-re3.dll"
             plugin.parent.mkdir(parents=True)
@@ -202,12 +202,28 @@ class StageTest {
         using (File.Open(@"..\retail\data\main.scm", FileMode.Open, FileAccess.Read, FileShare.None))
             CheckPrompt(@"..\retail", "Cannot read data/main.scm");
         if (File.Exists("cache/profiles/GTA III.path") || File.Exists("cache/verified-original.txt")) return 18;
-        string original = FirstLaunch.Original("cache", null, choose);
+        var thread = System.Threading.Thread.CurrentThread;
+        var recipes = BetaAssets.LoadRecipes();
+        int starts = 0, finishes = 0;
+        Action<int, int> progress = (done, total) => {
+            if (System.Threading.Thread.CurrentThread != thread || total != 2 || done < 0 || done > total)
+                throw new Exception("Invalid import progress");
+            if (done == 0) starts++;
+            if (done == total) finishes++;
+        };
+        try {
+            FirstLaunch.Original("cache", null, _ => @"..\retail", recipes, null,
+                (done, total) => { throw new OperationCanceledException(); });
+            return 25;
+        } catch (OperationCanceledException) {}
+        if (File.Exists("cache/profiles/GTA III.path") || File.Exists("cache/verified-original.txt")) return 26;
+        string original = FirstLaunch.Original("cache", null, choose, recipes, null, progress);
         string control = File.ReadAllText("race-n-chase.ini");
         if (File.ReadAllText("cache/profiles/GTA III.path").Trim() != original ||
             original != Path.GetFullPath(@"..\retail") || Directory.Exists("GTA III") ||
             !control.Contains("Race'n'Chase") || !control.Contains("DataPath=" + original)) return 6;
-        if (FirstLaunch.Original("cache", null, choose) != original || prompts != 1) return 7;
+        if (FirstLaunch.Original("cache", null, choose, recipes, null, progress) != original || prompts != 1 ||
+            starts < 2 || finishes != 2) return 7;
         File.WriteAllText("race-n-chase.ini", control.Replace("DataPath=" + original, "DataPath=X:\\missing\\missing"));
         if (FirstLaunch.Original("cache", null, choose) != original || prompts != 2) return 9;
         using (File.Open("cache/verified-original.txt", FileMode.Open, FileAccess.Read, FileShare.None)) {
@@ -308,7 +324,9 @@ using System.IO;
 using System.Linq;
 class ProfileProbe {
     [STAThread] static int Main(string[] args) {
+        File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "window.txt"), "");
         return FirstLaunch.Run(args, profile => {
+            File.AppendAllText("window.txt", "play|");
             if (Collection.Root != FirstLaunch.Cache(args)) return 8;
             // Both the launcher and renderer use this process. A second
             // invocation must still be refused until the callback exits.
@@ -369,13 +387,13 @@ class ProfileProbe {
             System.IO.File.WriteAllText("profile.txt",
                 System.Diagnostics.Process.GetCurrentProcess().Id + "|" + String.Join("|", profile));
             return 0;
-        });
+        }, action => File.AppendAllText("window.txt", action + "|"));
     }
 }
 """, encoding="ascii")
             subprocess.run([compiler, "/nologo", "/warnaserror+", "/platform:x64",
                             "/addmodule:Collection.netmodule",
-                            "/out:re3.exe", probe], cwd=root, check=True)
+                            "/out:rnc.exe", probe], cwd=root, check=True)
             retail = Path(temp) / "Retail"
             retail.mkdir()
             (retail / "fixture.dat").write_bytes(b"fixture")
@@ -387,7 +405,7 @@ class ProfileProbe {
             decoder.write_bytes(b"inert")
             asi = root / "modloader.asi"
             asi.write_bytes(b"inert")
-            layout = (f'<layout player="{digest(root / "re3.exe")}" decoder="{digest(decoder)}">'
+            layout = (f'<layout player="{digest(root / "rnc.exe")}" decoder="{digest(decoder)}">'
                       f'<file path="runtime/re3/modloader.asi" src="modloader.asi" sha="{digest(asi)}"/></layout>')
             recipe = f'<assets><source path="fixture.dat" sha="{digest(retail / "fixture.dat")}"/></assets>'
             for name, value in (("layout.gz", layout), ("recipes.gz", recipe)):
@@ -404,11 +422,26 @@ foreach ($file in Get-ChildItem *.lnk) {
 ConvertTo-Json -InputObject $links -Compress"""
             links = json.loads(subprocess.check_output(
                 ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", shell], cwd=root))
-            self.assertEqual(links, {k: [str(root / "re3.exe"), v] for k, v in LAUNCH.items()})
+            self.assertEqual(links, {k: [str(root / "rnc.exe"), v] for k, v in LAUNCH.items()})
             profiles = {"--stock": "Clean re3", "--story": "GTA III Beta Story", "--demo": "GTA III Beta"}
-            for target, mode in [*links.values(), [str(root / "re3.exe"), "--stock"]]:
+            window = root / "window.txt"
+            for name in LAUNCH:
+                data = (root / name).read_bytes()
+                self.assertEqual(int.from_bytes(data[20:24], "little"), 0xE9)
+                self.assertEqual(int.from_bytes(data[56:60], "little"), 1)
+                self.assertEqual(data.count(r".\rnc.exe".encode("utf-16le")), 2)
+            # A bad source must be rejected after the first paint, with a matching close.
+            bad = Path(temp) / "missing"
+            self.assertEqual(subprocess.call([root / "rnc.exe", "--story", "--test", bad, "verify"],
+                                             cwd=temp, timeout=15), 1)
+            self.assertEqual(window.read_text(), "5|3|")
+            self.assertEqual(subprocess.call([root / "rnc.exe", "--stock", "--test", bad, "prepare"],
+                                             cwd=temp, timeout=15), 1)
+            self.assertEqual(window.read_text(), "")
+            for target, mode in [*links.values(), [str(root / "rnc.exe"), "--stock"]]:
                 with subprocess.Popen([target, mode, "--test", retail, "play"], cwd=temp) as parent:
                     self.assertEqual(parent.wait(timeout=15), 0)
+                    self.assertEqual(window.read_text(), "0|play|3|" if mode == "--stock" else "4|play|3|")
                     pid, profile = (root / "profile.txt").read_text().split("|", 1)
                     self.assertEqual(int(pid), parent.pid)
                     self.assertEqual(profile, "-modprof|" + profiles[mode])
@@ -418,6 +451,7 @@ ConvertTo-Json -InputObject $links -Compress"""
                     (root / "profile.txt").unlink()
                     self.assertEqual(subprocess.call([target, mode, "--test", retail, "verify"],
                                                      cwd=temp, timeout=15), 0)
+                    self.assertEqual(window.read_text(), "1|play|3|" if mode == "--stock" else "5|play|3|")
                     self.assertEqual((root / "profile.txt").read_text().split("|", 1)[1],
                                      "-modprof|" + profiles[mode] + "|--verify-beta")
                     (root / "profile.txt").unlink()
@@ -432,7 +466,7 @@ ConvertTo-Json -InputObject $links -Compress"""
             # Existing shared choices win on both shortcuts, including HUD off.
             control.write_text(control.read_text().replace("\ne3-hud\n", "\ne3-fonts\n"))
             for mode in ("--demo", "--story"):
-                subprocess.run([root / "re3.exe", mode, "--test", retail, "play"], cwd=temp, timeout=15, check=True)
+                subprocess.run([root / "rnc.exe", mode, "--test", retail, "play"], cwd=temp, timeout=15, check=True)
                 self.assertEqual((root / "interface.txt").read_text(), "e3-fonts")
                 (root / "interface.txt").unlink()
             folder = mods / "My Sunset/data"
@@ -449,7 +483,7 @@ ConvertTo-Json -InputObject $links -Compress"""
                 "\n[Preset.City Lights]\n; preserve this\nMy Sunset=72\nAbsent mod=59\n"
                 "\n[Preset.Day]\nMy Sunset=0\n")
             def launch(*args, expected=0):
-                result = subprocess.call([root / "re3.exe", *args, "--test", retail, "play"],
+                result = subprocess.call([root / "rnc.exe", *args, "--test", retail, "play"],
                                          cwd=temp, timeout=15)
                 self.assertEqual(result, expected, args)
                 if expected == 0:
@@ -484,7 +518,7 @@ ConvertTo-Json -InputObject $links -Compress"""
             launch("--preset", "Day", expected=1)
             self.assertEqual(launch(), "base|True|61")
             asi.write_bytes(b"changed")
-            self.assertEqual(subprocess.call([root / "re3.exe", "--stock", "--test", retail, "play"],
+            self.assertEqual(subprocess.call([root / "rnc.exe", "--stock", "--test", retail, "play"],
                                              cwd=temp, timeout=15), 1)
             self.assertIn("Unverified program file", (root / ".test/error.log").read_text())
 

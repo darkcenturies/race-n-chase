@@ -28,7 +28,17 @@ class ReduxWindowTests(unittest.TestCase):
 
     def test_black_logo_reports_progress_until_renderer_handoff(self):
         labels = self.code.split("startupLabels[] = {", 1)[1].split("};", 1)[0]
-        self.assertEqual(labels.count('L"'), 7)
+        self.assertEqual(labels.count('L"'), 8)
+        self.assertTrue(labels.strip().startswith('L"Checking GTA III files"'))
+        self.assertIn('startupIcon = (action & 4) ? IDI_MAIN_ICON : raceIcon;', self.startup)
+        self.assertIn('action &= 1;', self.startup)
+        self.assertIn('MAKEINTRESOURCE(startupIcon)', self.code)
+        self.assertIn('GtaLoadingBar bar(', self.code)
+        self.assertIn('bank.Draw(dc, label, w, baseline, scale)', self.code)
+        self.assertNotIn('L"Segoe UI"', self.code.split("static void PaintStartup", 1)[1].split("#ifdef RNC_QA", 1)[0])
+        self.assertIn('const GtaLoadingBar bar(', staged()["core/main.cpp"])
+        painter = (Path(__file__).resolve().parents[1] / "mods/open_beta/StartupProgress.inc").read_text()
+        self.assertIn(painter.strip(), self.code)
         for token in ("\\", "/", "%", "."):
             self.assertNotIn(token, labels)
         progress = self.code.split("static void UpdateStartupProgress", 1)[1].split("static bool startingWindow", 1)[0]
@@ -40,7 +50,7 @@ class ReduxWindowTests(unittest.TestCase):
         self.assertIn("if (value != previous)", progress.split("#endif", 1)[1])
         self.assertIn("InvalidateRect", progress)
         self.assertNotIn("Sleep(", progress)
-        steps = ("ModLoader_Init();", "UpdateStartupProgress(6000);", "UpdateStartupProgress(7000);",
+        steps = ("ModLoader_Init();", "UpdateStartupProgress(startupEnd - 1000);", "UpdateStartupProgress(startupEnd);",
                  "SetWindowText(PSGLOBAL(window), RsGlobal.appName);", "rsRWINITIALIZE")
         offsets = [self.startup.index(marker) for marker in steps]
         self.assertEqual(offsets, sorted(offsets))
@@ -100,6 +110,9 @@ extern "C" __declspec(dllexport) int play() {
                 (scripts / "ordinary.ts").touch()
                 (scripts / "cleo_plugins").mkdir()
                 (scripts / "cleo_text").mkdir()
+                (scripts / ".config").mkdir()
+                from mods.open_beta.redux import HOST_MANIFEST
+                (scripts / ".config/manifest.json").write_bytes(HOST_MANIFEST)
                 with patch.dict(os.environ, {"GTA_COLLECTION_CLEO": str(asi)}):
                     cwd = Path.cwd()
                     self.assertEqual(api.start(), 0)

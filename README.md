@@ -9,7 +9,7 @@ Race'n'Chase is a modding framework for the classic PC version of *Grand Theft A
 [**Download Open Beta for Windows x64**](https://github.com/darkcenturies/race-n-chase/releases/latest/download/Race-n-Chase-Open-Beta-Win64.zip)
 
 1. Extract the ZIP to its own writable folder, such as `C:\Games\Open Beta`. Keep your original classic PC installation of GTA III in a separate folder. Neither folder can be inside the other.
-2. Open **GTA III Beta** for Open Beta, **Demo** for the E3 mission or **re3.exe** for Retail.
+2. Open **GTA III Beta** for Open Beta, **Demo** for the E3 mission or **re3.exe** for Retail in 1.1. Newer builds call the game **rnc.exe**.
 3. When the game asks for GTA III, select the original folder that contains both `data` and `models`. Keep it installed.
 
 If setup reports missing or incompatible data, check that you selected the folder directly above `data` and `models`. Modified or missing files can also cause this message. Try a clean classic PC copy in a separate folder so you can keep your mods.
@@ -20,7 +20,9 @@ If setup reports missing or incompatible data, check that you selected the folde
 
 [**Download Race'n'Chase Updater**](https://github.com/darkcenturies/race-n-chase/releases/latest/download/Race-n-Chase-Updater.exe)
 
-Close the game and run the updater. If asked, select the **Open Beta** folder containing `re3.exe`. Only the game asks for your original GTA III folder on first launch. The updater downloads what you need and keeps your saves, settings and custom mods.
+Close the game and run the updater. If asked, select the **Open Beta** folder containing `re3.exe` (1.1) or `rnc.exe` (newer builds). Only the game asks for your original GTA III folder on first launch. The updater downloads what you need and keeps your saves, settings and custom mods.
+
+The next Windows build uses `rnc.exe` in the same folder. Let Race'n'Chase Updater 1.1-R2 or later move the game and update the supplied shortcuts. If you made your own shortcuts, point them at `rnc.exe` and keep their arguments. For 1.1 use `re3.exe` in the examples below.
 
 <details>
 <summary>Manual updates and other downloads</summary>
@@ -46,7 +48,7 @@ The updater checks your files before making changes. If it cannot verify your in
 
 ### CLEO scripts
 
-Open Beta uses [CLEO Redux for re3 x64](https://re.cleo.li/docs/en/installation.html). Use trusted re3-compatible JavaScript or TypeScript scripts in `cleo`, and launch with the supplied shortcuts or `re3.exe`. [CLEO 5](https://github.com/cleolibrary/CLEO5) targets San Andreas. Its compiled `.cs` scripts and Win32 plugins cannot run in this player.
+Open Beta uses [CLEO Redux for re3 x64](https://re.cleo.li/docs/en/installation.html). Use trusted re3-compatible JavaScript or TypeScript scripts in `cleo`, and launch with the supplied shortcuts or `rnc.exe`. [CLEO 5](https://github.com/cleolibrary/CLEO5) targets San Andreas. Its compiled `.cs` scripts and Win32 plugins cannot run in this player.
 
 ### Display and Extras
 
@@ -70,14 +72,14 @@ Retail starts at the original re3 draw distance, halfway along the **Draw Distan
 
 Retail starts with mods off. Modifications still lists the full catalog. Open Beta and Demo share a separate mod list. See [where to put your mod files](https://github.com/thelink2012/modloader/blob/master/doc/readme/Readme.md#installing-modifications).
 
-For a custom preset, close the game and add these lines to `race-n-chase.ini` beside `re3.exe`. This example enables a mod installed in `modloader\My Sunset`.
+For a custom preset, close the game and add these lines to `race-n-chase.ini` beside `rnc.exe`. This example enables a mod installed in `modloader\My Sunset`.
 
 ```ini
 [Preset.City Lights]
 My Sunset=70
 ```
 
-Run `re3.exe --preset "City Lights"` to use that list. Change it in **Options → Extras → Mod Loader → Modifications**. Priorities range from 1 to 100. Zero disables a mod. Launching `re3.exe` normally uses `[Mods]` again.
+Run `rnc.exe --preset "City Lights"` to use that list. Change it in **Options → Extras → Mod Loader → Modifications**. Priorities range from 1 to 100. Zero disables a mod. Launching `rnc.exe` normally uses `[Mods]` again.
 
 Retail and all its presets share eight save slots in `userfiles\classic`. Open Beta uses `userfiles\story` and Demo uses `userfiles\demo`. Keep each save with its matching `.darkel` file if present, for example `GTA3sf1.b` and `GTA3sf1.b.darkel`. Start in an empty slot after changing the map or missions.
 
@@ -97,7 +99,7 @@ The **Engine** rows describe Race'n'Chase. The other rows describe Open Beta.
 | Engine | **Camera and controls** | First-person view, adjustable field of view, photo mode and gallery, key rebinding, automatic controller prompts, stick dead zones, vibration and separate aiming and look sensitivities. |
 | Engine | **Driving** | GPS routing, radar zoom, radio icons, burst tyres, breakable windscreens, melee damage to vehicles and the option to shut off the engine by holding the exit button. |
 | Engine | **Window focus** | Switching apps releases the mouse and mutes game audio until you return. The renderer restores vehicle lighting after a display reset. |
-| Engine | **Classic game defaults** | Health regenerates up to 50 after a pause in damage when standing still or in a vehicle. Distant lights are on. Set HealthRegenerationUpToHalf or EnableDistantLights to 0 in `race-n-chase.ini` beside `re3.exe` to turn either off. Open Beta keeps its own settings. |
+| Engine | **Classic game defaults** | Health regenerates up to 50 after a pause in damage when standing still or in a vehicle. Distant lights are on. Set HealthRegenerationUpToHalf or EnableDistantLights to 0 in `race-n-chase.ini` beside `rnc.exe` to turn either off. Open Beta keeps its own settings. |
 | Engine | **Mod Loader** | [LINK/2012’s Mod Loader][ml] and [Cowboy-69’s re3 port][loader] let you add loose folders, set priorities and switch mods under **Options → Extras → Mod Loader → Modifications**. Priority defaults to **50**. Higher numbers win file conflicts, and **0** disables the mod. At equal priority the last folder alphabetically wins for the same file or named texture. Texture patches apply after the full dictionary at that priority. Priority edits apply during play. Grouped switches remember which parts you selected. |
 | Engine | **Live changes** | Models, textures, collision, handling, weather, audio and compatible scripts can refresh during play. Active scripts and loaded objects may keep the previous version until they reload. The engine reads relocated models from their actual archive positions. |
 | Engine | **Profiles** | The framework keeps original game files intact, caches prepared assets and separates saves. **Race'n'Chase** starts with an empty mod list. Open Beta uses a shared mod selection in the current source. |
@@ -278,7 +280,7 @@ Set the public label in `AssemblyInformationalVersion` in `updater/Program.cs`. 
 
 Always upload the verified Windows ZIP. Race'n'Chase Updater 1.1 reads its directory and checks the embedded inventory against the published hash. It requests new and changed files by byte range, including changes to the executable and symbols. Use the existing packager's single-volume ZIP format. Test an in-place upgrade against that exact file. If the server cannot serve ranges, the updater shows the size of the available patch or Windows ZIP before proceeding.
 
-For an optional manual patch that keeps the same `re3.exe`, generate one cumulative ZIP from verified releases. Include every supported starting version.
+For an optional manual patch that keeps the same `rnc.exe`, generate one cumulative ZIP from verified releases. Include every supported starting version.
 
 ```powershell
 python -B -m mods.open_beta.patch R4.zip output --to-version 1.0-R4 `

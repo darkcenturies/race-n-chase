@@ -38,7 +38,7 @@ class PatchTests(unittest.TestCase):
         self.previous = self.root / "previous.zip"
         self.target = self.root / "target.zip"
         self.out = self.root / "output"
-        self.files = {k: k.encode() for k in builder.REQUIRED | {"Demo.lnk", OLD}}
+        self.files = {k: k.encode() for k in builder.REQUIRED | {"re3.exe", "Demo.lnk", OLD}}
         self.source = release(self.previous, self.files)
         self.files.pop(OLD)
         self.files[BUILDING] = b"classic"
@@ -294,9 +294,21 @@ class PatchTests(unittest.TestCase):
                 self.cumulative()
         self.scan.assert_not_called()
 
+    def test_player_rename_in_automatic_patch_only(self):
+        self.files["rnc.exe"] = self.files.pop("re3.exe")
+        release(self.target, self.files)
+        with ZipFile(self.build()) as delta:
+            self.assertIn("rnc.exe", delta.namelist())
+            self.assertNotIn("re3.exe", delta.namelist())
+        with self.assertRaisesRegex(ValueError, "Updater"):
+            self.cumulative()
+        release(self.target, {**self.files, "re3.exe": b"stale"})
+        with self.assertRaisesRegex(ValueError, "complete player"):
+            self.build()
+
     def test_cumulative_never_ships_an_executable(self):
         release(self.target, {**self.files, "re3.exe": b"changed player"})
-        with self.assertRaisesRegex(ValueError, "full package"):
+        with self.assertRaisesRegex(ValueError, "Updater"):
             self.cumulative()
         release(self.target, {**self.files, "engine/Apply Update.exe": b"extra executable"})
         with self.assertRaisesRegex(ValueError, "Unexpected manual"):

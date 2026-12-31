@@ -219,7 +219,7 @@ namespace GtaCollection
         static WindowCommand window;
         static int lastPump;
         // Keep this order in sync with mods/open_beta/StartupProgress.inc.
-        internal enum Step { Library, Assets, Profile, Mods, Settings, Scripts, Graphics }
+        internal enum Step { Original, Library, Assets, Profile, Mods, Settings, Scripts, Graphics }
         static int lastStatus = -1;
 
         internal static void StartupWindow(int action)
@@ -515,7 +515,7 @@ namespace GtaCollection
                 if (Verify)
                 {
                     Environment.SetEnvironmentVariable("ALSOFT_DRIVERS", "null");
-                    return play("re3.exe --verify-beta");
+                    return play("rnc.exe --verify-beta");
                 }
 #endif
 
@@ -527,7 +527,7 @@ namespace GtaCollection
                     var audio = new Thread(() => FocusAudio.Monitor(pid, state, stop));
                     audio.IsBackground = true;
                     audio.Start();
-                    try { return play("re3.exe " + settings.Arguments); }
+                    try { return play("rnc.exe " + settings.Arguments); }
                     finally { stop.Set(); audio.Join(); }
                 }
             }

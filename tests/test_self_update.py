@@ -60,7 +60,7 @@ class SelfUpdateTests(unittest.TestCase):
         area = tempfile.TemporaryDirectory()
         cls.addClassCleanup(area.cleanup)
         cls.build = Path(area.name)
-        for version in ("1.0.4.6", "1.1.0.1"):
+        for version in ("1.0.4.6", "1.1.0.1", "1.1.0.2"):
             directory = cls.build / version
             directory.mkdir()
             (directory / "Probe.cs").write_text(PROBE.replace("VERSION", version), encoding="utf-8")
@@ -122,6 +122,15 @@ class SelfUpdateTests(unittest.TestCase):
         self.run_probe()
         self.assertEqual((self.root / "prepared").read_text().splitlines(), ["1.1.0.1"])
         self.assertEqual(list(self.root.glob(".rnc-update-*")), [])
+
+    def test_11_reopens_r2_once_before_the_player_migration(self):
+        shutil.copyfile(self.build / "1.1.0.1" / NAME, self.player)
+        shutil.copyfile(self.build / "1.1.0.2" / NAME, self.next)
+        (self.root / "advertised").write_text("1.1.0.2")
+        self.run_probe()
+        self.completed("1.1.0.2")
+        self.assertEqual(self.player.read_bytes(), self.next.read_bytes())
+        self.assertEqual((self.root / "prepared").read_text().splitlines(), ["1.1.0.2"])
 
     def test_failed_window_initialization_reopens_previous_updater(self):
         (self.root / "window-failure").touch()

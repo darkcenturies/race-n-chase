@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Renamed the game to `rnc.exe`. Race'n'Chase Updater 1.1-R2 updates existing installations and the supplied shortcuts in place.
+- The GTA III loading bar now appears while the game checks your files. Open Beta and Demo show the Open Beta portrait. Other profiles show the Race'n'Chase logo.
 - Restored aiming reticles and added distinct HUD icons for the Magnum and Minigun. Corrected the Magnum reload pose.
 - Setup finds nearby classic GTA III or re3 data folders and accepts different original files, including reordered model archives, when the rebuilt assets match.
 - Setup now identifies missing, changed or unreadable GTA III files and explains when the two game folders overlap.

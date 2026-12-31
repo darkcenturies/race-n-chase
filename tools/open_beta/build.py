@@ -71,7 +71,7 @@ foreach ($hit in Get-MpThreatDetection) {
                    timeout=900 if path.is_dir() else 180)
 
 
-def write_profile_shortcuts(destination, shortcuts, *, portable_target, icon=None):
+def write_profile_shortcuts(destination, shortcuts, *, portable_target, icon=None, icon_index=0):
     links = {name: {"target": portable_target, "arguments": args} for name, args in shortcuts.items()}
     # Give Windows a sibling target that never exists at the saved absolute
     # path. The links resolve the engine in each extracted copy.
@@ -79,7 +79,7 @@ def write_profile_shortcuts(destination, shortcuts, *, portable_target, icon=Non
         env = {
             **os.environ,
             "GTA_COLLECTION_LINK_STAGE": temp,
-            "GTA_COLLECTION_LINK_ICON": icon or "",
+            "GTA_COLLECTION_LINK_ICON": f"{icon},{icon_index}" if icon else "",
             "GTA_COLLECTION_LINKS": json.dumps(links),
         }
         subprocess.run(
@@ -91,7 +91,7 @@ foreach ($entry in $shortcuts.PSObject.Properties) {
     $link = $shell.CreateShortcut((Join-Path $env:GTA_COLLECTION_LINK_STAGE $entry.Name))
     $link.TargetPath = if ([IO.Path]::IsPathRooted($entry.Value.target)) { $entry.Value.target } else { Join-Path $env:GTA_COLLECTION_LINK_STAGE $entry.Value.target }
     $link.Arguments = $entry.Value.arguments
-    if ($env:GTA_COLLECTION_LINK_ICON) { $link.IconLocation = $env:GTA_COLLECTION_LINK_ICON + ",0" }
+    if ($env:GTA_COLLECTION_LINK_ICON) { $link.IconLocation = $env:GTA_COLLECTION_LINK_ICON }
     $link.Save()
 }
 """],

@@ -85,8 +85,9 @@ namespace RaceNChase.Updater
         internal static bool Valid(string folder)
         {
             string root = Local(folder);
-            return root.Length != 0 && File.Exists(Local(Path.Combine(root, "re3.exe"))) &&
-                File.Exists(LayoutFile(root));
+            return root.Length != 0 && File.Exists(LayoutFile(root)) &&
+                (File.Exists(Local(Path.Combine(root, UpdateEngine.Player))) ||
+                 File.Exists(Local(Path.Combine(root, UpdateEngine.LegacyPlayer))));
         }
 
         static string Family(string root)

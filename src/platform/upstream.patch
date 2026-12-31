@@ -2058,19 +2058,26 @@ index cd31b40..ba8e3c2 100644
  	FrontEndMenuManager.UnloadTextures();
  	
  	if ( !_psSetVideoMode(RwEngineGetCurrentSubSystem(), videoMode) )
-@@ -882,9 +925,166 @@ void _psSelectScreenVM(RwInt32 videoMode)
+@@ -882,9 +925,172 @@ void _psSelectScreenVM(RwInt32 videoMode)
   *****************************************************************************
   */
   
 +extern bool CollectionVerifying();
++#include "GtaLoadingBar.h"
++#include "StartupBank.h"
 +// Owned by the same STA that creates the game window. See DirectBeta.Step.
 +// One segment per real setup step. Only count work that has already finished.
 +static int startupProgress;
++static const int raceIcon = 1041; // First icon group in win.rc, also used by Explorer.
++static int startupIcon = raceIcon;
 +static const wchar_t* const startupLabels[] = {
++    L"Checking GTA III files",
 +    L"Checking your mod library", L"Preparing game content", L"Reading your profile",
 +    L"Applying your mods", L"Preparing display settings", L"Starting the game engine",
 +    L"Setting up the display"
 +};
++static const int startupSteps = sizeof(startupLabels) / sizeof(startupLabels[0]);
++static const int startupEnd = startupSteps * 1000;
 +
 +static void PaintStartup(HDC dc, int w, int h)
 +{
@@ -2079,44 +2086,41 @@ index cd31b40..ba8e3c2 100644
 +    FillRect(dc, &background, (HBRUSH)GetStockObject(BLACK_BRUSH));
 +    int size = h >= 720 ? 256 : 128;
 +    if (size > h / 2) size = h / 2;
-+    const int top = (h - size) / 2 - h / 22;
-+    HICON icon = (HICON)LoadImage(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_MAIN_ICON),
++    const int top = (h - size) / 2;
++    HICON icon = (HICON)LoadImage(GetModuleHandle(nullptr), MAKEINTRESOURCE(startupIcon),
 +                                 IMAGE_ICON, size, size, LR_DEFAULTCOLOR);
 +    if (icon) {
 +        DrawIconEx(dc, (w-size)/2, top, icon, size, size, 0, nullptr, DI_NORMAL);
 +        DestroyIcon(icon);
 +    }
 +
-+    int width = h * 2 / 5;
-+    if (width < 300) width = 300;
-+    if (width > w - 32) width = w - 32;
-+    if (width <= 0) return;
-+    const int left = (w-width)/2, y = top + size + h / 28;
-+    const int thickness = h < 800 ? 4 : h / 180;
-+    RECT rail = {left, y, left + width, y + thickness};
-+    HGDIOBJ brush = GetStockObject(DC_BRUSH);
-+    const COLORREF oldColor = SetDCBrushColor(dc, RGB(54, 53, 50));
-+    FillRect(dc, &rail, (HBRUSH)brush);
-+    rail.right = left + MulDiv(width, startupProgress, 7000);
-+    SetDCBrushColor(dc, RGB(252, 186, 55));
-+    FillRect(dc, &rail, (HBRUSH)brush);
-+    SetDCBrushColor(dc, oldColor);
++    // The renderer and its HUD settings are not available during setup.
++    // Use GTA III's default aspect-correct 640 x 480 scale until handoff.
++    const float scale = h / 480.0f;
++    GtaLoadingBar bar(float(w), float(h), scale, scale);
++    bar.left = (w - bar.length) * 0.5f;
++    bar.Draw(float(startupProgress) / startupEnd,
++        [dc](float x, float y, float right, float bottom, BYTE r, BYTE g, BYTE b) {
++            RECT rect = {LONG(x + 0.5f), LONG(y + 0.5f), LONG(right + 0.5f), LONG(bottom + 0.5f)};
++            const COLORREF previous = SetDCBrushColor(dc, RGB(r, g, b));
++            FillRect(dc, &rect, (HBRUSH)GetStockObject(DC_BRUSH));
++            SetDCBrushColor(dc, previous);
++        });
 +
-+    int height = h / 47;
-+    if (height < 16) height = 16;
-+    HFONT font = CreateFontW(-height, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-+                             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
-+                             DEFAULT_PITCH, L"Segoe UI");
-+    HGDIOBJ oldFont = font ? SelectObject(dc, font) : nullptr;
++    const int step = startupProgress / 1000;
++    const auto* label = startupLabels[step < startupSteps ? step : startupSteps - 1];
++    const int baseline = int(bar.top - 6 * scale);
++    static const StartupBank bank;
++    if (bank.Draw(dc, label, w, baseline, scale)) return;
++    // Missing font data must not hide setup feedback.
++    HGDIOBJ oldFont = SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
 +    int mode = SetBkMode(dc, TRANSPARENT);
 +    COLORREF oldText = SetTextColor(dc, RGB(238, 236, 228));
-+    RECT text = {8, y + thickness + height * 2 / 3, w - 8, h};
-+    int step = startupProgress / 1000;
-+    DrawTextW(dc, startupLabels[step < 7 ? step : 6], -1, &text,
-+              DT_CENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
++    RECT text = {0, 0, w, baseline};
++    DrawTextW(dc, label, -1, &text, DT_CENTER | DT_BOTTOM | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
 +    SetTextColor(dc, oldText);
 +    SetBkMode(dc, mode);
-+    if (font) { SelectObject(dc, oldFont); DeleteObject(font); }
++    SelectObject(dc, oldFont);
 +}
 +
 +#ifdef RNC_QA
@@ -2141,6 +2145,8 @@ index cd31b40..ba8e3c2 100644
 +        HGDIOBJ previous = SelectObject(dc, image);
 +        PaintStartup(dc, width, height);
 +        GdiFlush();
++        // GDI leaves the high byte undefined. Some PNG exporters use it as alpha.
++        for (int i = 0; i < width * height; ++i) static_cast<DWORD*>(bits)[i] |= 0xff000000u;
 +        char filename[] = "verify-startup-0.bmp";
 +        filename[15] = char('0' + step);
 +        HANDLE file = CreateFileA(filename, GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -2164,7 +2170,7 @@ index cd31b40..ba8e3c2 100644
 +
 +static void UpdateStartupProgress(int value)
 +{
-+    if (value < 0 || value > 7000 || value < startupProgress) return;
++    if (value < 0 || value > startupEnd || value < startupProgress) return;
 +    const int previous = startupProgress;
 +    startupProgress = value;
 +#ifdef RNC_QA
@@ -2225,7 +2231,7 @@ index cd31b40..ba8e3c2 100644
  	POINTS points;
  	static BOOL noMemory = FALSE;
  
-@@ -902,6 +1102,9 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+@@ -902,6 +1108,9 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
  		
  		case WM_SIZE:
  		{
@@ -2235,7 +2241,7 @@ index cd31b40..ba8e3c2 100644
  			RwRect r;
  
  			r.x = 0;
-@@ -942,6 +1145,9 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+@@ -942,6 +1151,9 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
  
  		case WM_SIZING:
  		{
@@ -2245,7 +2251,7 @@ index cd31b40..ba8e3c2 100644
  			/* 
  			 * Handle event to ensure window contents are displayed during re-size
  			 * as this can be disabled by the user, then if there is not enough 
-@@ -952,7 +1158,11 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+@@ -952,7 +1164,11 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
  
  			/* redraw window */
  
@@ -2258,7 +2264,7 @@ index cd31b40..ba8e3c2 100644
  			{
  				RsEventHandler(rsIDLE, (void *)TRUE);
  			}
-@@ -1095,6 +1305,11 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+@@ -1095,6 +1311,11 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
  
  		case WM_ACTIVATEAPP:
  		{
@@ -2270,7 +2276,7 @@ index cd31b40..ba8e3c2 100644
  			CPad::GetPad(0)->Clear(false);
  			CPad::GetPad(1)->Clear(false);
  			
-@@ -1112,7 +1327,7 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+@@ -1112,7 +1333,7 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
  			/*
  			 * Quit message handling.
  			 */
@@ -2279,7 +2285,16 @@ index cd31b40..ba8e3c2 100644
  			
  			_InputShutdown();
  
-@@ -1214,7 +1429,7 @@ InitApplication(HANDLE instance)
+@@ -1195,7 +1416,7 @@ InitApplication(HANDLE instance)
+ 	windowClass.cbWndExtra = 0;
+ 	windowClass.hInstance = (HINSTANCE)instance;
+ #ifdef FIX_BUGS
+-	windowClass.hIcon = LoadIcon((HINSTANCE)instance, MAKEINTRESOURCE(IDI_MAIN_ICON));
++	windowClass.hIcon = LoadIcon((HINSTANCE)instance, MAKEINTRESOURCE(startupIcon));
+ #else
+ 	windowClass.hIcon = nil;
+ #endif
+@@ -1214,7 +1435,7 @@ InitApplication(HANDLE instance)
  
  RwBool IsForegroundApp()
  {
@@ -2288,7 +2303,7 @@ index cd31b40..ba8e3c2 100644
  }
  
  UINT GetBestRefreshRate(UINT width, UINT height, UINT depth)
-@@ -1301,12 +1516,6 @@ psSelectDevice()
+@@ -1301,12 +1522,6 @@ psSelectDevice()
  		/* Just to be sure ... */
  		GnumSubSystems = (GnumSubSystems > MAX_SUBSYSTEMS) ? MAX_SUBSYSTEMS : GnumSubSystems;
  		
@@ -2301,7 +2316,7 @@ index cd31b40..ba8e3c2 100644
  		/* Get the default selection */
  		GcurSel = RwEngineGetCurrentSubSystem();
  #ifdef IMPROVED_VIDEOMODE
-@@ -1316,7 +1525,7 @@ psSelectDevice()
+@@ -1316,7 +1531,7 @@ psSelectDevice()
  	}
  	
  	/* Set the driver to use the correct sub system */
@@ -2310,7 +2325,7 @@ index cd31b40..ba8e3c2 100644
  	{
  		return FALSE;
  	}
-@@ -1382,6 +1591,7 @@ psSelectDevice()
+@@ -1382,6 +1597,7 @@ psSelectDevice()
  			FrontEndMenuManager.m_nPrefsWindowed = 0;
  		}
  
@@ -2318,7 +2333,7 @@ index cd31b40..ba8e3c2 100644
  		// Find the videomode that best fits what we got from the settings file
  		RwInt32 bestFsMode = -1;
  		RwInt32 bestWidth = -1;
-@@ -1393,10 +1603,11 @@ psSelectDevice()
+@@ -1393,10 +1609,11 @@ psSelectDevice()
  			if (!(vm.flags & rwVIDEOMODEEXCLUSIVE)) {
  				bestWndMode = GcurSelVM;
  			} else {
@@ -2331,7 +2346,7 @@ index cd31b40..ba8e3c2 100644
  					bestWidth = vm.width;
  					bestHeight = vm.height;
  					bestDepth = vm.depth;
-@@ -1481,13 +1692,27 @@ psSelectDevice()
+@@ -1481,13 +1698,27 @@ psSelectDevice()
  		rect.left = rect.top = 0;
  		rect.right = FrontEndMenuManager.m_nPrefsWidth;
  		rect.bottom = FrontEndMenuManager.m_nPrefsHeight;
@@ -2359,7 +2374,7 @@ index cd31b40..ba8e3c2 100644
  		SetWindowPos(PSGLOBAL(window), HWND_NOTOPMOST, spaceX/2, spaceY/2,
  			(rect.right - rect.left),
  			(rect.bottom - rect.top), 0);
-@@ -1764,17 +1989,240 @@ void HandleExit()
+@@ -1764,17 +1995,244 @@ void HandleExit()
  /*
   *****************************************************************************
   */
@@ -2383,8 +2398,8 @@ index cd31b40..ba8e3c2 100644
 +bool CollectionVerifying() { return verifyBeta; }
 +bool CollectionProfileRunning() { return runningProfile; }
 +
-+// Called on the profile STA with only the native game arguments.
-+// Called on the profile STA after import, before mounting any providers.
++// Called before the original game check on the profile window thread.
++// On creation, bit 0 requests hidden verification and bit 2 selects Open Beta.
 +extern "C" __declspec(dllexport) int WINAPI CollectionStartupWindow(int action)
 +{
 +    if (action == 3) {
@@ -2393,12 +2408,15 @@ index cd31b40..ba8e3c2 100644
 +        startingWindow = false;
 +        return 0;
 +    }
-+    if (action >= 10000 && action < 17000 && startingWindow) {
++    if (action >= 10000 && action < 10000 + startupEnd && startingWindow) {
 +        UpdateStartupProgress(action - 10000);
 +        return !ServiceStartupWindow();
 +    }
 +    if (action == 2) return startingWindow && !ServiceStartupWindow();
 +    if (startingWindow || runningProfile) return 1;
++    if ((action & ~5) != 0) return 1;
++    startupIcon = (action & 4) ? IDI_MAIN_ICON : raceIcon;
++    action &= 1;
 +#ifdef RNC_QA
 +    verifyBeta = action == 1;
 +#else
@@ -2501,6 +2519,7 @@ index cd31b40..ba8e3c2 100644
 +                if (original) continue;
 +            } else if (dir == root / L".config") {
 +                if (name == L"gta3.json" || name == L"unknown_x64.json" || name.extension() == L".ts") continue;
++                if (name == L"manifest.json" && ReduxOriginal(file, "00c3c5902f3de12bd3e36ec8fcf1aa7530fda0a227569ab8d1cf2c0b24438f53")) continue;
 +                if (name == L"cleo.ini" && ReduxOriginal(file,
 +                        "5e7575406b6b294f1b6e6d2013f361444c6c5902ca0837b0b8aab5bc3cb04632")) continue;
 +            }
@@ -2571,7 +2590,7 @@ index cd31b40..ba8e3c2 100644
 +    FreeEnvironmentStringsA(block);
 +    CollectionFeatures::InvalidateProfile();
 +#ifdef RNC_QA
-+    verifyBeta = strcmp(args, "re3.exe --verify-beta") == 0;
++    verifyBeta = strcmp(args, "rnc.exe --verify-beta") == 0;
 +    if (verifyBeta) {
 +        SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
 +        const char* wave = getenv("BETA_CREDITS_WAVE");
@@ -2602,7 +2621,7 @@ index cd31b40..ba8e3c2 100644
  
  #ifndef MASTER
  	if (strstr(cmdLine, "-console"))
-@@ -1786,6 +2234,19 @@ WinMain(HINSTANCE instance,
+@@ -1786,6 +2244,19 @@ WinMain(HINSTANCE instance,
  	}
  #endif
  
@@ -2615,14 +2634,14 @@ index cd31b40..ba8e3c2 100644
 +		ModLoaderContext() { ModLoader_Init(); }
 +		~ModLoaderContext() { Re3ModHostEvent(RE3_MOD_HOST_SHUTDOWN); ModLoader_Shutdown(); Re3ModHostStop(); }
 +	} modloader_ctx;
-+    if (startingWindow) UpdateStartupProgress(6000);
++    if (startingWindow) UpdateStartupProgress(startupEnd - 1000);
 +    if (startingWindow && !ServiceStartupWindow()) return 1;
 +#endif
 +
  #ifdef USE_CUSTOM_ALLOCATOR
  	InitMemoryMgr();
  #endif
-@@ -1802,7 +2263,7 @@ WinMain(HINSTANCE instance,
+@@ -1802,7 +2273,7 @@ WinMain(HINSTANCE instance,
  	/*
  	 * Register the window class...
  	 */
@@ -2631,7 +2650,7 @@ index cd31b40..ba8e3c2 100644
  	{
  		return FALSE;
  	}
-@@ -1811,7 +2272,7 @@ WinMain(HINSTANCE instance,
+@@ -1811,7 +2282,7 @@ WinMain(HINSTANCE instance,
  	 * Get proper command line params, cmdLine passed to us does not
  	 * work properly under all circumstances...
  	 */
@@ -2640,7 +2659,7 @@ index cd31b40..ba8e3c2 100644
  
  	/*
  	 * Parse command line into standard (argv, argc) parameters...
-@@ -1831,13 +2292,20 @@ WinMain(HINSTANCE instance,
+@@ -1831,13 +2302,20 @@ WinMain(HINSTANCE instance,
  	/*
  	 * Create the window...
  	 */
@@ -2652,7 +2671,7 @@ index cd31b40..ba8e3c2 100644
 -
 -	PSGLOBAL(instance) = instance;
 +    if (startingWindow) {
-+        UpdateStartupProgress(7000);
++        UpdateStartupProgress(startupEnd);
 +        SetWindowText(PSGLOBAL(window), RsGlobal.appName);
 +        if (!ServiceStartupWindow()) { free(argv); return 1; }
 +        startingWindow = false;
@@ -2668,7 +2687,7 @@ index cd31b40..ba8e3c2 100644
  	
  	ControlsManager.MakeControllerActionsBlank();
  	ControlsManager.InitDefaultControlConfiguration();
-@@ -1845,7 +2313,7 @@ WinMain(HINSTANCE instance,
+@@ -1845,7 +2323,7 @@ WinMain(HINSTANCE instance,
  	if ( _InputInitialise() == S_OK )
  	{
  		_InputInitialiseMouse();
@@ -2677,7 +2696,7 @@ index cd31b40..ba8e3c2 100644
  	}
  	
  	ControlsManager.InitDefaultControlConfigMouse(MousePointerStateHelper.GetMouseSetUp());
-@@ -1866,7 +2334,7 @@ WinMain(HINSTANCE instance,
+@@ -1866,7 +2344,7 @@ WinMain(HINSTANCE instance,
  
  		RsEventHandler(rsTERMINATE, nil);
  
@@ -2686,7 +2705,7 @@ index cd31b40..ba8e3c2 100644
  	}
  
  	/* 
-@@ -1892,26 +2360,6 @@ WinMain(HINSTANCE instance,
+@@ -1892,26 +2370,6 @@ WinMain(HINSTANCE instance,
  		RsEventHandler(rsCAMERASIZE, &r);
  	}
  	
@@ -2713,7 +2732,7 @@ index cd31b40..ba8e3c2 100644
  	ShowWindow(PSGLOBAL(window), cmdShow);
  	UpdateWindow(PSGLOBAL(window));
  	
-@@ -1954,7 +2402,7 @@ WinMain(HINSTANCE instance,
+@@ -1954,7 +2412,7 @@ WinMain(HINSTANCE instance,
  	if (   r == CMemoryCard::ERR_DIRNOENTRY  || r == CMemoryCard::ERR_NOFORMAT
  		&& r != CMemoryCard::ERR_OPENNOENTRY && r != CMemoryCard::ERR_NONE )
  	{
@@ -2722,7 +2741,7 @@ index cd31b40..ba8e3c2 100644
  		
  		TheText.Unload();
  		TheText.Load();
-@@ -2008,7 +2456,11 @@ WinMain(HINSTANCE instance,
+@@ -2008,7 +2466,11 @@ WinMain(HINSTANCE instance,
  		while( !RsGlobal.quit && !FrontEndMenuManager.m_bWantToRestart )
  #endif
  		{
@@ -2735,7 +2754,7 @@ index cd31b40..ba8e3c2 100644
  			{
  				if( message.message == WM_QUIT )
  				{
-@@ -2016,6 +2468,7 @@ WinMain(HINSTANCE instance,
+@@ -2016,6 +2478,7 @@ WinMain(HINSTANCE instance,
  				}
  				else
  				{
@@ -2743,7 +2762,7 @@ index cd31b40..ba8e3c2 100644
  					TranslateMessage(&message);
  					DispatchMessage(&message);
  				}
-@@ -2028,11 +2481,30 @@ WinMain(HINSTANCE instance,
+@@ -2028,11 +2491,30 @@ WinMain(HINSTANCE instance,
  #endif
  			else if( ForegroundApp )
  			{
@@ -2775,7 +2794,7 @@ index cd31b40..ba8e3c2 100644
  						break;
  					}
  					
-@@ -2047,6 +2519,10 @@ WinMain(HINSTANCE instance,
+@@ -2047,6 +2529,10 @@ WinMain(HINSTANCE instance,
  					
  					case GS_INIT_ONCE:
  					{
@@ -2786,7 +2805,7 @@ index cd31b40..ba8e3c2 100644
  #ifdef FIX_BUGS
  						// draw one frame because otherwise we'll end up looking at black screen for a while if vsync is on
  						RsCameraShowRaster(Scene.camera);
-@@ -2055,22 +2531,22 @@ WinMain(HINSTANCE instance,
+@@ -2055,22 +2541,22 @@ WinMain(HINSTANCE instance,
  #ifdef PS2_MENU
  						extern char version_name[64];
  						if ( CGame::frenchGame || CGame::germanGame )
@@ -2815,7 +2834,7 @@ index cd31b40..ba8e3c2 100644
  #endif
  						break;
  					}
-@@ -2078,8 +2554,6 @@ WinMain(HINSTANCE instance,
+@@ -2078,8 +2564,6 @@ WinMain(HINSTANCE instance,
  #ifndef PS2_MENU
  					case GS_INIT_FRONTEND:
  					{
@@ -2824,7 +2843,7 @@ index cd31b40..ba8e3c2 100644
  						FrontEndMenuManager.m_bGameNotLoaded = true;
  						
  						CMenuManager::m_bStartUpFrontEndRequested = true;
-@@ -2100,8 +2574,12 @@ WinMain(HINSTANCE instance,
+@@ -2100,8 +2584,12 @@ WinMain(HINSTANCE instance,
  					{
  						GetWindowPlacement(PSGLOBAL(window), &wp);
  						
@@ -2838,7 +2857,7 @@ index cd31b40..ba8e3c2 100644
  
  #ifdef PS2_MENU
  						if ( !FrontEndMenuManager.m_bMenuActive || TheMemoryCard.m_bWantToLoad )
-@@ -2119,7 +2597,14 @@ WinMain(HINSTANCE instance,
+@@ -2119,7 +2607,14 @@ WinMain(HINSTANCE instance,
  						if ( FrontEndMenuManager.m_bWantToLoad )
  #endif
  						{
@@ -2853,7 +2872,7 @@ index cd31b40..ba8e3c2 100644
  							FrontEndMenuManager.m_bGameNotLoaded = false;
  							gGameState = GS_PLAYING_GAME;
  							TRACE("gGameState = GS_PLAYING_GAME;");
-@@ -2130,6 +2615,21 @@ WinMain(HINSTANCE instance,
+@@ -2130,6 +2625,21 @@ WinMain(HINSTANCE instance,
  					
  					case GS_INIT_PLAYING_GAME:
  					{
@@ -2875,7 +2894,7 @@ index cd31b40..ba8e3c2 100644
  #ifdef PS2_MENU
  						CGame::Initialise("DATA\\GTA3.DAT");
  						
-@@ -2152,8 +2652,15 @@ WinMain(HINSTANCE instance,
+@@ -2152,8 +2662,15 @@ WinMain(HINSTANCE instance,
  					
  							CGame::currLevel = (eLevelName)TheMemoryCard.GetLevelToLoad();
  						}
@@ -2891,7 +2910,7 @@ index cd31b40..ba8e3c2 100644
  
  						FrontEndMenuManager.m_bGameNotLoaded = false;
  #endif
-@@ -2169,7 +2676,8 @@ WinMain(HINSTANCE instance,
+@@ -2169,7 +2686,8 @@ WinMain(HINSTANCE instance,
  						{
  							// at the logical frame rate each rendered frame is one logical frame, so wait for
  							// one instead of for a fixed time, or the two drift and a frame gets none or two
@@ -2901,7 +2920,7 @@ index cd31b40..ba8e3c2 100644
  							if (frameLimit == 0 || (frameLimit == LOGICAL_FRAME_RATE ? CTimer::IsLogicalFrameDue(ms) : (1000.0f / (float)frameLimit) < ms))
  								RsEventHandler(rsIDLE, (void *)TRUE);
  						}
-@@ -2202,10 +2710,18 @@ WinMain(HINSTANCE instance,
+@@ -2202,10 +2720,18 @@ WinMain(HINSTANCE instance,
  		if ( !(FrontEndMenuManager.m_bWantToRestart || TheMemoryCard.b_FoundRecentSavedGameWantToLoad))
  			break;
  #else
@@ -2921,7 +2940,7 @@ index cd31b40..ba8e3c2 100644
  		CPad::ResetCheats();
  		CPad::StopPadsShaking();
  		
-@@ -2257,7 +2773,7 @@ WinMain(HINSTANCE instance,
+@@ -2257,7 +2783,7 @@ WinMain(HINSTANCE instance,
  
  			CTimer::Stop();
  			
@@ -2930,7 +2949,7 @@ index cd31b40..ba8e3c2 100644
  			{
  				gGameState = GS_INIT_FRONTEND;
  				TRACE("gGameState = GS_INIT_FRONTEND;");
-@@ -2309,15 +2825,9 @@ WinMain(HINSTANCE instance,
+@@ -2309,15 +2835,9 @@ WinMain(HINSTANCE instance,
  	free(argv);
  	
  	ShowCursor(TRUE);
@@ -2947,7 +2966,7 @@ index cd31b40..ba8e3c2 100644
  }
  
  /*
-@@ -2342,6 +2852,7 @@ HRESULT _InputInitialise()
+@@ -2342,6 +2862,7 @@ HRESULT _InputInitialise()
  
  HRESULT _InputInitialiseMouse()
  {
@@ -2955,7 +2974,7 @@ index cd31b40..ba8e3c2 100644
  	HRESULT hr;
  
  	// Obtain an interface to the system mouse device.
-@@ -2590,7 +3101,8 @@ HRESULT _InputAddJoys()
+@@ -2590,7 +3111,8 @@ HRESULT _InputAddJoys()
  {
  	HRESULT hr;
  	
@@ -2965,7 +2984,7 @@ index cd31b40..ba8e3c2 100644
  	 
  	if( FAILED(hr) )
  		return hr;
-@@ -2643,6 +3155,7 @@ HRESULT _InputGetMouseState(DIMOUSESTATE2 *state)
+@@ -2643,6 +3165,7 @@ HRESULT _InputGetMouseState(DIMOUSESTATE2 *state)
  
  void _InputShutdown()
  {
@@ -2977,14 +2996,21 @@ diff --git a/engine/src/skel/win/win.rc b/engine/src/skel/win/win.rc
 index f9990ae..8172803 100644
 --- a/engine/src/skel/win/win.rc
 +++ b/engine/src/skel/win/win.rc
-@@ -84,10 +84,11 @@ BEGIN
+@@ -35,3 +35,4 @@
+ // Icon with lowest ID value placed first to ensure application icon
+ // remains consistent on all systems.
++1041                    ICON                    "rnc.ico"
+ IDI_MAIN_ICON           ICON                    "gta3.ico"
+@@ -84,10 +85,11 @@ BEGIN
      BEGIN
          BLOCK "040904b0"
          BEGIN
 +            VALUE "FileDescription", "Race'n'Chase"
              VALUE "FileVersion", "2.0.0.0"
-             VALUE "InternalName", "re3.exe"
-             VALUE "OriginalFilename", "re3.exe"
+-            VALUE "InternalName", "re3.exe"
++            VALUE "InternalName", "rnc.exe"
+-            VALUE "OriginalFilename", "re3.exe"
++            VALUE "OriginalFilename", "rnc.exe"
 -            VALUE "ProductName", "Liberty Extended"
 +            VALUE "ProductName", "Race'n'Chase"
              VALUE "ProductVersion", "2.0.0.0"

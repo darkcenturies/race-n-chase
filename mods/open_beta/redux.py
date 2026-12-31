@@ -10,6 +10,8 @@ ARCHIVE = "4553f592b686b7d8e743683f65f54431c8befba51cdee0f61096bb51c06f0e2c"
 LICENSE = "baec1109f27ba9165e84f9fcd8000029a54fd108895c53cc4fff4ef76799c7c1"
 ASI = "8a43adb99c0da24c25003c0998798fee6756631fcb4e9a1118eb19eac47c64bb"
 LIBRARY = "871aaf55ce3fe2cdaa8ed25029270bdefe5186e4"
+# Redux 1.6.0 supports a renamed player through its documented host manifest.
+HOST_MANIFEST = b'{"host":"re3"}\n'
 DEFINITIONS = {
     "gta3": "f236ebb69ce26297cab97e38b9d6db84ad5b592900934edc9c163892a23a7a05",
     "unknown_x64": "4ee45e2c7bb39f5124d2c7c4909bcd1bd554b556f9120104a3572897718f926c",
@@ -30,7 +32,7 @@ PLUGINS = {
 
 def definitions(cache):
     """Keep the original Sanny Builder files intact. Adapt only the re3 copy."""
-    files = {}
+    files = {"cleo/.config/manifest.json": HOST_MANIFEST}
     for game, expected in DEFINITIONS.items():
         data = (cache / (game + ".json")).read_bytes()
         if sha256(data).hexdigest() != expected:
