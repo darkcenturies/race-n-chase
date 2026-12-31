@@ -192,25 +192,30 @@ namespace RaceNChase.Updater
         {
             chosen = emptySelection ?? prefs.Folder;
             candidates.Checked = includeCandidates;
-            folderHint.Text = prefs.CanInstallFresh ? "Choose a game folder or an empty folder to install." :
-                "Choose the game folder to update in place.";
-            folder.Text = String.IsNullOrEmpty(chosen) ? "Choose your game folder" : chosen;
+            folderHint.Text = prefs.CanInstallFresh ? "Choose Open Beta or an empty folder to install." :
+                "Choose the Open Beta folder containing re3.exe.";
+            folder.Text = String.IsNullOrEmpty(chosen) ? "Choose your Open Beta folder" : chosen;
             View(settings, ActionKind.Save, "Done");
+        }
+
+        static string FolderGuide(bool fresh)
+        {
+            return fresh
+                ? "Install in an empty folder outside GTA III or update your Open Beta folder containing re3.exe."
+                : "Select your existing Open Beta folder containing re3.exe. Updates stay in this folder.";
         }
 
         bool PickFolder()
         {
             bool fresh = prefs.CanInstallFresh;
-            using (var dialog = new FolderBrowserDialog { Description = fresh ?
-                "Select your game folder to update, or an empty folder for a new installation." :
-                "Select your existing game folder. Updates stay in this folder.",
+            using (var dialog = new FolderBrowserDialog { Description = FolderGuide(fresh),
                 SelectedPath = chosen ?? prefs.Folder, ShowNewFolderButton = fresh })
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return false;
-                if (!Preferences.Valid(dialog.SelectedPath) && !(fresh && UpdateEngine.EmptyFolder(dialog.SelectedPath)))
+                if (!Preferences.Valid(dialog.SelectedPath) && !(fresh && UpdateEngine.FreshDestination(dialog.SelectedPath)))
                 {
-                    MessageBox.Show(this, fresh ? "Select your Open Beta folder or an empty folder." :
-                        "A game is already installed. Select the folder containing re3.exe.",
+                    MessageBox.Show(this, FolderGuide(fresh) +
+                        "\r\n\r\nOpen Beta asks for your original GTA III folder on first launch.",
                         "Choose a different folder", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return false;
                 }
@@ -236,10 +241,10 @@ namespace RaceNChase.Updater
                     return;
                 }
             }
-            else if (prefs.CanInstallFresh && UpdateEngine.EmptyFolder(chosen)) emptySelection = chosen;
+            else if (prefs.CanInstallFresh && UpdateEngine.FreshDestination(chosen)) emptySelection = chosen;
             else
             {
-                Status("Folder changed", "Select your game folder or an empty folder.", ActionKind.Pick, "Choose folder");
+                Status("Folder changed", FolderGuide(prefs.CanInstallFresh), ActionKind.Pick, "Choose folder");
                 return;
             }
             includeCandidates = optIn;
@@ -262,7 +267,7 @@ namespace RaceNChase.Updater
                     if (PickFolder()) await UseSelection();
                     break;
                 case ActionKind.Save:
-                    if (!Preferences.Valid(chosen) && !UpdateEngine.EmptyFolder(chosen) && !PickFolder()) return;
+                    if (!Preferences.Valid(chosen) && !(prefs.CanInstallFresh && UpdateEngine.FreshDestination(chosen)) && !PickFolder()) return;
                     await UseSelection();
                     break;
                 case ActionKind.Open: Open(destination); break;
@@ -357,9 +362,7 @@ namespace RaceNChase.Updater
             Reset();
             if (emptySelection == null && !Preferences.Valid(prefs.Folder))
             {
-                Status("Install or update Open Beta", prefs.CanInstallFresh ?
-                    "Select your game folder to update, or choose an empty folder for a new installation." :
-                    "Select your existing game folder to update it in place.",
+                Status("Install or update Open Beta", FolderGuide(prefs.CanInstallFresh),
                     ActionKind.Pick, "Choose folder");
                 return;
             }
@@ -403,10 +406,10 @@ namespace RaceNChase.Updater
             string version = ReleaseVersion();
             if (emptySelection != null)
             {
-                if (!prefs.CanInstallFresh || !UpdateEngine.EmptyFolder(emptySelection))
+                if (!prefs.CanInstallFresh || !UpdateEngine.FreshDestination(emptySelection))
                 {
                     emptySelection = null;
-                    Status("Check your game folder", "No files were changed. Select your existing game folder.", ActionKind.Pick, "Choose folder");
+                    Status("No files were changed", FolderGuide(prefs.CanInstallFresh), ActionKind.Pick, "Choose folder");
                     return;
                 }
                 Status("Install Open Beta " + version + "?", "New installation in this empty folder:\r\n" + emptySelection,
@@ -492,7 +495,7 @@ namespace RaceNChase.Updater
         {
             bool fresh = action == ActionKind.Install;
             destination = fresh ? emptySelection : prefs.Folder;
-            if (fresh ? !prefs.CanInstallFresh || !UpdateEngine.EmptyFolder(destination) : release.BaseHash == null)
+            if (fresh ? !prefs.CanInstallFresh || !UpdateEngine.FreshDestination(destination) : release.BaseHash == null)
                 throw new IOException("Check the selected folder and try again.");
             if (development != null)
             {
@@ -535,7 +538,7 @@ namespace RaceNChase.Updater
                 await Task.Run(() => UpdateEngine.InstallFresh(destination, Path.Combine(temp, release.Zip),
                     (text, value) => Report(text, 50 + value / 2)));
                 emptySelection = null;
-                Complete("Installation complete");
+                Complete("Installation complete", true);
                 return;
             }
             Action<string,int> verify = (text, value) => {
@@ -564,12 +567,14 @@ namespace RaceNChase.Updater
             Complete("Update complete");
         }
 
-        void Complete(string heading)
+        void Complete(string heading, bool fresh = false)
         {
             bool saved = prefs.Save(destination, includeCandidates, release);
             Reset();
-            Status(heading, saved ? "Your game is ready to play." :
-                "Your game is ready. Select its folder next time you check for updates.", ActionKind.Open, "Open game folder");
+            string message = fresh ? "Start Open Beta and select your original GTA III folder when prompted." :
+                "Your game is ready to play.";
+            if (!saved) message += " Select the Open Beta folder next time you update.";
+            Status(heading, message, ActionKind.Open, "Open game folder");
         }
     }
 }

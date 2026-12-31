@@ -82,6 +82,17 @@ using System.IO;
 using System.Xml.Linq;
 using GtaCollection;
 class StageTest {
+    static void CheckPrompt(string selected, string expected) {
+        string warning = null;
+        var result = FirstLaunch.Original("cache", null, reason => {
+            if (reason.Length == 0) return selected;
+            warning = reason;
+            return null;
+        });
+        if (result != null || warning == null || !warning.Contains(expected))
+            throw new Exception("Expected " + expected + " but got " + warning);
+    }
+
     static int Main() {
         try { BetaAssets.CheckedPath(".", "linked/data/main.scm"); return 8; }
         catch (InvalidDataException) {}
@@ -94,6 +105,15 @@ class StageTest {
         int prompts = 0;
         Func<string, string> choose = reason => { prompts++; return @"..\retail"; };
         if (FirstLaunch.Original("cache", null, _ => null) != null) return 5;
+        CheckPrompt(".", "separate folders");
+        CheckPrompt("..", "separate folders");
+        CheckPrompt("cache", "separate folders");
+        CheckPrompt("linked", "folder is a link");
+        CheckPrompt(@"..\missing", "could not be found");
+        CheckPrompt(@"..\retail\data", "Missing data/main.scm");
+        using (File.Open(@"..\retail\data\main.scm", FileMode.Open, FileAccess.Read, FileShare.None))
+            CheckPrompt(@"..\retail", "Cannot read data/main.scm");
+        if (File.Exists("cache/profiles/GTA III.path") || File.Exists("cache/verified-original.txt")) return 18;
         string original = FirstLaunch.Original("cache", null, choose);
         string control = File.ReadAllText("race-n-chase.ini");
         if (File.ReadAllText("cache/profiles/GTA III.path").Trim() != original ||
@@ -102,8 +122,13 @@ class StageTest {
         if (FirstLaunch.Original("cache", null, choose) != original || prompts != 1) return 7;
         File.WriteAllText("race-n-chase.ini", control.Replace("DataPath=" + original, "DataPath=X:\\missing\\missing"));
         if (FirstLaunch.Original("cache", null, choose) != original || prompts != 2) return 9;
+        using (File.Open("cache/verified-original.txt", FileMode.Open, FileAccess.Read, FileShare.None)) {
+            try { FirstLaunch.Original("cache", null, _ => { throw new Exception("Folder will not fix cache"); }); return 19; }
+            catch (IOException) {}
+        }
         File.WriteAllText(@"..\retail\data\main.scm", "different");
-        if (FirstLaunch.Original("cache", null, _ => null) != null) return 10;
+        CheckPrompt(null, "data/main.scm differs");
+        if (File.ReadAllText("race-n-chase.ini") != control) return 10;
         Directory.CreateDirectory("modloader/Custom");
         File.WriteAllText("modloader/Custom/data.txt", "user mod");
         Directory.CreateDirectory("cache/modloader/Old");

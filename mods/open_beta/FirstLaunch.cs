@@ -298,9 +298,12 @@ namespace GtaCollection
 
         static string Pick(string reason)
         {
+            // FolderBrowserDialog clips long descriptions on some Windows versions.
+            if (reason.Length != 0 && MessageBox.Show(reason, "Check your GTA III folder",
+                MessageBoxButtons.RetryCancel, MessageBoxIcon.Information) != DialogResult.Retry) return null;
             using (var picker = new FolderBrowserDialog())
             {
-                picker.Description = reason + "Select the folder containing your clean classic PC GTA III game data.";
+                picker.Description = "Select the original classic PC GTA III folder containing the data and models folders.";
                 picker.ShowNewFolderButton = false;
                 return picker.ShowDialog() == DialogResult.OK ? picker.SelectedPath : null;
             }
@@ -320,24 +323,37 @@ namespace GtaCollection
                     original = pick(reason);
                     if (original == null) return null;
                 }
+                bool checkingFolder = true;
                 try
                 {
                     original = Path.GetFullPath(original);
-                    if (!Directory.Exists(original)) throw new DirectoryNotFoundException(original);
-                    Plain(original);
+                    var attributes = File.GetAttributes(original);
+                    if ((attributes & FileAttributes.ReparsePoint) != 0)
+                        throw new InvalidDataException("This folder is a link. Choose the actual GTA III folder.");
+                    if ((attributes & FileAttributes.Directory) == 0)
+                        throw new InvalidDataException("Choose the GTA III folder containing data and models.");
                     string data = original.TrimEnd('\\') + "\\";
                     string package = Root.TrimEnd('\\') + "\\";
                     if (data.StartsWith(package, StringComparison.OrdinalIgnoreCase) ||
                         package.StartsWith(data, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException("Choose a separate classic installation.");
+                        throw new InvalidDataException("Keep Race'n'Chase and original GTA III in separate folders. " +
+                            "Neither folder can be inside the other.");
+                    checkingFolder = false;
                     BetaAssets.ValidateImport(original, recipes, cache);
                     break;
                 }
                 catch (Exception ex)
                 {
-                    if (supplied != null || !(ex is IOException || ex is InvalidDataException ||
-                        ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)) throw;
-                    reason = "The selected game data is missing or incompatible. ";
+                    if (supplied != null) throw;
+                    if (ex is InvalidDataException) reason = SetupGuard.Describe(ex);
+                    else if (!checkingFolder) throw;
+                    else if (ex is DirectoryNotFoundException || ex is FileNotFoundException)
+                        reason = "The GTA III folder could not be found. Select its current location.";
+                    else if (ex is PathTooLongException || ex is ArgumentException || ex is NotSupportedException)
+                        reason = "The GTA III folder path is invalid or too long. Choose a shorter valid path.";
+                    else if (ex is IOException || ex is UnauthorizedAccessException)
+                        reason = SetupGuard.Describe(new IOException("Cannot read the GTA III folder. Check file access.", ex));
+                    else throw;
                     original = null;
                 }
             }

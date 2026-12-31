@@ -978,12 +978,30 @@ exit 0";
                 Check(Digest(Path.Combine(stage, Stored(file.Key))) == file.Value, "A staged file changed after verification.");
         }
 
-        internal static bool EmptyFolder(string path)
+        // First launch rejects a package inside the player's original game.
+        // Leave the generic empty check unchanged for rollback and downloads.
+        internal static bool FreshDestination(string path)
+        {
+            return EmptyFolder(path, true);
+        }
+
+        internal static bool EmptyFolder(string path, bool forInstall = false)
         {
             try
             {
                 string root = Local(path);
-                return Directory.Exists(root) && !Directory.EnumerateFileSystemEntries(root).Any();
+                if (!Directory.Exists(root) || Directory.EnumerateFileSystemEntries(root).Any()) return false;
+                if (forInstall)
+                    for (string parent = Path.GetDirectoryName(root); parent != null; parent = Path.GetDirectoryName(parent))
+                    {
+                        string models = Path.Combine(parent, "models");
+                        if (!Directory.Exists(models) || !Directory.Exists(Path.Combine(parent, "data"))) continue;
+                        Plain(models);
+                        if (File.Exists(Path.Combine(parent, "gta3.exe")) ||
+                            (File.Exists(Path.Combine(models, "gta3.dir")) && File.Exists(Path.Combine(models, "gta3.img"))))
+                            return false;
+                    }
+                return true;
             }
             catch (InvalidDataException) { return false; }
             catch (IOException) { return false; }
@@ -996,7 +1014,7 @@ exit 0";
         internal static void InstallFresh(string destination, string zip, Action<string,int> progress)
         {
             progress = progress ?? delegate {};
-            Check(EmptyFolder(destination), "Choose an existing empty folder on a local drive.");
+            Check(FreshDestination(destination), "Choose an existing empty folder on a local drive outside GTA III.");
             string root = Local(destination);
             var plan = new Plan { Zip = Local(zip) };
             string stage = Path.Combine(Path.GetDirectoryName(root), ".rnc-" + Guid.NewGuid().ToString("N"));
@@ -1008,7 +1026,7 @@ exit 0";
                 Check(plan.InventoryHash != null, "A fresh installation requires a release inventory.");
                 ScanFiles(stage, files, progress);
                 progress("Installing files", 95);
-                Check(EmptyFolder(root), "The selected folder is no longer empty or accessible.");
+                Check(FreshDestination(root), "The selected folder is no longer empty, accessible or separate from GTA III.");
                 // Preserve the selected directory and its permissions. Never overwrite
                 // anything that arrives during installation, even during rollback.
                 var folders = new HashSet<string>(Names);

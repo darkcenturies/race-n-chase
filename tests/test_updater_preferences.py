@@ -109,6 +109,18 @@ class UpdaterPreferencesTests(unittest.TestCase):
         self.assertFalse(any(empty.iterdir()))
         self.assertFalse((self.root / "Open Beta - Updated").exists())
 
+    def test_original_gta_iii_is_not_an_update_destination(self):
+        retail = self.root / "Grand Theft Auto 3"
+        (retail / "data").mkdir(parents=True)
+        (retail / "models").mkdir()
+        (retail / "gta3.exe").write_bytes(b"fixture")
+        (retail / "data/main.scm").write_bytes(b"original")
+        original = self.probe(self.original)
+        self.assertEqual(self.probe(self.original, retail, success=False), original)
+        self.assertFalse(self.settings.exists())
+        self.assertEqual((retail / "data/main.scm").read_bytes(), b"original")
+        self.assertFalse((retail / "re3.exe").exists())
+
     def test_restart_prefers_latest_sibling_and_keeps_version_after_channel_change(self):
         upgraded = self.game("Open Beta - Updated")
         self.probe(self.original, upgraded, True, "preview")

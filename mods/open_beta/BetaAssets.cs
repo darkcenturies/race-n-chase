@@ -421,6 +421,38 @@ namespace GtaCollection
             }
         }
 
+#if STANDALONE
+        // Report the requested game file, even if its parent directory is missing.
+        // Leave receipt and package failures outside the folder retry loop.
+        static void CheckOriginal(string original, XElement source, HashSet<string> previous, HashSet<string> current)
+        {
+            string relative = (string)source.Attribute("path");
+            string path = null;
+            try
+            {
+                path = CheckedPath(original, relative);
+                using (var stream = OpenForVerification(path))
+                    CheckData(stream, source, previous, current);
+            }
+            catch (Exception ex)
+            {
+                string message;
+                if (ex is FileNotFoundException || ex is DirectoryNotFoundException)
+                    message = "Missing " + relative + ". Check the folder or restore the original game files.";
+                else if (ex is InvalidDataException)
+                    message = path == null
+                        ? "Invalid or linked path for " + relative + ". Choose a folder with the actual game files."
+                        : relative + " differs from the supported classic PC file. Use a clean copy of GTA III.";
+                else if (ex is PathTooLongException)
+                    message = "The path to " + relative + " is too long. Use a shorter installation path.";
+                else if (ex is IOException || ex is UnauthorizedAccessException)
+                    message = "Cannot read " + relative + ". Close the game and check file access.";
+                else throw;
+                throw new InvalidDataException(message, ex);
+            }
+        }
+#endif
+
         // Reject a mismatched PC import before it can become the persistent base.
         internal static void ValidateImport(string original, XElement recipes = null, string cache = null)
         {
@@ -435,8 +467,7 @@ namespace GtaCollection
                 var current = new HashSet<string>();
                 BindReceipt(xml, original, previous, current);
                 foreach (var source in xml.Elements("source"))
-                    using (var stream = OpenForVerification(CheckedPath(original, (string)source.Attribute("path"))))
-                        CheckData(stream, source, previous, current);
+                    CheckOriginal(original, source, previous, current);
                 SaveReceipt(receipt, previous, current);
                 validatedSources = current;
                 validatedRoot = Path.GetFullPath(original);

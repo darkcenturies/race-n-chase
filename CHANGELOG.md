@@ -1,5 +1,11 @@
 # Race'n'Chase changelog
 
+## Unreleased
+
+- Restored aiming reticles and added distinct HUD icons for the Magnum and Minigun. Corrected the Magnum reload pose.
+- Setup now identifies missing, changed or unreadable GTA III files and explains when the two game folders overlap.
+- Race'n'Chase Updater distinguishes the Open Beta folder from the original GTA III folder and checks the destination before a fresh install.
+
 ## [1.1](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.1) — 2026-12-30
 
 This release brings together the changes from 1.0-R2 through 1.0-R9 and 1.1-RC1, plus new fixes for Portland and the Demo shortcut.

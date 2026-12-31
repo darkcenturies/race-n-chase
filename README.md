@@ -8,13 +8,17 @@ Race'n'Chase is a modding framework for the classic PC version of *Grand Theft A
 
 [**Download Open Beta for Windows x64**](https://github.com/darkcenturies/race-n-chase/releases/latest/download/Race-n-Chase-Open-Beta-Win64.zip)
 
-You need the classic PC version of GTA III. Extract the full ZIP to a new folder outside GTA III. Open **GTA III Beta** for Story, **Demo** for the E3 mission or **re3.exe** for Classic. Select your original GTA III folder when prompted.
+1. Extract the ZIP to its own writable folder, such as `C:\Games\Open Beta`. Keep your original classic PC installation of GTA III in a separate folder. Neither folder can be inside the other.
+2. Open **GTA III Beta** for Open Beta, **Demo** for the E3 mission or **re3.exe** for Retail.
+3. When the game asks for GTA III, select the original folder that contains both `data` and `models`. Keep it installed.
+
+If setup reports missing or incompatible data, check that you selected the folder directly above `data` and `models`. Modified or missing files can also cause this message. Try a clean classic PC copy in a separate folder so you can keep your mods.
 
 ## Already installed?
 
 [**Download Race'n'Chase Updater**](https://github.com/darkcenturies/race-n-chase/releases/latest/download/Race-n-Chase-Updater.exe)
 
-Close the game and run the updater. If asked, select the folder containing `re3.exe`. The updater downloads what you need and keeps your saves, settings and custom mods.
+Close the game and run the updater. If asked, select the **Open Beta** folder containing `re3.exe`. Only the game asks for your original GTA III folder on first launch. The updater downloads what you need and keeps your saves, settings and custom mods.
 
 <details>
 <summary>Manual updates and other downloads</summary>
@@ -44,7 +48,7 @@ Open Beta uses [CLEO Redux for re3 x64](https://re.cleo.li/docs/en/installation.
 
 ### Display and Extras
 
-In Story, Demo and Classic, open **Options → Display Setup** for brightness, draw distance, VSync, Limit FPS, motion blur, subtitles, wide screen and screen resolution.
+In Open Beta, Demo and Retail, open **Options → Display Setup** for brightness, draw distance, VSync, Limit FPS, motion blur, subtitles, wide screen and screen resolution.
 
 Open **Options → Extras** for five more menus.
 
@@ -56,13 +60,13 @@ Open **Options → Extras** for five more menus.
 
 Under **Gameplay**, **Vehicle Spawn Range** and **Ped Spawn Range** start at 1× and can be raised independently to 3×. They control how far away traffic and pedestrians can appear. The density sliders control how many appear. In Classic, **Full Map LOD** starts off. Turn it on for the extended skyline and water horizon.
 
-Classic starts at the original re3 draw distance, halfway along the **Draw Distance** slider. Move right for extra detail. The maximum reaches as far as the previous Classic default. The spawn range controls stay independent.
+Retail starts at the original re3 draw distance, halfway along the **Draw Distance** slider. Move right for extra detail. The maximum reaches as far as the previous Retail default. The spawn range controls stay independent.
 
 **Options → Extras → Mod Loader → Skip Startup Videos** is on by default for all profiles, including empty presets. Turn it off to restore the logo and title videos on the next launch. This shared setting leaves in-game scenes unchanged.
 
 ### Mod presets
 
-Classic starts with mods off. Modifications still lists the full catalog. Demo and Story share a separate mod list. See [where to put your mod files](https://github.com/thelink2012/modloader/blob/master/doc/readme/Readme.md#installing-modifications).
+Retail starts with mods off. Modifications still lists the full catalog. Open Beta and Demo share a separate mod list. See [where to put your mod files](https://github.com/thelink2012/modloader/blob/master/doc/readme/Readme.md#installing-modifications).
 
 For a custom preset, close the game and add these lines to `race-n-chase.ini` beside `re3.exe`. This example enables a mod installed in `modloader\My Sunset`.
 
@@ -73,7 +77,7 @@ My Sunset=70
 
 Run `re3.exe --preset "City Lights"` to use that list. Change it in **Options → Extras → Mod Loader → Modifications**. Priorities range from 1 to 100. Zero disables a mod. Launching `re3.exe` normally uses `[Mods]` again.
 
-Classic and all its presets share eight save slots in `userfiles\classic`. Story uses `userfiles\story` and Demo uses `userfiles\demo`. Keep each save with its matching `.darkel` file if present, for example `GTA3sf1.b` and `GTA3sf1.b.darkel`. Start in an empty slot after changing the map or missions.
+Retail and all its presets share eight save slots in `userfiles\classic`. Open Beta uses `userfiles\story` and Demo uses `userfiles\demo`. Keep each save with its matching `.darkel` file if present, for example `GTA3sf1.b` and `GTA3sf1.b.darkel`. Start in an empty slot after changing the map or missions.
 
 </details>
 

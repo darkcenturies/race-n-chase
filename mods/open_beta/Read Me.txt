@@ -3,20 +3,25 @@ RACE'N'CHASE
 Windows x64  |  Open Beta 1.1
 
 When reporting a bug, include the version shown at the bottom of the
-Options menu and tell us whether you chose Story, Demo or Classic.
+Options menu and tell us whether you chose Open Beta, Demo or Retail.
 
 FIRST TIME INSTALLING?
 ----------------------
 1. Extract Race-n-Chase-Open-Beta-Win64.zip to a new writable folder
    outside your classic PC installation of GTA III.
-2. Open GTA III Beta for Story, Demo for the E3 mission or re3.exe
-   for Classic.
-3. Select your original GTA III folder when prompted. Keep it installed.
+2. Open GTA III Beta for Open Beta, Demo for the E3 mission or re3.exe
+   for Retail.
+3. When the game asks for GTA III, choose the original folder that
+   contains both data and models. Keep it installed. Neither game
+   folder can be inside the other.
+
+If setup reports a missing or changed file, check the selected folder
+and try a clean classic PC installation. Keep your modded copy separate.
 
 ALREADY INSTALLED?
 ------------------
-Close the game and run Race'n'Chase Updater 1.1. Select your existing
-game folder if asked. Check that the update says Open Beta 1.1
+Close the game and run Race'n'Chase Updater 1.1. Select the Open Beta
+folder containing re3.exe if asked. Check that the update says Open Beta 1.1
 before clicking Update. Your saves, settings and custom mods stay
 in place.
 
@@ -26,11 +31,11 @@ Allow several minutes and at least 4 GB of free space for the first launch.
 The game prepares modified files and decodes the radio tracks. Requires
 .NET Framework 4.
 
-CLASSIC  |  re3.exe
--------------------
+RETAIL  |  re3.exe
+------------------
 Play GTA III with all mods off on a fresh install. To build your own setup,
 open Options > Extras > Mod Loader > Modifications.
-Classic and custom presets share saves in userfiles\classic.
+Retail and custom presets share saves in userfiles\classic.
 
 OPEN BETA
 =========
@@ -47,7 +52,7 @@ and saves. In Demo, press Shift+Esc for the full menu.
 
 DISPLAY AND EXTRAS
 ==================
-In Story, Demo and Classic, open Options > Display Setup for brightness,
+In Open Beta, Demo and Retail, open Options > Display Setup for brightness,
 draw distance, VSync, Limit FPS, motion blur, subtitles, wide screen and
 screen resolution.
 
@@ -111,7 +116,7 @@ Your mod files and saves stay in place.
 
 Your usual list and all custom presets share save slots. If you change
 missions or the map, start a new game in an empty slot. Load older saves
-with the mods you used to create them. Story and Demo have separate saves.
+with the mods you used to create them. Open Beta and Demo have separate saves.
 
 CLEO Redux 1.6.0 for re3 x64
 ----------------------------

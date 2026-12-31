@@ -276,6 +276,23 @@ class UpdateEngineTests(unittest.TestCase):
             self.new = path
             self.assertEqual(self.probe("empty").strip(), "False")
 
+    def test_empty_folder_under_original_game_is_not_a_fresh_destination(self):
+        retail = self.root / "Grand Theft Auto 3"
+        (retail / "data").mkdir(parents=True)
+        (retail / "models").mkdir()
+        (retail / "gta3.exe").write_bytes(b"fixture")
+        self.new = retail / "Mods" / "Open Beta"
+        self.new.mkdir(parents=True)
+        self.fresh_package()
+        self.assertEqual(self.probe("empty").strip(), "True")
+        self.probe("fresh", "outside GTA III")
+        (retail / "gta3.exe").unlink()
+        for name in ("gta3.dir", "gta3.img"):
+            (retail / "models" / name).write_bytes(b"fixture")
+        self.probe("fresh", "outside GTA III")
+        self.assertFalse(any(self.new.iterdir()))
+        self.assertEqual(list(self.new.parent.iterdir()), [self.new])
+
     def test_fresh_install_preserves_selected_directory_and_installs_only_package(self):
         self.fresh_package()
         before = self.snapshot()
