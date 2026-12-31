@@ -69,7 +69,7 @@ class SetupTests(unittest.TestCase):
             root = Path(temp) / "package"
             root.mkdir()
             library = root.parent / "library"
-            for name in ("data/main.scm", "models/gta3.img", "models/gta3.dir", "anim/ped.ifp",
+            for name in ("data/main.scm", "data/gta3.dat", "models/gta3.img", "models/gta3.dir", "anim/ped.ifp",
                          "TEXT/american.gxt", "audio/sfx.raw"):
                 fixture = library / "Clean re3" / name
                 fixture.parent.mkdir(parents=True, exist_ok=True)
@@ -90,11 +90,50 @@ using System.IO;
 using System.Xml.Linq;
 using GtaCollection;
 class StageTest {
+    static void CheckAdjacentFolders() {
+        string game = Path.GetFullPath(@"..\library\Clean re3");
+        Func<string, string> noPrompt = reason => { throw new Exception("Unexpected prompt: " + reason); };
+        string exe = Path.Combine(game, "re3.exe");
+        File.WriteAllText(exe, "path hint only");
+        RaceControl.Write(".", "Game", "DataPath", "\"" + exe + "\"");
+        if (FirstLaunch.Original("cache", null, noPrompt) != game ||
+            RaceControl.Read(".", "Game", "DataPath") != game) throw new Exception("Executable path");
+        foreach (var name in new[] { "re3", "gta3pcdata", "gta3pc", "gta3" }) {
+            string adjacent = Path.GetFullPath(@"..\" + name);
+            RaceControl.Write(".", "Game", "DataPath", "");
+            Directory.Move(game, adjacent);
+            if (FirstLaunch.Original("cache", null, noPrompt) != adjacent ||
+                RaceControl.Read(".", "Game", "DataPath") != adjacent) throw new Exception("Adjacent " + name);
+            Directory.Move(adjacent, game);
+        }
+        string first = Path.GetFullPath(@"..\re3"), second = Path.GetFullPath(@"..\gta3");
+        Directory.Move(game, first);
+        // The saved path to gta3 no longer exists. Never silently switch to re3.
+        CheckPrompt(null, "could not be found");
+        RaceControl.Write(".", "Game", "DataPath", "");
+        foreach (string marker in new[] { "models/gta3.img", "models/gta3.dir", "data/main.scm", "anim/ped.ifp" }) {
+            string copy = Path.Combine(second, marker);
+            Directory.CreateDirectory(Path.GetDirectoryName(copy));
+            File.Copy(Path.Combine(first, marker), copy);
+        }
+        // A partial sibling lacking gta3.dat is not a second candidate.
+        if (FirstLaunch.Original("cache", null, noPrompt) != first) throw new Exception("Incomplete sibling");
+        File.Copy(second + @"\data\main.scm", second + @"\data\gta3.dat");
+        if (FirstLaunch.Original("cache", null, noPrompt) != first) throw new Exception("Lost saved path");
+        RaceControl.Write(".", "Game", "DataPath", "");
+        if (FirstLaunch.Original("cache", null, reason => null) != null)
+            throw new Exception("Silently selected one of two adjacent installations");
+        Directory.Move(second, Path.GetFullPath(@"..\unrelated"));
+        Directory.Move(first, game);
+    }
+
     static void CheckPickedFolders() {
         string library = Path.GetFullPath(@"..\library");
         string game = Path.Combine(library, "Clean re3");
+        Directory.CreateDirectory(library + @"\data");
+        Directory.CreateDirectory(game + @"\movies");
         foreach (var selection in new[] { library, game, game + @"\data", game + @"\models\", game + @"\anim",
-                                          game + @"\TEXT", game + @"\audio" }) {
+                                          game + @"\TEXT", game + @"\audio", game + @"\movies" }) {
             RaceControl.Write(".", "Game", "DataPath", "");
             string path = FirstLaunch.Original("cache", null, reason => {
                 if (reason.Length != 0) throw new Exception(reason);
@@ -113,10 +152,9 @@ class StageTest {
         } catch (InvalidDataException) {}
         RaceControl.Write(".", "Game", "DataPath", "");
         CheckPrompt(@"..\library\alias\data", "folder link");
-        Directory.CreateDirectory(game + @"\other");
-        CheckPrompt(game + @"\other", "Missing data/main.scm");
+        CheckPrompt(game + @"\data\main.scm", "models, data and anim");
         string nested = Path.Combine(library, "wrapper", "second");
-        foreach (string marker in new[] { "models/gta3.img", "models/gta3.dir", "data/main.scm", "anim/ped.ifp" }) {
+        foreach (string marker in new[] { "models/gta3.img", "models/gta3.dir", "data/main.scm", "data/gta3.dat", "anim/ped.ifp" }) {
             string copy = Path.Combine(nested, marker);
             Directory.CreateDirectory(Path.GetDirectoryName(copy));
             File.Copy(Path.Combine(game, marker), copy);
@@ -179,6 +217,7 @@ class StageTest {
         File.WriteAllText(@"..\retail\data\main.scm", "different");
         CheckPrompt(null, "data/main.scm differs");
         if (File.ReadAllText("race-n-chase.ini") != control) return 10;
+        CheckAdjacentFolders();
         CheckPickedFolders();
         Directory.CreateDirectory("modloader/Custom");
         File.WriteAllText("modloader/Custom/data.txt", "user mod");

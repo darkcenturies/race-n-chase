@@ -20,6 +20,7 @@ from . import bedford as avenue
 from tools.open_beta.build import check_player_hold, scan_defender, verify_re3_release, write_profile_shortcuts
 from tools.open_beta.verify import HERE, HOST, PRESET, digest, require
 from .recipes import Recipes, digest as sha
+from .original_payloads import annotate_models
 
 SOURCE = Path(__file__).parent.resolve()
 HELD_TESTER = "7c11b4f279aeba6b7aa6d2ade5625a04d90ac3bb6322f37087cf8008892d65ca"
@@ -208,7 +209,8 @@ def check_models(root, manifest, recipes):
         rows = [r for r in recipes.findall("file") if r.get("path") == garage.VARIANT + name]
         require(len(rows) == 1 and rows[0].get("sha") == expected and rows[0].get("size") == str(size)
                 and rows[0].get("install") is None and len(rows[0]) == 1 and rows[0][0].tag == "copy" and rows[0][0].attrib == {
-                    "source": garage.IMAGE, "start": str(start), "size": str(size)},
+                    "source": garage.IMAGE, "start": str(start), "size": str(size),
+                    "member": name.lower(), "offset": "0"},
                 "Missing or mismatched fire escape " + name)
 
 
@@ -301,6 +303,8 @@ def stage(archive, base, root, work, compiled, player, extra, *, qa=False, repla
                 save(track.get("path"), audio)
             continue
         if name != HOST:  # Never copy the running executable into the user cache.
+            if name == "runtime/original-files.xml":
+                data = annotate_models(data, recipes.source)
             node = ET.SubElement(manifest, "file", path=name, src=dest, sha=sha(data))
             if dest.lower().endswith(".xml"):
                 _registration(node, data)

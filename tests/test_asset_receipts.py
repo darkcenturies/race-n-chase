@@ -112,22 +112,61 @@ class Probe {
             Check(File.ReadAllText(receipt) == before, "failed variant advanced receipt");
         }
         File.WriteAllText(source, "ABzzEF");
-        var digest = entry.Attribute("copySha").Value;
-        entry.Attribute("copySha").Remove();
+        recipes.Attribute("validation").Remove();
         try { Import(); throw new Exception("legacy recipe accepted another file"); }
         catch (InvalidDataException) {}
-        entry.SetAttributeValue("copySha", digest);
-        foreach (var core in recipes.Elements("source").Where(node => node != entry).ToList()) {
-            var corrupt = new XElement(recipes);
-            string name = (string)core.Attribute("path");
-            var row = corrupt.Elements("source").Single(e => (string)e.Attribute("path") == name);
-            row.SetAttributeValue("copySha", (string)row.Attribute("sha"));
-            row.SetAttributeValue("sha", canonical);
-            corrupt.Add(new XElement("file", new XElement("copy", new XAttribute("source", name),
-                new XAttribute("size", new FileInfo(Path.Combine(original, name)).Length))));
-            try { BetaAssets.ValidateImport(original, corrupt, cache); throw new Exception("unverified core " + name); }
-            catch (InvalidDataException) {}
-        }
+        recipes.SetAttributeValue("validation", "outputs");
+        // Reorder sectors, rename the index rows by case, and change bytes of
+        // main.scm that the generated script replaces. No original EXE.
+        string image = Path.Combine(original, "models/gta3.img");
+        string index = Path.Combine(original, "models/gta3.dir");
+        byte[] stockIndex = File.ReadAllBytes(index);
+        string script = Path.Combine(original, "data/main.scm");
+        string model = Path.Combine(cache, "generated/model.bin");
+        string mission = Path.Combine(cache, "generated/mission.bin");
+        File.WriteAllBytes(image, File.ReadAllBytes("alternate.img"));
+        File.WriteAllBytes(index, File.ReadAllBytes("alternate.dir"));
+        using (var stream = File.OpenWrite(script)) { stream.Position = 32; stream.WriteByte(9); }
+        File.Delete(model);
+        File.Delete(mission);
+        Stage();
+        Check(Collection.VerifiedImport(original), "downstream validator rejected compatible outputs");
+        Check(!Collection.VerifiedImport(cache), "trusted another path");
+        Check(File.ReadAllText(model) == "ABC" && File.ReadAllBytes(mission).SequenceEqual(new byte[4]),
+            "named archive lookup or script restore failed");
+        Stage();
+        // An existing cached output must not hide a newly incompatible source.
+        File.WriteAllBytes(index, stockIndex);
+        try { Import(); throw new Exception("accepted mixed stock index and reordered archive"); }
+        catch (InvalidDataException) {}
+        File.WriteAllBytes(index, File.ReadAllBytes("alternate.dir"));
+        Stage();
+        using (var stream = File.OpenWrite(image)) { stream.Position = 2050; stream.WriteByte(0); }
+        try { Import(); throw new Exception("accepted changed model"); }
+        catch (InvalidDataException) {}
+        File.WriteAllBytes(image, File.ReadAllBytes("alternate.img"));
+        using (var stream = File.OpenWrite(script)) stream.WriteByte(7);
+        try { Import(); throw new Exception("accepted changed mission"); }
+        catch (InvalidDataException) {}
+        using (var stream = File.OpenWrite(script)) stream.WriteByte(0);
+        File.WriteAllText(index, "broken");
+        try { Import(); throw new Exception("accepted invalid directory"); }
+        catch (InvalidDataException) {}
+        File.WriteAllBytes(index, File.ReadAllBytes("alternate.dir"));
+        File.Delete(model);
+        Stage();
+        Check(File.ReadAllText(model) == "ABC", "failed recovery");
+        File.Delete(output);
+        // Verify all outputs before publishing any newly prepared files.
+        var late = new XElement("file", new XAttribute("path","generated/late.bin"),
+            new XAttribute("size", "1"), new XAttribute("sha", canonical),
+            new XElement("copy", new XAttribute("source", "data/main.scm"), new XAttribute("size", "1")));
+        recipes.Add(late);
+        try { Build(); throw new Exception("accepted late output error"); }
+        catch (InvalidDataException) {}
+        Check(!File.Exists(output) && !Directory.GetFiles(Path.GetDirectoryName(output),"*.tmp").Any(),
+            "published a partial set");
+        late.Remove();
         // A valid source check does not authorize an incorrect generated file.
         recipes.Element("file").SetAttributeValue("sha", canonical);
         try { Stage(); throw new Exception("accepted incorrect final digest"); }
@@ -306,8 +345,17 @@ class AssetReceipts(unittest.TestCase):
                            f'<copy source="data/{name}" size="{size}"/></file>')
             (root / "engine").mkdir()
             (root / "original/models").mkdir()
-            for name in ("gta3.dir", "gta3.img"):
-                (root / "original/models" / name).write_bytes(b"fixture")
+            import struct
+            (root / "original/anim").mkdir()
+            (root / "original/anim/ped.ifp").write_bytes(b"fixture")
+            (root / "original/data/gta3.dat").write_bytes(b"fixture")
+            a, b = b"xABC".ljust(2048,b"\0"), b"yDEF".ljust(2048,b"\0")
+            (root / "original/models/gta3.img").write_bytes(a+b)
+            (root / "original/models/gta3.dir").write_bytes(
+                struct.pack("<II24sII24s",0,1,b"a.dff",1,1,b"b.dff"))
+            (root / "alternate.img").write_bytes(b+a)
+            (root / "alternate.dir").write_bytes(
+                struct.pack("<II24sII24s",0,1,b"b.dff",1,1,b"A.DFF"))
             variant = Recipes.__new__(Recipes)
             variant.base = root / "original"
             variant.sources = {"data/particle.cfg": b"ABCDEF", "data/PARTICLE.CFG": b"ABCDEF"}
@@ -316,9 +364,14 @@ class AssetReceipts(unittest.TestCase):
                                  size="6", sha=hashlib.sha256(b"EFABAB").hexdigest())
             for offset, key in [(4, "particle.cfg"), (0, "PARTICLE.CFG"), (0, "particle.cfg")]:
                 ET.SubElement(file, "copy", source="data/" + key, start=str(offset), size="2")
+            for key, name, data, start in (("models/gta3.img","model",b"ABC","1"),
+                                           ("data/main.scm","mission",bytes(4),"0")):
+                row = ET.SubElement(variant.xml, "file", path=f"generated/{name}.bin",
+                                    size=str(len(data)), sha=hashlib.sha256(data).hexdigest())
+                ET.SubElement(row, "copy", source=key, start=start, size=str(len(data)))
             variant.write_sources()
             self.assertEqual(len(variant.xml.findall("source")), 4)
-            self.assertEqual(len(variant.xml.findall("source[@copySha]")), 1)
+            self.assertEqual(variant.xml.get("validation"), "outputs")
             ET.ElementTree(variant.xml).write(root / "variants.xml")
             (root / "engine/recipes.gz").write_bytes(gzip.compress((recipe + "</assets>").encode("ascii")))
             payload = hashlib.sha256(b"test").hexdigest()

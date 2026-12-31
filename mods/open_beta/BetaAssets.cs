@@ -159,67 +159,61 @@ namespace GtaCollection
         }
 
 #if STANDALONE
-        // Only recipe inputs can use a copy digest. The engine independently
-        // checks the script, archive and index and can read them outside setup.
-        static string CopyDigest(XElement entry)
+        static bool OutputValidation(XElement recipes)
         {
-            if (entry.Name != "source" || entry.Attribute("copySha") == null) return null;
-            string path = (string)entry.Attribute("path");
-            if (String.Equals(path, "data/main.scm", StringComparison.OrdinalIgnoreCase) ||
-                String.Equals(path, "models/gta3.img", StringComparison.OrdinalIgnoreCase) ||
-                String.Equals(path, "models/gta3.dir", StringComparison.OrdinalIgnoreCase)) return null;
-            return (string)entry.Attribute("copySha");
+            return recipes != null && (string)recipes.Attribute("validation") == "outputs";
         }
 
+        // A stamp certifies that these inputs produced the expected outputs
+        // for this recipe, never that their complete contents are identical.
         static string ReceiptDigest(XElement entry)
         {
-            // A successful recipe check must never stand in for proof that
-            // the entire original equals a pinned file.
-            string used = CopyDigest(entry);
-            return used == null ? (string)entry.Attribute("sha") :
-                "copy:" + (string)entry.Attribute("path") + ":" + used;
+            return entry.Name == "source" && OutputValidation(entry.Parent)
+                ? "input:" + (string)entry.Attribute("path") : (string)entry.Attribute("sha");
         }
 
-        static IEnumerable<XElement> Copies(XElement entry)
+        internal sealed class ModelIndex
         {
-            string name = (string)entry.Attribute("path");
-            return entry.Parent.Elements("file").Elements("copy")
-                .Where(part => (string)part.Attribute("source") == name);
-        }
+            readonly Dictionary<string, Tuple<long,long>> entries =
+                new Dictionary<string, Tuple<long,long>>(StringComparer.OrdinalIgnoreCase);
 
-        // The extra pass only runs on a whole-file mismatch. Verify every
-        // requested byte in recipe order, including repeated or overlapping
-        // spans, before allowing a different classic PC file into the cache.
-        static bool MatchesCopies(Stream stream, XElement entry)
-        {
-            string expected = CopyDigest(entry);
-            if (expected == null || entry.Parent == null) return false;
-            using (var hash = new SHA256Cng())
+            internal ModelIndex(string originalRoot)
             {
-                var buffer = new byte[64 * 1024];
-                bool any = false;
-                foreach (var part in Copies(entry))
+                long length = new FileInfo(CheckedPath(originalRoot, "models/gta3.img")).Length;
+                using (var file = new BinaryReader(OpenForVerification(CheckedPath(originalRoot, "models/gta3.dir"))))
                 {
-                    int start = (int?)part.Attribute("start") ?? 0;
-                    int size = (int)part.Attribute("size");
-                    if (start < 0 || size <= 0 || start > stream.Length - size) return false;
-                    if (stream.Position != start) stream.Position = start;
-                    while (size > 0)
+                    if (file.BaseStream.Length == 0 || file.BaseStream.Length % 32 != 0)
+                        throw new InvalidDataException("Incomplete models/gta3.dir.");
+                    while (file.BaseStream.Position < file.BaseStream.Length)
                     {
-                        int count = stream.Read(buffer, 0, Math.Min(size, buffer.Length));
-                        if (count == 0) return false;
-                        hash.TransformBlock(buffer, 0, count, null, 0);
-                        size -= count;
+                        long start = file.ReadUInt32() * 2048L, size = file.ReadUInt32() * 2048L;
+                        byte[] field = file.ReadBytes(24);
+                        if (size == 0) continue; // Stock GTA III has empty placeholders.
+                        int end = Array.IndexOf(field, (byte)0);
+                        if (end < 0) end = field.Length;
+                        string name = System.Text.Encoding.ASCII.GetString(field, 0, end);
+                        if (end == 0 || field.Take(end).Any(c => c < 32 || c >= 127) ||
+                            start > length - size || entries.ContainsKey(name))
+                            throw new InvalidDataException("Invalid or duplicate model entry in models/gta3.dir: " + name);
+                        entries.Add(name, Tuple.Create(start, size));
                     }
-                    any = true;
                 }
-                hash.TransformFinalBlock(buffer, 0, 0);
-                return any && BitConverter.ToString(hash.Hash).Replace("-", "").ToLowerInvariant() == expected;
+            }
+
+            internal long Position(XElement part, long length)
+            {
+                string name = (string)part.Attribute("member");
+                long offset = (long?)part.Attribute("offset") ?? -1;
+                Tuple<long,long> entry;
+                if (String.IsNullOrEmpty(name) || !entries.TryGetValue(name, out entry) ||
+                    offset < 0 || length <= 0 || offset > entry.Item2 - length)
+                    throw new InvalidDataException("Missing or incomplete model in models/gta3.img: " + name);
+                return entry.Item1 + offset;
             }
         }
 #endif
 
-        static void Verify(Stream stream, XElement entry)
+        static bool Matches(Stream stream, XElement entry)
         {
 #if STANDALONE
             using (var sha = new SHA256Cng())
@@ -228,13 +222,15 @@ namespace GtaCollection
 #endif
             {
                 string hash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
-                if (hash == (string)entry.Attribute("sha")) return;
-#if STANDALONE
-                if (MatchesCopies(stream, entry)) return;
-#endif
+                return hash == (string)entry.Attribute("sha");
+            }
+        }
+
+        static void Verify(Stream stream, XElement entry)
+        {
+            if (!Matches(stream, entry))
                 throw new InvalidDataException("Unexpected file " + entry.Attribute("path").Value +
                     ". Use the matching clean classic PC data and a fresh extraction of this Beta.");
-            }
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -336,6 +332,13 @@ namespace GtaCollection
         static string validatedRoot;
         static HashSet<string> validatedSources;
         static HashSet<string> validatedAssets;
+        static XElement checkedRecipes;
+        static bool outputsReady;
+
+        internal static bool VerifiedOutputs(string path)
+        {
+            return outputsReady && String.Equals(validatedRoot, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase);
+        }
 
         // Creating or removing an NTFS hard link changes ChangeTime on every
         // name for the file. Keep a read lock across mounting and unmounting,
@@ -368,6 +371,8 @@ namespace GtaCollection
                     held.Add(item);
                     item.Before = Stamp(stream, digest);
                     if (verified.Contains(item.Before)) group.Add(item);
+                    else if (item.Before != null && element == "source" && OutputValidation(recipes))
+                        throw new InvalidDataException("Game data changed during setup. Restart to check " + relative + ".");
                     else stream.Dispose();
                 }
                 refresh.Add(() => {
@@ -444,10 +449,7 @@ namespace GtaCollection
                 {
                     if (!validatedSources.Contains(Stamp(input, ReceiptDigest(entry)))) Verify(input, entry);
                     input.Position = 0;
-                    // A compatible edition may append unrelated data. Only
-                    // buffer through the last byte this recipe will consume.
-                    int count = CopyDigest(entry) == null ? checked((int)input.Length) :
-                        Copies(entry).Max(part => checked(((int?)part.Attribute("start") ?? 0) + (int)part.Attribute("size")));
+                    int count = checked((int)input.Length);
                     var data = reader.ReadBytes(count);
                     if (data.Length != count) throw new EndOfStreamException(path);
                     return data;
@@ -490,9 +492,122 @@ namespace GtaCollection
         }
 
 #if STANDALONE
+        // A single read path serves both installation and compatibility checks.
+        // Look up models by name, never assume that an IMG retained its sector order.
+        sealed class GameInputs : IDisposable
+        {
+            readonly string root;
+            readonly Dictionary<string, FileStream> streams = new Dictionary<string, FileStream>();
+            readonly byte[] buffer = new byte[64 * 1024];
+            ModelIndex index;
+            internal GameInputs(string root) { this.root = root; }
+            internal ModelIndex Index { get { return index ?? (index = new ModelIndex(root)); } }
+
+            internal FileStream Open(string path)
+            {
+                FileStream input;
+                if (!streams.TryGetValue(path, out input))
+                {
+                    input = File.OpenRead(CheckedPath(root, path));
+                    streams.Add(path, input);
+                }
+                return input;
+            }
+
+            internal void Copy(XElement part, Stream output)
+            {
+                string key = (string)part.Attribute("source");
+                int remaining = (int)part.Attribute("size");
+                long start = key == "models/gta3.img" && part.Attribute("member") != null
+                    ? Index.Position(part, remaining) : (long?)part.Attribute("start") ?? 0;
+                var input = Open(key);
+                if (start < 0 || remaining <= 0 || start > input.Length - remaining)
+                    throw new InvalidDataException("Incomplete game data in " + key + ".");
+                if (input.Position != start) input.Position = start;
+                while (remaining > 0)
+                {
+                    int count = input.Read(buffer, 0, Math.Min(remaining, buffer.Length));
+                    if (count == 0) throw new InvalidDataException("Incomplete game data in " + key + ".");
+                    output.Write(buffer, 0, count);
+                    remaining -= count;
+                }
+            }
+
+            public void Dispose()
+            {
+                foreach (var stream in streams.Values) stream.Dispose();
+            }
+        }
+
+        // If a file differs, validate every output that reads it without
+        // touching the installed assets or remembering an unsuccessful choice.
+        static void CheckOutputs(string original, XElement xml, XElement layout, HashSet<string> changed)
+        {
+            if (changed.Count == 0) return;
+            string package = AppDomain.CurrentDomain.BaseDirectory;
+            var library = ImportLibrary(package, xml);
+            var untested = new HashSet<string>(changed);
+            var failures = new List<string>();
+            using (var sources = new GameInputs(original))
+            {
+                if (changed.Contains("models/gta3.dir") || changed.Contains("models/gta3.img"))
+                {
+                    changed.Add("models/gta3.img");
+                    var index = sources.Index;
+                    untested.Remove("models/gta3.dir");
+#if RNC_STANDALONE
+                    OriginalPayloads.VerifyModels(layout, index, sources.Open("models/gta3.img"));
+#endif
+                }
+                foreach (var file in xml.Elements("file"))
+                {
+                    var used = file.Elements("copy").Select(x => (string)x.Attribute("source"))
+                        .Where(changed.Contains).Distinct().ToList();
+                    if (used.Count == 0) continue;
+                    untested.ExceptWith(used);
+                    using (var hash = new SHA256Cng())
+                    using (var output = new CryptoStream(Stream.Null, hash, CryptoStreamMode.Write))
+                    {
+                        long length = 0;
+                        foreach (var part in file.Elements())
+                        {
+                            int size = (int)part.Attribute("size");
+                            length += size;
+                            if (part.Name == "copy") sources.Copy(part, output);
+                            else if (part.Name == "literal" || part.Name == "sample")
+                            {
+                                var data = part.Name == "literal" ? library.Value : Read(package, part);
+                                output.Write(data, (int?)part.Attribute("start") ?? 0, size);
+                            }
+                            else throw new InvalidDataException("Unsupported mixed asset recipe: " + file.Attribute("path").Value);
+                        }
+                        output.FlushFinalBlock();
+                        if (length != (long)file.Attribute("size") ||
+                            BitConverter.ToString(hash.Hash).Replace("-", "").ToLowerInvariant() != (string)file.Attribute("sha"))
+                            failures.Add(String.Join(", ", used) + " -> " + file.Attribute("path").Value);
+                    }
+                }
+            }
+            failures.AddRange(untested);
+            if (failures.Count != 0)
+                throw new InvalidDataException("Could not rebuild " + failures.Count + " game resource(s). " +
+                    "Choose complete classic GTA III or re3 data.\r\n" + String.Join("\r\n", failures.Take(12)));
+        }
+
+        static Lazy<byte[]> ImportLibrary(string package, XElement xml)
+        {
+            return new Lazy<byte[]>(() => {
+                var entry = xml.Element("library");
+                if (entry == null || (string)entry.Attribute("path") != "engine/import.bin")
+                    throw new InvalidDataException("Missing engine import data.");
+                return Read(package, entry);
+            });
+        }
+
         // Report the requested game file, even if its parent directory is missing.
         // Leave receipt and package failures outside the folder retry loop.
-        static void CheckOriginal(string original, XElement source, HashSet<string> previous, HashSet<string> current)
+        static void CheckOriginal(string original, XElement source, HashSet<string> previous,
+                                  HashSet<string> current, HashSet<string> changed)
         {
             string relative = (string)source.Attribute("path");
             string path = null;
@@ -500,7 +615,20 @@ namespace GtaCollection
             {
                 path = CheckedPath(original, relative);
                 using (var stream = OpenForVerification(path))
-                    CheckData(stream, source, previous, current);
+                {
+                    if (!OutputValidation(source.Parent))
+                    {
+                        CheckData(stream, source, previous, current);
+                        return;
+                    }
+                    // For a fresh selection, a known digest saves a trial rebuild.
+                    // On changes to a previously accepted set, recheck dependent
+                    // outputs even when just one half of an IMG/DIR pair reverted.
+                    string stamp = Stamp(stream, ReceiptDigest(source));
+                    if ((stamp == null || !previous.Contains(stamp)) &&
+                        (previous.Count != 0 || !Matches(stream, source))) changed.Add(relative);
+                    if (stamp != null) current.Add(stamp);
+                }
             }
             catch (Exception ex)
             {
@@ -522,21 +650,37 @@ namespace GtaCollection
 #endif
 
         // Reject a mismatched PC import before it can become the persistent base.
-        internal static void ValidateImport(string original, XElement recipes = null, string cache = null)
+        internal static void ValidateImport(string original, XElement recipes = null, string cache = null, XElement layout = null)
         {
             var xml = recipes ?? LoadRecipes();
 #if STANDALONE
             validatedRoot = null;
             validatedSources = null;
+            checkedRecipes = null;
+            outputsReady = false;
             if (cache != null)
             {
                 string receipt = CheckedPath(cache, "verified-original.txt");
                 var previous = File.Exists(receipt) ? new HashSet<string>(File.ReadAllLines(receipt)) : new HashSet<string>();
                 var current = new HashSet<string>();
                 BindReceipt(xml, original, previous, current);
+                if (OutputValidation(xml))
+                {
+                    var registration = layout == null ? null : layout.Elements("metadata").SingleOrDefault(e =>
+                        (string)e.Attribute("path") == "runtime/original-files.xml");
+                    string key = "models|" + (registration == null ? "" : (string)registration.Attribute("sha"));
+                    if (!previous.Contains(key)) previous.Clear();
+                    current.Add(key);
+                    foreach (string marker in FirstLaunch.GameMarkers)
+                        if (!File.Exists(CheckedPath(original, marker)))
+                            throw new InvalidDataException("Missing " + marker + ". Choose complete classic GTA III or re3 data.");
+                }
+                var changed = new HashSet<string>();
                 foreach (var source in xml.Elements("source"))
-                    CheckOriginal(original, source, previous, current);
+                    CheckOriginal(original, source, previous, current, changed);
+                CheckOutputs(original, xml, layout, changed);
                 SaveReceipt(receipt, previous, current);
+                if (OutputValidation(xml)) checkedRecipes = xml;
                 validatedSources = current;
                 validatedRoot = Path.GetFullPath(original);
                 return;
@@ -553,9 +697,67 @@ namespace GtaCollection
             Build(root, original, PortableBeta.User, root);
         }
 #endif
+        // A later resource (including a background audio track) can still
+        // reject the import. Keep rebuilt files private until both passes agree.
+        sealed class PendingFiles : IDisposable
+        {
+#if STANDALONE
+            readonly Dictionary<string,string> paths = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            readonly List<Action<HashSet<string>>> publish = new List<Action<HashSet<string>>>();
+            readonly List<string> temporary = new List<string>();
+
+            internal void Add(XElement file, string temp, string target, FileInfo mount, string before)
+            {
+                string relative = (string)file.Attribute("path");
+                lock (paths)
+                {
+                    paths.Add(relative, temp ?? target);
+                    if (temp != null) temporary.Add(temp);
+                    publish.Add(current => {
+                        if (temp != null)
+                        {
+                            using (var stream = OpenForVerification(temp, FileShare.Read | FileShare.Delete))
+                            {
+                                string digest = (string)file.Attribute("sha");
+                                if (before == null || before != Stamp(stream, digest)) Verify(stream, file);
+                                File.Move(temp, target);
+                                if (mount != null) FirstLaunch.Mount(new FileInfo(target), mount, null);
+                                string stamp = Stamp(stream, digest);
+                                if (stamp != null) current.Add(stamp);
+                            }
+                        }
+                        else if (mount != null) FirstLaunch.Mount(new FileInfo(target), mount, null);
+                    });
+                }
+            }
+
+            internal byte[] Reuse(string root, XElement part)
+            {
+                string path;
+                lock (paths) paths.TryGetValue((string)part.Attribute("path"), out path);
+                if (path == null) return Read(root, part);
+                byte[] bytes = File.ReadAllBytes(path);
+                using (var stream = new MemoryStream(bytes)) Verify(stream, part);
+                return bytes;
+            }
+
+            internal void Publish(HashSet<string> current)
+            {
+                foreach (var install in publish) install(current);
+            }
+#endif
+            public void Dispose()
+            {
+#if STANDALONE
+                foreach (string path in temporary) if (File.Exists(path)) File.Delete(path);
+#endif
+            }
+        }
+
         internal static void Build(string root, string original, string user, string package, XElement recipes = null)
         {
             using (File.Open(CheckedPath(user, "assets.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            using (var pending = new PendingFiles())
             {
                 var xml = recipes ?? LoadRecipes();
                 string receipt = CheckedPath(user, "verified-assets.txt");
@@ -563,18 +765,12 @@ namespace GtaCollection
                 var current = new HashSet<string>();
 #if STANDALONE
                 validatedAssets = null;
+                outputsReady = false;
                 BindReceipt(xml, root, previous, current);
-#endif
-                var library = new Lazy<byte[]>(() => {
-#if STANDALONE
-                    var entry = xml.Element("library");
-                    if (entry == null || (string)entry.Attribute("path") != "engine/import.bin")
-                        throw new InvalidDataException("Missing engine import data.");
-                    return Read(package, entry);
+                var library = ImportLibrary(package, xml);
 #else
-                    return Resource("changes");
+                var library = new Lazy<byte[]>(() => Resource("changes"));
 #endif
-                });
                 var files = xml.Elements("file").ToList();
 #if RNC_STANDALONE
                 // Decode one track at a time alongside the map and SFX. Keep
@@ -584,10 +780,10 @@ namespace GtaCollection
                 {
                     var stamps = new HashSet<string>();
                     var worker = System.Threading.Tasks.Task.Run(() =>
-                        BuildFiles(root, original, package, xml, tracks, library, previous, stamps, false));
+                        BuildFiles(pending, root, original, package, xml, tracks, library, previous, stamps, false));
                     try
                     {
-                        BuildFiles(root, original, package, xml, files.Except(tracks), library, previous, current, true);
+                        BuildFiles(pending, root, original, package, xml, files.Except(tracks), library, previous, current, true);
                         while (!worker.IsCompleted && !((IAsyncResult)worker).AsyncWaitHandle.WaitOne(50))
                             DirectBeta.PumpStartup();
                         worker.GetAwaiter().GetResult();
@@ -602,11 +798,16 @@ namespace GtaCollection
                 }
                 else
 #endif
-                    BuildFiles(root, original, package, xml, files, library, previous, current, true);
+                    BuildFiles(pending, root, original, package, xml, files, library, previous, current, true);
+#if STANDALONE
+                pending.Publish(current);
+#endif
                 // Failed checks must never advance the receipt.
                 SaveReceipt(receipt, previous, current);
 #if STANDALONE
                 validatedAssets = current;
+                outputsReady = checkedRecipes == xml && String.Equals(validatedRoot, Path.GetFullPath(original),
+                    StringComparison.OrdinalIgnoreCase) && validatedSources.Contains(Fingerprint(xml) + "|" + validatedRoot);
 #endif
             }
         }
@@ -630,9 +831,13 @@ namespace GtaCollection
         }
 #endif
 
-        static void BuildFiles(string root, string original, string package, XElement xml,
+        static void BuildFiles(PendingFiles pending, string root, string original, string package, XElement xml,
             IEnumerable<XElement> files, Lazy<byte[]> library, HashSet<string> previous, HashSet<string> current, bool owner)
         {
+#if STANDALONE
+            using (var game = OutputValidation(xml) ? new GameInputs(original) : null)
+            {
+#endif
             var sources = xml.Elements("source").ToDictionary(e => (string)e.Attribute("path"));
             var inputs = new Dictionary<string, byte[]>();
 #if STANDALONE
@@ -670,7 +875,7 @@ namespace GtaCollection
                 {
                     using (var existing = OpenForVerification(path)) CheckData(existing, file, previous, current);
 #if STANDALONE
-                    if (install != null) FirstLaunch.Mount(target, outputs.Resolve(relative), null);
+                    if (install != null) pending.Add(file, null, path, outputs.Resolve(relative), null);
 #endif
                     continue;
                 }
@@ -688,6 +893,14 @@ namespace GtaCollection
                             if (part.Name == "copy")
                             {
                                 string key = (string)part.Attribute("source");
+#if STANDALONE
+                                if (game != null)
+                                {
+                                    if (!sources.ContainsKey(key)) throw new InvalidDataException("Undeclared input " + key);
+                                    game.Copy(part, output);
+                                    continue;
+                                }
+#endif
                                 if (!inputs.TryGetValue(key, out data))
                                     inputs[key] = data = Read(original, sources[key]);
                             }
@@ -695,7 +908,11 @@ namespace GtaCollection
                             {
                                 string key = (string)part.Attribute("path");
                                 if (!inputs.TryGetValue("package/" + key, out data))
+#if STANDALONE
+                                    inputs["package/" + key] = data = pending.Reuse(root, part);
+#else
                                     inputs["package/" + key] = data = Read(root, part);
+#endif
                             }
                             else if (part.Name == "sample") data = Read(package, part);
                             else if (part.Name == "flac") data = Track(package, part, size);
@@ -709,15 +926,12 @@ namespace GtaCollection
 #endif
                     }
 #if STANDALONE
-                    // Capture the final change stamp after the rename, while
-                    // retaining the same read-only handle used to verify it.
-                    using (var generated = OpenForVerification(temp, FileShare.Read | FileShare.Delete))
+                    using (var generated = OpenForVerification(temp))
                     {
                         Verify(generated, file);
-                        File.Move(temp, path);
-                        if (install != null) FirstLaunch.Mount(installed.Resolve(install), outputs.Resolve(relative), null);
-                        string stamp = Stamp(generated, (string)file.Attribute("sha"));
-                        if (stamp != null) current.Add(stamp);
+                        pending.Add(file, temp, path, install == null ? null : outputs.Resolve(relative),
+                                    Stamp(generated, (string)file.Attribute("sha")));
+                        temp = null; // PendingFiles now owns cleanup.
                     }
 #else
                     File.Move(temp, path);
@@ -725,6 +939,9 @@ namespace GtaCollection
                 }
                 finally { if (File.Exists(temp)) File.Delete(temp); }
             }
+#if STANDALONE
+            }
+#endif
         }
     }
 }

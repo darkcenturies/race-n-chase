@@ -12,8 +12,9 @@ namespace GtaCollection
         internal static bool VerifiedImport(string path)
         {
             if (Under(path, Root) || Under(Root, path)) return false;
-            // Recipe digests come from the install. Also require the engine's
-            // own pinned digest for every core file before reusing validation.
+            // Only reuse a completed output check for this exact source root.
+            // Old packages and separate Collection imports retain their checks.
+            if (BetaAssets.VerifiedOutputs(path)) return true;
             for (int i = 0; i < CoreFiles.Length; ++i)
                 if (!BetaAssets.ValidatedSource(path, CoreFiles[i].Replace('\\', '/'), KnownBase[0, i + 1].ToLowerInvariant()))
                     return false;

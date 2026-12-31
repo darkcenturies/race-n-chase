@@ -476,6 +476,62 @@ class StandaloneTests(unittest.TestCase):
             with self.subTest(path=path), self.assertRaisesRegex(ValueError, "Missing native mod"):
                 check_mod_files(names - {path})
 
+    def test_copy_members_keep_absolute_and_relative_positions(self):
+        from xml.etree import ElementTree as ET
+        from mods.open_beta.recipes import digest as sha
+
+        # Deliberately unsorted, with a zero-length placeholder like classic GTA III.
+        index = b"".join(struct.pack("<II24s", *row) for row in [
+            (2, 1, b"Door.DFF"), (1, 0, b"unused"), (0, 2, b"YARD.TXD")])
+        image = bytes(range(256)) * 16 + b"B" * 2048
+        recipes = Recipes.__new__(Recipes)
+        recipes.sources = {"models/gta3.img": image, "models/gta3.dir": index, "data/main.scm": b"scm",
+                           "data/particle.cfg": b"abcdef", "data/PARTICLE.CFG": b"abcdef"}
+        recipes.xml = ET.fromstring("""
+            <assets><file>
+                <copy source="models/gta3.img" start="4096" size="128"/>
+                <copy source="data/particle.cfg" start="0" size="2"/>
+                <copy source="models/gta3.img" start="3000" size="1096"/>
+                <copy source="data/PARTICLE.CFG" start="2" size="4"/>
+            </file></assets>""")
+        recipes.write_sources()
+        self.assertEqual(recipes.xml.get("validation"), "outputs")
+        sources = recipes.xml.findall("source")
+        self.assertEqual(len(sources), 4)
+        for node in sources:
+            path = node.get("path")
+            self.assertEqual(node.attrib, {"path": path, "sha": sha(recipes.sources[path])})
+        door, first, yard, second = recipes.xml.findall("file/copy")
+        repacked = image[4096:] + image[:4096]
+        for part, name, start, offset in [(door, "door.dff", 4096, 0), (yard, "yard.txd", 3000, 3000)]:
+            self.assertEqual((part.get("member"), part.get("start"), part.get("offset")),
+                             (name, str(start), str(offset)))
+            moved = {"door.dff": 0, "yard.txd": 2048}[part.get("member")] + int(part.get("offset"))
+            length = int(part.get("size"))
+            self.assertEqual(repacked[moved:moved + length], image[start:start + length])
+        for part in (first, second):
+            self.assertEqual(part.get("source"), "data/particle.cfg")
+            self.assertEqual(set(part.attrib), {"source", "start", "size"})
+
+    def test_image_copy_must_fit_one_unambiguous_member(self):
+        from xml.etree import ElementTree as ET
+        from mods.open_beta.recipes import bind_members
+
+        first = struct.pack("<II24s", 1, 1, b"model.dff")
+        second = struct.pack("<II24s", 2, 1, b"other.dff")
+        for directory, start, size in [
+            (first + second, 4000, 97),  # crosses into another member
+            (first, 0, 1), (first, 4096, 1), (first, 2048, 0),
+            (first + struct.pack("<II24s", 2, 1, b"MODEL.DFF"), 2048, 1),
+            (first + struct.pack("<II24s", 1, 1, b"overlap.dff"), 2048, 1),
+            (first + b"bad", 2048, 1),
+        ]:
+            with self.subTest(directory=directory, start=start, size=size), self.assertRaises(ValueError):
+                bind_members([ET.Element("copy", start=str(start), size=str(size))], directory, 6144)
+        direct = ET.Element("copy", start="2051", length="3")
+        bind_members([direct], first, 4096, size_attr="length")
+        self.assertEqual((direct.get("member"), direct.get("offset")), ("model.dff", "3"))
+
     def test_only_differences_in_script_patch(self):
         source = bytes(range(200))
         edited = b"intro" + source[:96] + b"edited" + source[96:]

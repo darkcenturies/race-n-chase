@@ -303,20 +303,21 @@ namespace GtaCollection
                 MessageBoxButtons.RetryCancel, MessageBoxIcon.Information) != DialogResult.Retry) return null;
             using (var picker = new FolderBrowserDialog())
             {
-                picker.Description = "Select the original classic PC GTA III folder containing the data and models folders.";
+                picker.Description = "Choose classic PC GTA III or clean re3 game data (models, data and anim). GTA3.exe is optional.";
                 picker.ShowNewFolderButton = false;
                 return picker.ShowDialog() == DialogResult.OK ? picker.SelectedPath : null;
             }
         }
 
-        // Only a manual choice can be expanded. Markers locate a candidate,
-        // never establish compatibility or replace ValidateImport.
+        // Markers locate a candidate. ValidateImport still checks the game data.
+        internal static readonly string[] GameMarkers = { "models/gta3.img", "models/gta3.dir", "data/gta3.dat", "anim/ped.ifp" };
+
         static bool GameCandidate(DirectoryInfo folder)
         {
             try
             {
                 if ((File.GetAttributes(folder.FullName) & FileAttributes.ReparsePoint) != 0) return false;
-                foreach (string marker in new[] { "models/gta3.img", "models/gta3.dir", "data/main.scm", "anim/ped.ifp" })
+                foreach (string marker in GameMarkers)
                     if (!File.Exists(BetaAssets.CheckedPath(folder.FullName, marker))) return false;
                 return true;
             }
@@ -339,19 +340,49 @@ namespace GtaCollection
             return new DriveInfo(folder.Root.FullName).DriveType != DriveType.Network;
         }
 
+        static bool LinkedPath(DirectoryInfo folder)
+        {
+            for (; folder.Parent != null; folder = folder.Parent)
+                if ((folder.Attributes & FileAttributes.ReparsePoint) != 0) return true;
+            return false;
+        }
+
+        static string AdjacentGame()
+        {
+            // FulGerNet Beta III v0.3.0 setup names. Probe these exact siblings
+            // only on first use. Multiple candidates require a manual choice.
+            var package = new DirectoryInfo(Root);
+            var parent = package.Parent;
+            try
+            {
+                if (parent == null || !Searchable(parent) || LinkedPath(package)) return null;
+                string found = null;
+                foreach (string name in new[] { "gta3pcdata", "gta3pc", "gta3", "re3" })
+                {
+                    if (String.Equals(name, package.Name, StringComparison.OrdinalIgnoreCase)) continue;
+                    var child = new DirectoryInfo(Path.Combine(parent.FullName, name));
+                    if (!GameCandidate(child)) continue;
+                    if (found != null) return null;
+                    found = child.FullName;
+                }
+                return found;
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+
         static string ResolvePickedFolder(string path)
         {
             var folder = new DirectoryInfo(path);
             if (folder.Parent == null) return path;
             // A junction above an ordinary-looking selection can also redirect the search.
-            for (var ancestor = folder.Parent; ancestor.Parent != null; ancestor = ancestor.Parent)
-                if ((ancestor.Attributes & FileAttributes.ReparsePoint) != 0)
-                    throw new InvalidDataException("This path contains a folder link. Choose the actual GTA III folder.");
-            // Respect a directly selected installation, even if it is incomplete.
-            if (Directory.Exists(Path.Combine(path, "data")) || Directory.Exists(Path.Combine(path, "models")) ||
-                Directory.Exists(Path.Combine(path, "anim"))) return path;
-            if (new[] { "data", "models", "anim", "TEXT", "audio" }.Contains(folder.Name, StringComparer.OrdinalIgnoreCase))
-                return Searchable(folder.Parent) && GameCandidate(folder.Parent) ? folder.Parent.FullName : path;
+            if (LinkedPath(folder.Parent))
+                throw new InvalidDataException("This path contains a folder link. Choose the actual GTA III folder.");
+            // An unrelated directory named "data" or "models" is common
+            // in a library. Only actual game files identify a partial install.
+            if (GameMarkers.Any(file => File.Exists(BetaAssets.CheckedPath(path, file))) ||
+                File.Exists(BetaAssets.CheckedPath(path, "data/main.scm"))) return path;
+            if (Searchable(folder.Parent) && GameCandidate(folder.Parent)) return folder.Parent.FullName;
             if (!Searchable(folder)) return path;
             string found = null;
             foreach (var child in folder.EnumerateDirectories())
@@ -364,12 +395,14 @@ namespace GtaCollection
             return found ?? path;
         }
 
-        internal static string Original(string cache, string supplied, Func<string, string> pick, XElement recipes = null)
+        internal static string Original(string cache, string supplied, Func<string, string> pick,
+                                        XElement recipes = null, XElement layout = null)
         {
             string saved = BetaAssets.CheckedPath(cache, "profiles/GTA III.path");
             RaceControl.Ensure(Root);
             string previous = supplied == null ? RaceControl.Read(Root, "Game", "DataPath") : null;
             string original = supplied ?? previous;
+            if (supplied == null && String.IsNullOrWhiteSpace(previous)) original = AdjacentGame();
             string reason = "";
             for (;;)
             {
@@ -382,13 +415,20 @@ namespace GtaCollection
                 bool checkingFolder = true;
                 try
                 {
-                    original = Path.GetFullPath(original);
+                    original = Path.GetFullPath(original.Trim().Trim('"'));
                     var attributes = File.GetAttributes(original);
                     if ((attributes & FileAttributes.ReparsePoint) != 0)
                         throw new InvalidDataException("This folder is a link. Choose the actual GTA III folder.");
                     if ((attributes & FileAttributes.Directory) == 0)
-                        throw new InvalidDataException("Choose the GTA III folder containing data and models.");
-                    if (picked) original = ResolvePickedFolder(original);
+                    {
+                        // A configured executable is only a path hint. Never run or copy it.
+                        var folder = Directory.GetParent(original);
+                        if (!String.Equals(Path.GetExtension(original), ".exe", StringComparison.OrdinalIgnoreCase) ||
+                            folder == null || LinkedPath(folder) || !GameCandidate(folder))
+                            throw new InvalidDataException("Choose the classic GTA III or clean re3 folder containing models, data and anim.");
+                        original = folder.FullName;
+                    }
+                    else if (picked) original = ResolvePickedFolder(original);
                     string data = original.TrimEnd('\\') + "\\";
                     string package = Root.TrimEnd('\\') + "\\";
                     if (data.StartsWith(package, StringComparison.OrdinalIgnoreCase) ||
@@ -396,7 +436,7 @@ namespace GtaCollection
                         throw new InvalidDataException("Keep Race'n'Chase and original GTA III in separate folders. " +
                             "Neither folder can be inside the other.");
                     checkingFolder = false;
-                    BetaAssets.ValidateImport(original, recipes, cache);
+                    BetaAssets.ValidateImport(original, recipes, cache, layout);
                     break;
                 }
                 catch (Exception ex)
@@ -616,7 +656,7 @@ namespace GtaCollection
                     try
                     {
                         var recipes = pendingRecipes.Finish();
-                        string original = Original(cache, supplied, Pick, recipes);
+                        string original = Original(cache, supplied, Pick, recipes, map);
                         if (original == null) return 0;
                         // Use the renderer's real HWND on this same STA. A prepare
                         // pass has no UI, and verification never shows the window.

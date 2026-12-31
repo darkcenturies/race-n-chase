@@ -25,6 +25,12 @@ namespace GtaCollection
             {
                 if (manifest.Name != "original-files" || (string)manifest.Attribute("schema") != "2")
                     throw new InvalidDataException("Unrecognized original file list.");
+#if RNC_STANDALONE
+                // Parallel restores share one directory for this selection. The
+                // original root is only known when the first copy is requested.
+                var models = new ModelBatch();
+                foreach (var part in ModelCopies(manifest)) part.AddAnnotation(models);
+#endif
                 files = manifest.Elements();
             }
             return files.ToLookup(f => (string)f.Attribute("scope") + "/" + (string)f.Attribute("folder"), Names);
@@ -70,14 +76,99 @@ namespace GtaCollection
             return bytes;
         }
 
+#if RNC_STANDALONE
+        sealed class ModelBatch
+        {
+            string root;
+            BetaAssets.ModelIndex index;
+
+            internal BetaAssets.ModelIndex Get(string original)
+            {
+                lock (this)
+                {
+                    if (index == null || !Names.Equals(root, original))
+                    {
+                        index = new BetaAssets.ModelIndex(original);
+                        root = original;
+                    }
+                    return index;
+                }
+            }
+        }
+
+        static bool ModelCopy(XElement part)
+        {
+            return part.Name == "copy" && (string)part.Attribute("engine") == "re3" &&
+                (string)part.Attribute("source") == "models/gta3.img";
+        }
+
+        static IEnumerable<XElement> ModelCopies(XElement manifest)
+        {
+            return manifest.Elements("file").Elements("copy").Where(ModelCopy);
+        }
+
+        static bool Named(XElement part)
+        {
+            bool member = part.Attribute("member") != null;
+            if (member != (part.Attribute("offset") != null))
+                throw new InvalidDataException("Incomplete model reference in original-files.xml.");
+            return member;
+        }
+
+        // Stage writes the registrations concurrently. Check the packaged list
+        // directly so a previous installation cannot supply stale positions.
+        internal static void VerifyModels(XElement layout, BetaAssets.ModelIndex index, Stream image)
+        {
+            if (layout == null) return;
+            var item = layout.Elements("metadata").SingleOrDefault(e =>
+                (string)e.Attribute("path") == "runtime/original-files.xml");
+            if (item == null) return;
+            byte[] data = Convert.FromBase64String(item.Value);
+            using (var hash = new SHA256Cng())
+                if (Hex(hash.ComputeHash(data)) != (string)item.Attribute("sha"))
+                    throw new InvalidDataException("Changed registration runtime/original-files.xml");
+            XElement manifest;
+            using (var input = new MemoryStream(data)) manifest = XElement.Load(input);
+            if (manifest.Name != "original-files" || (string)manifest.Attribute("schema") != "2")
+                throw new InvalidDataException("Unrecognized original file list.");
+            long saved = image.Position;
+            var buffer = new byte[128 * 1024];
+            try
+            {
+                foreach (var part in ModelCopies(manifest))
+                {
+                    long start = Named(part) ? index.Position(part, (long)part.Attribute("length")) :
+                        (long)part.Attribute("start");
+                    CopyVerified(Stream.Null, part, image, start, "models/gta3.img", buffer);
+                }
+            }
+            finally { image.Position = saved; }
+        }
+#endif
+
         static void Original(Stream output, XElement entry, Func<string, string> basePath, Dictionary<string, FileStream> inputs, byte[] buffer)
         {
-            string path = Child(basePath((string)entry.Attribute("engine")), (string)entry.Attribute("source"));
+            string original = basePath((string)entry.Attribute("engine"));
+            string path = Child(original, (string)entry.Attribute("source"));
             FileStream source;
             if (!inputs.TryGetValue(path, out source)) inputs.Add(path, source = File.OpenRead(path));
-            source.Position = (long)entry.Attribute("start");
+            long start = (long)entry.Attribute("start");
+#if RNC_STANDALONE
+            if (ModelCopy(entry) && Named(entry))
+            {
+                var batch = entry.Annotation<ModelBatch>() ?? new ModelBatch();
+                start = batch.Get(original).Position(entry, (long)entry.Attribute("length"));
+            }
+#endif
+            CopyVerified(output, entry, source, start, path, buffer);
+        }
+
+        static void CopyVerified(Stream output, XElement entry, Stream source, long start, string path, byte[] buffer)
+        {
             long count = (long)entry.Attribute("length");
-            if (count < 0 || count > source.Length - source.Position) throw new InvalidDataException("Incomplete original: " + path);
+            if (start < 0 || count < 0 || count > source.Length - start)
+                throw new InvalidDataException("Incomplete original: " + path);
+            source.Position = start;
             using (var hash = SHA256.Create())
             {
                 while (count > 0)

@@ -1,4 +1,5 @@
 """Lossless derived-asset recipes for the paired private Beta export."""
+from bisect import bisect_right
 from collections import defaultdict
 import gzip
 import io
@@ -37,6 +38,33 @@ def image(index):
         if not length:
             continue
         yield sector * 2048, length * 2048, name.rstrip(b"\0").decode("ascii").lower()
+
+
+def bind_members(parts, index, image_size, *, size_attr="size"):
+    """Keep canonical IMG offsets and name the same spans in repacked archives."""
+    if len(index) % 32:
+        raise ValueError("Incomplete GTA III directory entry")
+    members = sorted(image(index))
+    starts, names = [], set()
+    end = 0
+    for start, size, name in members:
+        if not name or name in names or any(c in name for c in "\0/\\:"):
+            raise ValueError("Invalid or duplicate GTA III member " + name)
+        if start < end or start + size > image_size:
+            raise ValueError("Invalid GTA III member range for " + name)
+        end = start + size
+        starts.append(start)
+        names.add(name)
+    for part in parts:
+        start, size = int(part.get("start", "0")), int(part.attrib[size_attr])
+        slot = bisect_right(starts, start) - 1
+        if slot < 0 or size <= 0:
+            raise ValueError("Unmapped GTA III image span at " + str(start))
+        origin, length, name = members[slot]
+        if start + size > origin + length:
+            raise ValueError("Image span outside GTA III member " + name)
+        part.set("member", name)
+        part.set("offset", str(start - origin))
 
 
 def spans(base, data):
@@ -259,10 +287,11 @@ class Recipes:
                 pos += length
 
     def write_sources(self):
+        self.xml.set("validation", "outputs")
         # A Windows file can be referenced under more than one spelling. Give
         # every use one source row, including both particle.cfg recipes.
         names = {path.casefold(): path for path in CORE_FILES}
-        copies = defaultdict(list)
+        archive_parts = []
         for part in self.xml.findall("file/copy"):
             path = part.attrib["source"]
             key = names.setdefault(path.casefold(), path)
@@ -270,22 +299,16 @@ class Recipes:
                 if self.source(key) != self.source(path):
                     raise ValueError("Conflicting original files " + key + " and " + path)
                 part.set("source", key)
-            copies[key].append(part)
+            start, size = int(part.get("start", "0")), int(part.attrib["size"])
+            if start < 0 or size <= 0 or start + size > len(self.source(key)):
+                raise ValueError("Invalid original span in " + key)
+            if key == "models/gta3.img":
+                archive_parts.append(part)
+        # Include hand-authored copies as well as automatically matched assets.
+        if archive_parts:
+            bind_members(archive_parts, self.source("models/gta3.dir"), len(self.source("models/gta3.img")))
         for path in sorted(names.values()):
-            data = self.source(path)
-            row = ET.SubElement(self.xml, "source", path=path, sha=digest(data))
-            if path in CORE_FILES:
-                continue
-            # Hash in reconstruction order, including repeated reads. Only
-            # the digest goes in the package, never extra original bytes.
-            used = hashlib.sha256()
-            view = memoryview(data)
-            for part in copies[path]:
-                start, size = int(part.get("start", "0")), int(part.attrib["size"])
-                if start < 0 or size <= 0 or start + size > len(data):
-                    raise ValueError("Invalid original span in " + path)
-                used.update(view[start:start + size])
-            row.set("copySha", used.hexdigest())
+            ET.SubElement(self.xml, "source", path=path, sha=digest(self.source(path)))
 
     def write(self, folder, save):
         if self.pool:
