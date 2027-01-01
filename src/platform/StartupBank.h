@@ -44,7 +44,11 @@ public:
         for (auto c = text; *c; ++c) {
             const int glyph = *c - 32;
             const int start = (glyph / 16) * 80 * 1024 + (glyph % 16) * 64;
-            for (int y = 0; y < 80; ++y)
+            // In this font2 layout the next row of symbols starts two
+            // scanlines inside the last Latin row. Leave that overlap blank,
+            // keeping the full cell height and the earlier rows' descenders.
+            const int rows = glyph / 16 == 5 ? 78 : 80;
+            for (int y = 0; y < rows; ++y)
                 for (int x = 0; x < 64; ++x) {
                     DWORD& pixel = line[y * stride + pen + x];
                     DWORD ink = coverage[start + y * 1024 + x] * 0x010101u;
