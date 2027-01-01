@@ -216,3 +216,4 @@ movement	prefix	walk_
 movement	prefix	run_
 movement	prefix	sprint_
 movement	clip	idle_stance
+keep-model	playerp	player

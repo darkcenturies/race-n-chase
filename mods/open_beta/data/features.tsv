@@ -104,3 +104,20 @@ asset	TrafficDriver	male01
 asset	IndustryWorker	pp_worker
 asset	trimModel	yakuza
 asset	paintModel	blista
+# Native adapter roles and switchable providers
+component	ViceDemo	vc-beta-demo
+component	ViceMissions	vc-beta-missions
+component	CampaignFirst	forever-tommy
+component	CampaignSecond	forever-claude
+component	CampaignPair	forever-duo
+component	PackPaint	loose-vehicle-571f18525be589544f1a
+component	FireTruck	loose-vehicle-35b9a5891bb2f4781bb6
+asset	MapExtension	data/gator.rdr
+component	CampaignHud	forever-hud
+component	SuppressVegetation	beta-no-vegetation
+component	SportRims	sport-rims
+component	WorldPeople	world-people
+component	WorldVehicles	world-vehicles
+component	MapAdditions	restoredguy-restored-mapping
+component	WorldLanguage	world-language
+component	WorldControls	world-controls
