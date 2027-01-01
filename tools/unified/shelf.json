@@ -1,36 +1,36 @@
 {
   "canvas": [1440, 810],
-  "shelf": [55, 183, 1330, 350],
-  "case": [222, 307, 1.18],
+  "shelf": [50, 34, 1340, 364],
+  "case": [196, 280, 1.3],
   "sprites": {"pointer": ["menu.txd", "mouse", "iii"], "display": ["fonts.txd", "font3", "lcs"], "body": ["fonts.txd", "font1", "lcs"]},
   "fonts": {"display": "Impact", "body": "Arial"},
-  "colors": {"ink": "FF000000", "black": "FF000000", "paper": "FFFFFFFF", "accent": "FFFFD464", "muted": "FFAAAAAA", "edge": "FF242424", "dim": "EF000000"},
+  "colors": {"ink": "FF000000", "black": "FF000000", "paper": "FFEBAA32", "accent": "FFFFD96A", "muted": "FFAAAAAA", "edge": "FF000000", "dim": "FF000000", "band": "FFEBAA32"},
   "launch": "Start Game",
   "setup": "Installation Help",
   "select": "Choose Folder",
   "noPlayer": "Your files were found. Install the matching Race'n'Chase player in the engines folder beside reGTA.exe. Changing the data folder alone won't install a player.",
   "page": [
-    ["text", "paper", 120, 29, 1200, 103, "display", 91, "$heading", "", "center"],
-    ["text", "paper", 120, 553, 1200, 80, "display", 65, "$title", "accept", "center"],
-    ["text", "accent", 100, 629, 1240, 56, "body", 46, "$action", "accept", "center"],
-    ["text", "paper", 440, 712, 560, 56, "body", 36, "$profile", "profile", "center"],
-    ["text", "paper", 168, 712, 264, 56, "body", 36, "Game Folder", "folder"],
-    ["text", "paper", 1080, 712, 185, 56, "body", 36, "Quit", "back", "right"]
+    ["text", "paper", 337, 418, 766, 61, "display", 59, "$action", "accept", "center"],
+    ["text", "paper", 337, 479, 766, 55, "body", 49, "$profile", "profile", "center"],
+    ["text", "paper", 337, 534, 766, 55, "body", 49, "Game Folder", "folder", "center"],
+    ["text", "paper", 337, 589, 766, 55, "body", 49, "Quit Game", "back", "center"],
+    ["box", "band", -1440, 672, 4320, 92],
+    ["text", "black", 60, 667, 1310, 95, "display", 80, "$title", "", "right"]
   ],
   "card": [
-    ["box", "$rim", -3, -3, 228, 313],
-    ["box", "black", 0, 0, 222, 307],
-    ["image", "black", 2, 2, 218, 303]
+    ["image", "black", 0, 0, 196, 280]
   ],
   "dialog": [
     ["box", "dim", -1440, -810, 4320, 2430],
     ["text", "accent", 150, 91, 1140, 100, "display", 86, "$title", "", "center"],
-    ["text", "paper", 165, 206, 1110, 60, "body", 46, "$status", "", "center"],
+    ["text", "accent", 165, 206, 1110, 60, "body", 46, "$status", "", "center"],
     ["text", "accent", 216, 281, 1008, 138, "body", 38, "$instructions", "", "wrap"],
     ["text", "accent", 216, 435, 1008, 96, "body", 36, "$hint", "", "wrap"],
     ["text", "paper", 216, 524, 1008, 66, "body", 29, "$error", "", "wrap"],
     ["text", "paper", 300, 606, 840, 63, "body", 49, "$select", "accept", "center"],
     ["text", "paper", 300, 681, 840, 60, "body", 44, "Back", "back", "center"]
   ],
-  "metrics": {"display": {"chars": " !  $ &'()  , ./0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ", "ratio": 0.02682, "width": 0, "pad": 0, "advance": [17, 10, 2, 2, 20, 2, 24, 10, 15, 15, 2, 2, 9, 2, 10, 24, 20, 19, 20, 20, 22, 20, 20, 20, 20, 20, 10, 20, 20, 20, 20, 20, 17, 20, 20, 10, 20, 20, 15, 30, 20, 20, 20, 20, 20, 20, 22, 20, 21, 32, 20, 20, 20]}, "body": {"chars": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}", "ratio": 0.02822, "width": 30.72, "pad": 2.15, "advance": [8, 10, 18, 22, 26, 28, 26, 10, 12, 12, 18, 22, 10, 14, 8, 26, 24, 18, 22, 22, 24, 22, 22, 22, 22, 22, 10, 10, 20, 20, 22, 22, 30, 24, 22, 24, 24, 20, 18, 26, 24, 10, 20, 24, 20, 28, 24, 24, 24, 28, 24, 22, 24, 22, 24, 28, 24, 22, 24, 12, 16, 12, 20, 20, 12, 20, 18, 18, 20, 20, 14, 20, 18, 9, 10, 16, 7, 26, 18, 20, 18, 20, 18, 20, 16, 18, 18, 26, 18, 18, 18, 14, 8, 14]}}
+  "metrics": {"display": {"chars": " !  $ &'()  , ./0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ", "ratio": 0.02682, "width": 0, "pad": 0, "advance": [17, 10, 2, 2, 20, 2, 24, 10, 15, 15, 2, 2, 9, 2, 10, 24, 20, 19, 20, 20, 22, 20, 20, 20, 20, 20, 10, 20, 20, 20, 20, 20, 17, 20, 20, 10, 20, 20, 15, 30, 20, 20, 20, 20, 20, 20, 22, 20, 21, 32, 20, 20, 20]}, "body": {"chars": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}", "ratio": 0.02822, "width": 30.72, "pad": 2.15, "advance": [8, 10, 18, 22, 26, 28, 26, 10, 12, 12, 18, 22, 10, 14, 8, 26, 24, 18, 22, 22, 24, 22, 22, 22, 22, 22, 10, 10, 20, 20, 22, 22, 30, 24, 22, 24, 24, 20, 18, 26, 24, 10, 20, 24, 20, 28, 24, 24, 24, 28, 24, 22, 24, 22, 24, 28, 24, 22, 24, 12, 16, 12, 20, 20, 12, 20, 18, 18, 20, 20, 14, 20, 18, 9, 10, 16, 7, 26, 18, 20, 18, 20, 18, 20, 16, 18, 18, 26, 18, 18, 18, 14, 8, 14]}},
+  "cursor": [126.5625, 16.875, 5.0625],
+  "sounds": {"source": "iii", "volume": 0.75, "events": {"start": 338, "page": 372, "move": 374, "change": 376, "back": 378}}
 }

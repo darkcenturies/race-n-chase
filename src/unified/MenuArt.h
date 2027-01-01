@@ -136,17 +136,22 @@ struct Face {
 };
 
 struct Pointer {
-    HCURSOR handle{};
-    ~Pointer() {if (handle) DestroyCursor(handle);}
-    void load(ImagePtr bitmap) {
-        if (!bitmap || bitmap->GetWidth()!=64 || bitmap->GetHeight()!=64) return;
-        HBITMAP image{};
-        if(bitmap->GetHBITMAP(Color(0,0,0,0),&image)!=Ok) return;
-        HBITMAP mask=CreateBitmap(64,64,1,1,nullptr);
-        ICONINFO info{FALSE,0,0,mask,image};
-        if(mask) handle=CreateIconIndirect(&info);
-        DeleteObject(image);
-        if(mask) DeleteObject(mask);
+    ImagePtr image;
+    PointF position{};
+    bool visible=false;
+    void draw(Graphics& g, float size, PointF offset) const {
+        if(!visible || !image) return;
+        RectF dest(position.X,position.Y,size,size);
+        auto shade=dest;
+        shade.Offset(offset);
+        ColorMatrix shadow{};
+        shadow.m[0][0]=shadow.m[1][1]=shadow.m[2][2]=100.f/255.f;
+        shadow.m[3][3]=50.f/255.f;
+        shadow.m[4][4]=1;
+        ImageAttributes attrs;
+        attrs.SetColorMatrix(&shadow);
+        g.DrawImage(image.get(),shade,0,0,float(image->GetWidth()),float(image->GetHeight()),UnitPixel,&attrs);
+        g.DrawImage(image.get(),dest);
     }
 };
 }

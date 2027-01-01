@@ -15,6 +15,7 @@
 #include <map>
 #include <memory>
 #include "MenuArt.h"
+#include "MenuAudio.h"
 
 namespace rnc::unified {
 namespace {
@@ -46,6 +47,10 @@ struct Theme {
     std::map<Text,std::pair<fs::path,std::string>> sprites;
     float width, height, cw, ch, lift;
     RectF row;
+    float pointerSize{}, volume{};
+    PointF pointerShadow{};
+    Text bank;
+    std::map<Text,unsigned> sounds;
     explicit Theme(const fs::path& path) {
         if (!fs::is_regular_file(path) || fs::file_size(path) > 65536)
             throw std::runtime_error("Missing or oversized shelf.json");
@@ -71,6 +76,20 @@ struct Theme {
             if (file.find_first_not_of(L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.")!=Text::npos ||
                 fs::path(file).extension()!=L".txd") throw std::runtime_error("Invalid menu dictionary");
             sprites[Text(v.Key())]={file,winrt::to_string(a.GetStringAt(1))};
+        }
+        if(doc.HasKey(L"cursor")) {
+            auto pointer=doc.GetNamedArray(L"cursor");
+            pointerSize=number(pointer,0);
+            pointerShadow=PointF(number(pointer,1),number(pointer,2));
+        }
+        if(doc.HasKey(L"sounds")) {
+            auto audio=doc.GetNamedObject(L"sounds");
+            bank=audio.GetNamedString(L"source");
+            volume=float(audio.GetNamedNumber(L"volume"));
+            for(auto item:audio.GetNamedObject(L"events")) {
+                double id=item.Value().GetNumber();
+                if(id>=0 && id<=65535 && std::floor(id)==id) sounds.emplace(Text(item.Key()),unsigned(id));
+            }
         }
         play = doc.GetNamedString(L"launch"); setup = doc.GetNamedString(L"setup");
         select = doc.GetNamedString(L"select"); noPlayer = doc.GetNamedString(L"noPlayer");
@@ -124,6 +143,10 @@ struct Shelf {
     Theme theme;
     std::vector<Cover> art;
     startup::Pointer pointer;
+    startup::MenuAudio audio;
+    Cover frame;
+    bool dirty=true;
+    void refresh() {dirty=true;InvalidateRect(hwnd,nullptr,FALSE);}
     std::map<Text,startup::Face> faces;
     Text hover;
     HWND hwnd{};
@@ -136,13 +159,25 @@ struct Shelf {
     Shelf(const fs::path& dir, const Selector& menu, const std::vector<Slot>& files,
           const std::vector<Text>& options, const Locate& picker)
         : root(dir), ui(menu), slots(files), profiles(options), locate(picker), theme(dir/"shelf.json") {
+        // Collapse the space for an optional profile row in a vertical menu.
+        if(profiles.empty()) {
+            for(const auto& row:theme.page) if(row.action==L"profile") {
+                for(auto& next:theme.page)
+                    if(!next.action.empty() && next.rect.X==row.rect.X && next.rect.Y>=row.rect.GetBottom())
+                        next.rect.Y-=row.rect.Height;
+            }
+        }
         for (size_t i=0; i<slots.size(); ++i) {
             art.push_back(artwork(root,ui.titles[i]));
             if (slots[i].data.empty()) continue;
+            if(theme.bank==ui.titles[i].key)
+                audio.load(slots[i].data/"audio",theme.volume,theme.sounds);
             for (auto& [role,ref]:theme.sprites) {
                 if (theme.sources.at(role)!=ui.titles[i].key) continue;
                 auto img=startup::texture(slots[i].data/"models"/ref.first,ref.second);
-                if (role==L"pointer") pointer.load(std::move(img));
+                if (role==L"pointer") {
+                    if(theme.pointerSize>0) pointer.image=std::move(img);
+                }
                 else faces[role].load(std::move(img),theme.metrics.at(role));
             }
         }
@@ -166,7 +201,7 @@ struct Shelf {
             if (e.action==L"profile" && profiles.empty()) continue;
             auto r=e.rect;
             Color ink=color(e.color);
-            if (e.type==L"text" && e.color==L"paper" && !e.action.empty() && e.action==hover) ink=color(L"accent");
+            if (e.type==L"text" && e.color==L"paper" && !e.action.empty() && e.action==(hover.empty()?L"accept":hover)) ink=color(L"accent");
             SolidBrush brush(ink);
             if (e.type==L"box") { g.FillRectangle(&brush,r); continue; }
             if (e.type==L"image" && art[i]) {
@@ -214,13 +249,17 @@ struct Shelf {
             g.DrawString(value.c_str(),-1,&font,r,&fmt,&brush);
         }
     }
-    void paint(HDC dc) const {
+    void paint(HDC dc) {
         RECT client; GetClientRect(hwnd,&client);
         int w=client.right,h=client.bottom;
         if (!w || !h) return;
-        Bitmap frame(w,h,PixelFormat32bppPARGB);
-        {
-            Graphics g(&frame);
+        if(!frame || frame->GetWidth()!=UINT(w) || frame->GetHeight()!=UINT(h)) {
+            frame=std::make_unique<Bitmap>(w,h,PixelFormat32bppPARGB);
+            dirty=true;
+        }
+        if(dirty) {
+            dirty=false;
+            Graphics g(frame.get());
             g.Clear(theme.colors.at(L"ink"));
             g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
             g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
@@ -236,14 +275,43 @@ struct Shelf {
             }
             if (dialog) render(g,theme.dialog,index);
         }
-        Graphics screen(dc); screen.DrawImage(&frame,0,0,w,h);
+        Graphics screen(dc);
+        screen.DrawImage(frame.get(),0,0,w,h);
+        float s=scale(w,h);
+        screen.TranslateTransform((w-theme.width*s)/2,(h-theme.height*s)/2);
+        screen.ScaleTransform(s,s);
+        pointer.draw(screen,theme.pointerSize,theme.pointerShadow);
     }
-    void action(const Text& name) {
-        if (busy || done || name.empty()) return;
-        if (name==L"back" || (dialog && name==L"accept" && !slots[index].data.empty() && error.empty())) {
+    bool enabled(const Element& e) const {
+        if(e.action.empty() || (e.action==L"profile" && profiles.empty())) return false;
+        return e.value!=L"$select" || slots[index].data.empty() || !error.empty();
+    }
+    void focus(const Text& target) {
+        if(hover==target) return;
+        hover=target;
+        if(!target.empty()) audio.play(L"move");
+        refresh();
+    }
+    void action(Text name) {
+        if(busy || done || name.empty()) return;
+        if(name==L"confirm") name=hover.empty()?L"accept":hover;
+        if(name==L"up" || name==L"down") {
+            std::vector<Text> actions;
+            for(auto& e:dialog?theme.dialog:theme.page)
+                if(enabled(e) && std::find(actions.begin(),actions.end(),e.action)==actions.end())
+                    actions.push_back(e.action);
+            if(actions.empty()) return;
+            auto current=std::find(actions.begin(),actions.end(),hover.empty()?L"accept":hover);
+            size_t i=current==actions.end()?0:size_t(current-actions.begin());
+            focus(actions[(i+(name==L"down"?1:actions.size()-1))%actions.size()]);
+            return;
+        }
+        if(name==L"back" || (dialog && name==L"accept" && !slots[index].data.empty() && error.empty())) {
             if (!dialog) done=true;
-            dialog=false; error.clear();
+            else audio.play(L"back");
+            dialog=false; error.clear(); hover.clear();
         } else if (name==L"folder" || (dialog && name==L"accept")) {
+            audio.play(L"page");
             busy=true;
             error.clear();
             try {
@@ -251,29 +319,36 @@ struct Shelf {
                 art[index]=artwork(root,ui.titles[index]);
                 dialog=!slots[index].ready();
             } catch (const std::exception& e) { error=winrt::to_hstring(e.what()); dialog=true; }
-            busy=false;
+            hover.clear(); busy=false;
         } else if (!dialog) {
             if (name==L"accept") {
-                if (!slots[index].ready()) dialog=true;
+                if (!slots[index].ready()) {dialog=true;hover.clear();audio.play(L"page");}
                 else {choice=Choice{index,profile};done=true;}
-            } else if (name==L"left") index=(index+slots.size()-1)%slots.size();
-            else if (name==L"right") index=(index+1)%slots.size();
-            else if (!profiles.empty() && name==L"profile") profile=(profile+1)%profiles.size();
-            else if (!profiles.empty() && name==L"previous") profile=(profile+profiles.size()-1)%profiles.size();
+            } else if (name==L"left" || name==L"right") {
+                index=(index+(name==L"left"?slots.size()-1:1))%slots.size();
+                hover.clear();
+                audio.play(L"move");
+            } else if (!profiles.empty() && (name==L"profile" || name==L"previous")) {
+                profile=(profile+(name==L"profile"?1:profiles.size()-1))%profiles.size();
+                audio.play(L"change");
+            }
         }
-        InvalidateRect(hwnd,nullptr,FALSE);
+        refresh();
     }
     void mouse(LPARAM pos,bool click) {
         RECT r; GetClientRect(hwnd,&r);
         float s=scale(r.right,r.bottom);
         if (!s || busy) return;
         PointF p((GET_X_LPARAM(pos)-r.right/2.f)/s+theme.width/2,(GET_Y_LPARAM(pos)-r.bottom/2.f)/s+theme.height/2);
+        pointer.position=p;
+        pointer.visible=true;
+        if(pointer.image) InvalidateRect(hwnd,nullptr,FALSE);
         Text over;
         for(auto& e:dialog?theme.dialog:theme.page)
-            if (!(e.action==L"profile" && profiles.empty()) && !e.action.empty() && e.rect.Contains(p)) {over=e.action;break;}
-        if (hover!=over) {hover=over;InvalidateRect(hwnd,nullptr,FALSE);}
+            if (enabled(e) && e.rect.Contains(p)) {over=e.action;break;}
+        focus(over);
         if (!dialog) for(size_t i=0;i<slots.size();++i) if(card(i).Contains(p)) {
-            if(index!=i) {index=i;InvalidateRect(hwnd,nullptr,FALSE);}
+            if(index!=i) {index=i;audio.play(L"move");refresh();}
             if(click) action(GetKeyState(VK_SHIFT)<0?L"folder":L"accept");
             return;
         }
@@ -285,11 +360,14 @@ struct Shelf {
         if (XInputGetState(0,&state)!=ERROR_SUCCESS) {buttons=0;return;}
         WORD pushed=state.Gamepad.wButtons & ~buttons;
         buttons=state.Gamepad.wButtons;
-        if (pushed&XINPUT_GAMEPAD_DPAD_LEFT) action(L"left");
+        if(pushed) {pointer.visible=false;InvalidateRect(hwnd,nullptr,FALSE);}
+        if (pushed&XINPUT_GAMEPAD_DPAD_UP) action(L"up");
+        else if (pushed&XINPUT_GAMEPAD_DPAD_DOWN) action(L"down");
+        else if (pushed&XINPUT_GAMEPAD_DPAD_LEFT) action(L"left");
         else if (pushed&XINPUT_GAMEPAD_DPAD_RIGHT) action(L"right");
         else if (pushed&XINPUT_GAMEPAD_RIGHT_SHOULDER) action(L"profile");
         else if (pushed&XINPUT_GAMEPAD_LEFT_SHOULDER) action(L"previous");
-        else if (pushed&XINPUT_GAMEPAD_A) action(L"accept");
+        else if (pushed&XINPUT_GAMEPAD_A) action(L"confirm");
         else if (pushed&XINPUT_GAMEPAD_B) action(L"back");
         else if (pushed&XINPUT_GAMEPAD_Y) action(L"folder");
     }
@@ -302,6 +380,9 @@ struct Shelf {
         }
         if (self) try {
             switch(msg) {
+            case WM_SETCURSOR:
+                if(LOWORD(pos)==HTCLIENT && self->pointer.image) {SetCursor(nullptr);return TRUE;}
+                break;
             case WM_CLOSE: self->done=true;return 0;
             case WM_TIMER: self->pad();return 0;
             case WM_ERASEBKGND:return 1;
@@ -316,13 +397,17 @@ struct Shelf {
             case WM_RBUTTONUP:self->action(L"back");return 0;
             case WM_KEYDOWN:
                 if ((pos & (1L<<30)) && key!=VK_LEFT && key!=VK_RIGHT) return 0;
+                self->pointer.visible=false;
+                InvalidateRect(window,nullptr,FALSE);
                 switch(key) {
+                case VK_UP:self->action(L"up");break;
+                case VK_DOWN:self->action(L"down");break;
                 case VK_ESCAPE:self->action(L"back");break;
                 case VK_LEFT:self->action(L"left");break;
                 case VK_RIGHT:self->action(L"right");break;
                 case VK_TAB:self->action(GetKeyState(VK_SHIFT)<0?L"previous":L"profile");break;
                 case 'F':self->action(L"folder");break;
-                case VK_RETURN:self->action(GetKeyState(VK_SHIFT)<0?L"folder":L"accept");break;
+                case VK_RETURN:self->action(GetKeyState(VK_SHIFT)<0?L"folder":L"confirm");break;
                 }
                 return 0;
             }
@@ -332,7 +417,7 @@ struct Shelf {
     std::optional<Choice> run() {
         WNDCLASSW wc{};
         wc.lpfnWndProc=proc; wc.hInstance=GetModuleHandleW(nullptr);
-        wc.hCursor=pointer.handle?pointer.handle:LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));wc.lpszClassName=L"RncShelf";
+        wc.hCursor=pointer.image?nullptr:LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));wc.lpszClassName=L"RncShelf";
         if (!RegisterClassW(&wc)) throw std::runtime_error("Cannot register shelf");
         if (!CreateWindowExW(0,wc.lpszClassName,ui.window.c_str(),WS_POPUP,0,0,
                 GetSystemMetrics(SM_CXSCREEN),GetSystemMetrics(SM_CYSCREEN),nullptr,nullptr,wc.hInstance,this))
@@ -341,6 +426,7 @@ struct Shelf {
         ShowWindow(hwnd,SW_SHOW);
         MSG msg{};
         while (!done && GetMessageW(&msg,nullptr,0,0)>0) DispatchMessageW(&msg);
+        if(!failure) audio.finish(choice?L"start":L"back");
         DestroyWindow(hwnd);
         UnregisterClassW(wc.lpszClassName,wc.hInstance);
         if(failure) std::rethrow_exception(failure);
