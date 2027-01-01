@@ -302,6 +302,7 @@ Attach the full ZIP and verified updater. Include `Manifest SHA-256:` followed b
 - **Alex Moreau** (AlexMoreau888)
 - **rebeldavid2010** (RomanianDavid)
 - **FulGer** (FulGerNet)
+- **TheTrollGamer225** (thetroll_225)
 
 ### Community and engine credits
 
