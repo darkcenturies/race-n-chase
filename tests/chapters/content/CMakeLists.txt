@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.21)
+if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+    project(ChapterContentTests LANGUAGES CXX)
+    enable_testing()
+    add_subdirectory(../../../src/chapters/content content)
+endif()
+add_executable(rnc_chapter_content_tests CatalogTest.cpp)
+target_link_libraries(rnc_chapter_content_tests PRIVATE rnc_chapter_content)
+target_compile_options(rnc_chapter_content_tests PRIVATE /W4 /utf-8 /Zc:char8_t-)
+add_test(NAME rnc_chapter_content_tests COMMAND rnc_chapter_content_tests
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../../tools/chapters")
+add_executable(rnc_placement_tests PlacementTest.cpp)
+target_link_libraries(rnc_placement_tests PRIVATE rnc_chapter_content)
+target_compile_options(rnc_placement_tests PRIVATE /W4 /utf-8 /Zc:char8_t-)
+add_test(NAME rnc_placement_tests COMMAND rnc_placement_tests
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../../tools/chapters")

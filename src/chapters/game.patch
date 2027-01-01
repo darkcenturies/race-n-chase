@@ -1,0 +1,304 @@
+--- a/engine/src/skel/win/win.cpp
++++ b/engine/src/skel/win/win.cpp
+@@ -2000,5 +2000,8 @@
+ 	extern int CollectionStartPreset(const wchar_t*);
+-	int preset = CollectionStartPreset(L"re3");
++	extern int BeginChapter();
++	if (const int result = BeginChapter(); result >= 0) ExitProcess(static_cast<UINT>(result));
++	int preset = CollectionStartPreset(nullptr);
+ 	if (preset >= 0) ExitProcess(static_cast<UINT>(preset));
+-    return RunGame(instance, GetCommandLine(), cmdShow);
++    char name[] = "reGTA";
++    return RunGame(instance, name, cmdShow);
+ }
+--- a/engine/src/core/Clock.cpp
++++ b/engine/src/core/Clock.cpp
+@@ -1,2 +1,3 @@
+ #include "common.h"
++#include "sim/Simulation.h"
+ 
+@@ -36,36 +37,11 @@
+ {
+-	if(CPad::GetPad(1)->GetRightShoulder1())
+-	{
+-		ms_nGameClockMinutes += 8;
+-		ms_nLastClockTick = CTimer::GetTimeInMilliseconds();
+-		
+-		if(ms_nGameClockMinutes >= 60)
+-		{
+-			ms_nGameClockHours++;
+-			ms_nGameClockMinutes = 0;
+-			if(ms_nGameClockHours >= 24)
+-				ms_nGameClockHours = 0;
+-		}
+-		
+-	}
+-	else if(CTimer::GetTimeInMilliseconds() - ms_nLastClockTick > ms_nMillisecondsPerGameMinute || gbFastTime)
+-	{
+-		ms_nGameClockMinutes++;
+-		ms_nLastClockTick += ms_nMillisecondsPerGameMinute;
+-		
+-		if ( gbFastTime )
+-			ms_nLastClockTick = CTimer::GetTimeInMilliseconds();
+-		
+-		if(ms_nGameClockMinutes >= 60)
+-		{
+-			ms_nGameClockHours++;
+-			ms_nGameClockMinutes = 0;
+-			if(ms_nGameClockHours >= 24)
+-			{
+-				CStats::DaysPassed++;
+-				ms_nGameClockHours = 0;
+-			}
+-		}
+-	}
+-	ms_nGameClockSeconds = 60 * (CTimer::GetTimeInMilliseconds() - ms_nLastClockTick) / ms_nMillisecondsPerGameMinute;
++	const auto step = rnc::sim::advanceClock(
++	    {ms_nLastClockTick, ms_nGameClockHours, ms_nGameClockMinutes},
++	    {CTimer::GetTimeInMilliseconds(), ms_nMillisecondsPerGameMinute,
++	     CPad::GetPad(1)->GetRightShoulder1() ? 8u : 0u, false, gbFastTime, true, false, false});
++	ms_nLastClockTick = step.tick;
++	ms_nGameClockHours = step.hours;
++	ms_nGameClockMinutes = step.minutes;
++	ms_nGameClockSeconds = step.seconds;
++	if (step.dayPassed) CStats::DaysPassed++;
+ }
+--- a/engine/src/vehicles/Vehicle.cpp
++++ b/engine/src/vehicles/Vehicle.cpp
+@@ -5,2 +5,3 @@
+ #include "common.h"
++#include "sim/Simulation.h"
+ #include "main.h"
+@@ -616,15 +617,7 @@
+ {
+-	float angularVelocity;
+-	switch(state){
+-	case WHEEL_STATE_SPINNING:
+-		angularVelocity = -1.1f;	// constant speed forward
+-		break;
+-	case WHEEL_STATE_FIXED:
+-		angularVelocity = 0.0f;		// not moving
+-		break;
+-	default:
+-		angularVelocity = -DotProduct(fwd, speed) / radius;	// forward speed
+-		break;
+-	}
+-	return angularVelocity * CTimer::GetTimeStep();
++	extern float ChapterWheelRate();
++	const bool spin = state == WHEEL_STATE_SPINNING;
++	const bool fixed = state == WHEEL_STATE_FIXED;
++	return rnc::sim::wheelRotation(spin, fixed, spin || fixed ? 0.f : DotProduct(fwd, speed),
++	                                radius, ChapterWheelRate(), CTimer::GetTimeStep());
+ }
+--- a/engine/src/control/Script5.cpp
++++ b/engine/src/control/Script5.cpp
+@@ -2655,13 +2655,5 @@
+ {
+-	int32 varSpace = GetSizeOfVariableSpace();
+-	uint32 ip = varSpace + 3;
+-	int32 objectSize = Read4BytesFromScript(&ip);
+-	ip = objectSize + 8;
+-	MainScriptSize = Read4BytesFromScript(&ip);
+-	LargestMissionScriptSize = Read4BytesFromScript(&ip);
+-	NumberOfMissionScripts = Read2BytesFromScript(&ip);
+-	ip += 2;
+-	for (int i = 0; i < NumberOfMissionScripts; i++) {
+-		MultiScriptArray[i] = Read4BytesFromScript(&ip);
+-	}
+-}
++	extern void ChapterScriptDirectory(unsigned&, unsigned&, unsigned short&, int*, unsigned);
++	ChapterScriptDirectory(MainScriptSize, LargestMissionScriptSize, NumberOfMissionScripts,
++	                       MultiScriptArray, MAX_NUM_MISSION_SCRIPTS);
++}
+--- a/engine/src/extras/modloader.cpp
++++ b/engine/src/extras/modloader.cpp
+@@ -123,30 +123,5 @@
+ {
+     BindNativeCallbacks();
+-    if(!SetEnvironmentVariableA("MODLOADER_RE3", "1")) {
+-		fprintf(stderr, "Failed to set MODLOADER_RE3=1 (error %d)\n", GetLastError());
+-		return;
+-    }
+-
+-    ::hModLoader = LoadLibraryA("modloader.asi");
+-    if(hModLoader == NULL) {
+-        fprintf(stderr, "Failed to load modloader.asi (error %d)\n", GetLastError());
+-        return;
+-    }
+-
+-    modloader_InitFromRE3 = (modloader_fInitFromRE3) GetProcAddress(::hModLoader, "modloader_InitFromRE3");
+-    if(modloader_InitFromRE3 == NULL) {
+-        fprintf(stderr, "modloader_InitFromRE3 not found in modloader.asi\n");
+-        FreeLibrary(::hModLoader);
+-        hModLoader = NULL;
+-        return;
+-    }
+-
+-    if(!modloader_InitFromRE3(&modloader_re3_share) || !modloader_re3_share.callback_table ||
+-       !modloader_re3_share.Tick || !modloader_re3_share.Shutdown) {
+-        BindNativeCallbacks();
+-        FreeLibrary(::hModLoader);
+-        hModLoader = NULL;
+-        return;
+-    }
++    // Content folders never supply executable code.
+ }
+ 
+--- a/engine/src/control/Script.cpp
++++ b/engine/src/control/Script.cpp
+@@ -578,37 +578,4 @@
+ 	StuckCars.Init();
+-#ifdef USE_DEBUG_SCRIPT_LOADER
+-	// glfwGetKey doesn't work because of CGame::Initialise is blocking
+-	CPad::UpdatePads();
+-	if(CPad::GetPad(0)->GetChar('G')) ScriptToLoad = 0;
+-	if(CPad::GetPad(0)->GetChar('R')) ScriptToLoad = 1;
+-	if(CPad::GetPad(0)->GetChar('D')) ScriptToLoad = 2;
+-
+-	int mainf = OpenScript();
+-#else
+-#ifdef LIBERTY_EX // LibertyExtended folder - scm
+-	CFileMgr::ChangeDir("\\");
+-#ifdef MODLOADER // main.scm
+-	int mainf = ModLoader_MainScm("data\\main.scm", "rb");
+-#else
+-	int mainf = CFileMgr::OpenFile("data\\main.scm", "rb");
+-#endif
+-#else
+-	CFileMgr::SetDir("data");
+-#ifdef MODLOADER // main.scm
+-	int mainf = ModLoader_MainScm("main.scm", "rb");
+-#else
+-	int mainf = CFileMgr::OpenFile("main.scm", "rb");
+-#endif
+-#endif
+-#endif
+-	Re3MissionFlowRead(mainf);
+-	if (BetaScript::current.empty()) {
+-        CFileMgr::Read(mainf, (char*)ScriptSpace, SIZE_MAIN_SCRIPT);
+-    } else {
+-        const auto& script = BetaScript::current;
+-        std::memset(ScriptSpace, 0, SIZE_MAIN_SCRIPT);
+-        std::memcpy(ScriptSpace, script.data(), script.size() < SIZE_MAIN_SCRIPT ? script.size() : SIZE_MAIN_SCRIPT);
+-    }
+-	CFileMgr::CloseFile(mainf);
+-	CFileMgr::SetDir("");
++	extern bool ChapterScriptBytes(int, void*, unsigned);
++	if (!ChapterScriptBytes(-1, ScriptSpace, SIZE_MAIN_SCRIPT)) return;
+ 	StoreVehicleIndex = -1;
+--- a/engine/src/control/Script6.cpp
++++ b/engine/src/control/Script6.cpp
+@@ -316,26 +316,8 @@
+ 		CTimer::Suspend();
+-		int offset = CTheScripts::MultiScriptArray[ScriptParams[0]];
+-#ifdef USE_DEBUG_SCRIPT_LOADER
+-		int handle = CTheScripts::OpenScript();
+-#else
+-		CFileMgr::ChangeDir("\\");
+-#ifdef LIBERTY_EX // LibertyExtended folder - scm
+-#ifdef MODLOADER // main.scm
+-		int handle = ModLoader_MainScm("data\\main.scm", "rb");
+-#else
+-		int handle = CFileMgr::OpenFile("data\\main.scm", "rb");
+-#endif
+-#else
+-#ifdef MODLOADER // main.scm
+-		int handle = ModLoader_MainScm("data\\main.scm", "rb");
+-#else
+-		int handle = CFileMgr::OpenFile("data\\main.scm", "rb");
+-#endif
+-#endif
+-#endif
+-		CFileMgr::Seek(handle, offset, 0);
+-		extern bool BetaLiveMissionBytes(int, uint8*);
+-        if (!BetaLiveMissionBytes(offset, &CTheScripts::ScriptSpace[SIZE_MAIN_SCRIPT]))
+-            CFileMgr::Read(handle, (const char*)&CTheScripts::ScriptSpace[SIZE_MAIN_SCRIPT], SIZE_MISSION_SCRIPT);
+-		CFileMgr::CloseFile(handle);
++		extern bool ChapterScriptBytes(int, void*, unsigned);
++		if (ScriptParams[0] < 0 || !ChapterScriptBytes(ScriptParams[0],
++		        &CTheScripts::ScriptSpace[SIZE_MAIN_SCRIPT], SIZE_MISSION_SCRIPT)) {
++			CTimer::Resume();
++			return 0;
++		}
+ 		CRunningScript* pMissionScript = CTheScripts::StartNewScript(SIZE_MAIN_SCRIPT);
+--- a/engine/src/core/Streaming.cpp
++++ b/engine/src/core/Streaming.cpp
+@@ -526,8 +526,7 @@
+ 	lastID = -1;
+-#ifdef MODLOADER
+-	fd = CFileMgr::OpenFile(ModLoader_GetCdDirectoryPath_Unsafe(dirname), "rb");
+-#else
+-	fd = CFileMgr::OpenFile(dirname, "rb");
+-#endif
+-	assert(fd > 0);
++	extern const unsigned char* ChapterDirectory(const char*, unsigned&);
++	unsigned remaining = 0;
++	const auto* records = ChapterDirectory(dirname, remaining);
++	fd = records ? -1 : CFileMgr::OpenFile(dirname, "rb");
++	assert(records || fd > 0);
+ 
+@@ -535,4 +534,11 @@
+ 	assert(sizeof(direntry) == 32);
+-	while(CFileMgr::Read(fd, (char*)&direntry, sizeof(direntry))){
++	while(records ? remaining > 0 : CFileMgr::Read(fd, (char*)&direntry, sizeof(direntry)) == sizeof(direntry)){
++		if (records) {
++			memcpy(&direntry, records, sizeof(direntry));
++			records += sizeof(direntry);
++			--remaining;
++		}
++		direntry.name[sizeof(direntry.name)-1] = 0;
+ 		dot = strchr(direntry.name, '.');
++		if (!dot) continue;
+ 		assert(dot);
+@@ -581,3 +587,3 @@
+ 
+-	CFileMgr::CloseFile(fd);
++	if (!records) CFileMgr::CloseFile(fd);
+ }
+--- a/engine/src/renderer/Timecycle.cpp
++++ b/engine/src/renderer/Timecycle.cpp
+@@ -195,2 +195,4 @@
+ 
++			extern void ChapterSky(unsigned, unsigned, int&, int&, int&, int&, int&, int&, int&, int&, int&);
++			ChapterSky(h, w, ambR, ambG, ambB, skyTopR, skyTopG, skyTopB, skyBotR, skyBotG, skyBotB);
+ 			m_nAmbientRed[h][w] = ambR;
+--- a/engine/src/core/FileLoader.cpp
++++ b/engine/src/core/FileLoader.cpp
+@@ -1845,4 +1845,3 @@
+ 	int id;
+-	char name[24];
+-	RwV3d trans, scale, axis;
++	RwV3d trans, axis;
+ 	float angle;
+@@ -1851,7 +1850,4 @@
+ 	CEntity *entity;
+-	if(sscanf(line, "%d %s %f %f %f %f %f %f %f %f %f %f",
+-	          &id, name,
+-	          &trans.x, &trans.y, &trans.z,
+-	          &scale.x, &scale.y, &scale.z,
+-	          &axis.x, &axis.y, &axis.z, &angle) != 12)
++	extern bool ChapterPlacement(const char*, int&, float&, float&, float&, float&, float&, float&, float&);
++	if (!ChapterPlacement(line,id,trans.x,trans.y,trans.z,axis.x,axis.y,axis.z,angle))
+ 		return;
+--- a/engine/src/peds/CopPed.cpp
++++ b/engine/src/peds/CopPed.cpp
+@@ -5,2 +5,3 @@
+ #include "CopPed.h"
++#include "CollectionFeatures.h"
+ #include "Wanted.h"
+--- a/engine/src/core/CollectionModMenu.cpp
++++ b/engine/src/core/CollectionModMenu.cpp
+@@ -158,11 +158,6 @@
+ static bool BetaSimpleSwitch(const std::string& id)
+ {
+-#ifdef RNC_UNIFIED
+-    if (id == "pixelgfx") return false;
+-#endif
+-    for (const auto& r : ModData::Rows("groups"))
+-        if (r.size()==2 && r[0]=="direct" && r[1]==id) return true;
+-    for (const auto& r : ModData::Rows("resources"))
+-        if (r.size()==3 && r[0]=="menu-provider" && r[2]==id) return true;
++    // The chapter build has no legacy pack menu providers.
++    (void)id;
+     return false;
+ }

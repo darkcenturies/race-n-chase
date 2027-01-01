@@ -1,0 +1,31 @@
+set(RNC_ZLIB_SOURCE_DIR "" CACHE PATH "Optional local zlib 1.3.1+ source tree")
+if(NOT RNC_ZLIB_SOURCE_DIR)
+    find_package(ZLIB 1.3.1 QUIET)
+endif()
+if(TARGET ZLIB::ZLIB AND NOT RNC_ZLIB_SOURCE_DIR)
+    set(rnc_data_zlib ZLIB::ZLIB)
+else()
+    if(RNC_ZLIB_SOURCE_DIR)
+        set(zroot "${RNC_ZLIB_SOURCE_DIR}")
+    else()
+        include(FetchContent)
+        if(POLICY CMP0135)
+            cmake_policy(SET CMP0135 NEW)
+        endif()
+        FetchContent_Declare(rnc_data_zlib_src
+            URL https://zlib.net/fossils/zlib-1.3.1.tar.gz
+            URL_HASH SHA256=9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23
+            SOURCE_SUBDIR unused)
+        FetchContent_MakeAvailable(rnc_data_zlib_src)
+        set(zroot "${rnc_data_zlib_src_SOURCE_DIR}")
+    endif()
+    add_library(rnc_data_zlib STATIC
+        "${zroot}/adler32.c" "${zroot}/crc32.c" "${zroot}/inflate.c" "${zroot}/inffast.c"
+        "${zroot}/inftrees.c" "${zroot}/uncompr.c" "${zroot}/zutil.c")
+    target_include_directories(rnc_data_zlib PUBLIC "${zroot}")
+    set(rnc_data_zlib rnc_data_zlib)
+endif()
+add_library(rnc_stories_content STATIC VcsData.cpp World.cpp)
+target_include_directories(rnc_stories_content PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_features(rnc_stories_content PUBLIC cxx_std_17)
+target_link_libraries(rnc_stories_content PRIVATE ${rnc_data_zlib})

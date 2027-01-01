@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "previous": ["Race-n-Chase Unified"],
+  "chapters": [
+    {
+      "id": 1, "key": "iii", "label": "Grand Theft Auto III", "format": "iii-pc", "manifest": "data/gta3.dat",
+      "profile": "Clean re3", "spinRate": -1.1,
+      "folders": ["Grand Theft Auto 3", "gta3pcdata", "gta3pc", "gta3", "re3"]
+    },
+    {
+      "id": 2, "key": "vc", "label": "Vice City", "format": "vc-pc", "manifest": "data/gta_vc.dat",
+      "spinRate": -1.1,
+      "folders": ["Grand Theft Auto Vice City", "gta-vc", "reVC"]
+    },
+    {
+      "id": 3, "key": "sa", "label": "San Andreas", "format": "sa-pc", "manifest": "data/gta.dat",
+      "spinRate": -1.1,
+      "folders": ["Grand Theft Auto San Andreas", "gta_sa", "reSA"]
+    },
+    {
+      "id": 4, "key": "lcs", "label": "Liberty City Stories", "format": "lcs-pc", "manifest": "data/gta_lcs.dat",
+      "spinRate": -1.1, "previousKey": "openlcs",
+      "folders": ["OpenLCS", "reLCS", "Liberty City Stories"]
+    },
+    {
+      "id": 5, "key": "vcs", "label": "Vice City Stories", "format": "vcs-disc",
+      "sectorGrid": {"left": -2400, "bottom": -2000, "width": 125, "height": 108.25},
+      "volumes": ["MAINLA.LVZ", "BEACH.LVZ", "MALL.LVZ"],
+      "spinRate": -1.1,
+      "folders": ["reVCS/data", "reVCS", "Vice City Stories"]
+    }
+  ]
+}

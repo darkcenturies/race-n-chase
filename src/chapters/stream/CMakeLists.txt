@@ -1,0 +1,6 @@
+add_library(rnc_chapter_stream STATIC Archive.cpp)
+target_compile_features(rnc_chapter_stream PUBLIC cxx_std_17)
+target_include_directories(rnc_chapter_stream PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+if(BUILD_TESTING)
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../../tests/chapters/stream" stream_tests)
+endif()

@@ -1,0 +1,3 @@
+add_executable(rnc_stream_tests ArchiveTests.cpp)
+target_link_libraries(rnc_stream_tests PRIVATE rnc_chapter_stream)
+add_test(NAME rnc_stream_tests COMMAND rnc_stream_tests)
