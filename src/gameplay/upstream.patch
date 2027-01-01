@@ -41,7 +41,7 @@ index 295d6be..f478a8f 100644
  	for(i = 0; i < animBlock->numAnims; i++){
  		CAnimBlendHierarchy *anim = CAnimManager::GetAnimation(animBlock->firstIndex + i);
 -		CBaseModelInfo *model = GetModelFromName(anim->name);
-+		CBaseModelInfo *model = CollectionFeatures::BetaStory() && Re3DarkelCutsceneActive()
++		CBaseModelInfo *model = CollectionFeatures::SessionPolicy("SceneCasting") && Re3DarkelCutsceneActive()
 +            && !strcasecmp(anim->name, "player") ? CModelInfo::GetModelInfo(MI_PLAYER)
 +                                                 : GetModelFromName(anim->name);
  		assert(model);
@@ -494,7 +494,7 @@ index 4341913..8d0cb3d 100644
  
  	CTimer::Update();
  	CTimer::Update();
-+	    if (CollectionFeatures::BetaStory() && CollectionFeatures::FeatureEnabled("CutsceneGuest") &&
++	    if (CollectionFeatures::SessionPolicy("SceneCasting") && CollectionFeatures::FeatureEnabled("CutsceneGuest") &&
 +        ms_numCutsceneObjs < NUMCUTSCENEOBJECTS) {
 +        using Extra=const char*(*)(const char*,int&,float&,float&,float&,float&);
 +        static auto extra=RncPlugin::resolve<Extra>("Butler","Extra");
@@ -1725,7 +1725,7 @@ index cf627fa..5491c84 100644
  						player->GiveWeapon(CPickups::WeaponForModel(m_pObject->GetModelIndex()), AmmoForWeapon[CPickups::WeaponForModel(m_pObject->GetModelIndex())]);
  						player->m_nSelectedWepSlot = player->GetWeaponSlot(CPickups::WeaponForModel(m_pObject->GetModelIndex()));
 -						DMAudio.PlayFrontEndSound(SOUND_PICKUP_WEAPON_BOUGHT, m_pObject->GetModelIndex() - MI_GRENADE);
-+						DMAudio.PlayFrontEndSound(SOUND_PICKUP_WEAPON_BOUGHT, (WeaponBindings::Inventory(m_pObject->GetModelIndex())>=0 ? MI_COLT : m_pObject->GetModelIndex()) - MI_GRENADE);
++						DMAudio.PlayFrontEndSound(SOUND_PICKUP_WEAPON_BOUGHT, WeaponBindings::PickupCue(m_pObject->GetModelIndex(), MI_GRENADE));
  					}
  					result = true;
  					CWorld::Remove(m_pObject);
@@ -1741,7 +1741,7 @@ index cf627fa..5491c84 100644
  							player->m_nSelectedWepSlot = player->GetWeaponSlot(CPickups::WeaponForModel(m_pObject->GetModelIndex()));
  						}
 -						DMAudio.PlayFrontEndSound(SOUND_PICKUP_WEAPON, m_pObject->GetModelIndex() - MI_GRENADE);
-+						DMAudio.PlayFrontEndSound(SOUND_PICKUP_WEAPON, (WeaponBindings::Inventory(m_pObject->GetModelIndex())>=0 ? MI_COLT : m_pObject->GetModelIndex()) - MI_GRENADE);
++						DMAudio.PlayFrontEndSound(SOUND_PICKUP_WEAPON, WeaponBindings::PickupCue(m_pObject->GetModelIndex(), MI_GRENADE));
  					} else if (m_pObject->GetModelIndex() == MI_PICKUP_CAMERA && vehicle != nil) {
  						DMAudio.PlayFrontEndSound(SOUND_PICKUP_BONUS, 0);
  						CPickups::bPickUpcamActivated = true;
@@ -1761,7 +1761,7 @@ index cf627fa..5491c84 100644
  							player->m_nSelectedWepSlot = player->GetWeaponSlot(CPickups::WeaponForModel(m_pObject->GetModelIndex()));
  					}
 -					DMAudio.PlayFrontEndSound(SOUND_PICKUP_WEAPON, m_pObject->GetModelIndex() - MI_GRENADE);
-+					DMAudio.PlayFrontEndSound(SOUND_PICKUP_WEAPON, (WeaponBindings::Inventory(m_pObject->GetModelIndex())>=0 ? MI_COLT : m_pObject->GetModelIndex()) - MI_GRENADE);
++					DMAudio.PlayFrontEndSound(SOUND_PICKUP_WEAPON, WeaponBindings::PickupCue(m_pObject->GetModelIndex(), MI_GRENADE));
  				}
  				result = true;
  				Remove();

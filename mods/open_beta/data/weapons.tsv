@@ -8,6 +8,8 @@ weapon	29	SilencedUzi	5586	aw_siluzi	3	1	75	25	850
 weapon	30	Minigun	5587	aw_minigun	6	0	200	100	6000
 weapon	31	TimeBomb	5588	aw_timebomb	11	0	3	2	1200
 weapon	32	Nightstick	5589	aw_nightstick	1	0	1	1	100
+# Native pickup audio parameter for extension weapons
+pickup-cue	3
 # Native fire and reload aliases. A dash leaves that event unchanged.
 sound	27	2	2
 sound	28	-	2

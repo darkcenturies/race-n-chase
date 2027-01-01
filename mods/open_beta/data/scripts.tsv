@@ -1,6 +1,15 @@
 # Allowed live SCM layouts: role bytes variables-end object-table-end main-size mission-count
 layout	main	606553	17252	21728	108797	80
 layout	demo	1332	72	108	450	1
+# Frontend locale slot, text dictionary and availability for live swaps.
+locale	0	american	required
+locale	1	french	optional
+locale	2	german	optional
+locale	3	italian	optional
+locale	4	spanish	optional
+locale	5	polish	optional
+locale	6	russian	optional
+locale	7	japanese	optional
 # Mounted overlay and operation
 live	beta-darkel	jobs
 live	pack-beta-audio	text

@@ -68,7 +68,7 @@ struct Settings {
     std::vector<TrackRotation> rotations;
     std::string poseOwner;
     ChargeSettings charge{};
-    int from = -1, to = -1;
+    int from = -1, to = -1, pickupCue = -1;
     float crouchStart = 0, crouchEnd = 0;
 };
 inline Settings Read()
@@ -131,6 +131,7 @@ inline Settings Read()
             if (c.width || r.size()!=8 || !Number(r[1],c.width) || c.width<=0 || c.width>1 ||
                 !colour(2,{&c.red,&c.green,&c.blue,&c.tipRed,&c.tipGreen,&c.tipBlue})) return {};
         } else if (r[0]=="weapon") {
+            // Fixed save inventory and model ranges. Reserved slots must never be rebound.
             Slot s{};
             if (r.size()!=10 || !Integer(r[1],id) || id<23 || id>32 || id==25 || id==26 ||
                 !word(r[2]) || !Integer(r[3],s.model) || s.model<5580 || s.model>5589 ||
@@ -163,6 +164,9 @@ inline Settings Read()
         } else if (r[0]=="replace") {
             if (r.size()!=3 || data.to!=-1 || !Integer(r[1],data.from) || data.from!=6 ||
                 !Integer(r[2],data.to)) return {};
+        } else if (r[0]=="pickup-cue") {
+            if (r.size()!=2 || data.pickupCue!=-1 || !Integer(r[1],data.pickupCue) ||
+                unsigned(data.pickupCue)>11) return {};
         } else if (r[0]=="pickup") {
             Site site{};
             if (r.size()!=5 || data.sites.size()>=256 || !Integer(r[1],site.id) ||
@@ -273,6 +277,11 @@ inline int Inventory(int model) {
     const auto& models=Get().models;
     auto it=models.find(model);
     return it==models.end() ? -1 : it->second;
+}
+inline int PickupCue(int model, int firstModel)
+{
+    if (Inventory(model)<0) return model-firstModel;
+    return Get().pickupCue<0 ? 0 : Get().pickupCue;
 }
 inline const char* Asset(const char* role)
 {
