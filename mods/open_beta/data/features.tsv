@@ -121,3 +121,14 @@ component	WorldVehicles	world-vehicles
 component	MapAdditions	restoredguy-restored-mapping
 component	WorldLanguage	world-language
 component	WorldControls	world-controls
+asset	wheelTread	tyre64a
+asset	sportRim	wheel_sport64
+wheel-part	wheel_sport	wheel_sport64	2
+wheel-part	wheel_saloon	wheel_saloon64	2
+wheel-part	wheel_lightvan	wheel_lightvan64	2
+wheel-part	wheel_classic	wheel_classic64	2
+wheel-part	wheel_alloy	wheel_alloy64	2
+wheel-part	wheel_lighttruck	wheel_lighttruck64	2
+wheel-part	wheel_smallcar	wheel_smallcar64	2
+held-part	173	colt45_l0	colt_all
+held-part	178	uzi_l0	uzi_all

@@ -245,7 +245,7 @@ static bool refreshParts(const fs::path& root, const char* file, std::vector<Par
             return incoming;
         },&parts);
     }
-    auto* tyre=RwTexDictionaryFindNamedTexture(dict,"tyre64a");
+    auto* tyre=RwTexDictionaryFindNamedTexture(dict,ModData::AssetName("wheelTread"));
     const bool ready=(!wheels || (tyre && RwTextureGetRaster(tyre))) &&
         std::all_of(parts.begin(),parts.end(),[&](const Part& wheel) {
             auto* face=RwTexDictionaryFindNamedTexture(dict,wheel.face.c_str());
@@ -263,6 +263,7 @@ static bool refreshParts(const fs::path& root, const char* file, std::vector<Par
     RwTexDictionaryDestroy(dict);
     return ready;
 }
+#include "LiveParts.inc"
 static bool refreshWheels(const fs::path& root) {
     // The active vehicle IDE also selects each wheel template. Replaying the
     // whole IDE would duplicate model slots and traffic spawn registrations.
@@ -294,53 +295,14 @@ static bool refreshWheels(const fs::path& root) {
         changed.push_back({car,wheel,scale});
     }
     if(!ide.eof())return false;
-    std::vector<Part> wheels;
-    const bool sport=CollectionFeatures::Component("sport-rims",false);
-    for(auto* name:{"wheel_sport","wheel_saloon","wheel_lightvan","wheel_classic",
-                    "wheel_alloy","wheel_lighttruck","wheel_smallcar"}) {
-        auto* info=CModelInfo::GetModelInfo(name,nullptr);
-        if(!info || !info->IsSimple())return false;
-        auto* model=static_cast<CSimpleModelInfo*>(info);
-        if(model->m_numAtomics!=2)return false;
-        for(int lod=0;lod<2;++lod) {
-            if(!model->m_atomics[lod])return false;
-            wheels.push_back({std::string(name)+"_l"+std::to_string(lod),
-                std::string(sport?"wheel_sport":name)+"64",model->m_atomics[lod]});
-        }
-    }
-    if(!refreshParts(root,"wheels.dff",wheels,true))return false;
+    if(!replaceWheelParts(root))return false;
     for(const auto& item:changed){
         item.model->m_wheelId=item.wheel;
         item.model->m_wheelScale=item.scale;
     }
     return true;
 }
-static fs::path pendingWeapons;
-static bool refreshWeapons(const fs::path& root) {
-    std::vector<Part> parts;
-    for(int id : {MI_COLT, MI_UZI}) {
-        auto* info=CModelInfo::GetModelInfo(id);
-        if(!info || !info->IsSimple())return false;
-        auto* model=static_cast<CSimpleModelInfo*>(info);
-        if(!model->m_atomics[0])return false;
-        parts.push_back({id==MI_COLT?"colt45_l0":"uzi_l0",
-                         id==MI_COLT?"colt_all":"uzi_all",model->m_atomics[0]});
-    }
-    if(!refreshParts(root,"weapons.dff",parts,false))return false;
-    // Held weapons are clones. Rebind the model without reloading any
-    // weapon data or changing the slot, ammunition or attack state.
-    auto* pool=CPools::GetPedPool();
-    for(int i=pool->GetSize()-1;i>=0;--i) {
-        auto* ped=pool->GetSlot(i);
-        if(!ped || !ped->GetClump())continue;
-        int id=ped->m_wepModelID;
-        if(id!=MI_COLT && id!=MI_UZI)continue;
-        ped->RemoveWeaponModel(id);
-        ped->AddWeaponModel(id);
-    }
-    edits=int(parts.size());
-    return true;
-}
+
 // Model creation callbacks also affect clones already in the scene. Swap the
 // geometry shared by matching atomics without replacing an entity, clump,
 // animation association, damage flag, attached weapon or vehicle frame.
