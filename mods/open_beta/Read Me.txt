@@ -81,6 +81,11 @@ Put each compatible mod in its own new folder under modloader, for example
 modloader\My Cars. Keep it separate from the bundled folders. Enable it
 under Options > Extras > Mod Loader > Modifications.
 
+Open Beta and Demo share eight packs. Choose a pack to open its Advanced
+list, then select an individual feature to change its status or priority.
+FusionFix and Trainer stay independent. My add-ons appears when there are
+extra mods. Retail keeps its own list and starts with optional mods off.
+
 First launch builds the remaining loose assets in their mod folders from
 your original GTA III data and the shared import library in engine. The
 sound packs contain WAV samples. The game assembles the sound banks and

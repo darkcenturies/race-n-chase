@@ -35,7 +35,7 @@ class PackageTests(unittest.TestCase):
         for name in (b"Alex Moreau (AlexMoreau888)", b"FulGer (FulGerNet)"):
             self.assertIn(b"  " + name.ljust(35) + b"| Team member.", team)
         self.assertEqual(sha256(credits).hexdigest(),
-                         "caa8b51a40d47140153d46bd177796323363340ccb669a02c3325211791847ad")
+                         "20972d2a46df3038e5ef15eacf6feb2a7575fa8693bf133ac6c6458ae94d6d3a")
 
     def feature_table(self):
         guide = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -89,7 +89,8 @@ class PackageTests(unittest.TestCase):
     def test_player_acknowledgements(self):
         for path in ("README.md", "mods/open_beta/Read Me.txt", "THIRD-PARTY-NOTICES.md"):
             guide = (ROOT / path).read_text(encoding="utf-8").replace("**", "")
-            team = guide.split("Open Beta team\n", 1)[1].strip().split("\n\n", 1)[0]
+            heading = "### SP-RP Team" if path == "README.md" else "Open Beta team"
+            team = guide.split(heading + "\n", 1)[1].strip().split("\n\n", 1)[0]
             for name in ("Norbi", "Alex Moreau (AlexMoreau888)", "rebeldavid2010", "FulGer (FulGerNet)"):
                 self.assertEqual(team.count(name), 1, path)
             if path != "THIRD-PARTY-NOTICES.md":

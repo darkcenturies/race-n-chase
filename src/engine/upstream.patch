@@ -3823,7 +3823,7 @@ index ebb5326..1ccbd83 100644
 +	MENUPAGE_MOD_SETTINGS_10,
  	MENUPAGE_UNK, // originally 58. Custom screens are inserted above, because last screen in CMenuScreens should always be empty to make CFO work
 -	MENUPAGES
-+	MENUPAGES = MENUPAGE_UNK + 9 // Five provider screens and three Open Beta Extras pages
++	MENUPAGES = MENUPAGE_UNK + 10 // Five providers, three Extras pages and the Beta pack menu
  
  };
  

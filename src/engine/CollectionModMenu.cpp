@@ -182,6 +182,7 @@ const char* ModKey(int slot) { return menuApi->key(slot); }
 re3mod::CollectionProfile profile;
 auto& mods = profile.mods;
 int firstMod, selectedMod;
+std::string modSearch;
 #ifdef COLLECTION_MENU_VICE
 constexpr int visibleMods = 8, pages = 1;
 #else
@@ -198,6 +199,72 @@ int configuration = MENUPAGE_NONE, modifications = MENUPAGE_NONE, detail = MENUP
 int onCount, waitingCount;
 int CatalogIndex(int row) { return listOrder[row]; }
 
+#if defined(INTEGRATED_BETA) && !defined(COLLECTION_MENU_VICE)
+#define RNC_BETA_PACKS
+namespace BetaPacks {
+constexpr int screen = MENUPAGE_UNK + 9;
+static_assert(screen < MENUPAGES, "Reserve the pack page after Extras");
+struct Member { int group; const char *title, *id, *label; };
+constexpr Member members[] = {
+#define RNC_PACK_MEMBER(group, title, id, label) {group, title, id, label},
+#include "OpenBetaPacks.inc"
+#undef RNC_PACK_MEMBER
+};
+constexpr int fusion = 8, trainer = 9, custom = 10;
+const char* titles[] = {nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,
+                        "FusionFix","Trainer","My add-ons"};
+const char* const keys[] = {"ML_PK0","ML_PK1","ML_PK2","ML_PK3","ML_PK4","ML_PK5",
+                            "ML_PK6","ML_PK7","ML_PK8","ML_PK9","ML_PKA"};
+std::vector<int> groups, fullOrder;
+std::vector<const char*> labels;
+bool active;
+int section = -1, returnRow;
+CMenuScreenCustom completeList;
+
+void Prepare()
+{
+    // Both linked profiles use the Beta catalogue. Never classify Retail
+    // or a different campaign by a coincidentally shared component ID.
+    if (profile.edition != 5 || GetNumberOfMenuOptions(screen)) return;
+    for (const auto& m : mods) {
+        int group = m.id == "fusionfix-re3" ? fusion :
+                    m.id == "valkyrie-trainer-settings" ? trainer : custom;
+        const char* label = nullptr;
+        for (const auto& member : members) if (m.id == member.id) {
+            group = member.group;
+            titles[group] = member.title;
+            label = member.label;
+            break;
+        }
+        groups.push_back(group);
+        labels.push_back(label);
+    }
+    active = std::any_of(groups.begin(),groups.end(),[](int g){ return g < fusion; });
+}
+
+void Filter()
+{
+    fullOrder = listOrder;
+    if (section < 0) return;
+    listOrder.erase(std::remove_if(listOrder.begin(),listOrder.end(),
+        [](int i){ return groups[i] != section; }),listOrder.end());
+    onCount = waitingCount = 0;
+    for (int i : listOrder) if (entries[i].enabled) {
+        if (entries[i].waiting) ++waitingCount;
+        else ++onCount;
+    }
+}
+}
+#endif
+
+const char* MenuName(int i)
+{
+#ifdef RNC_BETA_PACKS
+    if (BetaPacks::active && BetaPacks::labels[i]) return BetaPacks::labels[i];
+#endif
+    return mods[i].name.c_str();
+}
+
 int SelectedListRow()
 {
     return int(std::find(listOrder.begin(), listOrder.end(), selectedMod) - listOrder.begin());
@@ -208,9 +275,12 @@ void OrderModList()
     const int slot = SelectedListRow() - firstMod;
     entries.clear();
     for (const auto& mod : mods)
-        entries.push_back({mod.id.c_str(), mod.name.c_str(), mod.enabled, mod.enabled && profile.Missing(mod)});
+        entries.push_back({mod.id.c_str(), MenuName(int(entries.size())), mod.enabled, mod.enabled && profile.Missing(mod)});
     listOrder.resize(entries.size());
     menuApi->order(entries.data(), int(entries.size()), listOrder.data(), &onCount, &waitingCount);
+#ifdef RNC_BETA_PACKS
+    if (BetaPacks::active) BetaPacks::Filter();
+#endif
     if (detail != MENUPAGE_NONE && FrontEndMenuManager.m_nCurrScreen == detail)
         firstMod = ModOffset(SelectedListRow() - slot);
 }
@@ -1270,6 +1340,9 @@ void RegisterRow(ModMenu::Page page, ModMenu::Action action, int index, const ch
             AddAction("ML_SKIP", DrawStartupVideos, ToggleStartupVideos);
         }
 #endif
+#ifdef RNC_BETA_PACKS
+        if (BetaPacks::active) { AddLink(key, BetaPacks::screen); break; }
+#endif
         AddLink(key, modifications);
         break;
     case ModMenu::Back: AddLink(key, parents[page]); break;
@@ -1286,6 +1359,75 @@ void RegisterRow(ModMenu::Page page, ModMenu::Action action, int index, const ch
     case ModMenu::Hint: AddAction(key, Inactive, nullptr); break;
     }
 }
+#ifdef RNC_BETA_PACKS
+namespace BetaPacks {
+void Parent(int page,int parent)
+{
+    auto& p = aScreens[page];
+    p.m_PreviousPage[0] = p.m_PreviousPage[1] = parent;
+    p.m_aEntries[GetNumberOfMenuOptions(page)-1].m_TargetMenu = parent;
+}
+
+template<int Group> wchar* Status(bool*,bool)
+{
+    static wchar value[128];
+    int total = 0, enabled = 0;
+    for (size_t i=0; i<groups.size(); ++i) if (groups[i] == Group) {
+        ++total;
+        if (mods[i].enabled) ++enabled;
+    }
+    if (Group == fusion || Group == trainer) return TheText.Get(enabled ? "FEM_ON" : "FEM_OFF");
+    return Widen(std::to_string(enabled) + " of " + std::to_string(total) + " on",value);
+}
+
+template<int Group> void Enter(int8 action)
+{
+    if (action != FEOPTION_ACTION_SELECT) return;
+    returnRow = FrontEndMenuManager.m_nCurrOption;
+    if (Group == fusion || Group == trainer) {
+        Parent(detail,screen);
+        OpenDetail(int(std::find(groups.begin(),groups.end(),Group)-groups.begin()));
+        return;
+    }
+    Parent(detail,modifications);
+    section = Group;
+    modSearch.clear();
+    firstMod = 0;
+    OrderModList();
+    // Reuse the original callbacks. Move Back directly after the last
+    // visible member so keyboard and mouse have the same valid range.
+    auto& page = aScreens[modifications];
+    page = completeList;
+    int back = GetNumberOfMenuOptions(modifications)-1;
+    page.m_aEntries[ModRows()] = page.m_aEntries[back];
+    for (int i=ModRows()+1; i<=back; ++i) page.m_aEntries[i] = {};
+    ChangeScreen(modifications);
+    FrontEndMenuManager.m_nTotalListRow = 0;
+}
+
+template<int Group> void AddGroup()
+{
+    if (std::find(groups.begin(),groups.end(),Group) != groups.end())
+        AddAction(keys[Group],Status<Group>,Enter<Group>);
+}
+
+void Install()
+{
+    auto& page = aScreens[screen];
+    page = {};
+    std::strcpy(page.m_ScreenName,"ML_PACK");
+    page.layout = aScreens[modifications].layout;
+    page.m_PreviousPage[0] = page.m_PreviousPage[1] = configuration;
+    FrontendOptionSetCursor(screen,0);
+    AddGroup<0>(); AddGroup<1>(); AddGroup<2>(); AddGroup<3>();
+    AddGroup<4>(); AddGroup<5>(); AddGroup<6>(); AddGroup<7>();
+    AddGroup<fusion>(); AddGroup<trainer>(); AddGroup<custom>();
+    AddLink("FEDS_TB",configuration);
+    Parent(modifications,screen);
+    completeList = aScreens[modifications];
+}
+}
+#endif
 #ifdef COLLECTION_PIXEL_OPTIONS
 #include "CollectionPixelOptions.inc"
 #include "CollectionShadowOptions.inc"
@@ -1307,6 +1449,9 @@ void CollectionModMenu::Install()
         mods.erase(std::remove_if(mods.begin(), mods.end(), [](const auto& mod) {
             return mod.id == "vehicle-dynamics";
         }), mods.end());
+#endif
+#ifdef RNC_BETA_PACKS
+    BetaPacks::Prepare();
 #endif
     OrderModList();
     if (lastOgScreen == MENUPAGES) {
@@ -1340,6 +1485,9 @@ void CollectionModMenu::Install()
     ShadowOptions::Install();
 #endif
     menuApi->populate(RegisterRow, int(mods.size()), visibleMods, pages);
+#ifdef RNC_BETA_PACKS
+    if (BetaPacks::active) BetaPacks::Install();
+#endif
 }
 
 #ifndef COLLECTION_MENU_VICE
@@ -1649,6 +1797,9 @@ bool CollectionVerifyLiveSwitches(bool frontend)
 int CollectionModMenu::ListIndex(unsigned row)
 {
     if (profile.root.empty()) return int(row);
+#ifdef RNC_BETA_PACKS
+    if (BetaPacks::active) return row < BetaPacks::fullOrder.size() ? BetaPacks::fullOrder[row] : -1;
+#endif
     return row < listOrder.size() ? CatalogIndex(int(row)) : -1;
 }
 #endif
@@ -1664,7 +1815,7 @@ bool CollectionModMenu::Scroll(int screen)
         return false;
     }
     auto* pad = CPad::GetPad(0);
-    static std::string search;
+    auto& search = modSearch;
     static uint32 lastInput;
     const auto now = CTimer::GetTimeInMillisecondsPauseMode();
     if (now - lastInput > 2000) search.clear();
@@ -1678,7 +1829,7 @@ bool CollectionModMenu::Scroll(int screen)
     }
     if (changed) {
         lastInput = now;
-        const int row = menuApi->find(entries.data(), int(entries.size()), listOrder.data(), search.c_str());
+        const int row = menuApi->find(entries.data(), int(listOrder.size()), listOrder.data(), search.c_str());
         if (row >= 0) {
             firstMod = ModOffset(row);
             FrontEndMenuManager.m_nCurrOption = row - firstMod;
@@ -1907,12 +2058,19 @@ wchar* CollectionModMenu::Text(const char* key)
     if (std::strcmp(key, "ML_E3QT") == 0) return Widen("QUIT DEMO", value);
 #endif
     if (configuration == MENUPAGE_NONE) return nullptr;
+#ifdef RNC_BETA_PACKS
+    if (BetaPacks::active) {
+        for (int i=0; i<=BetaPacks::custom; ++i)
+            if (!std::strcmp(key,BetaPacks::keys[i]) && BetaPacks::titles[i]) return Widen(BetaPacks::titles[i],value);
+        if (!std::strcmp(key,"ML_PACK")) return Widen("Mod packs",value);
+    }
+#endif
     if (auto* label = menuApi->label(key)) return Widen(label, value);
-    if (std::strcmp(key, "ML_FYHH") == 0 && !mods.empty()) return Widen(mods[selectedMod].name, value);
+    if (std::strcmp(key, "ML_FYHH") == 0 && !mods.empty()) return Widen(MenuName(selectedMod), value);
     if (std::strcmp(key, "ML_APLY") == 0 && !mods.empty())
         return Widen(DependencyHint(mods[selectedMod].name.c_str()), value);
     for (int i = 0; i < ModRows(); ++i)
-        if (std::strcmp(key, ModKey(i)) == 0) return Widen(mods[CatalogIndex(firstMod + i)].name, value);
+        if (std::strcmp(key, ModKey(i)) == 0) return Widen(MenuName(CatalogIndex(firstMod + i)), value);
     return nullptr;
 }
 #else

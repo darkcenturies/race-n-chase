@@ -142,6 +142,11 @@ int CollectionModMenu::VisibleRows(int screen, int fallback)
 
 int CollectionModMenu::PreviousRow(int screen)
 {
+#ifdef RNC_BETA_PACKS
+    if (BetaPacks::active && (screen == modifications ||
+        (screen == detail && aScreens[detail].m_PreviousPage[0] == BetaPacks::screen)))
+        return BetaPacks::returnRow;
+#endif
     if (screen != detail || !ModRows()) return -1;
     return std::clamp(SelectedListRow() - firstMod, 0, ModRows()-1);
 }
@@ -183,14 +188,19 @@ bool CollectionModMenu::DrawList()
         if (right) CFont::SetRightJustifyOff();
     };
     wchar text[128];
-    print(Widen("MOD NAME",text),leftEdge+14,topEdge+1,300,.55f,light);
+    std::string heading = "MOD NAME";
+#ifdef RNC_BETA_PACKS
+    if (BetaPacks::active && BetaPacks::section >= 0)
+        heading = std::string("ADVANCED - ") + BetaPacks::titles[BetaPacks::section];
+#endif
+    print(NativeCaption("ML_PACK",Widen(heading,text)),leftEdge+14,topEdge+1,300,.55f,light);
     print(Widen("STATUS",text),rightEdge-10,topEdge+1,94,.55f,light,true);
     for (int i=0; i<ModRows(); ++i) {
         float y = rowTop + pitch*i;
         const auto& mod = mods[CatalogIndex(firstMod+i)];
         bool active = m.m_nCurrOption == i;
         if (active) CSprite2d::DrawRect(l.rect(leftEdge,y,rightEdge,y+pitch),CRGBA(110,145,67,150));
-        auto* raw = Widen(mod.name,text);
+        auto* raw = Widen(MenuName(CatalogIndex(firstMod+i)),text);
         if (mod.enabled != mod.applied) DrawMarks(ModKey(i), raw, (leftEdge+13)*l.sx, (y+5)*l.sy);
         // The heading font maps slash to a cross.
         for (auto* ch = raw; *ch; ++ch) if (*ch == '/') *ch = '-';
