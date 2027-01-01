@@ -67,18 +67,29 @@ Zero wake time runs immediately. For other waits shorter than half the
 
 | Area | Shared by the four story chapters | Still specific to a chapter or graphics library |
 | --- | --- | --- |
-| Drawing | Transparent draw order, Vulkan draw and queue calls, duplicate buffer and dynamic state filtering | Materials, shaders, scene construction, SA batch occlusion and replay |
+| Scene | Road and world pass construction, retained slot ranges, transparent order, static corner rejection | Native visible candidates, LOD choice, cull zones, materials and shaders |
+| Vulkan | Draw and queue calls, repeated vertex and dynamic state filtering | Direct librw batches descriptor changes. SA has its own indirect draws, depth test and recorded command replay |
 | Streaming | Priority scan, nearest sector, wraparound, grouping adjacent archive reads | Dependencies, decompression, resource creation and eviction |
-| Vehicles | Spring and damping forces, gear ratios, shifting and drive acceleration | Wheel contact, collision response, special vehicles and handling data |
-| Traffic | Route search, distance updates and curve velocity | Graph layout, lane restrictions, pedestrian tasks and steering |
+| Vehicles | Spring and damping forces, gear ratios, shifting, drive acceleration, contact speed and rebound, friction and tyre slip | Contact detection, special vehicle responses and handling data |
+| Traffic | Route search, distance updates, curve velocity, pedestrian heading steps and neighbour ordering | Graph layout, lane restrictions and pedestrian tasks |
 | Mods | Opt-in profile, plugin lifecycle and post-physics world data | Legacy executable-specific hooks, asset replacement and script dialects |
 | Campaigns | Script scheduling and bounded mission reads | Individual commands, progression and native save formats |
 
-The Vulkan layer works on commands from both the direct and hosted graphics
-interfaces. It forgets cached state across recordings, command buffer changes
-and secondary execution. Pipeline changes invalidate cached dynamic values.
-This preserves the existing scene builders and their draw distances.
-Sharing the draw call alone does not give other chapters SA's scene replay.
+Each frame uses the current visible entities. The shared scene builder partitions
+their slots into road and world ranges, in order. It reuses each block of ranges
+only when the new pass mask and block size match. It keeps no entity pointers,
+GPU handles, geometry or transforms between frames. Material and transparency
+decisions still run on the live objects. Mirrors and new lists reset the handoff.
+
+VC, OpenLCS and SA share a projected occluder test. III keeps its native cull
+zones. All four check static geometry at screen corners. This check can reject
+an object outside the view. Hiding an object behind a wall requires separate
+occlusion information.
+
+The Vulkan layer tracks state separately for each active recording. Executing
+secondary commands invalidates the primary cache. Viewport and scissor can
+survive a pipeline switch when every tracked pipeline declares both dynamic.
+The chapter draw distances and render settings remain under native control.
 
 Run without a profile to leave shared plugins off. For an explicit selection
 use `reGTA.exe --profile NAME` with the menu or add `--chapter KEY`.

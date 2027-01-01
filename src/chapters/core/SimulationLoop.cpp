@@ -11,7 +11,8 @@ static const bool tracing = std::getenv("RNC_CHAPTER_TRACE") != nullptr;
 void RncCoreHit(unsigned subsystem) {
     if (!tracing) return;
     static const char* const names[] = {"simulation", "motion", "clock", "visibility", "scripts", "wheel", "dispatch",
-        "render", "stream", "mods", "gpu_draw", "gpu_skip", "gpu_submit", "gpu_present", "vehicle", "routes"};
+        "render", "stream", "mods", "gpu_draw", "gpu_skip", "gpu_submit", "gpu_present", "vehicle", "routes",
+        "contact", "ped", "cull", "scene", "scene_replay", "gpu_group", "material_batch"};
     constexpr auto count = sizeof(names)/sizeof(*names);
     static thread_local unsigned counts[count]{};
     if (subsystem >= count) return;
@@ -20,6 +21,8 @@ void RncCoreHit(unsigned subsystem) {
         RncStoryEvent(names[subsystem],static_cast<int>(calls));
 }
 #endif
+
+extern "C" void RncMaterialCombined() { RncCoreHit(22); }
 
 extern "C" int RncSimulate(const RncFrameOps* f, void* budget) {
     RncCoreHit(0);

@@ -13,9 +13,12 @@ REQUIRED = set("""
     RncMotionTorque RncMotionPointSpeed RncMotionFriction
     RncRenderOrder RncStreamChoose RncStreamCoalesce RncRouteSearch RncRouteVelocity
     RncVehicleSpring RncVehicleGearTable RncVehicleGear RncVehicleShift
+    RncContactSpeed RncContactRebound RncContactFriction RncContactSlipSquared RncContactTraction
+    RncPedHeadingDelta RncPedSteer RncPedSort RncOcclusionCorner RncSceneBuild
 """.split())
 EVENTS = ("simulation", "scripts", "dispatch", "motion", "wheel", "clock", "visibility",
-          "render", "stream", "mods", "gpu_draw", "gpu_submit", "gpu_present", "vehicle", "routes")
+          "render", "stream", "mods", "gpu_draw", "gpu_submit", "gpu_present", "vehicle", "routes",
+          "contact", "ped", "cull", "scene", "scene_replay", "gpu_group")
 
 
 def verify_inputs(work, chapters, symbols):

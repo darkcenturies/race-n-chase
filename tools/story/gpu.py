@@ -5,11 +5,14 @@ COMMANDS = """
 BeginCommandBuffer EndCommandBuffer CmdExecuteCommands CmdBindPipeline
 CmdBindVertexBuffers CmdBindIndexBuffer CmdSetCullMode CmdSetDepthTestEnable
 CmdSetDepthWriteEnable CmdSetDepthCompareOp CmdSetFrontFace CmdSetViewport
-CmdSetScissor CmdDraw CmdDrawIndexed CmdDrawIndexedIndirect QueueSubmit QueuePresentKHR
+CmdSetScissor CreateGraphicsPipelines CmdSetDepthBias CmdSetDepthBiasEnable
+CmdSetStencilTestEnable CmdSetStencilOp CmdSetStencilCompareMask CmdSetStencilWriteMask
+CmdSetStencilReference CmdDraw CmdDrawIndexed CmdDrawIndexedIndirect QueueSubmit QueuePresentKHR
 """.split()
 renames = {b"vk"+s.encode(): b"RncGpu"+s.encode() for s in COMMANDS}
 required = {b"RncGpu"+s.encode() for s in
-            "BeginCommandBuffer EndCommandBuffer CmdDrawIndexed QueueSubmit QueuePresentKHR".split()}
+            """BeginCommandBuffer EndCommandBuffer CreateGraphicsPipelines CmdBindPipeline
+            CmdBindVertexBuffers CmdSetStencilReference CmdDrawIndexed QueueSubmit QueuePresentKHR""".split()}
 
 
 def validate(refs, owner):

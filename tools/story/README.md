@@ -50,7 +50,7 @@ each profile's saves. Check actual objective changes as well as script reads.
 The Release link compiles each common implementation file once with
 MSVC. It binds the original simulation services through a C-compatible
 table, uses native compiler flags for each chapter and rejects missing
-references or duplicate definitions for the 27 required common operations. The
+references or duplicate definitions for the 37 required common operations. The
 classic box test remains separate from the sphere test used by all four.
 Use a full link after changing bindings or any of their headers. A change
 confined to a core implementation file can use the existing relink option.
@@ -83,7 +83,8 @@ on standard output. Pass one captured log per chapter to check_core.py to
 require repeated execution of the shared tick, script scheduler, command
 dispatch, clock, motion, wheels, visibility, vehicles, routing, streaming,
 transparent ordering, mod dispatch, Vulkan draws, queue submission and
-presentation. Confirm the binary
+presentation, contact response, pedestrian updates, visibility rejection
+tests, scene construction and range reuse. Confirm the binary
 hash, window ownership, actual input and changed objective separately.
 The counters group related calls. They do not measure frame rate, exact
 per-function coverage or overall engine completion.
@@ -102,3 +103,46 @@ identical filenames for incompatible records. Keep their folders separate.
 Use the chapter-specific command for a custom user directory. To establish
 playability, reach a legal save point, save into an empty test slot, quit,
 reload in a fresh process and verify the character, objective and progress.
+
+## Check the installed campaign data
+
+```powershell
+python -B tests/chapters/test_story_campaigns.py
+python -B tools/story/check_campaigns.py --install build/story-game --lcs-source PATH_TO_OPENLCS_SOURCE
+```
+
+This checks local PC data, size limits, mission ranges and leading GOSUB
+destinations. It also checks the streamed script archive against the SA
+script table and version bytes. The native port's version predicate currently
+returns true unconditionally. The optional OpenLCS source check compares
+saved globals and door recovery bindings against the installed script.
+Use `--data KEY=ROOT` for ambiguous folders. The checker cannot determine
+whether later instructions, actor behaviour or mission objectives work.
+
+## Compare a pair of gameplay runs
+
+```powershell
+python -B tests/chapters/test_scene_bench.py
+python -B tools/story/scene_bench.py --pair KEY BEFORE_DIR AFTER_DIR --json
+```
+
+Repeat the pair option for every chapter. Each directory must contain the
+isolated test's staged game, watch file, verified executable hash, frames.csv
+and quarter-size raw frames from the Vulkan presentation observer. Use an
+unchanged camera, renderer, driver settings, time of day and draw distance.
+Inspect the actual gameplay image, control handoff, background jobs and
+presentation mode before accepting a pair. A menu can produce valid timing
+records. A different game can have a different presentation mode even with
+vertical sync disabled.
+
+The six seconds preceding the first capture exclude readback waits. Median
+FPS uses individual successful presentation intervals. Throughput divides
+interval count by elapsed interval time. The 99th percentile reports slow
+frame times. The maximum retains isolated hitches. If the run contains
+competition.txt, the analyzer estimates overlap from the last timestamps of
+the observer and the desktop monitor with a one-second margin. Exclude
+contested windows from comparisons. Check the images and logs separately.
+These metrics describe application presentation calls. Measure
+simulation progress and visible refresh separately. The optional trace names
+`gpu_group` and `material_batch` count avoided state commands and combined
+descriptor binds. Neither indicates a reduction in geometry draw calls.

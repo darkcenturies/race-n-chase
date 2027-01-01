@@ -3,6 +3,7 @@ from pathlib import Path
 import argparse, shlex, subprocess, struct
 import shared
 import gpu
+import materialbatch
 from check_core import verify_inputs
 from concurrent.futures import ThreadPoolExecutor
 
@@ -146,8 +147,12 @@ def link():
     cmds=(src/'re3.dir/Release/re3.tlog/link.command.1.tlog').read_text(encoding='utf-16').splitlines()[1:]
     libs=cmds[0].split('/NOLOGO ',1)[1].split(' /MANIFEST',1)[0]
     clanglib=next((args.llvm/'lib/clang').glob('*/lib/windows/libclang_rt.builtins-x86_64.a'))
-    native=gpu.archive(args.llvm,args.base/'native-librw/src/Release/librw.lib',work/'gpu-native.lib')
-    classic_rw=gpu.archive(args.llvm,classic/'build/librw/src/librw.a',work/'gpu-classic.a')
+    msvc=args.base/'native-librw/src'
+    direct=materialbatch.prepare(args.llvm,work,shared.core,msvc,msvc/'Release/librw.lib',True)
+    native=gpu.archive(args.llvm,direct,work/'gpu-native.lib')
+    ninja=classic/'build'
+    direct=materialbatch.prepare(args.llvm,work,shared.core,ninja,ninja/'librw/src/librw.a',False)
+    classic_rw=gpu.archive(args.llvm,direct,work/'gpu-classic.a')
     original=r'"..\..\NATIVE-LIBRW\SRC\RELEASE\LIBRW.LIB"'
     if original not in libs: raise ValueError("Unexpected librw link input")
     libs=libs.replace(original,f'"{native}"')
