@@ -9,6 +9,7 @@ struct Title {
     uint32_t id;
     std::wstring key, label, legacyProfile;
     std::vector<std::filesystem::path> folders;
+    std::wstring instructions, program, artId;
 };
 struct Selector {
     std::wstring window, heading, hint, stock, missing, ready, unavailable;

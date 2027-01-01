@@ -53,7 +53,18 @@ Selector readSelector(const fs::path& file) try {
         if (key.size() > 32 || key.find_first_not_of(L"abcdefghijklmnopqrstuvwxyz0123456789_-") != key.npos ||
             !keys.insert(key).second || !ids.insert(id).second)
             throw std::runtime_error("Invalid or duplicate player");
-        Title t{format(id), id, key, field(obj,L"label"), {}, {}};
+        Title t{format(id), id, key, field(obj,L"label"), {}, {}, {}, {}, {}};
+        if (obj.HasKey(L"instructions")) t.instructions = field(obj,L"instructions");
+        if (obj.HasKey(L"program")) {
+            t.program = field(obj,L"program");
+            if (t.program.find_first_not_of(L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") != t.program.npos ||
+                fs::path(t.program).extension() != L".exe") throw std::runtime_error("Invalid player program");
+        }
+        if (obj.HasKey(L"artId")) {
+            t.artId = field(obj,L"artId");
+            if (t.artId.size() > 12 || t.artId.find_first_not_of(L"0123456789") != t.artId.npos)
+                throw std::runtime_error("Invalid artwork ID");
+        }
         if (obj.HasKey(L"legacyProfile")) t.legacyProfile = field(obj,L"legacyProfile");
         for (auto entry : obj.GetNamedArray(L"folders")) {
             std::wstring folder(entry.GetString());

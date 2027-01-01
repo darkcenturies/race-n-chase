@@ -38,8 +38,10 @@ Set-Location build/chapters/engine/src/Release
 
 Open the executable without arguments for the chapter menu. The catalog
 in [chapters.json](../tools/chapters/chapters.json) owns chapter names,
-discovery hints, layouts and content paths. A missing chapter stays out of
-the menu. An explicit `--chapter KEY --data FOLDER` selection is temporary.
+discovery hints, layouts and content paths. The [shared menu](Unified.md#run) shows missing and unsupported chapters
+in gray. Click a gray cover for instructions or a compatibility explanation.
+Keep selector.json, shelf.json and menu.ini beside reGTA.exe. Local covers
+go in covers/KEY.png or covers/KEY.jpg. An explicit `--chapter KEY --data FOLDER` selection is temporary.
 The game honors previous data-root.txt selections, checks local paths and
 does not copy game installations. Keep the installation writable. Saves
 for the supported story go under userfiles/KEY/saves. The base engine

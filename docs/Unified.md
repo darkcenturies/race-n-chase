@@ -4,7 +4,13 @@ Build this separately from a normal Race'n'Chase installation. This is a local e
 
 ## Run
 
-Open `reGTA.exe`, choose a profile and select a title. The original settings option adds no mods or Vulkan processing. Hold Shift while choosing a game to change its folder. A saved choice takes priority. For GTA III the host then reads the existing Game/DataPath preference, including packages from updater history. It checks familiar game folder names beside the host, under Games in your user profile and in Steam libraries. More than one valid candidate in the fallback search requires a choice. The original game's executable is never a player module.
+Open `reGTA.exe` and click a cover to play. Move the mouse, use the wheel or press Left and Right to browse. Enter selects and Esc or right-click goes back. Click the profile name or use Tab to cycle profiles. The first Xbox controller supports the D-pad, A, B, Y for folders and shoulder buttons for profiles.
+
+Gray covers still open setup help. Choose Folder checks an existing installation and remembers it after validation. If the matching player is missing, install that player as well. F or Game Folder lets you change a path later.
+
+Keep `shelf.json` alongside `selector.json`. The [layout](../tools/unified/shelf.json) defines the canvas, labels, colors, sprite sources, glyph order and advances. The default reads the menu fonts from a detected converted Liberty City Stories installation and the cursor from III. System fonts and pointer work without these dictionaries. Supply local front covers as `covers/KEY.png` or `covers/KEY.jpg` beside the executable, using the keys from the selector. The menu can also read existing Steam library images for configured app IDs. Without artwork a title remains selectable. Game assets stay local.
+
+The original settings option adds no mods or Vulkan processing. Hold Shift while choosing a game to change its folder. A saved choice takes priority. For GTA III the host then reads the existing Game/DataPath preference, including packages from updater history. It checks familiar game folder names beside the host, under Games in your user profile and in Steam libraries. More than one valid candidate in the fallback search requires a choice. The original game's executable is never a player module.
 
 ```powershell
 .\reGTA.exe --list

@@ -4,6 +4,10 @@ set_target_properties(re3 PROPERTIES OUTPUT_NAME reGTA)
 target_compile_definitions(re3 PRIVATE RNC_UNIFIED RNC_CHAPTERS)
 target_include_directories(re3 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 add_custom_target(rnc_chapter_files ALL
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${runtime}"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "${PROJECT_SOURCE_DIR}/tools/unified/selector.json"
+        "${PROJECT_SOURCE_DIR}/tools/unified/shelf.json" "${runtime}"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${RNC_hez}/gamefiles" "${runtime}"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${PROJECT_SOURCE_DIR}/tools/chapters" "${runtime}" VERBATIM)
 add_dependencies(re3 rnc_chapter_files rnc_vulkan_runtime)
@@ -12,11 +16,11 @@ add_dependencies(re3 rnc_chapter_files rnc_vulkan_runtime)
 add_subdirectory(content)
 add_subdirectory(stories)
 add_subdirectory(stream)
-add_library(rnc_chapter_game STATIC Entry.cpp Campaign.cpp Missions.cpp Scene.cpp)
+add_library(rnc_chapter_game STATIC ../unified/Shelf.cpp ../unified/Selector.cpp Entry.cpp Campaign.cpp Missions.cpp Scene.cpp)
 target_compile_features(rnc_chapter_game PRIVATE cxx_std_20)
 target_compile_options(rnc_chapter_game PRIVATE /Zc:char8_t- /W4 /utf-8)
 target_link_libraries(rnc_chapter_game PRIVATE rnc_chapter_content rnc_stories_content
-    rnc_chapter_stream comctl32 shell32)
+    rnc_chapter_stream gdiplus xinput9_1_0 ole32 shell32 windowsapp)
 target_link_libraries(re3 PRIVATE rnc_chapter_game)
 if(BUILD_TESTING)
     add_executable(rnc_mission_tests "${PROJECT_SOURCE_DIR}/tests/chapters/MissionTests.cpp")

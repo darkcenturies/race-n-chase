@@ -1,8 +1,8 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
-#include <shlobj.h>
-#include <commctrl.h>
+#include <objbase.h>
+#include "Shelf.h"
 #include <iostream>
 #include <fstream>
 #include <vector>
@@ -16,10 +16,8 @@
 #include <algorithm>
 #include <memory>
 
-#pragma comment(lib, "comctl32")
 #pragma comment(lib, "ole32")
 #pragma comment(lib, "shell32")
-#pragma comment(linker,"/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
 using namespace rnc::unified;
 namespace fs = std::filesystem;
@@ -37,25 +35,26 @@ void env(const wchar_t* key, const fs::path& value) {
 const wchar_t* adapter(const Title& t, const fs::path& data) {
     return t.game == Game::LCS && !data.empty() && isOpenLcsData(data) ? L"openlcs" : t.key.c_str();
 }
-const Title* choose(const Selector& ui, std::wstring& profile, bool list = false) {
-    const auto& titles = ui.titles;
-    std::vector<TASKDIALOG_BUTTON> buttons;
-    std::vector<std::wstring> labels;
-    labels.reserve(std::size(titles));
-    for (const auto& t : titles) {
-        const auto data = discover(t.game, install(), t.key.c_str(), t.folders);
-        const bool available = fs::is_regular_file(install() / "engines" / adapter(t, data) / "player.dll");
-        const auto& status = data.empty() ? ui.missing : available ? ui.ready : ui.unavailable;
-        if (list) {
-            std::wcout << t.key << L"  " << status << L"  " << data.lexically_normal().native() << L'\n';
-            continue;
-        }
-        labels.push_back(std::wstring(t.label) + L"\n" + status);
-        buttons.push_back({100 + static_cast<int>(t.id), labels.back().c_str()});
+bool installed(const fs::path& root, const Title& t, const fs::path& data) {
+    auto key = adapter(t, data);
+    auto folder = root / "engines" / key;
+    std::error_code ec;
+    return fs::is_regular_file(folder / "player.dll", ec) &&
+        (key != t.key || t.program.empty() || fs::is_regular_file(folder / t.program, ec));
+}
+std::vector<Slot> library(const Selector& ui, const fs::path& root) {
+    std::vector<Slot> slots;
+    for (const auto& t : ui.titles) {
+        auto data = discover(t.game, root, t.key.c_str(), t.folders);
+        slots.push_back({data, installed(root, t, data)});
     }
-    if (list) return nullptr;
+    return slots;
+}
+const Title* choose(const Selector& ui, std::wstring& profile, fs::path& data) {
+    auto root = install();
+    auto slots = library(ui, root);
     std::vector<std::wstring> profiles{ui.stock};
-    auto directory = install() / "profiles";
+    auto directory = root / "profiles";
     if (fs::is_directory(directory)) {
         for (auto& entry : fs::directory_iterator(directory)) {
             if (entry.is_directory() && fs::is_regular_file(entry.path() / "profile.ini"))
@@ -63,64 +62,21 @@ const Title* choose(const Selector& ui, std::wstring& profile, bool list = false
         }
     }
     std::sort(profiles.begin() + 1, profiles.end());
-    std::vector<TASKDIALOG_BUTTON> options;
-    for (const auto& name : profiles)
-        options.push_back({1000 + static_cast<int>(options.size()), name.c_str()});
-    TASKDIALOGCONFIG c{};
-    c.cbSize = sizeof(c);
-    c.pszWindowTitle = ui.window.c_str();
-    c.pszMainInstruction = ui.heading.c_str();
-    c.pszContent = ui.hint.c_str();
-    c.cRadioButtons = static_cast<UINT>(options.size());
-    c.pRadioButtons = options.data();
-    c.nDefaultRadioButton = options.front().nButtonID;
-    c.dwFlags = TDF_USE_COMMAND_LINKS | TDF_ALLOW_DIALOG_CANCELLATION;
-    c.dwCommonButtons = TDCBF_CANCEL_BUTTON;
-    c.pButtons = buttons.data();
-    c.cButtons = static_cast<UINT>(buttons.size());
-    int choice = 0, selected = 0;
-    if (FAILED(TaskDialogIndirect(&c, &choice, &selected, nullptr)))
-        throw std::runtime_error("Unable to open the game selector.");
-    if (selected > 1000) profile = profiles.at(selected - 1000);
-    for (const auto& t : titles) if (choice == static_cast<int>(t.id) + 100) return &t;
-    return nullptr;
-}
-fs::path pickFolder() {
-    IFileOpenDialog* dialog = nullptr;
-    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog))))
-        throw std::runtime_error("Could not open folder picker.");
-    dialog->SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
-    fs::path path;
-    IShellItem* item = nullptr;
-    if (SUCCEEDED(dialog->Show(nullptr)) && SUCCEEDED(dialog->GetResult(&item))) {
-        PWSTR dir = nullptr;
-        if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &dir))) {
-            path = dir;
-            CoTaskMemFree(dir);
-        }
-        item->Release();
-    }
-    dialog->Release();
-    return path;
-}
-fs::path configuredData(const Title& title) {
-    const auto file = install() / "userfiles" / title.key / "data-root.txt";
-    if (!(GetAsyncKeyState(VK_SHIFT) & 0x8000)) {
-        auto saved = discover(title.game, install(), title.key.c_str(), title.folders);
-        if (!saved.empty()) return saved;
-    }
-    if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)))
-        throw std::runtime_error("Failed to initialize the folder picker.");
-    auto selection = pickFolder();
-    CoUninitialize();
-    if (selection.empty()) return {};
-    const auto checked = checkData(title.game, selection);
-    if (!checked.valid) throw std::runtime_error(checked.reason);
-    fs::create_directories(file.parent_path());
-    std::ofstream out(file);
-    if (!(out << selection.u8string() << std::endl))
-        throw std::runtime_error("Cannot save the game folder. Use a writable installation.");
-    return selection;
+    auto locate = [&](HWND owner, size_t index) {
+        const auto& title = ui.titles.at(index);
+        auto selection = pickFolder(owner);
+        if (selection.empty()) return;
+        const auto checked = checkData(title.game, selection);
+        if (!checked.valid) throw std::runtime_error(checked.reason);
+        bool ready = installed(root, title, selection);
+        saveFolder(root,title.key,selection);
+        slots.at(index) = {selection, ready};
+    };
+    auto choice = showShelf(root, ui, slots, profiles, locate);
+    if (!choice) return nullptr;
+    if (choice->profile) profile = profiles.at(choice->profile);
+    data = slots.at(choice->title).data;
+    return &ui.titles.at(choice->title);
 }
 void frame(void* state) { static_cast<PluginSet*>(state)->frame(); }
 
@@ -203,6 +159,12 @@ int launch(const Title& t, const fs::path& data, const fs::path& plugin, bool ch
 
 int wmain(int argc, wchar_t** argv) {
     const bool interactive = argc == 1;
+    if (!interactive && AttachConsole(ATTACH_PARENT_PROCESS)) {
+        // Preserve pipes and file redirection when run from a terminal.
+        FILE* console;
+        if (_fileno(stdout) < 0) freopen_s(&console, "CONOUT$", "w", stdout);
+        if (_fileno(stderr) < 0) freopen_s(&console, "CONOUT$", "w", stderr);
+    }
     try {
         const auto ui = readSelector(install() / "selector.json");
         const auto& titles = ui.titles;
@@ -211,15 +173,16 @@ int wmain(int argc, wchar_t** argv) {
         fs::path data, plugin;
         bool check = false;
         if (interactive) {
-            DWORD consoleOwner;
-            if (GetConsoleWindow() && GetConsoleProcessList(&consoleOwner, 1) == 1)
-                FreeConsole();
-            title = choose(ui, profile);
+            title = choose(ui, profile, data);
             if (!title) return 0;
-            data = configuredData(*title);
-            if (data.empty()) return 0;
         } else {
-            if (argc == 2 && std::wstring(argv[1]) == L"--list") { choose(ui, profile, true); return 0; }
+            if (argc == 2 && std::wstring(argv[1]) == L"--list") {
+                auto slots = library(ui, install());
+                for (size_t i = 0; i < slots.size(); ++i)
+                    std::wcout << titles[i].key << L"  " << slots[i].status(ui) << L"  "
+                               << slots[i].data.lexically_normal().native() << L'\n';
+                return 0;
+            }
             for (int i = 1; i < argc; ++i) {
                 std::wstring arg = argv[i];
                 if (arg == L"--check" && !check) { check = true; continue; }

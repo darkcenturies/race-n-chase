@@ -34,6 +34,18 @@ int main() try {
         out.close();
         return readSelector(file);
     };
+    auto withMetadata = [&](const char* metadata) {
+        std::ofstream out(file);
+        out << R"({"window":"W","heading":"H","hint":"I","stock":"S","missing":"M",)"
+            << R"("ready":"R","unavailable":"U","games":[{"id":2,"key":"sample",)"
+            << R"("label":"My game","folders":[],)" << metadata << "}]}";
+        out.close();
+        return readSelector(file).titles.at(0);
+    };
+    auto sample = withMetadata(R"("program":"local.exe","artId":"23","instructions":"Choose data")");
+    check(sample.instructions == L"Choose data" && sample.program == L"local.exe" && sample.artId == L"23");
+    reject([&]{withMetadata(R"("program":"../player.exe")");});
+    reject([&]{withMetadata(R"("artId":"../7")");});
     check(selector("test", "First").titles.at(0).label == L"First");
     check(selector("test", "Changed").titles.at(0).label == L"Changed");
     reject([&] { selector("../invalid", "Changed"); });

@@ -1,7 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
-#include <commctrl.h>
+#include "../unified/Shelf.h"
 #include <shellapi.h>
 #include <algorithm>
 #include <cstdlib>
@@ -14,7 +14,6 @@
 #include "Campaign.h"
 #include "Scene.h"
 
-#pragma comment(linker,"/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
 namespace {
 namespace fs = std::filesystem;
@@ -42,50 +41,44 @@ std::wstring text(const fs::path& root, const wchar_t* key) {
     if (!size || size >= ARRAYSIZE(value)-1) throw std::runtime_error("Missing chapter menu text");
     return value;
 }
-struct Menu {
-    std::vector<std::wstring> labels;
-    std::vector<TASKDIALOG_BUTTON> buttons;
-    std::vector<int> disabled;
-    static HRESULT CALLBACK init(HWND window, UINT msg, WPARAM, LPARAM, LONG_PTR ptr) {
-        if (msg == TDN_CREATED) {
-            for (auto id : reinterpret_cast<Menu*>(ptr)->disabled)
-                SendMessageW(window, TDM_ENABLE_BUTTON, id, FALSE);
-        }
-        return S_OK;
+std::wstring choose(const Catalog& catalog, fs::path& path) {
+    using namespace rnc::unified;
+    const auto& root=catalog.install;
+    auto ui=readSelector(root/"selector.json");
+    ui.unavailable=text(root,L"pending");
+    std::vector<Slot> slots;
+    auto entries=std::move(ui.titles);
+    ui.titles.clear();
+    auto probe=[&](const std::wstring& key, const fs::path& folder) {
+        auto campaign=Campaign::load(mount(catalog,key,folder));
+        return Slot{campaign.source.data,campaign.playable(),text(root,L"description")};
+    };
+    for (const auto* list : {&catalog.available,&catalog.missing}) for (const auto& ch:*list) {
+        auto match=std::find_if(entries.begin(),entries.end(),[&](const Title& t){return t.key==ch.key;});
+        Title title{};
+        if (match!=entries.end()) title=*match;
+        title.key=ch.key;
+        title.label=ch.label;
+        if (title.instructions.empty()) title.instructions=text(root,L"missing");
+        ui.titles.push_back(std::move(title));
+        Slot slot{{},false};
+        if (!ch.data.empty()) try {slot=probe(ch.key,ch.data);}
+        catch (const std::exception& e) {output(e.what()+std::string("\n"));}
+        slots.push_back(std::move(slot));
     }
-    std::wstring choose(const Catalog& catalog) {
-        auto& root = catalog.install;
-        labels.reserve(catalog.available.size());
-        for (auto& ch : catalog.available) {
-            int id = 100 + static_cast<int>(labels.size());
-            bool ready = false;
-            try {
-                auto campaign = Campaign::load(mount(catalog, ch.key));
-                ready = campaign.playable();
-            } catch (const std::exception& e) { output(e.what() + std::string("\n")); }
-            if (!ready) disabled.push_back(id);
-            labels.push_back(ch.label + L"\n" + text(root, ready ? L"play" : L"pending"));
-            buttons.push_back({id,labels.back().c_str()});
-        }
-        auto title = text(root,L"title"), heading = text(root,L"heading");
-        auto info = text(root,buttons.empty() ? L"missing" : L"description");
-        TASKDIALOGCONFIG dlg{sizeof(dlg)};
-        dlg.dwFlags = TDF_USE_COMMAND_LINKS | TDF_ALLOW_DIALOG_CANCELLATION | TDF_SIZE_TO_CONTENT;
-        dlg.dwCommonButtons = TDCBF_CLOSE_BUTTON;
-        dlg.pszWindowTitle = title.c_str();
-        dlg.pszMainInstruction = heading.c_str();
-        dlg.pszContent = info.c_str();
-        dlg.cButtons = static_cast<UINT>(buttons.size());
-        dlg.pButtons = buttons.data();
-        dlg.pfCallback = init;
-        dlg.lpCallbackData = reinterpret_cast<LONG_PTR>(this);
-        int selected = 0;
-        if (FAILED(TaskDialogIndirect(&dlg, &selected, nullptr, nullptr)))
-            throw std::runtime_error("Cannot open chapter menu");
-        if (selected < 100) return {};
-        return catalog.available.at(selected-100).key;
-    }
-};
+    auto locate=[&](HWND owner,size_t i) {
+        auto folder=pickFolder(owner);
+        if (folder.empty()) return;
+        const auto& key=ui.titles.at(i).key;
+        auto slot=probe(key,folder);
+        saveFolder(root,key,folder);
+        slots.at(i)=std::move(slot);
+    };
+    auto selection=showShelf(root,ui,slots,{},locate);
+    if (!selection) return {};
+    path=slots.at(selection->title).data;
+    return ui.titles.at(selection->title).key;
+}
 
 void inspect(const Campaign& c, bool survey) {
     std::size_t total = c.scripts.main().size();
@@ -141,7 +134,7 @@ int BeginChapter() {
             }
             return ok ? 0 : 1;
         }
-        if (interactive) key = Menu{}.choose(catalog);
+        if (interactive) key = choose(catalog,path);
         if (key.empty()) return interactive ? 0 : 1;
         auto campaign = Campaign::load(mount(catalog, key, path));
         if (check) { inspect(campaign,survey); return 0; }

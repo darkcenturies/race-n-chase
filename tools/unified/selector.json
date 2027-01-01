@@ -1,16 +1,75 @@
 {
-  "window": "Race'n'Chase",
-  "heading": "Choose a game",
-  "hint": "Select a profile, then click a game. Hold Shift to choose a different data folder.",
-  "stock": "Original settings · no extra mods",
-  "missing": "Choose a game folder",
+  "window": "reGTA",
+  "heading": "Select Game",
+  "hint": "Keep your original files installed. Race'n'Chase checks the folder and remembers it for next time.",
+  "stock": "Original settings",
+  "missing": "Game files needed",
   "ready": "Ready",
-  "unavailable": "Game data found, matching player unavailable",
+  "unavailable": "Player needed",
   "games": [
-    {"id": 1, "key": "iii", "label": "Grand Theft Auto III", "folders": ["Grand Theft Auto 3", "gta3pcdata", "gta3pc", "gta3", "re3"], "legacyProfile": "Clean re3"},
-    {"id": 2, "key": "vc", "label": "Vice City", "folders": ["Grand Theft Auto Vice City", "gta-vc", "reVC"]},
-    {"id": 3, "key": "sa", "label": "San Andreas", "folders": ["Grand Theft Auto San Andreas", "gta_sa", "reSA"]},
-    {"id": 4, "key": "lcs", "label": "Liberty City Stories", "folders": ["OpenLCS", "reLCS/data", "reLCS", "Liberty City Stories"]},
-    {"id": 5, "key": "vcs", "label": "Vice City Stories", "folders": ["reVCS/data", "reVCS", "Vice City Stories"]}
+    {
+      "id": 1,
+      "key": "iii",
+      "label": "Grand Theft Auto III",
+      "folders": [
+        "Grand Theft Auto 3",
+        "gta3pcdata",
+        "gta3pc",
+        "gta3",
+        "re3"
+      ],
+      "legacyProfile": "Clean re3",
+      "artId": "12100",
+      "instructions": "Install the classic PC version of Grand Theft Auto III. Choose its main folder, the one containing data, models and anim. Look for data/gta3.dat inside. The Definitive Edition uses different files."
+    },
+    {
+      "id": 2,
+      "key": "vc",
+      "label": "Vice City",
+      "folders": [
+        "Grand Theft Auto Vice City",
+        "gta-vc",
+        "reVC"
+      ],
+      "artId": "12110",
+      "instructions": "Install the classic PC version of Vice City. Choose its main folder, the one containing data, models and anim. Look for data/gta_vc.dat inside. The Definitive Edition uses different files."
+    },
+    {
+      "id": 3,
+      "key": "sa",
+      "label": "San Andreas",
+      "folders": [
+        "Grand Theft Auto San Andreas",
+        "gta_sa",
+        "reSA"
+      ],
+      "artId": "12120",
+      "instructions": "Install the classic PC version of San Andreas. Choose its main folder, the one containing data, models and anim. Look for data/gta.dat inside. The Definitive Edition uses different files."
+    },
+    {
+      "id": 4,
+      "key": "lcs",
+      "label": "Liberty City Stories",
+      "folders": [
+        "OpenLCS",
+        "reLCS/data",
+        "reLCS",
+        "Liberty City Stories"
+      ],
+      "program": "reLCS.exe",
+      "instructions": "Choose your complete converted OpenLCS folder with data/gta_lcs.dat, models and AUDIO/MUSIC. Or select the root of your extracted US PS2 disc with SYSTEM.CNF, SLUS_214.23 and DATA/MAIN.SCM."
+    },
+    {
+      "id": 5,
+      "key": "vcs",
+      "label": "Vice City Stories",
+      "folders": [
+        "reVCS/data",
+        "reVCS",
+        "Vice City Stories"
+      ],
+      "program": "reVCS.exe",
+      "instructions": "Extract your US PS2 disc to a folder. Select the folder containing SYSTEM.CNF, SLUS_215.90, MAIN.SCM and AUDIO/MUSIC together. An ISO file by itself cannot be selected."
+    }
   ]
 }

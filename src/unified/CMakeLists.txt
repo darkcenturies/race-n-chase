@@ -15,12 +15,15 @@ add_custom_target(rnc_stage_iii ALL
 add_dependencies(rnc_stage_iii re3)
 add_subdirectory(render)
 add_subdirectory(telemetry)
-add_executable(regta Host.cpp Selector.cpp GameData.cpp Discovery.cpp Runtime.cpp
+add_executable(regta WIN32 Host.cpp Shelf.cpp Selector.cpp GameData.cpp Discovery.cpp Runtime.cpp
     mods/PluginHost.cpp mods/Profile.cpp)
+target_link_options(regta PRIVATE /ENTRY:wmainCRTStartup)
+target_link_libraries(regta PRIVATE gdiplus xinput9_1_0)
 add_custom_target(rnc_selector
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${stage}"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-        "${PROJECT_SOURCE_DIR}/tools/unified/selector.json" "${stage}"
+        "${PROJECT_SOURCE_DIR}/tools/unified/selector.json"
+        "${PROJECT_SOURCE_DIR}/tools/unified/shelf.json" "${stage}"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory
         "${PROJECT_SOURCE_DIR}/tools/unified/profiles" "${stage}/profiles" VERBATIM)
 add_library(rnc_unified_presets SHARED "${PROJECT_SOURCE_DIR}/mods/open_beta/native/FusionFix.cpp")
