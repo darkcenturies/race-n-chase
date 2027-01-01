@@ -1,4 +1,4 @@
-"""Run the native coordinate adapter against an installed PC main script."""
+"""Exercise the data-driven location loader with the native component registry."""
 import os
 from pathlib import Path
 import struct
@@ -6,72 +6,68 @@ import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 
+from tools.open_beta.build import scan_defender
+
 ROOT = Path(__file__).resolve().parents[1]
-PROBE = r"""
-#include <cassert>
-#include <cstdio>
-#include <cstring>
-#include <fcntl.h>
-#include <io.h>
-namespace CollectionFeatures {
-bool story = false, city = true;
-bool BetaStory() { return story; }
-bool Component(const char*,bool) { return city; }
-}
-#include "BetaLocations.h"
-struct Point {float x,y,z;};
-int main(){
-    using namespace CollectionFeatures;
-    unsigned char code[108797], original[108797];
-    _setmode(_fileno(stdin), _O_BINARY);
-    _setmode(_fileno(stdout), _O_BINARY);
-    assert(fread(original,1,sizeof original,stdin)==sizeof original);
-    memcpy(code,original,sizeof code);
-    auto apply = [&](){ BetaLocations::Jumps(code,sizeof code); };
-    auto same = [&](){ return !memcmp(code,original,sizeof code); };
-    Point old[]={{174.0625f,-1259.5f,32.0625f},{145,-1584,30.6875f},{223.0625f,-272.1875f,16.0625f}};
-    Point dest[]={{87,-1434,31.5f},{149.125f,-1534.3125f,30.6875f},{223,-268,17}};
-    for(int i=0;i<3;i++){
-        auto p=old[i];
-        story=false; city=true; apply();
-        assert(same() && !BetaLocations::Move(p));
-        story=true;
-        assert(BetaLocations::Move(p) && !memcmp(&p,&dest[i],sizeof p));
-        assert(!BetaLocations::Move(p));
-        city=false; apply();
-        assert(same() && BetaLocations::Move(p) && !memcmp(&p,&old[i],sizeof p));
-    }
-    city=true;
-    Point lift={-270.6875f,-631.5625f,72.25f};
-    assert(!BetaLocations::Move(lift));
-    BetaLocations::Jumps(code,450);
-    assert(same());
-    code[75534]^=1;apply();code[75534]^=1;
-    assert(same());
-    apply();apply();
-    assert(!same());
-    fwrite(code,1,sizeof code,stdout);
-}
-"""
+LOCATIONS = ROOT / "mods/open_beta/locations.dat"
 
 
+@unittest.skipUnless(os.name == "nt", "requires MSVC")
 class LocationTest(unittest.TestCase):
-    @unittest.skipUnless(os.name == "nt" and os.getenv("GTA_COLLECTION_ORIGINAL"),
-                         "requires Windows and a local PC script")
-    def test_story_map(self):
-        data = (Path(os.environ["GTA_COLLECTION_ORIGINAL"]) / "data/main.scm").read_bytes()
+    @classmethod
+    def setUpClass(cls):
         vswhere = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
-        flags = subprocess.CREATE_NO_WINDOW
+        if not vswhere.is_file():
+            raise unittest.SkipTest("Visual Studio discovery unavailable")
         setup = subprocess.check_output([vswhere, "-latest", "-products", "*", "-requires",
             "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-find", r"VC\Auxiliary\Build\vcvars64.bat"],
-            text=True, creationflags=flags).strip()
-        with TemporaryDirectory() as work:
-            (Path(work) / "probe.cpp").write_text(PROBE, encoding="utf-8")
-            command = (f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 '
-                       f'/I"{ROOT / "src/engine/integration"}" probe.cpp')
-            subprocess.run(command, cwd=work, shell=True, check=True, creationflags=flags)
-            actual = subprocess.check_output([Path(work) / "probe.exe"], input=data, cwd=work,
-                                             timeout=15, creationflags=flags)
+            text=True, creationflags=subprocess.CREATE_NO_WINDOW).strip()
+        if not setup:
+            raise unittest.SkipTest("C++ tools unavailable")
+        tmp = TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.work = Path(tmp.name)
+        command = (f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /DINTEGRATED_BETA '
+                   f'/I"{ROOT}/src/engine" /I"{ROOT}/src/engine/integration" '
+                   f'/I"{ROOT}/src/modloader/api" "{ROOT}/tests/MapLocations.cpp"')
+        subprocess.run(command, cwd=cls.work, shell=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        scan_defender(cls.work)
+
+    def probe(self, mode, path=LOCATIONS, story=True, data=b""):
+        env = dict(os.environ, GTA_COLLECTION_COMPONENTS="1", GTA_COLLECTION_BETA_STORY=str(int(story)),
+                   GTA_COLLECTION_LOCATIONS=str(path))
+        return subprocess.check_output([self.work / "MapLocations.exe", mode], input=data, cwd=self.work,
+                                       env=env, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
+
+    def test_map_and_old_save_positions(self):
+        self.probe("map")
+        self.probe("empty", story=False)
+        self.probe("empty", path="")
+        self.probe("empty", path=self.work / "missing.dat")
+
+    def test_replacement_file_and_invalid_rules(self):
+        path = self.work / "Carte-жќ±дє¬.dat"
+        base = "pickup foo,alt 1 2 3 4 5 6 7 8 9 10 11 12\n"
+        path.write_bytes(base.encode())
+        self.probe("custom", path)
+        for bad in ["pickup foo 1 2 3 6 7 8", "pickup foo 4 5 6 1 2 3", "pickup foo 1 3 4 inf 5 6",
+                    "pickup foo 2 3 4 5 6 7 extra", "pickup foo, 2 3 4 5 6 7", "pickup foo 1-3 5 6 7 8",
+                    "pickup foo 7 8 9 10 20 30", "pickup foo 3 3 3 4 4 4 10 11 12", "pickup foo 3 3 3 4 4 4 5",
+                    "jump foo 76436 2 1 2 3 4 5 6 7 8 9 10 11", "jump foo 14 4 1 2 3 4 5 6 7 8 9 10 11",
+                    "jump foo 14 2 1 2 0 4 5 6 7 8 9 10 11", "jump foo 14 2 1 2 3 4 5 6 7 8 9 10",
+                    "parking foo 55 0 1 2 -400 3 4 5 90", "vehicle foo 55 toolongname 1 2 3 4 5 6",
+                    "actor foo -2 mission 1 2 3 4 5 6", "#\x00", "#\n"*33000]:
+            with self.subTest(row=bad[:80]):
+                path.write_bytes((base+bad).encode())
+                self.probe("empty", path)
+
+    @unittest.skipUnless(os.getenv("GTA_COLLECTION_ORIGINAL"), "requires a local PC script")
+    def test_story_map(self):
+        data = (Path(os.environ["GTA_COLLECTION_ORIGINAL"]) / "data/main.scm").read_bytes()
+        custom = self.work / "custom.dat"
+        for fields in ["13 2 310", "14 2 2048", "14 2 310.01"]:
+            custom.write_text(LOCATIONS.read_text().replace("14 2 310", fields))
+            self.probe("unsupported", custom, data=data)
         expected = bytearray(data[:108797])
         for start, step, values in [
             (76436,3,[310,-856,3,4]), (76469,8,[323,-844,29]), (78583,3,[310,-832,6,3]),
@@ -82,4 +78,6 @@ class LocationTest(unittest.TestCase):
                 offset = start+6+step*i
                 self.assertEqual(expected[offset-1], 6)
                 struct.pack_into("<h", expected, offset, int(value*16))
-        self.assertEqual(actual, bytes(expected))
+            if start == 78583:
+                self.assertEqual(self.probe("|loose-vehicle-27ac9270bc9961b51631|", data=data), expected)
+        self.assertEqual(self.probe("|beta-fulger-portland|", data=data), expected)

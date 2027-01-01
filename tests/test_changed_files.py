@@ -143,6 +143,25 @@ class ChangedFilesTests(unittest.TestCase):
         self.change(engine=True)
         self.update()
 
+    def test_map_menu_and_roll_update_without_player_or_original_assets(self):
+        # Direct launcher inputs need no new layout or player. The existing
+        # audio fixture represents the already installed credits provider.
+        assets = {"modloader/City & Roads/locations.dat": "locations.dat",
+                  "modloader/Beta Credits/team.txt": "team.txt",
+                  "engine/profiles/open-beta-menu.tsv": "menu.tsv"}
+        self.old["modloader/Beta Credits/voice.wav"] = b"existing audio fixture"
+        for key in assets:
+            self.old[key] = b"old data"
+        for key in [*assets, "modloader/Beta Credits/voice.wav"]:
+            dest = self.root / key
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(self.old[key])
+        (self.root / INVENTORY).write_bytes(inventory(self.old))
+        self.new = self.old.copy()
+        for key, name in assets.items():
+            self.new[key] = (ROOT / "mods/open_beta" / name).read_bytes()
+        self.update()
+
     def test_selective_upgrade_renames_player_and_both_shortcuts(self):
         self.change(engine=True)
         rename_player(self.new)

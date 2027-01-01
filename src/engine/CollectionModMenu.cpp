@@ -7,6 +7,9 @@ bool CollectionTrainerMatches(bool);
 extern bool ScenerySetting(int);
 #ifdef INTEGRATED_BETA
 #include "VehicleDynamics.h"
+#ifndef COLLECTION_MENU_VICE
+#include "ModGroups.h"
+#endif
 #endif
 #include "Frontend.h"
 #include "frontendoption.h"
@@ -204,17 +207,10 @@ int CatalogIndex(int row) { return listOrder[row]; }
 namespace BetaPacks {
 constexpr int screen = MENUPAGE_UNK + 9;
 static_assert(screen < MENUPAGES, "Reserve the pack page after Extras");
-struct Member { int group; const char *title, *id, *label; };
-constexpr Member members[] = {
-#define RNC_PACK_MEMBER(group, title, id, label) {group, title, id, label},
-#include "OpenBetaPacks.inc"
-#undef RNC_PACK_MEMBER
-};
-constexpr int fusion = 8, trainer = 9, custom = 10;
-const char* titles[] = {nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,
-                        "FusionFix","Trainer","My add-ons"};
+ModGroups::Catalog catalog;
 const char* const keys[] = {"ML_PK0","ML_PK1","ML_PK2","ML_PK3","ML_PK4","ML_PK5",
                             "ML_PK6","ML_PK7","ML_PK8","ML_PK9","ML_PKA"};
+static_assert(sizeof(keys) / sizeof(*keys) == ModGroups::Capacity, "Menu capacity mismatch");
 std::vector<int> groups, fullOrder;
 std::vector<const char*> labels;
 bool active;
@@ -223,23 +219,16 @@ CMenuScreenCustom completeList;
 
 void Prepare()
 {
-    // Both linked profiles use the Beta catalogue. Never classify Retail
-    // or a different campaign by a coincidentally shared component ID.
-    if (profile.edition != 5 || GetNumberOfMenuOptions(screen)) return;
+    if (GetNumberOfMenuOptions(screen)) return;
+    catalog = ModGroups::Parse(ModText::Read("GTA_COLLECTION_MOD_GROUPS", 65536));
+    if (catalog.custom < 0) return; // Missing or malformed data uses the flat menu.
     for (const auto& m : mods) {
-        int group = m.id == "fusionfix-re3" ? fusion :
-                    m.id == "valkyrie-trainer-settings" ? trainer : custom;
-        const char* label = nullptr;
-        for (const auto& member : members) if (m.id == member.id) {
-            group = member.group;
-            titles[group] = member.title;
-            label = member.label;
-            break;
-        }
-        groups.push_back(group);
-        labels.push_back(label);
+        const auto it = catalog.members.find(m.id);
+        const bool known = it != catalog.members.end();
+        groups.push_back(known ? it->second.group : catalog.custom);
+        labels.push_back(known ? it->second.label.c_str() : nullptr);
+        active |= known;
     }
-    active = std::any_of(groups.begin(),groups.end(),[](int g){ return g < fusion; });
 }
 
 void Filter()
@@ -1376,15 +1365,15 @@ template<int Group> wchar* Status(bool*,bool)
         ++total;
         if (mods[i].enabled) ++enabled;
     }
-    if (Group == fusion || Group == trainer) return TheText.Get(enabled ? "FEM_ON" : "FEM_OFF");
-    return Widen(std::to_string(enabled) + " of " + std::to_string(total) + " on",value);
+    if (catalog.groups[Group].single) return TheText.Get(enabled ? "FEM_ON" : "FEM_OFF");
+    return Widen(catalog.Count(enabled, total),value);
 }
 
 template<int Group> void Enter(int8 action)
 {
     if (action != FEOPTION_ACTION_SELECT) return;
     returnRow = FrontEndMenuManager.m_nCurrOption;
-    if (Group == fusion || Group == trainer) {
+    if (catalog.groups[Group].single) {
         Parent(detail,screen);
         OpenDetail(int(std::find(groups.begin(),groups.end(),Group)-groups.begin()));
         return;
@@ -1421,7 +1410,7 @@ void Install()
     FrontendOptionSetCursor(screen,0);
     AddGroup<0>(); AddGroup<1>(); AddGroup<2>(); AddGroup<3>();
     AddGroup<4>(); AddGroup<5>(); AddGroup<6>(); AddGroup<7>();
-    AddGroup<fusion>(); AddGroup<trainer>(); AddGroup<custom>();
+    AddGroup<8>(); AddGroup<9>(); AddGroup<10>();
     AddLink("FEDS_TB",configuration);
     Parent(modifications,screen);
     completeList = aScreens[modifications];
@@ -2060,9 +2049,9 @@ wchar* CollectionModMenu::Text(const char* key)
     if (configuration == MENUPAGE_NONE) return nullptr;
 #ifdef RNC_BETA_PACKS
     if (BetaPacks::active) {
-        for (int i=0; i<=BetaPacks::custom; ++i)
-            if (!std::strcmp(key,BetaPacks::keys[i]) && BetaPacks::titles[i]) return Widen(BetaPacks::titles[i],value);
-        if (!std::strcmp(key,"ML_PACK")) return Widen("Mod packs",value);
+        for (size_t i=0; i<BetaPacks::catalog.groups.size(); ++i)
+            if (!std::strcmp(key,BetaPacks::keys[i])) return Widen(BetaPacks::catalog.groups[i].title.c_str(),value);
+        if (!std::strcmp(key,"ML_PACK")) return Widen(BetaPacks::catalog.title,value);
     }
 #endif
     if (auto* label = menuApi->label(key)) return Widen(label, value);

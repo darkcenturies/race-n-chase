@@ -7,6 +7,7 @@
 *.txd
 *.img
 *.dat
+!mods/open_beta/locations.dat
 *.scm
 *.lnk
 __pycache__/

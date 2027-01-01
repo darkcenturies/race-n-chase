@@ -191,7 +191,7 @@ bool CollectionModMenu::DrawList()
     std::string heading = "MOD NAME";
 #ifdef RNC_BETA_PACKS
     if (BetaPacks::active && BetaPacks::section >= 0)
-        heading = std::string("ADVANCED - ") + BetaPacks::titles[BetaPacks::section];
+        heading = std::string("ADVANCED - ") + BetaPacks::catalog.groups[BetaPacks::section].title;
 #endif
     print(NativeCaption("ML_PACK",Widen(heading,text)),leftEdge+14,topEdge+1,300,.55f,light);
     print(Widen("STATUS",text),rightEdge-10,topEdge+1,94,.55f,light,true);

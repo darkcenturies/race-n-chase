@@ -265,7 +265,7 @@ repo|engine/src/core/CollectionLanguage.h|src/engine/integration/CollectionLangu
 repo|engine/src/core/CollectionList.inc|src/engine/integration/CollectionList.inc
 repo|engine/src/core/CollectionModMenu.cpp|src/engine/CollectionModMenu.cpp
 repo|engine/src/core/CollectionModMenu.h|src/engine/integration/CollectionModMenu.h
-repo|engine/src/core/OpenBetaPacks.inc|mods/open_beta/OpenBetaPacks.inc
+repo|engine/src/core/ModGroups.h|src/engine/ModGroups.h
 repo|engine/src/core/CollectionPixelOptions.inc|src/engine/integration/CollectionPixelOptions.inc
 repo|engine/src/core/CollectionPortlandProps.inc|src/engine/CollectionPortlandProps.inc
 repo|engine/src/core/CollectionProfile.h|src/modloader/services/CollectionProfile.h

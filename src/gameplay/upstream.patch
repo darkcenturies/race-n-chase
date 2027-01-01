@@ -1647,7 +1647,7 @@ index cf627fa..5491c84 100644
 +#include "BuskerHost.h"
 +#include "AlphaWeaponHost.h"
 +#include "CollectionFeatures.h"
-+#include "BetaLocations.h"
++#include "MapLocations.h"
 +#include "DarkelWeaponHost.h"
 +#include "WorldRestorations.h"
 +#include "Upstate.h"
@@ -1697,7 +1697,7 @@ index cf627fa..5491c84 100644
  bool
  CPickup::Update(CPlayerPed *player, CVehicle *vehicle, int playerId)
  {
-+	if (m_eType == PICKUP_COLLECTABLE1 && !m_bRemoved && BetaLocations::Move(m_vecPos) && m_pObject) {
++	if (m_eType == PICKUP_COLLECTABLE1 && !m_bRemoved && MapLocations::Move(m_vecPos) && m_pObject) {
 +		CWorld::Remove(m_pObject);
 +		m_pObject->SetPosition(m_vecPos);
 +		m_pObject->GetMatrix().UpdateRW();
@@ -2014,7 +2014,7 @@ index f1c8b34..fccd8bb 100644
 +++ b/engine/src/control/Script.cpp
 @@ -1,3 +1,13 @@
 +#include "CollectionFeatures.h"
-+#include "BetaHospital.h"
++#include "MapSpawns.h"
 +#include "TutorialHost.h"
 +#include "ScriptAreaHost.h"
 +#include "MissionFlowHost.h"
@@ -2209,21 +2209,19 @@ index f1c8b34..fccd8bb 100644
  	int8 retval = -1;
  	++CTheScripts::CommandsExecuted;
  	int32 command = (uint16)CTheScripts::Read2BytesFromScript(&m_nIp);
-@@ -1854,6 +1943,8 @@ int8 CRunningScript::ProcessCommands100To199(int32 command)
+@@ -1854,6 +1943,7 @@ int8 CRunningScript::ProcessCommands100To199(int32 command)
  		ped->bRespondsToThreats = false;
  		ped->bAllowMedicsToReviveMe = false;
  		CVector pos = *(CVector*)&ScriptParams[2];
-+		if (ScriptParams[1] == MI_MEDIC)
-+			BetaHospital::Medic(m_abScriptName, pos);
++		MapSpawns::Actor(m_abScriptName, ScriptParams[1], pos);
  		if (pos.z <= MAP_Z_LOW_LIMIT)
  			pos.z = CWorld::FindGroundZForCoord(pos.x, pos.y);
  		pos.z += 1.0f;
-@@ -2088,6 +2179,8 @@ int8 CRunningScript::ProcessCommands100To199(int32 command)
+@@ -2088,6 +2178,7 @@ int8 CRunningScript::ProcessCommands100To199(int32 command)
  			if (!CModelInfo::IsBikeModel(ScriptParams[0]))
  				car = new CAutomobile(ScriptParams[0], MISSION_VEHICLE);
  			CVector pos = *(CVector*)&ScriptParams[1];
-+			if (ScriptParams[0] == MI_AMBULAN)
-+				BetaHospital::Ambulance(m_abScriptName, pos);
++			MapSpawns::Vehicle(m_abScriptName, ScriptParams[0], pos);
  			if (pos.z <= MAP_Z_LOW_LIMIT)
  				pos.z = CWorld::FindGroundZForCoord(pos.x, pos.y);
  			pos.z += car->GetDistanceFromCentreOfMassToBaseOfModel();
@@ -7958,7 +7956,7 @@ index ebb767d..07bc037 100644
 @@ -1,3 +1,6 @@
 +#include "Upstate.h"
 +#include "CollectionFeatures.h"
-+#include "BetaHospital.h"
++#include "MapSpawns.h"
  #include "common.h"
  
  #include "CarGen.h"
@@ -7974,9 +7972,9 @@ index ebb767d..07bc037 100644
 @@ -136,5 +139,8 @@
  void CCarGenerator::Process()
  {
-+	// Use the courtyard for range, blockage and spawning, never for serialization.
-+	BetaHospital::Parking<CVector> parking(m_vecPos, m_fAngle,
-+		m_nModelIndex == MI_AMBULAN && m_nVehicleHandle == -1);
++	// Resolve the position for range, blockage and spawning, never for serialization.
++	MapSpawns::Parking<CVector> parking(m_vecPos, m_fAngle,
++		m_nModelIndex, m_nVehicleHandle == -1);
  	if (m_nVehicleHandle == -1 && 
  		(CTheCarGenerators::GenerateEvenIfPlayerIsCloseCounter || CTimer::GetTimeInMilliseconds() >= m_nTimer) &&
  		m_nUsesRemaining != 0 && CheckIfWithinRangeOfAnyPlayer())

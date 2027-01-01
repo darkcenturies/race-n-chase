@@ -102,10 +102,13 @@ class PackageTests(unittest.TestCase):
     def test_story_credits_include_the_team_once(self):
         overlay = (ROOT / "src/renderer/upstream.patch").read_text(encoding="utf-8")
         team = overlay.split("+namespace BetaCredits {", 1)[1].split("+} // namespace BetaCredits", 1)[0]
-        for name in ("NORBI", "ALEX MOREAU", "REBELDAVID2010", "FULGER"):
-            self.assertEqual(team.count('"' + name + '"'), 1)
-        self.assertIn("for (const char* name : names) row(name, 1.7f);", team)
-        self.assertIn("(ARRAY_SIZE(names) - 1) * 42", team)
+        rows = (ROOT / "mods/open_beta/team.txt").read_text(encoding="ascii").splitlines()
+        self.assertEqual(rows, ["GTA III BETA", "TECVALKYRIE", "NORBI", "ALEX MOREAU",
+                                "REBELDAVID2010", "FULGER"])
+        for name in rows:
+            self.assertNotIn(name, team)
+        self.assertIn("TeamCredits::Rows()", team)
+        self.assertIn("(int(rows.size()) - 2) * 42", team)
 
     def test_additional_features(self):
         guide = self.feature_table()

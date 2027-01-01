@@ -1,0 +1,21 @@
+# City & Roads | GTA III Story
+# A malformed row disables the table. Use unique positions and IDs.
+# Any listed component enables its row. Coordinates use game world units.
+# pickup providers original_xyz replacement_xyz [prior_xyz ...]
+# When moving a pickup again, append every retired destination for old saves.
+# Bedford Point courthouse and footbridge, Liberty Campus lawn
+pickup beta-bedford-avenue-trees,beta-fulger-portland,loose-vehicle-0eff1d785ce98a777220 174.0625 -1259.5 32.0625 87 -1434 31.5
+pickup beta-bedford-avenue-trees,beta-fulger-portland,loose-vehicle-0eff1d785ce98a777220 145 -1584 30.6875 149.125 -1534.3125 30.6875
+pickup beta-campus-ground,loose-vehicle-d80887a9137c045fb80b 223.0625 -272.1875 16.0625 223 -268 17
+
+# jump providers id dimensions takeoff_center_and_extents camera_xyz checkpoint_center_and_extents
+# Belleville Park (3D takeoff and checkpoint), Newport (2D)
+jump beta-bedford-avenue-trees,beta-fulger-portland,loose-vehicle-0eff1d785ce98a777220 12 3 11 -704 29.5 3 3 2 -1 -716 29 -15 -704 31 1 6 7
+jump beta-fulger-portland,loose-vehicle-27ac9270bc9961b51631 14 2 310 -856 3 4 323 -844 29 310 -832 6 3
+
+# Portland Hospital. The generator stays at the original position in saves.
+# parking providers model original_xyz heading replacement_xyz heading
+parking beta-fulger-portland 106 1140.6875 -630.1875 -100 0 1156 -604 -100 90
+# vehicle/actor providers model mission original_xyz replacement_xyz
+vehicle beta-fulger-portland 106 health 1140.1875 -621.5 14.75 1152 -588.5 -100
+actor beta-fulger-portland 5 health 1136.75 -617.75 14.6875 1149.5 -591 14.0625

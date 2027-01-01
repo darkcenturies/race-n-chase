@@ -2,25 +2,25 @@
 import csv
 import json
 from pathlib import Path
-import re
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
 BETA = ROOT / "mods/open_beta"
-MEMBER = re.compile(r'RNC_PACK_MEMBER\((\d+), "([^"]+)", "([a-z0-9-]+)", "([^"]+)"\)')
 
 
 class OpenBetaPacks(unittest.TestCase):
     def setUp(self):
         self.rows = []
-        for line in (BETA / "OpenBetaPacks.inc").read_text(encoding="ascii").splitlines():
-            if not line or line.startswith("//"):
-                continue
-            row = MEMBER.fullmatch(line)
-            self.assertIsNotNone(row, line)
-            index, name, key, label = row.groups()
-            self.rows.append((int(index), name, key, label))
+        index = -1
+        with (BETA / "menu.tsv").open(encoding="ascii") as stream:
+            for kind, *fields in csv.reader(stream, delimiter="\t"):
+                if kind == "pack":
+                    index += 1
+                    name, = fields
+                elif kind == "mod":
+                    key, label = fields
+                    self.rows.append((index, name, key, label))
 
     def test_complete_linked_menu(self):
         with (BETA / "baseline/switches.csv").open(encoding="utf-8-sig", newline="") as stream:
@@ -62,4 +62,5 @@ class OpenBetaPacks(unittest.TestCase):
 
     def test_engine_source_registration(self):
         sources = (ROOT / "src/engine/sources.txt").read_text().splitlines()
-        self.assertIn("repo|engine/src/core/OpenBetaPacks.inc|mods/open_beta/OpenBetaPacks.inc", sources)
+        self.assertNotIn("menu.tsv", sources)
+        self.assertIn("repo|engine/src/core/ModGroups.h|src/engine/ModGroups.h", sources)

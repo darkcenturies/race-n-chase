@@ -60,13 +60,15 @@ class StandaloneTests(unittest.TestCase):
         files = set(LAUNCH) | {
             "Read Me.txt", "credits.txt", "rnc.exe", "race-n-chase.ini", "re3.pdb",
             "engine/Beta-defaults.ini", "engine/Flac.dll", "engine/import.bin", "engine/layout.gz",
-            "engine/recipes.gz", "bass64.dll",
+            "engine/recipes.gz", "engine/profiles/open-beta-menu.tsv", "bass64.dll",
+            "modloader/City & Roads/locations.dat", "modloader/Beta Credits/team.txt",
             "cleo_redux64.asi", "cleo/LICENSE.txt", "cleo/.config/manifest.json", "modloader/Trainer/keys.ini",
             "modloader/Trainer/trainer-re3.dll", "modloader/Sound Effects/one.wav"}
         files.update("cleo/cleo_plugins/" + name for name in redux.PLUGINS)
         files.update("cleo/.config/" + name + ".json" for name in redux.DEFINITIONS)
         build.check_payload(files, layout, recipes)
-        for path in ("modloader/Trainer/test.ini", "engine/dev.txt", "cleo/test.js",
+        for path in ("modloader/City & Roads/locations.dat", "modloader/Beta Credits/team.txt", "engine/profiles/open-beta-menu.tsv",
+                     "modloader/Trainer/test.ini", "engine/dev.txt", "cleo/test.js",
                      "modloader/Sound Effects/one.wav", "modloader/Vehicle Dynamics/VehicleDynamics.ini"):
             with self.assertRaisesRegex(ValueError, "Unreferenced or missing"):
                 build.check_payload(files ^ {path}, layout, recipes)

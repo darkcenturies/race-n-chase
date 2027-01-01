@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Moved three hidden packages in Bedford Point and Liberty Campus. Existing saves move only uncollected packages.
+- Relocated two unique stunt jumps in Belleville Park and Newport.
+- Grouped 52 mods into eight categories with individual controls under Advanced.
 - Added a Beta prefix to 40 exclusive mod names in Open Beta and Demo.
 - Open Beta and Demo keep Sport Rims and restore the original tyre detail. Dark Wheels starts off and can be turned back on in Mod Loader.
 

@@ -516,7 +516,12 @@ class LiveProfileTest(unittest.TestCase):
         if not setup:
             self.skipTest("C++ tools unavailable")
         repo = SOURCE.parents[1]
-        models = Path(os.environ.get("OPEN_BETA_ROOT", repo / "build/game")) / "modloader/GTA III Beta/Alex's Beta Claude/assets/real"
+        content = Path(os.environ.get("OPEN_BETA_ROOT", repo / "build/game"))
+        # Modern packages assemble some models from recipes on launch.
+        # Inspect the resolved directory so the probe sees the full set.
+        models = content / "collection-live/e3-player/real"
+        if not models.is_dir():
+            models = content / "modloader/GTA III Beta/Alex's Beta Claude/assets/real"
         with TemporaryDirectory() as temp:
             root = Path(temp)
             catalogue = root / "src/extras/collection-appearance"
@@ -545,7 +550,7 @@ class LiveProfileTest(unittest.TestCase):
                     for suffix in ("dff", "txd"):
                         (path / f"player.{suffix}").touch()
             if not models.is_dir() and "OPEN_BETA_ROOT" not in os.environ:
-                self.skipTest("Set OPEN_BETA_ROOT to an extracted 1.0 package for the model check")
+                self.skipTest("Set OPEN_BETA_ROOT to a resolved profile or an extracted 1.0 package")
             for mode in ("demo", "story", "other"):
                 env = dict(os.environ, GTA_COLLECTION_BETA_STORY=str(int(mode == "story")),
                            GTA_COLLECTION_III_BETA=str(int(mode == "demo")))

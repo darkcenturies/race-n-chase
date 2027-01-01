@@ -24,6 +24,7 @@ engine|engine/src/renderer/Clouds.h
 engine|engine/src/renderer/Console.cpp
 engine|engine/src/renderer/Console.h
 engine|engine/src/renderer/Credits.cpp|normalize
+repo|engine/src/renderer/TeamCredits.h|src/renderer/TeamCredits.h
 engine|engine/src/renderer/Credits.h
 engine|engine/src/renderer/Fluff.cpp|normalize
 engine|engine/src/renderer/Fluff.h

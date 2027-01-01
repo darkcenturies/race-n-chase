@@ -97,9 +97,10 @@ class NativePlugins(unittest.TestCase):
             build = [f'call "{setup}" >nul']
             compile_flags = f'cl /nologo /std:c++17 /EHsc /MT /I"{SOURCE}" /I"{ROOT}/src/modloader/api" /I"{ROOT}/src/engine/integration"'
             build.append(compile_flags + f' "{ROOT}/tests/SceneryRoof.cpp" /Fe:roofs.exe')
-            checks = ("PlatformRegistry", "PlatformScenery", "RegionGrids", "PlatformColour", "PortlandParking")
+            checks = ("PlatformRegistry", "PlatformScenery", "RegionGrids", "PlatformColour",
+                      "PortlandParking", "TeamCredits", "ModGroups")
             for name in checks:
-                build.append(compile_flags + f' /I"{ROOT}/src/engine" /I"{ROOT}/src/gameplay" '
+                build.append(compile_flags + f' /I"{ROOT}/src/engine" /I"{ROOT}/src/gameplay" /I"{ROOT}/src/renderer" '
                              f'"{ROOT}/tests/{name}.cpp" /Fe:{name}.exe')
             for module in ("ManualReload", "BetaHud", "SkipStartupVideos"):
                 label, component = MODULES[module]
@@ -115,7 +116,22 @@ class NativePlugins(unittest.TestCase):
             subprocess.run(" && ".join(build), cwd=work, shell=True, check=True, creationflags=flags)
             scan_defender(folder)
             for name in checks:
-                subprocess.run([folder / (name + ".exe")], cwd=work, timeout=15, check=True, creationflags=flags)
+                env = os.environ.copy()
+                if name == "PortlandParking":
+                    env["GTA_COLLECTION_LOCATIONS"] = str(ROOT / "mods/open_beta/locations.dat")
+                if name == "TeamCredits":
+                    env["GTA_COLLECTION_CREDITS_TEAM"] = str(ROOT / "mods/open_beta/team.txt")
+                if name == "ModGroups":
+                    env["GTA_COLLECTION_MOD_GROUPS"] = str(ROOT / "mods/open_beta/menu.tsv")
+                subprocess.run([folder / (name + ".exe")], cwd=work, env=env, timeout=15, check=True, creationflags=flags)
+            # Reuse the same native binary with two replacement mod files.
+            menu, team = folder / "second.tsv", folder / "second.txt"
+            menu.write_text("title\tSecond profile\nstatus\t{enabled}/{total}\npack\tOne\n"
+                            "mod\texample\tNew label\ncustom\tOther\n", encoding="ascii")
+            team.write_text("New heading\nChanged name\n", encoding="ascii")
+            subprocess.run([folder / "ModGroups.exe", "second"], cwd=work, timeout=15, check=True,
+                           env=dict(os.environ, GTA_COLLECTION_MOD_GROUPS=str(menu), GTA_COLLECTION_CREDITS_TEAM=str(team)),
+                           creationflags=flags)
             subprocess.run([folder / "roofs.exe"], cwd=work, timeout=15, check=True, creationflags=flags)
             def run(*args):
                 subprocess.run([folder / "probe.exe", *args], cwd=ROOT, timeout=15,

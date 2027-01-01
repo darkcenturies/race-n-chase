@@ -195,8 +195,49 @@ class Probe {
         }
     }
 
+    static void CheckLocationRules() {
+        var start = new ProcessStartInfo { UseShellExecute = false };
+        const string key = "GTA_COLLECTION_LOCATIONS";
+        const string team = "GTA_COLLECTION_CREDITS_TEAM";
+        const string groups = "GTA_COLLECTION_MOD_GROUPS";
+        var story = new Edition("GTA III Beta Story", "re3", "beta");
+        start.EnvironmentVariables[key] = "inherited";
+        start.EnvironmentVariables[team] = "inherited";
+        Collection.SetStoryEnvironment(start, story, false, false);
+        Check(start.EnvironmentVariables[key] == "", "missing rules in older install");
+        Check(start.EnvironmentVariables[team] == "", "missing team in older install");
+        Check(start.EnvironmentVariables[groups] == "", "missing catalog in older install");
+        string menu = Path.GetFullPath("engine/profiles/open-beta-menu.tsv");
+        Directory.CreateDirectory(Path.GetDirectoryName(menu));
+        File.WriteAllText(menu, "# fixture");
+        string roll = Path.GetFullPath("modloader/Beta Credits/team.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(roll));
+        File.WriteAllText(roll, "TITLE\nNAME\n");
+        string file = Path.GetFullPath("modloader/City & Roads/locations.dat");
+        Directory.CreateDirectory(Path.GetDirectoryName(file));
+        File.WriteAllText(file, "# fixture");
+        Collection.SetStoryEnvironment(start, story, false, false);
+        Check(start.EnvironmentVariables[key] == file, "Story rules path");
+        Check(start.EnvironmentVariables[team] == roll, "Story team path");
+        Check(start.EnvironmentVariables[groups] == menu, "Story pack catalog");
+        foreach (var name in new[] { "GTA III Beta", "Clean re3", "GTA III Forever", "GTA 2000" }) {
+            start.EnvironmentVariables[key] = file;
+            Collection.SetStoryEnvironment(start, new Edition(name, "re3", null), false, false);
+            Check(start.EnvironmentVariables[key] == "", "inherited Story rules in " + name);
+            Check(start.EnvironmentVariables[team] == "", "inherited Story credits in " + name);
+            Check(start.EnvironmentVariables[groups] == (name == "GTA III Beta" ? menu : ""), "profile menu in " + name);
+        }
+        foreach (bool stock in new[] { true, false }) {
+            start.EnvironmentVariables[key] = file;
+            Collection.SetStoryEnvironment(start, story, stock, !stock);
+            Check(start.EnvironmentVariables[key] == "", "stock or configure inherited Story rules");
+            Check(start.EnvironmentVariables[groups] == "", "stock or configure inherited catalog");
+        }
+    }
+
     static int Main(string[] args) {
         try {
+            CheckLocationRules();
             CheckRecipeFailure();
             recipes = ReadRecipes();
             const int size = 4194304;

@@ -653,6 +653,39 @@ namespace GtaCollection
                 AddTree(files, root, child, include);
         }
 
+        internal static void SetStoryEnvironment(ProcessStartInfo start, Edition edition, bool stock, bool configure)
+        {
+            bool story = edition.IsBetaStory && !stock && !configure;
+            start.EnvironmentVariables["GTA_COLLECTION_BETA_STORY"] = story ? "1" : "0";
+            // DirectBeta copies values into the current process. Explicitly clear any
+            // inherited route even when switching to an unrelated profile.
+            string rules = "";
+            string team = "";
+            string groups = "";
+#if RNC_STANDALONE
+            if (!stock && !configure && edition.ContentPreset == "GTA III Beta")
+            {
+                string menu = BetaAssets.CheckedPath(AppDomain.CurrentDomain.BaseDirectory,
+                    "engine/profiles/open-beta-menu.tsv");
+                if (File.Exists(menu)) groups = menu;
+            }
+            if (story)
+            {
+                // Supply the table even when City & Roads starts disabled. The live
+                // component list decides which positions apply to outstanding pickups.
+                string path = BetaAssets.CheckedPath(AppDomain.CurrentDomain.BaseDirectory,
+                    "modloader/City & Roads/locations.dat");
+                if (File.Exists(path)) rules = path;
+                string roll = BetaAssets.CheckedPath(AppDomain.CurrentDomain.BaseDirectory,
+                    "modloader/Beta Credits/team.txt");
+                if (File.Exists(roll)) team = roll;
+            }
+#endif
+            start.EnvironmentVariables["GTA_COLLECTION_LOCATIONS"] = rules;
+            start.EnvironmentVariables["GTA_COLLECTION_CREDITS_TEAM"] = team;
+            start.EnvironmentVariables["GTA_COLLECTION_MOD_GROUPS"] = groups;
+        }
+
         // Extended reads features.ini from the child process working directory
         // during startup, before it reads re3.ini. Never replace a mod-owned file.
         internal static void StageCleanFeatures(Edition edition, bool stock, string editionProfile, string scratch)
@@ -2209,7 +2242,7 @@ namespace GtaCollection
 #else
                     start.EnvironmentVariables["GTA_COLLECTION_LINKED_BETA"] = direct ? "1" : "0";
 #endif
-                    start.EnvironmentVariables["GTA_COLLECTION_BETA_STORY"] = edition.IsBetaStory && !stock && !configure ? "1" : "0";
+                    SetStoryEnvironment(start, edition, stock, configure);
                     // Resolve the voice even on an off launch so the live switch can enable it.
                     // Another ending mix may have different timing. Leave it untouched.
                     start.EnvironmentVariables.Remove("GTA_COLLECTION_CREDITS_VOICE");

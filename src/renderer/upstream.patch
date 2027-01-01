@@ -1248,19 +1248,19 @@ index 6058179..ef02a5f 100644
  #include "Text.h"
  #include "Credits.h"
 +#include "CollectionFeatures.h"
++#include "TeamCredits.h"
 +
 +namespace BetaCredits {
 +static bool inserted;
 +
 +static void Team(uint32& line, float scroll)
 +{
-+    static constexpr const char* names[] = {
-+        "TECVALKYRIE", "NORBI", "ALEX MOREAU", "REBELDAVID2010", "FULGER"
-+    };
++    const auto& rows = TeamCredits::Rows();
++    if (rows.empty()) return;
 +    // Match the opening groups in CCredits::Render, including the integer
 +    // line advances in PrintCreditText. Freeze the offset once the last
 +    // name leaves the scroll so a later toggle cannot skip original credits.
-+    constexpr int end = 50 + 25 + (ARRAY_SIZE(names) - 1) * 42 + 100;
++    const int end = 50 + 25 + (int(rows.size()) - 2) * 42 + 100;
 +    if (scroll < DEFAULT_SCREEN_HEIGHT + end)
 +        inserted = CollectionFeatures::BetaCredits();
 +    if (!inserted) return;
@@ -1273,8 +1273,8 @@ index 6058179..ef02a5f 100644
 +        AsciiToUnicode(name, text);
 +        CCredits::PrintCreditText(1.7f, height, text, line, scroll);
 +    };
-+    row("GTA III BETA", 1.0f);
-+    for (const char* name : names) row(name, 1.7f);
++    row(rows.front().c_str(), 1.0f);
++    for (size_t i = 1; i < rows.size(); ++i) row(rows[i].c_str(), 1.7f);
 +}
 +} // namespace BetaCredits
 +

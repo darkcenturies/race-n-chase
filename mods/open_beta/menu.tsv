@@ -1,0 +1,65 @@
+title	Mod packs
+status	{enabled} of {total} on
+pack	City & Roads
+mod	pack-beta-city	Beta City and Roads
+mod	beta-bagels	Beta Big Ass Bagels Cart
+mod	beta-donkey-magazine	Beta Donkey Does Dallas
+mod	beta-gold-bullion	Beta Bullion Run Gold Finish
+mod	loose-vehicle-95ef9755d7d56f0b08d4	Beta PETROL Ads
+mod	beta-canopy-shadows	Beta Tree Canopy Shadows
+pack	Characters
+mod	pack-beta-cast	Beta Story Characters
+mod	e3-player	Beta Claude Outfits
+mod	pack-beta-peds	Beta Pedestrians and Gangs
+mod	loose-vehicle-019dc8db4a8ed1b45a1b	Beta Cartel (Summer)
+mod	pack-beta-animations	Beta Character Animations
+mod	beta-player-walk	Walk on Foot
+pack	Vehicles
+mod	pack-beta-vehicles	Beta Vehicle Models
+mod	e3-handling	Vehicle Handling
+mod	pack-beta-finish	Beta Vehicle Finish
+mod	beta-space-paint	Beta Space Two-Tone Paint
+mod	beta-lc-plates	Beta Liberty City Plates
+mod	beta-yakuza-trim	Beta Yakuza Stinger Trim
+mod	beta-manana-horn	Manana Mission Horn
+mod	beta-headlight-flares	Headlight Lens Flares
+pack	Combat
+mod	beta-alpha-sidearms	Beta Colt and Uzi (Alpha)
+mod	extended-manual-reload	Manual Reload
+mod	beta-shot-kick	Weapon Recoil
+mod	beta-door-cover	Police Car Door Cover
+mod	beta-impact-blood	Beta Blood Splatter
+mod	beta-detached-heads	Beta Detached Heads
+pack	Missions
+mod	pack-beta-story-cars	Beta Story Missions
+mod	beta-credits	Beta End Credits
+mod	beta-paramedic	Beta Paramedic
+mod	beta-darkel	Beta Darkel Missions
+mod	beta-scene-skip	Beta Scene Skip
+pack	World & Effects
+mod	pack-beta-world	Beta Weather, Water and FX
+mod	e3-weather	Beta Sky and Lighting
+mod	e3-ambient-occlusion	Ambient Occlusion (E3)
+mod	e3-colour-filter	Beta Colour Filter (E3)
+mod	e3-light-glows	Light Glows (E3)
+mod	e3-lit-tiles	Surface and Window Lighting
+mod	beta-no-camera-shake	Beta No Camera Shake
+mod	beta-no-light-streaks	Beta No Light Streaks
+mod	beta-blast-light	Explosion Lighting
+pack	HUD & Menus
+mod	e3-hud	Beta HUD
+mod	e3-fonts	Beta Cash Display Font
+mod	beta-menu-colours	Beta Menu Colours
+mod	beta-blips	Beta Blinking Radar Blips
+mod	e3-logo	Beta GTA III Corner Logo
+mod	pack-beta-interface	Beta Pager, Portraits, Icons
+mod	pack-beta-loading	Beta Loading and Menu Art
+mod	beta-pager-help	Beta Pager Help Messages
+mod	pack-beta-radar	Beta Radar
+pack	Audio
+mod	pack-beta-audio	Beta Radio and Dialogue
+mod	pack-beta-sounds	Beta Sound Effects
+mod	valkyrie-buskers	Street Musicians
+single	fusionfix-re3	FusionFix
+single	valkyrie-trainer-settings	Trainer
+custom	My add-ons
