@@ -5,13 +5,13 @@
 static int startupProgress;
 static const int raceIcon = 1041; // First icon group in win.rc, also used by Explorer.
 static int startupIcon = raceIcon;
-static const wchar_t* const startupLabels[] = {
-    L"Checking GTA III files",
-    L"Checking your mod library", L"Preparing game content", L"Reading your profile",
-    L"Applying your mods", L"Preparing display settings", L"Starting the game engine",
-    L"Setting up the display"
-};
-static const int startupSteps = sizeof(startupLabels) / sizeof(startupLabels[0]);
+static const int startupSteps = StartupPresentation::count;
+static const wchar_t* startupLabel(int step)
+{
+    const auto& text = StartupPresentation::get().labels[step];
+    static const std::wstring fallback = L"\u2026";
+    return text.empty() ? fallback.c_str() : text.c_str();
+}
 static const int startupEnd = startupSteps * 1000;
 
 static void PaintStartup(HDC dc, int w, int h)
@@ -43,7 +43,7 @@ static void PaintStartup(HDC dc, int w, int h)
         });
 
     const int step = startupProgress / 1000;
-    const auto* label = startupLabels[step < startupSteps ? step : startupSteps - 1];
+    const auto* label = startupLabel(step < startupSteps ? step : startupSteps - 1);
     const int baseline = int(bar.top - 6 * scale);
     static const StartupBank bank;
     if (bank.Draw(dc, label, w, baseline, scale)) return;

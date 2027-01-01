@@ -184,3 +184,75 @@ navigationLight	3	240	245	255	1.65
 navigationLight	4	255	20	8	1.3
 # Cycle in milliseconds, first flash end, second flash start/end, beacon start/end.
 navigationCycle	1200	90	180	270	600	800
+near-lod	lodroad_se_18
+# Vehicle audio table offsets, source then donor
+horn	10	25
+# Industrial service settings. Distances use map units, durations in time rows use milliseconds.
+# range halo core contact strike fade jitter cap
+industry	arc-geometry	360	.95	.11	.90	4.75	35	.18	2.1
+# period first ground second last end refresh cooldown shade flicker
+industry	arc-time	2700	180	250	440	490	660	40	1000	510	85
+# damage middle below above lift proximity
+industry	arc-hit	120	.8	.5	2.8	.35	95
+# range x step y z width band lift strikeSize sparkSize
+industry	arc-branch	175	1.6	.1	2.4	.65	.22	.28	.23	2	1.2
+# r g b a flat
+industry	arc-halo	46	125	255	210	50
+# r g b a
+industry	arc-fork	128	200	255	155
+# r g b a
+industry	arc-band	83	172	255	160
+# r g b a
+industry	arc-core	225	249	255	255
+# r g b a
+industry	arc-end	100	190	255	250
+# distance radius red green blue
+industry	arc-light	125	21	.35	.65	1
+# distance dx dy dz size
+industry	arc-spark	145	.012	.008	.025	.06
+# r g b a
+industry	arc-spark-color	185	225	255	255
+# lights sparks life delay
+industry	arc-budget	8	10	180	90
+# distance offset size radius red green blue alarmRange
+industry	beacon	200	.35	.65	7	1	.3	.025	70
+# r g b a
+industry	beacon-color	255	125	20	255
+# period on alarmPeriod alarmOn
+industry	beacon-time	1000	350	45000	6000
+# range nearRange activeRange frequency variation horizontal phase vertical overtone harmonic bend bass treble second minimum
+industry	pipe	165	65	90	8	4	.0035	.9	.012	.002	1.5	.024	.67	.33	15	.002
+# range fade turn wind windX windY sweep sweepY riseFall fadeTail drift load puff rotation
+industry	plume	900	150	1.7	.23	2.2	.58	.67	.49	.24	.53	.68	.52	.36	4
+# limit towerPuffs towerDelay towerJitter stackDelay stackJitter
+industry	plume-budget	320	3	330	170	245	340
+# life lifePuff rise risePuff size sizePuff opacity opacityPuff birth spread start growth alpha initial
+industry	tower	10.5	2.5	4.9	1	.84	.32	.85	.2	.72	3	8.4	1.33	76	9
+# life lifePuff rise risePuff size sizePuff opacity opacityPuff birth spread start growth alpha initial lifeLoad riseLoad opacityLoad
+industry	stack	6.5	1.2	3.6	.65	.78	.4	.72	.23	.44	2.8	2.45	1.02	120	3	2.7	1.35	.3
+# r g b a
+industry	tower-color	224	230	235	255
+# r g b a
+industry	stack-color	45	43	40	255
+# radius inner spread stackRadius lift
+industry	plume-source	25	.25	.7	.3	.3
+# duration relief strength sway drift rise size growth alpha birth range initial draw
+industry	vent	2.6	3.25	.73	.4	2.7	.65	.46	1.18	199	.16	115	.32	145
+# period offset jitter release reliefDelay ventDelay ventJitter life
+industry	vent-time	12200	2000	7500	1100	120	510	290	2500
+# r g b a
+industry	vent-color	235	244	248	180
+# arc pump vent relief
+industry	audio-range	78	92	52	76
+# arc flash pump vent relief
+industry	audio-gain	.38	.42	.72	.38	.85
+# fundamental first second fourth eighth variation rate
+industry	audio-hum	60	.37	.30	.19	.09	.35	13
+# fundamental first second fourth noise variation rate
+industry	audio-pump	42	.57	.24	.11	.25	.35	4
+# smoothing attack release variation rate high low
+industry	audio-hiss	.1	3	.65	.22	2	.65	.32
+# nearSpawn farSpawn request retire shift vehicle arrive
+industry	population	8	235	260	280	35	80	1.8
+# tick initial rest retry
+industry	population-time	200	2000	5000	10000

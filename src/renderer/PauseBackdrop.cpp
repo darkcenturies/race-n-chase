@@ -42,7 +42,7 @@ bool Active()
     return menu.m_bMenuActive && !menu.m_bGameNotLoaded && !menu.m_bSaveMenuActive &&
            !menu.m_bRenderGameInMenu && !CollectionFeatures::BetaPause() &&
            CollectionFeatures::FusionFixes() && blur &&
-           !(CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000") && CollectionFeatures::GtaMenu());
+           !(CollectionFeatures::MountedWorld() && CollectionFeatures::GtaMenu());
 }
 
 // Average a short radial trail at low resolution, then let the frontend

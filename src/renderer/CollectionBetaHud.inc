@@ -86,14 +86,16 @@ static void releaseWeapon() {
 }
 
 static bool drawWeapon(int weapon, bool framed, bool shaded, const CRect& rect, float drop) {
-    const int art = weapon == WEAPONTYPE_MAGNUM || weapon == WEAPONTYPE_MINIGUN ? weapon : 0;
+    const auto* view = WeaponBindings::Icon(weapon);
+    const int art = view ? weapon : 0;
     if (!art && !(framed && shaded)) return false;
-    const int base = art ? WEAPONTYPE_COLT45 : Re3AlphaWeaponIconBase(weapon);
+    const int base = view ? view->base : Re3AlphaWeaponIconBase(weapon);
+    if (base < 0 || base >= NUM_HUD_SPRITES) return false;
     auto* texture = CHud::Sprites[base].m_pTexture;
     if (!texture || !texture->raster) return false;
     if (texture != weaponSource || art != weaponArt || framed != weaponFrame || shaded != weaponShade) {
         RewardArt projection;
-        if (art && !renderReward(projection, weapon)) return false;
+        if (view && !renderReward(projection, weapon, *view)) return false;
         releaseWeapon();
         auto* img = texture->raster->toImage();
         if (!img) return false;

@@ -559,50 +559,7 @@ bool ApplyWorldTable(const re3mod::CollectionMod& mod)
 #endif
 
 #ifndef COLLECTION_MENU_VICE
-struct MenuResources {
-    std::string provider, row, on, off;
-    struct Sprite { int sprite; const char* texture; };
-    Sprite art[4]{};
-    bool valid = false;
-};
-
-const MenuResources& MenuData()
-{
-    static const auto data = [] {
-        MenuResources out;
-        const int slots[] = {MENUSPRITE_FINDGAME, MENUSPRITE_MAINMENU, MENUSPRITE_PLAYERSET, MENUSPRITE_SINGLEPLAYER};
-        const auto token = [](const std::string& value) {
-            return !value.empty() && value.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == std::string::npos;
-        };
-        for (const auto& r : ModData::Rows("resources")) {
-            if (r.size() == 3 && r[0] == "menu-provider" && token(r[1]) && token(r[2]) && out.provider.empty()) {
-                out.provider = r[1];
-#ifdef INTEGRATED_BETA
-                out.row = r[2];
-#else
-                out.row = out.provider;
-#endif
-                const auto folder = "collection-live/" + out.provider;
-                out.on = folder + "/on";
-                out.off = folder + "/off";
-            }
-            if (r.size() == 5 && r[0] == "menu-art") {
-                for (int i = 0; i < 4; ++i) {
-                    if (!token(r[i+1]) || r[i+1].size() >= 32) return MenuResources{};
-                    out.art[i] = {slots[i], r[i+1].c_str()};
-                }
-            }
-        }
-        out.valid = !out.provider.empty() && out.art[0].texture;
-        return out;
-    }();
-    return data;
-}
-
-const char* BetaMenuVariant(bool on)
-{
-    return (on ? MenuData().on : MenuData().off).c_str();
-}
+#include "MenuResources.inc"
 
 bool ReloadBetaMenu(bool enabled)
 {
@@ -1515,6 +1472,24 @@ void CollectionModMenu::Install()
 #include "CollectionList.inc"
 
 #ifdef RNC_QA
+static bool ProbeHandling(bool enabled, bool firstOnly, std::ostream& log)
+{
+    unsigned seen = 0;
+    for (const auto& r : ModData::Rows("groups")) {
+        if (r.empty() || r[0] != "probe-handling") continue;
+        int index;
+        uint32_t flags;
+        if (r.size() != 4 || !ModData::Integer(r[1], index) || index < 0 ||
+            index >= NUMHANDLINGS || !ModData::Parse(r[enabled ? 2 : 3], flags)) return false;
+        const auto actual = mod_HandlingManager.GetHandlingData(static_cast<tVehicleType>(index))->Flags;
+        log << (seen ? "/" : " flags=") << std::hex << actual << std::dec;
+        if (actual != flags) return false;
+        ++seen;
+        if (firstOnly) break;
+    }
+    return seen != 0;
+}
+
 bool CollectionVerifyCreditsToggle()
 {
     auto entry = std::find_if(mods.begin(), mods.end(), [](const auto& m) { return m.id == CollectionFeatures::FeatureOwner("BetaCredits"); });
@@ -1596,9 +1571,8 @@ bool CollectionVerifyLiveSwitches(bool frontend)
         cycle(CollectionFeatures::FeatureOwner("GoldBullion"), [](bool expected) {
             return BetaLive::modelChangeMatches(CollectionFeatures::FeatureOwner("GoldBullion"), expected);
         });
-        cycle(ModData::MenuOwner("handling-hook").c_str(), [](bool expected) {
-            return mod_HandlingManager.GetHandlingData(HANDLING_PATRIOT)->Flags ==
-                   (expected ? 0x4003u : 0x4103u);
+        cycle(ModData::MenuOwner("handling-hook").c_str(), [&](bool expected) {
+            return ProbeHandling(expected, true, log);
         });
         auto row = std::find_if(mods.begin(),mods.end(),[](const auto& m){return m.id==CollectionFeatures::FeatureOwner("Doors");});
         if (row != mods.end() && !row->enabled && row->priority == 50) {
@@ -1696,13 +1670,7 @@ bool CollectionVerifyLiveSwitches(bool frontend)
 #endif
 #endif
     cycle(ModData::MenuOwner("handling-hook").c_str(), [&](bool expected) {
-        const auto patriot = mod_HandlingManager.GetHandlingData(HANDLING_PATRIOT)->Flags;
-        const auto barracks = mod_HandlingManager.GetHandlingData(HANDLING_BARRACKS)->Flags;
-        const auto flatbed = mod_HandlingManager.GetHandlingData(HANDLING_FLATBED)->Flags;
-        log << " flags=" << std::hex << patriot << '/' << barracks << '/' << flatbed << std::dec;
-        // Pinned Beta and retail HANDLING.CFG differ on these three rows.
-        return patriot == (expected ? 0x4003u : 0x4103u) &&
-            barracks == (expected ? 0x6026u : 0x6022u) && flatbed == (expected ? 0x2026u : 0x2022u);
+        return ProbeHandling(expected, false, log);
     });
     auto atlas = [](const char* name) {
         const int slot = CTxdStore::FindTxdSlot(name);

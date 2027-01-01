@@ -770,9 +770,9 @@ int main() {
         self.assertIn("sightType == WEAPONTYPE_M16", hud)
         self.assertIn("WeaponType, betaWeaponHud, betaHudColours", hud)
         drawing = self.files["renderer/CollectionBetaHud.inc"]
-        self.assertIn("weapon == WEAPONTYPE_MAGNUM || weapon == WEAPONTYPE_MINIGUN", drawing)
+        self.assertIn("WeaponBindings::Icon(weapon)", drawing)
         self.assertIn("art != weaponArt", drawing)
-        self.assertIn("renderReward(projection, weapon)", drawing)
+        self.assertIn("renderReward(projection, weapon, *view)", drawing)
         art = self.files["renderer/BetaRewardIcons.h"]
         self.assertIn("model->GetRwObject()", art)
         self.assertIn("art.triangle(", art)

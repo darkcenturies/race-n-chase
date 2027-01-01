@@ -14,17 +14,17 @@ and resource checks still apply. The files are read once per process.
 |---|---|
 | vehicles | Mesh signatures, paint, vehicle features, boarding and radio aliases |
 | rewards | Job grants, refill sites and pager notices |
-| missions | Mission fingerprints, progression guards, scene cues, actor setup, face animation and choices |
+| missions | Mission fingerprints, progression guards, scene cues, actor setup, face animation, credits track and choices |
 | scripts | Supported script layouts, live overlays, campaign scripts and save suffixes |
-| loading | Screen selection, exclusions, source files and sequence rules |
+| loading | Startup messages, font bank, screen selection, exclusions, source files and sequence rules |
 | outfits | Character catalogs, player assets, skin labels, scene assignments and priorities |
-| weapons | Inventory bindings, pickups, prices, animations, attachment transforms, sound cues and effects |
+| weapons | Inventory bindings, icon framing, pickups, prices, animations, attachment transforms, sound cues and effects |
 | groups | Menu labels, membership, alternatives, linked selections and live reload operations |
-| world | Placement provider, vegetation, signs, windows and lighting |
+| world | Placement provider, orphaned distant meshes, horn donors, industrial effects, vegetation, signs, windows and lighting |
 | interface | Corner logo layout and driving prompt keys |
 | launcher | Edition registrations, shortcut destinations, first-run providers, linked model sets and recovery settings |
 | features | Component owners, tyre damage policy, session choices and follow camera tuning |
-| resources | Native feature permissions, mount rules, table scopes, reload operations, textures and dependencies |
+| resources | Native module owners, approved feature permissions, mount rules, table scopes, reload operations, textures and dependencies |
 | radio | Station metadata, unlocks, vehicle presets, artwork, layout, cut broadcasts and optional audio probes |
 | room | Optional interior location, performers, guests, voice cues, lights and beat grid |
 

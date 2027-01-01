@@ -1,5 +1,45 @@
 #pragma once
 #include "Font.h"
+#include <array>
+#include <fstream>
+#include <string>
+
+// This precedes the managed profile handoff. Never resolve a path from the
+// unverified game folder. Step numbers are part of the progress callback ABI.
+struct StartupPresentation {
+    static constexpr int count = 8;
+    std::array<std::wstring, count> labels;
+    std::string font;
+    StartupPresentation() {
+        std::ifstream input("engine/profiles/loading.tsv", std::ios::binary | std::ios::ate);
+        if (!input || input.tellg() > 2097152) return;
+        input.seekg(0);
+        std::string line;
+        while (std::getline(input, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            if (line.compare(0, 13, "startup-font\t") == 0) {
+                auto name = line.substr(13);
+                if (name.size() > 4 && name.size() <= 64 && name.substr(name.size()-4)==".txd" &&
+                    name.substr(0,name.size()-4).find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")==std::string::npos)
+                    font = "engine/resources/models/" + name;
+                continue;
+            }
+            if (line.size() <= 10 || line.size() > 106 || line.compare(0,8,"startup\t") ||
+                line[8] < '0' || line[8] >= '0'+count || line[9]!='\t') continue;
+            auto& out = labels[line[8]-'0'];
+            const char* text = line.data()+10;
+            const int size = int(line.size()-10);
+            if (!out.empty() || line.find_first_of("\t\r\0",10,3) != std::string::npos) continue;
+            wchar_t buffer[96];
+            int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, size, buffer, 96);
+            if (n > 0) out.assign(buffer, n);
+        }
+    }
+    static const StartupPresentation& get() {
+        static const StartupPresentation data;
+        return data;
+    }
+};
 
 // Setup precedes RenderWare and the original folder selection. Use the Latin
 // rows of FONT_BANK from the existing package and the game's own advances.
@@ -11,7 +51,7 @@ class StartupBank {
 public:
     StartupBank()
     {
-        std::ifstream file("engine/resources/models/fonts_p.txd", std::ios::binary);
+        std::ifstream file(StartupPresentation::get().font, std::ios::binary);
         if (!file || !CFont::ModMetrics(widths, false)) return;
         // TXD header, font1, pager, then the native font2 texture.
         file.seekg(28 + 263296 + 66688);

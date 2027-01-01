@@ -398,3 +398,4 @@ rw|engine/vendor/librw/tools/subrast/subrast.cpp
 rw|engine/vendor/librw/tools/subrast/subrast.h
 repo|engine/src/renderer/RegionWater.inc|src/renderer/RegionWater.inc
 repo|engine/src/renderer/SceneryHandoff.inc|mods/open_beta/native/SceneryHandoff.inc
+repo|engine/src/core/WorldBindings.h|src/renderer/WorldBindings.h

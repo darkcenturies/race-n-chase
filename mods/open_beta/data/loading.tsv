@@ -27,3 +27,17 @@ story	loadsc21
 story	loadsc22
 story	loadsc23
 story	loadsc25
+# Only these script splash prefixes use the active shuffle sequence.
+script-prefix	loadsc
+script-prefix	splash
+script-prefix	mainsc
+# Startup uses the packaged font before the selected profile mounts.
+startup-font	fonts_p.txd
+startup	0	Checking GTA III files
+startup	1	Checking your mod library
+startup	2	Preparing game content
+startup	3	Reading your profile
+startup	4	Applying your mods
+startup	5	Preparing display settings
+startup	6	Starting the game engine
+startup	7	Setting up the display

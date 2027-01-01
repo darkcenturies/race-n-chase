@@ -134,7 +134,7 @@ namespace GtaCollection
 
         internal static Form Editor(Edition initial)
         {
-            var form = new Form { Text = "GTA Forever Collection  РІР‚Сћ  Mod Priorities", StartPosition = FormStartPosition.CenterScreen,
+            var form = new Form { Text = Collection.LauncherCaption("priorities"), StartPosition = FormStartPosition.CenterScreen,
                 Font = SystemFonts.MessageBoxFont, AutoScaleMode = AutoScaleMode.Dpi, ClientSize = new Size(850, 560),
                 MinimumSize = new Size(720, 440) };
             var edition = new ComboBox { Name = "Edition", DropDownStyle = ComboBoxStyle.DropDownList };

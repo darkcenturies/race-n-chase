@@ -20,7 +20,8 @@ diff --git a/engine/src/audio/AudioLogic.cpp b/engine/src/audio/AudioLogic.cpp
 index b3bc8b0..801027b 100644
 --- a/engine/src/audio/AudioLogic.cpp
 +++ b/engine/src/audio/AudioLogic.cpp
-@@ -1,4 +1,9 @@
+@@ -1,4 +1,10 @@
++#include "WorldBindings.h"
 +#include "WeaponBindings.h"
 +#include "VehicleDynamics.h"
 +#include "Gta3dBehavior.h"
@@ -182,9 +183,9 @@ index b3bc8b0..801027b 100644
  			if (m_sQueueSample.m_nVolume > 0) {
 -				m_sQueueSample.m_nCounter = 4;
 +				auto hornIndex = params.m_nIndex;
-+                if(BetaPress::Enabled("beta-manana-horn")) {
++                if(*WorldBindings::Owner("VehicleHorn") && BetaPress::Enabled(WorldBindings::Owner("VehicleHorn"))) {
 +                    static auto horn=RncPlugin::resolve<int(*)(int,int,int)>("MananaHorn","HornIndex");
-+                    if(horn)hornIndex=horn(hornIndex,MI_MANANA-MI_FIRST_VEHICLE,MI_CORPSE-MI_FIRST_VEHICLE);
++                    if(horn)hornIndex=WorldBindings::HornIndex(hornIndex,MAX_CARS,horn);
 +                }
 +                m_sQueueSample.m_nCounter = 4;
  #ifdef EX_VEHICLE_LOADER
@@ -1107,11 +1108,12 @@ index 6afe8e3..7d984d1 100644
  	}
  	
  	void FileOpen()
-@@ -502,8 +507,127 @@ public:
+@@ -502,8 +507,128 @@ public:
  
  #ifdef AUDIO_OAL_USE_MPG123
  
 +#include "CollectionFeatures.h"
++#include "WorldBindings.h"
 +#include "ModData.h"
 +#include <fstream>
 +#include <vector>
@@ -1162,7 +1164,7 @@ index 6afe8e3..7d984d1 100644
 +public:
 +    explicit BetaEndingVoice(const char* path)
 +    {
-+        if (strcasecmp(path, "audio\\end.mp3") && strcasecmp(path, "audio/end.mp3")) return;
++        if (!WorldBindings::CreditsTrack(path)) return;
 +        if (!CollectionFeatures::BetaStory()) return;
 +        int samples=0, cut=0, blend=0;
 +        for (const auto& row : ModData::Rows("missions")) {
@@ -1467,7 +1469,7 @@ index 0362739..b365400 100644
 -		if (stream->Open(paths[i], GetStreamedSampleRate(nFile)))
 -			return true;
 +		if (stream->Open(paths[i], GetStreamedSampleRate(nFile))) {
-+            if (nFile < 8 && CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")) {
++            if (nFile < 8 && CollectionFeatures::MountedWorld()) {
 +                nStreamLength[nFile] = stream->GetLengthMS();
 +                auto &track = MusicManager.m_aTracks[nFile];
 +                track.m_nLength = nStreamLength[nFile];
@@ -1717,7 +1719,7 @@ index 0362739..b365400 100644
  	OpenStreamedSound(stream, nFile);
 -	
 -	if ( stream->Setup() ) {
-+    if (nFile < 8 && CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000"))
++    if (nFile < 8 && CollectionFeatures::MountedWorld())
 +        position = MusicManager.m_aTracks[nFile].WrapPosition(position);
 +
 +    if ( stream->Setup() ) {
@@ -2085,13 +2087,13 @@ index cd31b40..ba8e3c2 100644
 +static int startupProgress;
 +static const int raceIcon = 1041; // First icon group in win.rc, also used by Explorer.
 +static int startupIcon = raceIcon;
-+static const wchar_t* const startupLabels[] = {
-+    L"Checking GTA III files",
-+    L"Checking your mod library", L"Preparing game content", L"Reading your profile",
-+    L"Applying your mods", L"Preparing display settings", L"Starting the game engine",
-+    L"Setting up the display"
-+};
-+static const int startupSteps = sizeof(startupLabels) / sizeof(startupLabels[0]);
++static const int startupSteps = StartupPresentation::count;
++static const wchar_t* startupLabel(int step)
++{
++    const auto& text = StartupPresentation::get().labels[step];
++    static const std::wstring fallback = L"\u2026";
++    return text.empty() ? fallback.c_str() : text.c_str();
++}
 +static const int startupEnd = startupSteps * 1000;
 +
 +static void PaintStartup(HDC dc, int w, int h)
@@ -2123,7 +2125,7 @@ index cd31b40..ba8e3c2 100644
 +        });
 +
 +    const int step = startupProgress / 1000;
-+    const auto* label = startupLabels[step < startupSteps ? step : startupSteps - 1];
++    const auto* label = startupLabel(step < startupSteps ? step : startupSteps - 1);
 +    const int baseline = int(bar.top - 6 * scale);
 +    static const StartupBank bank;
 +    if (bank.Draw(dc, label, w, baseline, scale)) return;

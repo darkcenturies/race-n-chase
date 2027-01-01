@@ -3,12 +3,13 @@
 #include <cmath>
 #include "ModelInfo.h"
 #include "WeaponInfo.h"
+#include "WeaponBindings.h"
 
 namespace BetaHud {
 // Draw the equipped model once at a higher resolution, then reduce it to
 // the same 64-pixel ink and transparent border as the other Beta icons.
 struct RewardArt {
-    struct View { float pitch, yaw, elevation, roll, width, x, y; };
+    using View = WeaponBindings::IconView;
     static constexpr int samples = 4, side = 64*samples;
     struct Vertex { float x,y,z,light,u,v; };
     struct Sample { float depth = -1000.f, light = 0.f; };
@@ -110,7 +111,7 @@ struct RewardArt {
     }
 };
 
-inline bool renderReward(RewardArt& art, int weapon) {
+inline bool renderReward(RewardArt& art, int weapon, const RewardArt::View& view) {
     // The Magnum can be a clump attachment or a separate atomic depending
     // on the selected rig. Both come from the same streamed model.
     const int id = CWeaponInfo::GetWeaponInfo(eWeaponType(weapon))->m_nModelId;
@@ -124,11 +125,6 @@ inline bool renderReward(RewardArt& art, int weapon) {
         !g->numTexCoordSets || !g->texCoords[0] || !g->morphTargets[0].vertices ||
         !g->morphTargets[0].normals || g->matList.numMaterials > 64) return false;
 
-    // Frame the cylinder and trigger guard like the Beta pistol. The rotary
-    // gun's joined mesh already tilts its barrel cluster up by half a radian.
-    const auto view = weapon == WEAPONTYPE_MAGNUM
-        ? RewardArt::View{0.f,.76f,.615f,-.04f,57.5f,31.f,24.f}
-        : RewardArt::View{-.5f,.67f,.48f,.08f,61.f,28.5f,24.f};
     art.surface.resize(RewardArt::side * RewardArt::side);
     art.points.reserve(g->numVertices);
     for (int i=0; i<g->numVertices; ++i) {

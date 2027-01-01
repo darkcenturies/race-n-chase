@@ -27,9 +27,12 @@ class ReduxWindowTests(unittest.TestCase):
         self.assertIn("startingWindow && IsWindow(PSGLOBAL(window))", self.code)
 
     def test_black_logo_reports_progress_until_renderer_handoff(self):
-        labels = self.code.split("startupLabels[] = {", 1)[1].split("};", 1)[0]
-        self.assertEqual(labels.count('L"'), 8)
-        self.assertTrue(labels.strip().startswith('L"Checking GTA III files"'))
+        table = Path(__file__).resolve().parents[1] / "mods/open_beta/data/loading.tsv"
+        rows = [line.split("\t") for line in table.read_text().splitlines() if line.startswith("startup\t")]
+        self.assertEqual([r[1] for r in rows], list(map(str, range(8))))
+        labels = "".join(r[2] for r in rows)
+        self.assertEqual(rows[0][2], "Checking GTA III files")
+        self.assertNotIn(rows[0][2], self.code)
         self.assertIn('startupIcon = (action & 4) ? IDI_MAIN_ICON : raceIcon;', self.startup)
         self.assertIn('action &= 1;', self.startup)
         self.assertIn('MAKEINTRESOURCE(startupIcon)', self.code)

@@ -288,3 +288,21 @@ caption	cloud-style-2	Volumetric
 caption	cloud-quality-0	Low
 caption	cloud-quality-1	Medium
 caption	cloud-quality-2	High
+operation	edition-banks	alpha-edition-assets
+operation	manual-reload	extended-manual-reload
+operation	fixes	fusionfix-re3
+operation	exhaust	g2k-exhaust
+operation	graphics	pixelgfx
+operation	antennas	rc-vehicle-antennas
+operation	radio-early	valkyrie-early-radio
+operation	alternate-effects	valkyrie-gta2-effects
+operation	logos	valkyrie-menu-logos
+operation	particle-styles	valkyrie-particle-styles
+operation	menu-art	valkyrie-profile-menu
+operation	radar-symbols	valkyrie-radar-symbols
+operation	timecycles	valkyrie-timecycles
+operation	people	pack-beta-peds
+# Handling diagnostic rows: vehicle index, enabled flags, disabled flags.
+probe-handling	6	16387	16643
+probe-handling	32	24614	24610
+probe-handling	54	8230	8226

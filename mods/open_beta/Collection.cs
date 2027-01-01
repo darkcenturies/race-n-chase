@@ -380,9 +380,9 @@ namespace GtaCollection
                 if (edition != null && reportToProfile) RecordLaunchError(edition, error.Message);
                 if (unattended) Console.Error.WriteLine(error.Message);
 #if RNC_STANDALONE
-                else MessageBox.Show(error.Message, "Race'n'Chase", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                else MessageBox.Show(error.Message, LauncherCaption("standalone"), MessageBoxButtons.OK, MessageBoxIcon.Error);
 #else
-                else MessageBox.Show(error.Message, "GTA Forever Collection", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                else MessageBox.Show(error.Message, LauncherCaption("desktop"), MessageBoxButtons.OK, MessageBoxIcon.Error);
 #endif
                 return 1;
             }
@@ -448,15 +448,40 @@ namespace GtaCollection
                 return BitConverter.ToString(hash.ComputeHash(file)).Replace("-", "");
         }
 
+        internal static string LauncherCaption(string role)
+        {
+            // The error dialog also has to work when the catalog cannot be read.
+            try {
+                var row = ModTable("launcher").FirstOrDefault(r => r.Length == 3 && r[0] == "caption" &&
+                    r[1] == role && r[2].Length > 0 && r[2].Length <= 128 && !r[2].Any(Char.IsControl));
+                if (row != null) return row[2];
+            } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            return AppDomain.CurrentDomain.FriendlyName;
+        }
+
+        static bool FolderLabel(string value)
+        {
+            return value.Length > 0 && value.Length <= 80 && value.Trim() == value &&
+                !value.EndsWith(".", StringComparison.Ordinal) && value.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+        }
+
+        static string[] OriginalSource(string engine)
+        {
+            var row = Launcher.Rows.FirstOrDefault(r => r.Length == 4 && r[0] == "original" &&
+                r[1] == engine && FolderLabel(r[2]) && FolderLabel(r[3]));
+            if (row == null) throw new InvalidDataException("Missing original data registration for " + engine);
+            return row;
+        }
+
         static string BasePath(string engine)
         {
             if (engine == "re3" && BetaOriginal.Original != null) return BetaOriginal.Original;
-            return Path.Combine(Root, "shared", engine == "re3" ? "GTA III" : "Vice City");
+            return Path.Combine(Root, "shared", OriginalSource(engine)[2]);
         }
 
         static string OriginalName(string engine)
         {
-            return engine == "re3" ? "GTA III" : "GTA Vice City";
+            return OriginalSource(engine)[3];
         }
 
         static bool MatchesViceCityFont(string path)
@@ -669,6 +694,7 @@ namespace GtaCollection
             string team = "";
             string groups = "";
             var enabledTables = EnabledTables(edition, stock, configure);
+            start.EnvironmentVariables["GTA_COLLECTION_TABLE_standalone"] = "";
             // Only known readers receive paths. Never forward a user-supplied path.
             foreach (string name in TableNames)
                 start.EnvironmentVariables["GTA_COLLECTION_TABLE_" + name] =
@@ -702,7 +728,7 @@ namespace GtaCollection
         // grant native feature permissions.
         internal static class Launcher
         {
-            static readonly string[][] Rows = ModTable("launcher").ToArray();
+            internal static readonly string[][] Rows = ModTable("launcher").ToArray();
             static readonly string[][] Rules = Rows.Where(r => r.Length == 3 && ValidId(r[2])).ToArray();
 
             // A cross-profile model can be opted in only as a complete, passive
@@ -1731,13 +1757,15 @@ namespace GtaCollection
                     new FileInfo(sourceFont).Length == 5508520 &&
                     Hash(sourceFont) == "960E29A6A00EBF2278E7024A3195EA66A7416010B1825545CF72D4105B2D499A")
                 {
-                    var libraries = new[] {
-                        Root, Path.GetFullPath(Path.Combine(Root, @"..\GTA Forever Collection")),
-                        Path.Combine(Path.GetPathRoot(Root), @"Games\GTA Forever Collection")
-                    };
+                    var libraries = new List<string> { Root };
+                    foreach (var row in ModTable("launcher"))
+                        if (row.Length == 2 && row[0] == "library" && FolderLabel(row[1])) {
+                            libraries.Add(Path.GetFullPath(Path.Combine(Root, "..", row[1])));
+                            libraries.Add(Path.Combine(Path.GetPathRoot(Root), "Games", row[1]));
+                        }
                     foreach (string library in libraries.Distinct(Paths))
                     {
-                        string imported = Path.Combine(library, @"shared\GTA III", FontFile);
+                        string imported = Path.Combine(library, "shared", OriginalSource(edition.Engine)[2], FontFile);
                         if (!File.Exists(imported) || new FileInfo(imported).Length != 1379752 ||
                             Hash(imported) != "D037658489B87D270C80DE89D607CEAEDDC0C6DA28D727706B39F3AEF9A6A59D")
                             continue;
@@ -2315,7 +2343,6 @@ namespace GtaCollection
                     start.EnvironmentVariables["GTA_COLLECTION_ACTIVE"] = components ?
                         "|" + string.Join("|", active) + "|" : "";
                     start.EnvironmentVariables["GTA_COLLECTION_FOREVER"] = useForever ? "1" : "0";
-                    start.EnvironmentVariables["GTA_COLLECTION_NATIVE_GTA2000"] = nativeGta2000 ? "1" : "0";
                     start.EnvironmentVariables["GTA_COLLECTION_MOUNTED_WORLD"] = nativeGta2000 ? "1" : "0";
                     start.EnvironmentVariables["GTA_COLLECTION_RETAIL_STORY"] = retailGta2000Story ? "1" : "0";
                     start.EnvironmentVariables["GTA_COLLECTION_FUSION_FIXES"] = enabled.Any(m => m.Id == ResourceBindings.Binding("FusionFix")) ? "1" : "0";
