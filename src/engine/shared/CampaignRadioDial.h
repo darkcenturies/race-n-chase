@@ -1,48 +1,98 @@
 #pragma once
 
 #include <array>
+#include "ModData.h"
 
 namespace gta2k {
 
-// Reuse the original stream slots so scripts and saved vehicle bytes keep
-// their layout. The local broadcast pack supplies the new audio for each slot.
-inline constexpr int LibertyFM = 0;
-inline constexpr int LibertySoulFM = 1;
-inline constexpr int CountryWestern = 2;
-inline constexpr int OrbitFM = 3;
-inline constexpr int Lips106 = 4;
-inline constexpr int GameRadio = 5;
-inline constexpr int MsxFM = 6;
-inline constexpr int WllcFM = 7;
+// Original radio stream IDs and the saved vehicle off byte are format constants.
 inline constexpr int CampaignRadioOff = 11;
-inline constexpr std::array<int, 9> CampaignDial{
-    Lips106, GameRadio, LibertyFM, LibertySoulFM, OrbitFM, CountryWestern,
-    WllcFM, MsxFM, CampaignRadioOff,
+struct RadioStation {
+    std::string component, file, stem;
+    std::u16string name;
+    int stage = 0;
 };
-inline constexpr std::array<const char*, 8> CampaignRadioAssets{
-    "liberty-fm", "liberty-soul-fm", "country-western", "or-bit",
-    "lips-106", "game-radio", "msx-fm", "wllc-the-zone",
-};
-inline constexpr std::array<const char16_t*, 8> CampaignRadioNames{
-    u"Liberty FM", u"Liberty Soul FM", u"Country & Western", u"OR-Bit",
-    u"Lips 106", u"Game Radio", u"MSX FM", u"WLLC The Zone",
+struct RadioPlan {
+    std::array<RadioStation,8> stations;
+    std::array<int,8> order{};
+    int count = 0, vehicleDefault = CampaignRadioOff;
+    std::map<int,int> presets;
+    std::u16string off;
+    std::string folder, cutComponent;
+    std::vector<std::string> cuts;
+
+    int Preset(int model) const {
+        auto it=presets.find(model);
+        return it==presets.end() ? vehicleDefault : it->second;
+    }
 };
 
-inline int CampaignMusicCount(bool staunton, bool shoreside) {
-    return shoreside ? 8 : staunton ? 7 : 6;
+inline const RadioPlan& Dial() {
+    static const auto plan=[]() -> RadioPlan {
+        RadioPlan p;
+        auto token=[](const std::string& value) {
+            return !value.empty() && value.size()<=64 &&
+                   value.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-")==std::string::npos;
+        };
+        auto label=[](const std::string& value) {
+            if (value.empty() || value.size()>48) return false;
+            for (unsigned char c : value) if (c<32 || c>126) return false;
+            return true;
+        };
+        auto slot=[](const std::string& value, int& id) {
+            return ModData::Integer(value,id) && id>=0 && id<8;
+        };
+        for (const auto& row : ModData::Rows("radio")) {
+            if (row.empty()) continue;
+            if (row[0]=="config") {
+                if (!p.folder.empty() || row.size()!=5 || !token(row[1]) || !slot(row[2],p.vehicleDefault) ||
+                    !label(row[3]) || !token(row[4])) return {};
+                p.folder=row[1];
+                p.off.assign(row[3].begin(),row[3].end());
+                p.cutComponent=row[4];
+            } else if (row[0]=="station") {
+                int id, stage;
+                if (row.size()!=7 || !token(row[6]) || !slot(row[1],id) || !p.stations[id].file.empty() ||
+                    !ModData::Integer(row[2],stage) || stage<0 || stage>2 ||
+                    !token(row[3]) || !label(row[5])) return {};
+                const auto& file=row[4];
+                auto dot=file.find('.');
+                if (dot==std::string::npos || !token(file.substr(0,dot)) ||
+                    (file.substr(dot)!=".wav" && file.substr(dot)!=".mp3")) return {};
+                for (const auto& station : p.stations)
+                    if (station.component==row[3] || station.file==file || station.stem==row[6]) return {};
+                p.stations[id]={row[3],file,row[6],std::u16string(row[5].begin(),row[5].end()),stage};
+                p.order[p.count++]=id;
+            } else if (row[0]=="cut") {
+                if (row.size()!=2 || !token(row[1]) || p.cuts.size()>=8) return {};
+                p.cuts.push_back(row[1]);
+            } else if (row[0]=="preset") {
+                int id;
+                if (row.size()<3 || !slot(row[1],id)) return {};
+                for (size_t i=2;i<row.size();++i) {
+                    int model;
+                    if (!ModData::Integer(row[i],model) || model<0 || model>65535 ||
+                        !p.presets.emplace(model,id).second) return {};
+                }
+            }
+        }
+        if (p.folder.empty()) return {};
+        return p;
+    }();
+    return plan;
 }
 
-// Keep stream IDs stable while omitting uninstalled and story-locked broadcasts.
 struct AvailableRadioStations {
     std::array<int, 9> order{};
     int count = 0;
 
-    AvailableRadioStations(int unlocked, unsigned installed) {
-        for (int i = 0; i < unlocked && i < 8; ++i) {
-            const int station = CampaignDial[i];
-            if (installed & (1u << station)) order[count++] = station;
+    AvailableRadioStations(int stage, unsigned installed) {
+        const auto& p=Dial();
+        for (int i=0;i<p.count;++i) {
+            const int station=p.order[i];
+            if (p.stations[station].stage<=stage && (installed & (1u<<station))) order[count++]=station;
         }
-        order[count++] = CampaignRadioOff;
+        order[count++]=CampaignRadioOff;
     }
 
     int Index(int station) const {
@@ -60,9 +110,5 @@ struct AvailableRadioStations {
         return order[(index + delta % count + count) % count];
     }
 };
-
-inline int CycleCampaignRadio(int current, int delta, int musicCount) {
-    return AvailableRadioStations(musicCount, 0xff).Cycle(current, delta);
-}
 
 }

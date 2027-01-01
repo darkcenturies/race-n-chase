@@ -61,3 +61,5 @@ repo|engine/plugins/modules.json|mods/open_beta/native/modules.json
 repo|engine/src/extras/collection-buskers/val/StreetPerformance.inc|mods/open_beta/native/StreetPerformance.inc
 repo|engine/plugins/BetaHudGlyphs.h|mods/open_beta/native/BetaHudGlyphs.h
 repo|engine/plugins/BetaWheel.inc|mods/open_beta/native/BetaWheel.inc
+repo|engine/src/extras/collection-darkel/val/MissionPolicy.inc|mods/open_beta/native/MissionPolicy.inc
+repo|engine/src/extras/collection-appearance/val/AppearancePolicy.inc|mods/open_beta/native/AppearancePolicy.inc

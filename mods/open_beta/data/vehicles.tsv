@@ -1,3 +1,4 @@
+no-light-plane	dodo
 # Active model stem, exact byte length and FNV-1a of the DFF before IMG sector padding.
 mesh	bus	298883	f57c9cd4
 mesh	firetruk	355565	2fd060a7

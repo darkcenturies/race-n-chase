@@ -1115,11 +1115,12 @@ index 6afe8e3..7d984d1 100644
  	}
  	
  	void FileOpen()
-@@ -502,8 +507,116 @@ public:
+@@ -502,8 +507,127 @@ public:
  
  #ifdef AUDIO_OAL_USE_MPG123
  
 +#include "CollectionFeatures.h"
++#include "ModData.h"
 +#include <fstream>
 +#include <vector>
 +
@@ -1128,10 +1129,8 @@ index 6afe8e3..7d984d1 100644
 +// re3 separates stereo and only inside the edited sample interval.
 +class BetaEndingVoice {
 +    static constexpr int rate = 44100;
-+    static constexpr int splice = 75 * rate + 950 * rate / 1000;
-+    // Dollars.wav bridges 91 ms before the old voice splice to 72 ms after.
-+    // Its stereo residual excludes the backing provided by the mounted song.
-+    static constexpr int lead = 4013, joinFrames = lead + 3175;
++    int splice=0, lead=0, joinFrames=0, repeat=0;
++    float gain=0, intro=0, resume=0, outro=0;
 +    std::vector<int16> voice, backing, join;
 +
 +    static bool LoadPcm(const char* file, int samples, std::vector<int16>& data)
@@ -1147,7 +1146,7 @@ index 6afe8e3..7d984d1 100644
 +        return false;
 +    }
 +
-+    // The same two bars recur 374510 stereo frames earlier. Decode the
++    // Use the supplied offset for the backing track. Decode the
 +    // clean beat independently so seeking and live toggles use the same mix.
 +    bool LoadBacking(const char* path)
 +    {
@@ -1155,7 +1154,7 @@ index 6afe8e3..7d984d1 100644
 +        if (!track) return false;
 +        long hz = 0;
 +        int channels = 0, encoding = 0;
-+        constexpr int start = splice - lead - 374510;
++        const int start = splice - lead - repeat;
 +        backing.resize(2 * (rate + lead));
 +        const size_t bytes = backing.size() * sizeof(int16);
 +        size_t got = 0;
@@ -1172,16 +1171,28 @@ index 6afe8e3..7d984d1 100644
 +    explicit BetaEndingVoice(const char* path)
 +    {
 +        if (strcasecmp(path, "audio\\end.mp3") && strcasecmp(path, "audio/end.mp3")) return;
-+        if (!CollectionFeatures::BetaStory() ||
-+            !LoadPcm(std::getenv("GTA_COLLECTION_CREDITS_VOICE"), 499221, voice)) return;
++        if (!CollectionFeatures::BetaStory()) return;
++        int samples=0, cut=0, blend=0;
++        for (const auto& row : ModData::Rows("missions")) {
++            if (row[0] != "credits-mix") continue;
++            if (samples || row.size()!=12 || !ModData::Integer(row[1],splice) ||
++                !ModData::Integer(row[2],lead) || !ModData::Integer(row[3],joinFrames) ||
++                !ModData::Integer(row[4],repeat) || !ModData::Integer(row[5],samples) ||
++                !ModData::Integer(row[6],cut) || !ModData::Integer(row[7],blend) ||
++                !ModData::Number(row[8],gain) || !ModData::Number(row[9],intro) ||
++                !ModData::Number(row[10],resume) || !ModData::Number(row[11],outro) ||
++                lead<0 || lead>rate || joinFrames<lead || joinFrames>rate+lead ||
++                repeat<0 || splice<lead || splice-lead<repeat || samples<=0 || samples>60*rate ||
++                cut<0 || blend<=0 || blend>samples || cut>(samples-blend)/2 ||
++                gain<0 || gain>1 || intro<=0 || resume<intro || resume>=1 || outro<=0) return;
++        }
++        if (!samples || !LoadPcm(std::getenv("GTA_COLLECTION_CREDITS_VOICE"),samples,voice)) return;
 +        if (!LoadBacking(path)) {
 +            voice.clear();
 +            return;
 +        }
 +        // Older installations can still play their original continuation.
 +        LoadPcm(std::getenv("GTA_COLLECTION_CREDITS_JOIN"), 2 * joinFrames, join);
-+        // Shorten the breath after "dollars" by 340 ms with a 20 ms crossfade.
-+        constexpr int cut = 340 * rate / 1000, blend = rate / 50;
 +        for (int i = 0; i < blend; ++i) {
 +            const float weight = float(i) / blend;
 +            voice[cut+i] = int16((1.f-weight)*voice[cut+i] + weight*voice[2*cut+i]);
@@ -1203,7 +1214,7 @@ index 6afe8e3..7d984d1 100644
 +            const int k = j + lead;
 +            if (!join.empty() && k < joinFrames) {
 +                for (int c = 0; c < 2; ++c) {
-+                    const float sample = join[2*k+c] + 0.34f * backing[2*k+c];
++                    const float sample = join[2*k+c] + gain * backing[2*k+c];
 +                    pcm[2*i+c] = int16(sample < -32768.f ? -32768.f : sample > 32767.f ? 32767.f : sample);
 +                }
 +                continue;
@@ -1212,12 +1223,12 @@ index 6afe8e3..7d984d1 100644
 +            const float remaining = float(voice.size() - j) / rate;
 +            // Match the music under the original dialogue, cross back to
 +            // the live track after the shot, then let the solo rise under the fade.
-+            const float live = t < 0.034f ? 1.f - t / 0.034f :
-+                t < 0.88f ? 0.f : t < 1.f ? (t - 0.88f) / 0.12f : 1.f;
-+            const float music = remaining < 1.6f ? 1.f - 0.66f * remaining / 1.6f : 0.34f;
++            const float live = t < intro ? 1.f - t / intro :
++                t < resume ? 0.f : t < 1.f ? (t - resume) / (1.f-resume) : 1.f;
++            const float music = remaining < outro ? 1.f - (1.f-gain) * remaining / outro : gain;
 +            for (int c = 0; c < 2; ++c) {
 +                auto& sample = pcm[2*i+c];
-+                const float bed = j < rate ? live * sample * (t < 0.034f ? 1.f : music) +
++                const float bed = j < rate ? live * sample * (t < intro ? 1.f : music) +
 +                    (1.f - live) * backing[2*k+c] * music : sample * music;
 +                const float mixed = bed + voice[j];
 +                sample = int16(mixed < -32768.f ? -32768.f : mixed > 32767.f ? 32767.f : mixed);
@@ -1232,7 +1243,7 @@ index 6afe8e3..7d984d1 100644
  protected:
  	mpg123_handle *m_pMH;
  	bool m_bOpened;
-@@ -513,6 +626,7 @@ protected:
+@@ -513,6 +637,7 @@ protected:
  	bool m_bFileNotOpenedYet;
  public:
  	CMP3File(const char *path) :
@@ -1240,7 +1251,7 @@ index 6afe8e3..7d984d1 100644
  		m_pMH(nil),
  		m_bOpened(false),
  		m_nRate(0),
-@@ -612,6 +726,10 @@ public:
+@@ -612,6 +737,10 @@ public:
  		assert("We can't handle audio files more then 2 GB yet :shrug:" && (size < UINT32_MAX));
  #endif
  		if (err != MPG123_OK && err != MPG123_DONE) return 0;
@@ -1251,7 +1262,7 @@ index 6afe8e3..7d984d1 100644
  		if (GetChannels() == 2)
  			SortStereoBuffer.SortStereo(buffer, size);
  		return (uint32)size;
-@@ -720,7 +838,7 @@ public:
+@@ -720,7 +849,7 @@ public:
  	CVbFile(const char* path, uint32 nSampleRate = 32000, uint8 nChannels = 2) : m_nSampleRate(nSampleRate), m_nChannels(nChannels), m_pVagDecoders(nil), m_ppVagBuffers(nil), m_ppPcmBuffers(nil),
  		m_FileSize(0), m_nNumberOfBlocks(0), m_bBlockRead(false), m_LineInBlock(0), m_CurrentBlock(0)
  	{
@@ -1260,7 +1271,7 @@ index 6afe8e3..7d984d1 100644
  		if (!m_pFile) return;
  
  		fseek(m_pFile, 0, SEEK_END);
-@@ -1167,6 +1285,17 @@ CStream::CStream(ALuint *sources, ALuint (&buffers)[NUM_STREAMBUFFERS]) :
+@@ -1167,6 +1296,17 @@ CStream::CStream(ALuint *sources, ALuint (&buffers)[NUM_STREAMBUFFERS]) :
  
  bool CStream::Open(const char* filename, uint32 overrideSampleRate)
  {
@@ -1278,7 +1289,7 @@ index 6afe8e3..7d984d1 100644
  	if (IsOpened()) return false;
  
  #ifdef MULTITHREADED_AUDIO
-@@ -1184,36 +1313,34 @@ bool CStream::Open(const char* filename, uint32 overrideSampleRate)
+@@ -1184,36 +1324,34 @@ bool CStream::Open(const char* filename, uint32 overrideSampleRate)
  	m_nPosBeforeReset = 0;
  	m_nLoopCount = 1;
  

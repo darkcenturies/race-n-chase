@@ -24,20 +24,22 @@ namespace {
 const Re3RadioService* Service(){const auto* api=Re3GetModApi(1);if(!api)return nullptr;const auto* c=static_cast<const Re3CampaignService*>(api->service("gta2k-campaign",1));if(!c || c->size<RE3_CAMPAIGN_BYTES_THROUGH(radio) || !c->radio)return nullptr;return c->radio->size>=sizeof(Re3RadioService) && c->radio->version==1?c->radio:nullptr;}
 
 struct CutBroadcasts {
- std::array<std::array<std::string, 3>, 2> paths;
+ std::array<std::vector<std::string>, 2> paths;
  bool ready = true;
  std::atomic<bool> enabled{false};
  CutBroadcasts() {
   const auto root=std::filesystem::path(CFileMgr::GetRootDirName())/"collection-cut-radio";
-  const char* names[]={"head.wav","class.wav","lips.wav"};
-  for(unsigned side=0;side<2;++side) for(unsigned i=0;i<3;++i) {
-   const auto path=root/(side?"on":"off")/names[i];
+  const auto& names=gta2k::Dial().cuts;
+  if(names.empty())ready=false;
+  for(unsigned side=0;side<2;++side) for(size_t i=0;i<names.size();++i) {
+   const auto path=root/(side?"on":"off")/(names[i]+".wav");
    std::error_code error;
    if(!std::filesystem::is_regular_file(path,error))ready=false;
-   paths[side][i]=path.u8string();
+   paths[side].push_back(path.u8string());
   }
   const char* active=std::getenv("GTA_COLLECTION_ACTIVE");
-  enabled.store(active && std::strstr(active,"|valkyrie-cut-radio|"));
+  const auto key="|"+gta2k::Dial().cutComponent+"|";
+  enabled.store(active && std::strstr(active,key.c_str()));
  }
 };
 CutBroadcasts& CutFiles(){static CutBroadcasts files;return files;}
@@ -47,10 +49,10 @@ struct DialFiles {
  unsigned installed = 0;
  std::atomic<unsigned> enabled{0};
  explicit DialFiles(const char* root) {
-  const auto directory = std::filesystem::path(root) / "modloader/valkyrie-campaign-radio/audio";
+  const auto directory = std::filesystem::path(root) / "modloader" / gta2k::Dial().folder / "audio";
   for (size_t i=0;i<paths.size();++i) {
-   const char* extension=(i==gta2k::Lips106 || i==gta2k::GameRadio) ? ".wav" : ".mp3";
-   const auto name=std::string(gta2k::CampaignRadioAssets[i])+extension;
+   const auto& name=gta2k::Dial().stations[i].file;
+   if(name.empty()) continue;
    auto file=directory/name;
    std::error_code error;
    if (std::filesystem::file_size(file,error)>0 && !error) {
@@ -73,7 +75,7 @@ DialFiles* Files() {
 }
 
 gta2k::AvailableRadioStations Stations() {
- const int unlocked = gta2k::CampaignMusicCount(CStats::IndustrialPassed!=0,CStats::CommercialPassed!=0);
+ const int unlocked = CStats::CommercialPassed ? 2 : CStats::IndustrialPassed ? 1 : 0;
  const auto* files = Files();
  return {unlocked, files ? files->enabled.load() : 0u};
 }
@@ -82,7 +84,7 @@ bool DrawDial(CMenuManager& menu,float y) {
  const auto* canvas=Re3MenuCanvas();
  if(!canvas || !canvas->native_text)return false;
  const auto stations=Stations();
- menu.m_PrefsRadioStation=Re3CampaignValidRadioStation(menu.m_PrefsRadioStation,gta2k::Lips106);
+ menu.m_PrefsRadioStation=Re3CampaignValidRadioStation(menu.m_PrefsRadioStation,stations.order[0]);
  const float width=SCREEN_WIDTH*.47f/3.f;
  const float top=SCREEN_HEIGHT*y/480.f;
  const float height=SCREEN_HEIGHT*19.f/480.f;
@@ -91,7 +93,7 @@ bool DrawDial(CMenuManager& menu,float y) {
   const float left=SCREEN_WIDTH*.50f+width*(i%3), rowY=top+height*(i/3);
   const bool hot=menu.m_nMousePosX>=left && menu.m_nMousePosX<left+width &&
                  menu.m_nMousePosY>=rowY && menu.m_nMousePosY<rowY+height;
-  const auto* name=station==RADIO_OFF ? u"Radio Off" : gta2k::CampaignRadioNames[station];
+  const auto* name=station==RADIO_OFF ? gta2k::Dial().off.c_str() : gta2k::Dial().stations[station].name.c_str();
   const bool selected=station==menu.m_PrefsRadioStation;
   const Re3MenuText label{sizeof(label),reinterpret_cast<const uint16_t*>(name),
      left+width*.5f,rowY,width*.92f,SCREEN_WIDTH*.68f/640.f,SCREEN_HEIGHT*.85f/480.f,
@@ -103,15 +105,15 @@ bool DrawDial(CMenuManager& menu,float y) {
 }
 }
 bool Re3CampaignSetStation(const char* id,bool enabled) {
- if(std::strcmp(id,"valkyrie-cut-radio")==0){
+ if(!id || !*id) return false;
+ const auto& plan=gta2k::Dial();
+ if(plan.cutComponent==id){
   auto& files=CutFiles();
   if(!files.ready)return false;
   files.enabled.store(enabled);
   return true;
  }
- static constexpr const char* ids[]={"g2k-station-liberty-fm","g2k-station-soul","g2k-station-country",
-     "g2k-station-orbit","g2k-station-lips","g2k-station-game","g2k-station-msx","valkyrie-campaign-radio"};
- for(unsigned i=0;i<gta2k::CampaignRadioAssets.size();++i) if(std::strcmp(id,ids[i])==0) {
+ for(unsigned i=0;i<plan.stations.size();++i) if(plan.stations[i].component==id) {
   auto* files=Files();
   const unsigned bit=1u<<i;
   if(!files || !(files->installed & bit))return false;
@@ -134,8 +136,8 @@ const char* Re3CampaignCutBroadcast(const char* filename){
  if(!leaf)return nullptr;
  const char* ext=std::strrchr(leaf,'.');
  if(!ext || (_stricmp(ext,".vb") && _stricmp(ext,".wav") && _stricmp(ext,".opus") && _stricmp(ext,".mp3")))return nullptr;
- constexpr const char* stems[]={"head","class","lips"};
- for(unsigned i=0;i<3;++i) if(size_t(ext-leaf)==std::strlen(stems[i]) && !_strnicmp(leaf,stems[i],ext-leaf)){
+ const auto& stems=gta2k::Dial().cuts;
+ for(size_t i=0;i<stems.size();++i) if(size_t(ext-leaf)==stems[i].size() && !_strnicmp(leaf,stems[i].c_str(),ext-leaf)){
   auto& files=CutFiles();
   return files.ready ? files.paths[files.enabled.load()?1:0][i].c_str() : nullptr;
  }
@@ -149,17 +151,18 @@ const char* Re3CampaignDialAudioFile(const char* filename){
  if(_strnicmp(filename,"AUDIO\\MUSIC\\",12)==0)leaf=filename+12;
  else if(_strnicmp(filename,"AUDIO\\",6)==0 || _strnicmp(filename,"AUDIO/",6)==0)leaf=filename+6;
  if(!leaf)return nullptr;
- constexpr const char* stems[]={"HEAD","CLASS","KJAH","RISE","LIPS","GAME","MSX","FLASH"};
+ const auto& stations=gta2k::Dial().stations;
  const auto* ext=std::strrchr(leaf,'.');
  if(!ext || (_stricmp(ext,".wav") && _stricmp(ext,".vb") && _stricmp(ext,".mp3") && _stricmp(ext,".opus")))return nullptr;
  for(int i=0;i<8;++i)
-  if(size_t(ext-leaf)==std::strlen(stems[i]) && !_strnicmp(leaf,stems[i],ext-leaf))
+  if(!stations[i].stem.empty() && size_t(ext-leaf)==stations[i].stem.size() &&
+     !_strnicmp(leaf,stations[i].stem.c_str(),ext-leaf))
    return Re3CampaignDialAudioFileForStation(i);
  return nullptr;
 }
 const unsigned short* Re3CampaignDialName(int station){
  return Re3CampaignDialAudioFileForStation(station)
-   ? reinterpret_cast<const unsigned short*>(gta2k::CampaignRadioNames[station]) : nullptr;
+   ? reinterpret_cast<const unsigned short*>(gta2k::Dial().stations[station].name.c_str()) : nullptr;
 }
 int Re3CampaignValidRadioStation(int station,int fallback){
  if(!Re3CampaignRadioDialActive() || station==RADIO_OFF)return station;
@@ -168,23 +171,7 @@ int Re3CampaignValidRadioStation(int station,int fallback){
  return stations.Index(fallback)>=0 ? fallback : stations.order[0];
 }
 int Re3CampaignVehicleRadioPreset(int model){
- switch(model){
- case MI_STINGER: case MI_INFERNUS: case MI_CHEETAH: case MI_BANSHEE:
- case MI_STALLION: case MI_BFINJECT: case MI_YAKUZA: case MI_SPEEDER:
-  return gta2k::OrbitFM;
- case MI_LANDSTAL: case MI_LINERUN: case MI_PATRIOT: case MI_TRASH:
- case MI_PONY: case MI_MULE: case MI_BOBCAT: case MI_SECURICA: case MI_BELLYUP:
- case MI_MRWONGS: case MI_COLUMB: case MI_REEFER: case MI_FLATBED: case MI_YANKEE:
-  return gta2k::CountryWestern;
- case MI_TAXI: case MI_CABBIE: case MI_BORGNINE: case MI_STRETCH: case MI_ESPERANT:
-  return gta2k::LibertySoulFM;
- case MI_IDAHO: case MI_PEREN: case MI_YARDIE: case MI_DIABLOS: case MI_HOODS:
-  return gta2k::GameRadio;
- case MI_MANANA: case MI_BLISTA: case MI_MRWHOOP: case MI_CORPSE: case MI_PANLANT:
-  return gta2k::Lips106;
- default:
-  return gta2k::LibertyFM;
- }
+ return gta2k::Dial().Preset(model);
 }
 bool Re3CampaignRadioAvailable(){const auto* s=Service();return s && s->campaign_file && s->campaign_file(s->user) && SampleManager.GetStreamedFileLength(STREAMED_SOUND_MOD_RADIO0)>0;}
 int Re3CampaignNextRadioStation(int station,int delta,bool users){if(Re3CampaignRadioDialActive())return Stations().Cycle(station,delta);

@@ -7,6 +7,11 @@ class CVector;
 class CMatrix;
 
 class CVehicle;
+struct AircraftLighting {
+    bool pathDriven, measureSpan;
+    float propellerRadius;
+};
+const AircraftLighting* Re3AircraftLighting(int model);
 CVector Re3PixelAircraftTip(CVehicle*);
 
 namespace gta2k::pixel {

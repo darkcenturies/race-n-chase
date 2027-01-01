@@ -653,7 +653,7 @@ namespace GtaCollection
                 AddTree(files, root, child, include);
         }
 
-        static readonly string[] TableNames = { "world", "vehicles", "missions", "interface", "room", "glass" };
+        static readonly string[] TableNames = { "world", "vehicles", "missions", "interface", "room", "radio", "glass" };
 
         static string TablePath(string name)
         {
@@ -695,8 +695,8 @@ namespace GtaCollection
             string groups = "";
             foreach (string name in TableNames)
             {
-                bool active = name == "room" ? edition.IsClean :
-                    name == "world" || name == "glass" || edition.ContentPreset == "GTA III Beta";
+                bool active = name == "room" ? edition.IsClean || edition.ContentPreset == "GTA III Alpha" :
+                    name == "world" || name == "radio" || name == "glass" || edition.ContentPreset == "GTA III Beta";
                 start.EnvironmentVariables["GTA_COLLECTION_TABLE_" + name] =
                     active && !stock && !configure ? TablePath(name) : "";
             }

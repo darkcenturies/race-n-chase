@@ -266,7 +266,6 @@ repo|engine/src/extras/VehicleShapeService.h|src/modloader/services/VehicleShape
 repo|engine/src/extras/collection-appearance/mod_api/AppearanceService.h|src/modloader/services/AppearanceService.h
 repo|engine/src/extras/collection-appearance/mod_api/CharacterService.h|src/modloader/services/CharacterService.h
 repo|engine/src/extras/collection-appearance/val/AppearanceModule.h|src/gameplay/modules/AppearanceModule.h
-repo|engine/src/extras/collection-appearance/val/AppearancePolicy.inc|src/gameplay/AppearancePolicy.inc
 repo|engine/src/extras/collection-appearance/val/CharacterMath.h|src/gameplay/modules/CharacterMath.h
 repo|engine/src/extras/collection-buskers/mod_api/BuskerService.h|src/modloader/services/BuskerService.h
 repo|engine/src/extras/collection-buskers/mod_api/CharacterService.h|src/modloader/services/CharacterService.h
@@ -283,7 +282,6 @@ repo|engine/src/extras/collection-darkel/val/DarkelMissionModule.h|src/gameplay/
 repo|engine/src/extras/collection-darkel/val/DarkelModule.h|src/gameplay/modules/DarkelModule.h
 repo|engine/src/extras/collection-darkel/val/DarkelPolicy.inc|src/gameplay/DarkelPolicy.inc
 repo|engine/src/extras/collection-darkel/val/DarkelSceneModule.h|src/gameplay/modules/DarkelSceneModule.h
-repo|engine/src/extras/collection-darkel/val/MissionPolicy.inc|src/gameplay/MissionPolicy.inc
 repo|engine/src/extras/collection-girls/mod_api/CharacterService.h|src/modloader/services/CharacterService.h
 repo|engine/src/peds/BetaSchoolBus.inc|src/engine/integration/BetaSchoolBus.inc
 repo|engine/src/save/CollectionSave.inc|src/engine/integration/CollectionSave.inc

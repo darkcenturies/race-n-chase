@@ -1,0 +1,26 @@
+# config station folder, vehicle default slot, off label, cut component
+config	valkyrie-campaign-radio	0	Radio Off	valkyrie-cut-radio
+# Stations in dial order. Native slot, unlock stage (0-2), component, file, label, original stream stem
+station	4	0	g2k-station-lips	lips-106.wav	Lips 106	lips
+station	5	0	g2k-station-game	game-radio.wav	Game Radio	game
+station	0	0	g2k-station-liberty-fm	liberty-fm.mp3	Liberty FM	head
+station	1	0	g2k-station-soul	liberty-soul-fm.mp3	Liberty Soul FM	class
+station	3	0	g2k-station-orbit	or-bit.mp3	OR-Bit	rise
+station	2	0	g2k-station-country	country-western.mp3	Country & Western	kjah
+station	7	1	valkyrie-campaign-radio	wllc-the-zone.mp3	WLLC The Zone	flash
+station	6	2	g2k-station-msx	msx-fm.mp3	MSX FM	msx
+# Cut broadcast file stems in collection-cut-radio/{on,off}
+cut	head
+cut	class
+cut	lips
+# preset station, followed by vehicle model slots
+# STINGER INFERNUS CHEETAH BANSHEE STALLION BFINJECT YAKUZA SPEEDER
+preset	3	92	101	105	119	129	114	136	142
+# LANDSTAL LINERUN PATRIOT TRASH PONY MULE BOBCAT SECURICA BELLYUP MRWONGS COLUMB REEFER FLATBED YANKEE
+preset	2	90	93	96	98	103	104	112	118	132	133	138	143	145	146
+# TAXI CABBIE BORGNINE STRETCH ESPERANT
+preset	1	110	128	148	99	109
+# IDAHO PEREN YARDIE DIABLOS HOODS
+preset	5	91	94	135	137	139
+# MANANA BLISTA MRWHOOP CORPSE PANLANT
+preset	4	100	102	113	115	144

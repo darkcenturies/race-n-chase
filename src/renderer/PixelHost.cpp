@@ -368,8 +368,7 @@ uint32_t NearbyActors(Re3PixelActor* out,uint32_t capacity){
         for(int i=0;i<pool->GetSize();++i){
             auto* car=pool->GetSlot(i);
             if(car)
-                consider(car,pool->GetIndex(car),(car->GetModelIndex()==MI_AIRTRAIN ||
-                    car->GetModelIndex()==MI_DEADDODO || car->GetModelIndex()==MI_DODO)?
+                consider(car,pool->GetIndex(car),Re3AircraftLighting(car->GetModelIndex())?
                     RE3_WAKE_AIRCRAFT:RE3_WAKE_VEHICLE);
         }
     }
@@ -411,7 +410,7 @@ uint32_t NearbyActors(Re3PixelActor* out,uint32_t capacity){
             a.position[0]=centre.x;a.position[1]=centre.y;a.position[2]=centre.z;
             if(std::abs(tip.x)>.1f)a.width=2.f*std::abs(tip.x);
             // Plane.cpp divides path velocity by 60. The flyable car uses game units.
-            if(id!=MI_DODO)
+            if(const auto* rule=Re3AircraftLighting(id); rule && rule->pathDriven)
                 for(auto& speed:a.velocity)speed*=60.f/GAME_SPEED_TO_METERS_PER_SECOND;
         }
         if(entry.kind!=RE3_WAKE_FOOT && entity->GetModelIndex()>=0){
@@ -457,8 +456,8 @@ uint32_t RotatingParts(Re3PixelRotor* out,uint32_t capacity){
             rotor(5,h->m_aHeliNodes[HELI_BACKROTOR],v->GetRight(),h->m_fRotorRotation,1.05f);
         }else if(v->IsCar()){
             auto* car=static_cast<CAutomobile*>(v);
-            if(v->GetModelIndex()==MI_DODO)
-                rotor(6,car->m_aCarNodes[CAR_WINDSCREEN],-v->GetForward(),car->m_fPropellerRotation,1.1f);
+            if(const auto* rule=Re3AircraftLighting(v->GetModelIndex()); rule && rule->propellerRadius>0.f)
+                rotor(6,car->m_aCarNodes[CAR_WINDSCREEN],-v->GetForward(),car->m_fPropellerRotation,rule->propellerRadius);
             if(d2>26*26)continue;
             const auto* model=static_cast<CVehicleModelInfo*>(CModelInfo::GetModelInfo(v->GetModelIndex()));
             if(!model)continue;

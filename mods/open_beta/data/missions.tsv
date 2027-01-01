@@ -47,3 +47,5 @@ travel	1	3.2	3.03	4.27	5.85	2.6	4.2	5.15	5.96	1.07	1.16	1.16	1.515
 # briefing job headingRadians durationMs [cameraX cameraOffsetY cameraZ targetZ]
 briefing	0	3.14159265	0
 briefing	1	3.14159265	1800	1317.65	-6.2	15.65	15.65
+# Ending voice splice, lead, join, offset, length, cut and blend in frames, backing gain and fade times
+credits-mix	3349395	4013	7188	374510	499221	14994	882	0.34	0.034	0.88	1.6

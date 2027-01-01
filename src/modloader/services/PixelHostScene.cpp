@@ -2,6 +2,7 @@
 #include "PixelHost.h"
 #include "ModData.h"
 #include <string_view>
+#include <limits>
 #include "PixelHostScene.h"
 #include "../../vendor/librw/src/PixelBuildingSurface.h"
 #include "Camera.h"
@@ -217,15 +218,80 @@ CVector Re3PixelWindowTint(CEntity* entity){
 }
 
 #if defined(RW_D3D9) || defined(RW_D3D11)
-// A Dodo can be shipped with clipped or full wings. Lamp dummies survive
-// the clipped mesh. Measure the lateral extent near the main spar instead.
+const AircraftLighting* Re3AircraftLighting(int model)
+{
+    static const auto aircraft=[] {
+        std::map<int,AircraftLighting> result;
+        for (const auto& row : ModData::Rows("world")) {
+            int id;
+            float radius;
+            if (row.size()==5 && row[0]=="aircraft" && ModData::Integer(row[1],id) && id>=0 &&
+                ModData::Number(row[4],radius) && radius>=0)
+                result[id]={row[2]=="1",row[3]=="1",radius};
+        }
+        return result;
+    }();
+    const auto it=aircraft.find(model);
+    return it==aircraft.end() ? nullptr : &it->second;
+}
+
+namespace {
+struct AircraftLamps {
+    float spar,tolerance,bottom,top,threshold;
+    CVector tip,tail,beacon;
+    float halo,smallMin,smallMax,largeMin,largeMax,visibility,smallRadius,largeRadius,front,side,aft;
+    struct Light { int r,g,b; float scale; } lights[5];
+    int cycle,firstEnd,secondStart,secondEnd,beaconStart,beaconEnd;
+};
+
+const AircraftLamps& NavigationLights()
+{
+    static const auto settings=[] {
+        AircraftLamps v{};
+        for (const auto& row : ModData::Rows("world")) {
+            size_t i=1;
+            if (row.size()==15 && row[0]=="wing") {
+                for (auto* f : {&v.spar,&v.tolerance,&v.bottom,&v.top,&v.threshold,
+                                &v.tip.x,&v.tip.y,&v.tip.z,&v.tail.x,&v.tail.y,&v.tail.z,
+                                &v.beacon.x,&v.beacon.y,&v.beacon.z})
+                    if (!ModData::Number(row[i++],*f)) return AircraftLamps{};
+            }
+            if (row.size()==12 && row[0]=="navigation") {
+                for (auto* f : {&v.halo,&v.smallMin,&v.smallMax,&v.largeMin,&v.largeMax,&v.visibility,
+                                &v.smallRadius,&v.largeRadius,&v.front,&v.side,&v.aft})
+                    if (!ModData::Number(row[i++],*f)) return AircraftLamps{};
+                if (v.smallMin>v.smallMax || v.largeMin>v.largeMax) return AircraftLamps{};
+            }
+            if (row.size()==6 && row[0]=="navigationLight") {
+                int slot;
+                if (!ModData::Integer(row[1],slot) || slot<0 || slot>=5) continue;
+                auto& light=v.lights[slot];
+                i=2;
+                for (int* c : {&light.r,&light.g,&light.b})
+                    if (!ModData::Integer(row[i++],*c) || *c<0 || *c>255) return AircraftLamps{};
+                if (!ModData::Number(row[5],light.scale)) return AircraftLamps{};
+            }
+            if (row.size()==7 && row[0]=="navigationCycle")
+                for (int* t : {&v.cycle,&v.firstEnd,&v.secondStart,&v.secondEnd,&v.beaconStart,&v.beaconEnd})
+                    if (!ModData::Integer(row[i++],*t) || *t<0) return AircraftLamps{};
+        }
+        return v;
+    }();
+    return settings;
+}
+}
+
+// Clipped wings may retain the original light dummies. Measure the actual
+// span near the main spar when the active vehicle definition requests it.
 CVector Re3PixelAircraftTip(CVehicle* vehicle){
     auto* model=static_cast<CVehicleModelInfo*>(CModelInfo::GetModelInfo(vehicle->GetModelIndex()));
     const auto tip=model->m_positions[PLANE_POS_LIGHT_RIGHT];
-    if(vehicle->GetModelIndex()!=MI_DODO && vehicle->GetModelIndex()!=MI_DEADDODO)return tip;
+    const auto* rule=Re3AircraftLighting(vehicle->GetModelIndex());
+    const auto& rig=NavigationLights();
+    if(!rule || !rule->measureSpan || rig.threshold<=0)return tip;
     auto* object=vehicle->m_rwObject;
     if(!object || RwObjectGetType(object)!=rpCLUMP)return tip;
-    struct Skin { CVehicle* vehicle; float span; } skin{vehicle,0};
+    struct Skin { CVehicle* vehicle; float span; const AircraftLamps& rig; } skin{vehicle,0,rig};
     RpClumpForAllAtomics(reinterpret_cast<RpClump*>(object),[](RpAtomic* atomic,void* context){
         auto& skin=*static_cast<Skin*>(context);
         auto* geometry=RpAtomicGetGeometry(atomic);
@@ -235,53 +301,62 @@ CVector Re3PixelAircraftTip(CVehicle* vehicle){
         const CMatrix local=Invert(skin.vehicle->GetMatrix())*CMatrix(RwFrameGetLTM(RpAtomicGetFrame(atomic)));
         for(int i=0;i<RpGeometryGetNumVertices(geometry);i++){
             const CVector v=local*CVector(vertices[i]);
-            if(std::abs(v.y+.48f)<2.f && v.z>0.f && v.z<2.5f)
+            if(std::abs(v.y-skin.rig.spar)<skin.rig.tolerance && v.z>skin.rig.bottom && v.z<skin.rig.top)
                 skin.span=std::max(skin.span,std::abs(v.x));
         }
         return atomic;
     },&skin);
     if(skin.span<=0.f)return tip;
-    if(skin.span<2.f)return CVector(std::min(.79f,skin.span),-.48f,1.04f);
+    if(skin.span<rig.threshold)return CVector(std::min(rig.tip.x,skin.span),rig.tip.y,rig.tip.z);
     return CVector(skin.span,tip.y,tip.z);
 }
 void Re3PixelAircraftLights(CVehicle* vehicle){
     if(!vehicle)return;
+    const auto& rig=NavigationLights();
+    if(!Re3AircraftLighting(vehicle->GetModelIndex()) || rig.cycle<=0 || rig.visibility<=0 || rig.threshold<=0)return;
     const auto right=Re3PixelAircraftTip(vehicle);
-    const bool wingless=std::abs(right.x)<2.f;
+    const bool wingless=std::abs(right.x)<rig.threshold;
     auto* model=static_cast<CVehicleModelInfo*>(CModelInfo::GetModelInfo(vehicle->GetModelIndex()));
-    const CVector tail=wingless?CVector(.003f,-6.64f,1.85f):model->m_positions[PLANE_POS_LIGHT_TAIL];
+    const CVector tail=wingless?rig.tail:model->m_positions[PLANE_POS_LIGHT_TAIL];
     const auto& matrix=vehicle->GetMatrix();
     const CVector port=matrix*CVector(-right.x,right.y,right.z),starboard=matrix*right,aft=matrix*tail;
     const auto view=TheCamera.GetPosition()-vehicle->GetPosition();
     const float distance=view.Magnitude(),forward=DotProduct(view,vehicle->GetForward()),side=DotProduct(view,vehicle->GetRight());
     // A bounded optical halo remains legible from street level. The emitting
     // position and surface-light radius stay fixed as the camera moves.
-    const float halo=std::clamp(distance*.003f,wingless?.75f:1.6f,wingless?3.f:6.f);
-    auto lamp=[&](unsigned slot,const CVector& position,int r,int g,int b,float scale,bool on,bool visible=true){
-        CCoronas::RegisterCorona((uintptr)vehicle+slot,on&&visible?r:0,on&&visible?g:0,on&&visible?b:0,255,
-            position,halo*scale,3500.f,CCoronas::TYPE_NORMAL,CCoronas::FLARE_NONE,
+    const float halo=std::clamp(distance*rig.halo,wingless?rig.smallMin:rig.largeMin,wingless?rig.smallMax:rig.largeMax);
+    auto lamp=[&](unsigned slot,const CVector& position,unsigned index,bool on,bool visible=true){
+        const auto& light=rig.lights[index];
+        if(light.scale<=0)return;
+        CCoronas::RegisterCorona((uintptr)vehicle+slot,on&&visible?light.r:0,on&&visible?light.g:0,on&&visible?light.b:0,255,
+            position,halo*light.scale,rig.visibility,CCoronas::TYPE_NORMAL,CCoronas::FLARE_NONE,
             CCoronas::REFLECTION_OFF,CCoronas::LOSCHECK_OFF,CCoronas::STREAK_OFF,0.f);
-        if(on)Re3PixelLight(CPointLights::LIGHT_POINT,position,CVector(0,0,0),wingless?4.f:12.f,r/255.f,g/255.f,b/255.f);
+        if(on)Re3PixelLight(CPointLights::LIGHT_POINT,position,CVector(0,0,0),wingless?rig.smallRadius:rig.largeRadius,
+                            light.r/255.f,light.g/255.f,light.b/255.f);
     };
-    lamp(10,port,255,24,12,1,true,forward>-.4f*distance && side<.3f*distance);
-    lamp(11,starboard,24,255,48,1,true,forward>-.4f*distance && side>-.3f*distance);
-    lamp(12,aft,220,230,255,1,true,forward<.1f*distance);
-    const auto tick=CTimer::GetTimeInMilliseconds()%1200;
-    const bool flash=tick<90 || (tick>=180 && tick<270);
-    lamp(13,port,240,245,255,1.65f,!wingless && flash);
-    lamp(14,starboard,240,245,255,1.65f,!wingless && flash);
-    // A fuselage beacon on the wingless variant; an aft beacon on the airliner.
-    const auto beacon=wingless?matrix*CVector(0,-.48f,1.09f):aft;
-    lamp(15,beacon,255,20,8,1.3f,tick>=600 && tick<800);
+    lamp(10,port,0,true,forward>rig.front*distance && side<rig.side*distance);
+    lamp(11,starboard,1,true,forward>rig.front*distance && side>-rig.side*distance);
+    lamp(12,aft,2,true,forward<rig.aft*distance);
+    const int tick=int(CTimer::GetTimeInMilliseconds()%rig.cycle);
+    const bool flash=tick<rig.firstEnd || (tick>=rig.secondStart && tick<rig.secondEnd);
+    lamp(13,port,3,!wingless && flash);
+    lamp(14,starboard,3,!wingless && flash);
+    const auto beacon=wingless?matrix*rig.beacon:aft;
+    lamp(15,beacon,4,tick>=rig.beaconStart && tick<rig.beaconEnd);
 }
 
 void Re3PixelSolarDirection(CVector& direction){
     if(!gta2k::pixel::UsesAuthoredSun())return;
-    // Fixed equinox at Liberty City's New York reference latitude. One shared
-    // hour angle drives the disc, forward lighting and shadow/material passes.
-    // This is a repeatable game-day model, not a calendar lunar ephemeris.
+    static const float degrees=[] {
+        float value;
+        for (const auto& row : ModData::Rows("world"))
+            if (row.size()==2 && row[0]=="latitude" && ModData::Number(row[1],value) && std::abs(value)<=90.f)
+                return value;
+        return std::numeric_limits<float>::quiet_NaN();
+    }();
+    if (!std::isfinite(degrees)) return;
     const float hour=CClock::GetHours()+CClock::GetMinutes()/60.f+CClock::GetSeconds()/3600.f;
-    const float angle=(hour-12.f)*(PI/12.f),latitude=40.7f*(PI/180.f);
+    const float angle=(hour-12.f)*(PI/12.f),latitude=degrees*(PI/180.f);
     direction=CVector(-Sin(angle),-Sin(latitude)*Cos(angle),Cos(latitude)*Cos(angle));
 }
 namespace {

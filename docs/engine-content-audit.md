@@ -16,12 +16,13 @@ and resource checks still apply. The files are read once per process.
 | missions | Rewards, stream routing, finale staging, motion and dialogue |
 | world | Placement provider, vegetation, signs, windows and lighting |
 | interface | Corner logo layout and driving prompt keys |
+| radio | Station metadata, unlocks, vehicle presets and dial order |
 | room | Optional interior location, performers, guests, voice cues, lights and beat grid |
 
 Street performance, cart and HUD art sources live under
 `mods/open_beta/native`. Their native plugins still require recompilation
 for source edits. Old duplicate includes have been removed. The historical
-review below includes work that remains, including radio station policy,
+review below includes work that remains, including some radio fallback handling,
 procedural scene tuning and launcher defaults.
 
 ## What was checked

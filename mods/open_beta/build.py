@@ -60,7 +60,7 @@ MENU_LOGO = "runtime/re3/models/race-n-chase.png"
 LOCATIONS = "modloader/City & Roads/locations.dat"
 TEAM = "modloader/Beta Credits/team.txt"
 TABLES = {f"engine/profiles/{name}.tsv": f"data/{name}.tsv"
-          for name in ("world", "vehicles", "missions", "interface", "room")}
+          for name in ("world", "vehicles", "missions", "interface", "room", "radio")}
 MENU_GROUPS = "engine/profiles/open-beta-menu.tsv"
 REWARD_POSES = "modloader/GTA III Beta Story/Darkel Missions/files/models/betadk.ifp"
 
