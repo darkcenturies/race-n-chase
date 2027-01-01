@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 #include <iterator>
+#include "ModData.h"
 
 namespace gta2k_pixel {
 // Rectangles were measured on the active campaign texture images. The
@@ -16,7 +17,9 @@ struct PaneGrid {
     }
 };
 struct FacadeLayout {
-    const char* texture;
+    std::string texture;
+    float occupancy;
+    bool extended;
     std::uint16_t width, height;
     std::uint8_t warmPercent;
     PaneGrid groups[12];
@@ -24,130 +27,158 @@ struct FacadeLayout {
     int casinoModel = -1, casinoLodModel = -1;
     std::uint8_t horizontalRoomPeriod = 0;
 };
-inline constexpr FacadeLayout FacadeLayouts[] = {
-    // Authored Staunton glass is qualified by model ID. Entries without an
-    // ID are apartments clear of any timed window overlay.
-    // The Staunton block wraps U by three repeats partway through a window.
-    // The first window row is cropped at the top of its lowest UV repeat.
-    {"bluewin256", 128, 128, 76, {{22, 18, 36, 0, 19, 22, 3, 1, 2},
-                                {22, 57, 36, 0, 19, 25, 3, 1},
-                                {22, 97, 36, 0, 19, 28, 3, 1}}, -1, -1, -1, 3},
-    {"comsky128", 128, 128, 52, {{2, 13, 11, 0, 7, 17, 5, 1}, {65, 13, 11, 0, 7, 17, 6, 1}, {2, 50, 11, 0, 7, 16, 5, 1}, {65, 50, 11, 0, 7, 16, 6, 1}, {2, 90, 11, 0, 7, 17, 5, 1}, {65, 90, 11, 0, 7, 17, 6, 1}}, 1442},
-    {"comsky64", 64, 64, 52, {{2, 13, 11, 0, 7, 17, 5, 1}, {65, 13, 11, 0, 7, 17, 6, 1}, {2, 50, 11, 0, 7, 16, 5, 1}, {65, 50, 11, 0, 7, 16, 6, 1}, {2, 90, 11, 0, 7, 17, 5, 1}, {65, 90, 11, 0, 7, 17, 6, 1}}, 1543},
-    // Ten bays at 12.6 texels per pane. Round each origin once to avoid drift at the corner.
-    {"darkersky256", 128, 128, 82, {{4, 13, 12, 0, 8, 19, 10, 1, 0, 6}, {4, 47, 12, 0, 8, 12, 10, 1, 0, 6}, {4, 74, 12, 0, 8, 12, 10, 1, 0, 6}, {4, 101, 12, 0, 8, 12, 10, 1, 5, 6}}, 1461},
-    {"darkersky64", 64, 64, 82, {{4, 13, 12, 0, 8, 19, 10, 1, 0, 6}, {4, 47, 12, 0, 8, 12, 10, 1, 0, 6}, {4, 74, 12, 0, 8, 12, 10, 1, 0, 6}, {4, 101, 12, 0, 8, 12, 10, 1, 5, 6}}, 1501},
-    {"hilo4_1", 64, 64, 78, {{22, 7, 34, 65, 20, 31, 3, 2}}, 1515},
-    {"hilo4_2", 64, 64, 78, {{19, 53, 36, 0, 22, 36, 3, 1}}, 1515},
-    {"hilo4_3", 64, 64, 78, {{22, 29, 18, 60, 12, 27, 5, 2}}, 1515},
-    {"hilo4_4", 64, 64, 78, {{8, 15, 42, 42, 30, 16, 3, 3}}, 1515},
-    {"ind_tenred128", 64, 64, 95, {{26, 25, 57, 64, 18, 22, 2, 2}}},
-    {"lodwindowkb1_64", 64, 64, 76, {{11, 20, 59, 0, 40, 86, 2, 1}}, 1536},
-    {"lower2_256", 128, 128, 82, {{13, 6, 39, 0, 24, 18, 1, 1}, {52, 6, 39, 0, 24, 18, 2, 1}, {13, 44, 39, 0, 24, 18, 1, 1}, {52, 44, 39, 0, 24, 18, 2, 1}, {13, 84, 39, 0, 24, 28, 1, 1}, {52, 84, 39, 0, 24, 28, 2, 1}}, 1446},
-    {"lower_1-256128", 128, 128, 78, {{4, 34, 0, 0, 20, 25, 1, 1}, {31, 34, 36, 0, 30, 25, 2, 1}, {104, 34, 0, 0, 20, 25, 1, 1}}, 1456},
-    {"niceten256", 128, 128, 92, {{10, 15, 26, 65, 12, 30, 2, 2}, {77, 15, 25, 65, 14, 30, 2, 2}}},
-    {"skybig256128", 128, 128, 64, {{3, 24, 18, 42, 14, 16, 7, 3}}, 1441},
-    {"skyblueb128", 128, 128, 45, {{6, 7, 16, 32, 10, 20, 4, 4}, {68, 7, 15, 32, 11, 20, 4, 4}}, 1441},
-    {"skyblueblod", 64, 64, 45, {{6, 7, 16, 32, 10, 20, 4, 4}, {68, 7, 15, 32, 11, 20, 4, 4}}, 1544},
-    {"skyscrp26b_1", 64, 64, 82, {{13, 6, 39, 0, 24, 18, 1, 1}, {52, 6, 39, 0, 24, 18, 2, 1}, {13, 44, 39, 0, 24, 18, 1, 1}, {52, 44, 39, 0, 24, 18, 2, 1}, {13, 84, 39, 0, 24, 28, 1, 1}, {52, 84, 39, 0, 24, 28, 2, 1}}, 1545},
-    {"snipe_1", 64, 64, 78, {{4, 34, 0, 0, 20, 25, 1, 1}, {31, 34, 36, 0, 30, 25, 2, 1}, {104, 34, 0, 0, 20, 25, 1, 1}}, 1534},
-    {"snipe_3", 64, 64, 78, {{15, 6, 0, 20, 15, 11, 1, 6}, {45, 6, 19, 20, 16, 11, 2, 6}, {99, 6, 0, 20, 15, 11, 1, 6}}, 1534},
-    {"snipe_4", 64, 64, 78, {{14, 6, 73, 16, 22, 9, 2, 7}}, 1534},
-    {"uper_floors_1128", 128, 128, 78, {{24, 5, 35, 71, 15, 30, 3, 2}}, 1447},
-    // Existing glass on Kenji's pyramid and podium.
-    {"window59_64hv", 64, 64, 0, {{4, 4, 64, 0, 56, 85, 2, 1}, {4, 98, 64, 0, 56, 27, 2, 1}}, -1, 1568, 1540},
-    {"window62b_64hv", 64, 64, 0, {{3, 5, 0, 37, 122, 32, 1, 2}}, -1, 1568},
-    {"windowkb1_64", 64, 64, 76, {{11, 20, 59, 0, 40, 86, 2, 1}}, 1440},
-};
-
-constexpr bool FacadePanesFitAtlasTiles() {
-    for(const auto& layout:FacadeLayouts){
-        if(!layout.width || !layout.height || layout.warmPercent>=100 || layout.horizontalRoomPeriod>=16)return false;
-        unsigned paneCount=0;
-        for(const auto& grid:layout.groups){
-            if(!grid.columns || !grid.rows)continue;
-            if(!grid.width || !grid.height || grid.omittedRepeatV>=16 ||
-               grid.stepXTenths>9 || grid.left(grid.columns-1)+grid.width>128 ||
-               grid.y+(grid.rows-1)*grid.stepY+grid.height>128 ||
-               (grid.columns>1 && grid.stepX<grid.width) ||
-               (grid.rows>1 && grid.stepY<grid.height))return false;
-            paneCount+=grid.columns*grid.rows;
-        }
-        if(!paneCount || paneCount>255)return false;
+inline bool ValidFacade(const FacadeLayout& layout) {
+    if(!layout.width || !layout.height || layout.warmPercent>=100 || layout.horizontalRoomPeriod>=16)return false;
+    unsigned paneCount=0;
+    for(const auto& grid:layout.groups){
+        if(!grid.columns || !grid.rows)continue;
+        if(!grid.width || !grid.height || grid.omittedRepeatV>=16 ||
+           grid.stepXTenths>9 || grid.left(grid.columns-1)+grid.width>128 ||
+           grid.y+(grid.rows-1)*grid.stepY+grid.height>128 ||
+           (grid.columns>1 && grid.stepX<grid.width) ||
+           (grid.rows>1 && grid.stepY<grid.height))return false;
+        paneCount+=grid.columns*grid.rows;
     }
+    if(!paneCount || paneCount>255)return false;
     return true;
 }
-static_assert(FacadePanesFitAtlasTiles(),"Window pane rectangles must fit their atlas tiles.");
-}
 
-namespace gta2k_pixel {
 inline constexpr unsigned PaneTile = 128, PaneTilesAcross = 8;
 inline constexpr unsigned PaneAtlasSize = PaneTile * PaneTilesAcross;
+inline constexpr unsigned TilesPerPage = PaneTilesAcross * PaneTilesAcross;
+
+inline void ReadFacadeLayouts(std::vector<FacadeLayout>& layouts, const char* table, bool extended)
+{
+    for (const auto& row : ModData::Rows(table)) {
+        if (row.size()<20 || row.size()>130 || row.size()%10 || row[0]!="pane" || row[1].empty()) continue;
+        FacadeLayout item{};
+        item.texture=row[1];
+        item.extended=extended;
+        int w,h,warm,period;
+        if (!ModData::Integer(row[2],w) || w<1 || w>65535 ||
+            !ModData::Integer(row[3],h) || h<1 || h>65535 ||
+            !ModData::Integer(row[4],warm) || warm<0 || warm>=100 ||
+            !ModData::Integer(row[5],item.replacementModel) ||
+            !ModData::Integer(row[6],item.casinoModel) ||
+            !ModData::Integer(row[7],item.casinoLodModel) ||
+            !ModData::Integer(row[8],period) || period<0 || period>=16 ||
+            !ModData::Number(row[9],item.occupancy) || item.occupancy<0 || item.occupancy>=1) continue;
+        item.width=std::uint16_t(w);
+        item.height=std::uint16_t(h);
+        item.warmPercent=std::uint8_t(warm);
+        item.horizontalRoomPeriod=std::uint8_t(period);
+        bool valid=true;
+        for (size_t i=10; valid && i<row.size(); i+=10) {
+            std::uint8_t g[10]{};
+            for (size_t j=0; j<10; ++j) {
+                int value;
+                if (!ModData::Integer(row[i+j],value) || value<0 || value>255) { valid=false; break; }
+                g[j]=std::uint8_t(value);
+            }
+            if (!g[6] || !g[7]) valid=false;
+            item.groups[i/10-1]={g[0],g[1],g[2],g[3],g[4],g[5],g[6],g[7],g[8],g[9]};
+        }
+        if (valid && ValidFacade(item)) layouts.push_back(item);
+        if (layouts.size()>=255) break;
+    }
+}
+
+inline const std::vector<FacadeLayout>& FacadeLayouts()
+{
+    static const auto layouts=[] {
+        std::vector<FacadeLayout> result;
+        ReadFacadeLayouts(result,"world",false);
+        if (result.size()>TilesPerPage) result.resize(TilesPerPage);
+        std::stable_sort(result.begin(),result.end(),[](const FacadeLayout& a,const FacadeLayout& b){
+            return _stricmp(a.texture.c_str(),b.texture.c_str())<0;
+        });
+        return result;
+    }();
+    return layouts;
+}
 
 template <typename WriteRow>
-void WriteFacadePaneRows(WriteRow writeRow)
+void WriteFacadePaneRows(unsigned page, WriteRow writeRow)
 {
-    static_assert(std::size(FacadeLayouts) <= PaneTilesAcross * PaneTilesAcross);
-    for (unsigned i = 0; i < std::size(FacadeLayouts); ++i) {
+    const auto& layouts=FacadeLayouts();
+    if (page>3) return;
+    for (unsigned i=page*TilesPerPage; i<layouts.size() && i<(page+1)*TilesPerPage; ++i) {
         const unsigned left = i % PaneTilesAcross * PaneTile;
-        const unsigned top = i / PaneTilesAcross * PaneTile;
+        const unsigned top = (i % TilesPerPage) / PaneTilesAcross * PaneTile;
         unsigned pane = 0;
-        for (const auto& grid : FacadeLayouts[i].groups)
+        for (const auto& grid : layouts[i].groups)
             for (unsigned y = 0; y < grid.rows; ++y)
                 for (unsigned x = 0; x < grid.columns; ++x) {
                     const unsigned startX = left + grid.left(x);
                     const unsigned startY = top + grid.y + y * grid.stepY;
                     ++pane;
                     for (unsigned v = 0; v < grid.height; ++v)
-                        writeRow(startX, startY + v, grid.width, grid.height, pane,
-                                 (FacadeLayouts[i].horizontalRoomPeriod << 4) | grid.omittedRepeatV);
+                        writeRow(startX, startY + v, grid.width, grid.height, v, pane,
+                                 (layouts[i].horizontalRoomPeriod << 4) | grid.omittedRepeatV);
                 }
     }
 }
 
-inline unsigned char FindFacadeTile(const char* texture, unsigned width, unsigned height)
+template <typename WriteRow>
+void WriteFacadePaneRows(WriteRow writeRow)
 {
-    const auto* begin = std::begin(FacadeLayouts);
-    const auto* end = std::end(FacadeLayouts);
-    const auto* found = std::lower_bound(begin, end, texture,
-        [](const FacadeLayout& value, const char* name) { return _stricmp(value.texture, name) < 0; });
-    if (found == end || _stricmp(found->texture, texture) ||
-        width != found->width || height != found->height) return 0;
+    WriteFacadePaneRows(0,[&](unsigned x,unsigned y,unsigned w,unsigned h,unsigned,unsigned pane,unsigned flags){
+        writeRow(x,y,w,h,pane,flags);
+    });
+}
+
+inline unsigned char LookupFacadeTile(const char* texture,unsigned width,unsigned height,bool extended)
+{
+    const auto begin = FacadeLayouts().begin(), end = FacadeLayouts().end();
+    const auto found = std::lower_bound(begin, end, texture,
+        [](const FacadeLayout& value, const char* name) { return _stricmp(value.texture.c_str(), name) < 0; });
+    if (found==end || _stricmp(found->texture.c_str(),texture) || (found->extended && !extended)) return 0;
+    if (width!=found->width || height!=found->height) {
+        if (!extended || width!=height || (width!=32 && width!=64 && width!=128)) return 0;
+    }
     return static_cast<unsigned char>(found - begin + 1);
 }
 
-inline constexpr float OfficeOccupancy(int model)
+// The same textures recur in both material passes. Never retain a resource
+// pointer across streaming. Raster size and profile also affect tile selection.
+inline unsigned char FindFacadeTile(const char* texture, unsigned width, unsigned height, bool extended = false)
 {
-    // Dense curtain-wall texture repeats expose far more window slots than
-    // the masonry layouts. Tune each detail level to a similar lit count.
-    switch (model) {
-    case 1441: // csky_skyscrp23
-    case 1544: // lody_skyscrp23
-        return .07f;
-    case 1446: // lower2_256 and its matching LOD
-    case 1545:
-        return .09f;
-    case 1461: // skyscrapenew and lodscrapenew share the same forty panes
-    case 1501:
-        return .05f;
-    default:
-        return .22f;
+    if (!texture || !*texture) return 0;
+    struct Entry {
+        char name[33]{};
+        unsigned width{}, height{};
+        bool extended{};
+        unsigned char tile{};
+    };
+    static thread_local Entry entries[1021]{};
+    auto& hit = entries[(reinterpret_cast<std::uintptr_t>(texture) >> 4) % 1021];
+    if (hit.width == width && hit.height == height && hit.extended == extended && !std::strcmp(hit.name, texture))
+        return hit.tile;
+    const auto tile = LookupFacadeTile(texture, width, height, extended);
+    const auto length = std::strlen(texture);
+    if (length < sizeof hit.name) {
+        std::memcpy(hit.name, texture, length + 1);
+        hit.width = width;
+        hit.height = height;
+        hit.extended = extended;
+        hit.tile = tile;
     }
+    return tile;
 }
 
 inline void ApplyFacadeTile(unsigned char tile, float warmth, float night, unsigned seed, float (&layout)[4], int model = -1)
 {
-    if (!tile) return;
-    const auto& material = FacadeLayouts[tile - 1];
+    if (!tile || tile>FacadeLayouts().size()) return;
+    const auto& material = FacadeLayouts()[tile - 1];
     const bool casino = material.casinoModel >= 0;
     if (casino && model != material.casinoModel && (model < 0 || model != material.casinoLodModel)) return;
     if (material.replacementModel >= 0 && material.replacementModel != model) return;
-    const unsigned index = tile - 1;
+    const unsigned index = (tile - 1) % TilesPerPage;
     layout[0] = float(index % PaneTilesAcross) / PaneTilesAcross;
     layout[1] = float(index / PaneTilesAcross) / PaneTilesAcross;
     layout[2] = night;
     const float materialClass = casino ? 1536.f : material.replacementModel >= 0 ? 1280.f : 1024.f;
-    const float profile = material.replacementModel >= 0 ? OfficeOccupancy(model) : warmth;
+    const float profile = material.replacementModel >= 0 ? material.occupancy : warmth;
     layout[3] = materialClass + seed + profile;
 }
 
@@ -155,6 +186,6 @@ inline void SelectFacadeWindow(const char* texture, unsigned width, unsigned hei
                                float night, unsigned seed, float (&layout)[4])
 {
     const auto tile = FindFacadeTile(texture, width, height);
-    if (tile) ApplyFacadeTile(tile, FacadeLayouts[tile - 1].warmPercent * .01f, night, seed, layout);
+    if (tile) ApplyFacadeTile(tile, FacadeLayouts()[tile - 1].warmPercent * .01f, night, seed, layout);
 }
 }

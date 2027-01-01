@@ -7,18 +7,42 @@ struct Site {
     unsigned amount;
     Point location;
     int32 handle = -1;
+    wchar notice[80]{};
 };
-Site sites[] = {
-    {1, WEAPONTYPE_MAGNUM, 18, {1317.5f,-370.f,15.f}},
-    {0, WEAPONTYPE_MINIGUN, 200, {1322.5f,-370.f,15.f}},
-};
+
+static std::vector<Site>& Sites()
+{
+    static std::vector<Site> sites = [] {
+        std::vector<Site> result;
+        uint32 seen = 0;
+        for (const auto& row : ModData::Rows("missions")) {
+            if (row.size()!=8 || row[0]!="reward") continue;
+            Site site{};
+            int amount;
+            if (!ModData::Integer(row[1],site.job) || site.job<0 || site.job>=32 ||
+                (seen & (1u<<site.job)) || !ModData::Integer(row[3],amount) ||
+                amount<1 || amount>9999 || !ModData::Number(row[4],site.location.x) ||
+                !ModData::Number(row[5],site.location.y) || !ModData::Number(row[6],site.location.z) ||
+                !Finite(&site.location) || row[7].empty() || row[7].size()>=std::size(site.notice)) continue;
+            if (row[2]=="MAGNUM") site.item=WEAPONTYPE_MAGNUM;
+            else if (row[2]=="MINIGUN") site.item=WEAPONTYPE_MINIGUN;
+            else continue;
+            site.amount=unsigned(amount);
+            AsciiToUnicode(row[7].c_str(),site.notice);
+            result.push_back(site);
+            seen |= 1u<<site.job;
+        }
+        return result;
+    }();
+    return sites;
+}
 uint32 nextScan = 0;
 int pendingPage = -1;
 
 // Reward runs once per first clear. The pager and brief history retain the
 // text pointer, so each unlock needs its own buffer after the pass banner.
 void queuePage(int job) {
-    if (job == 0 || job == 1) pendingPage = job;
+    for (const auto& site : Sites()) if (site.job == job) pendingPage = job;
 }
 
 void deliverPage(uint32 completed) {
@@ -29,13 +53,9 @@ void deliverPage(uint32 completed) {
     const int job = pendingPage;
     pendingPage = -1;
     if (!(completed & (1u << job))) return;
-    static wchar notices[2][80]{};
-    auto* text = notices[job];
-    if (!text[0])
-        AsciiToUnicode(job == 1 ?
-            "Magnum unlocked. Collect refills at Darkel's tunnel." :
-            "Minigun unlocked. Collect refills at Darkel's tunnel.", text);
-    CUserDisplay::Pager.AddMessage(text, 140, 100, 1);
+    for (auto& site : Sites())
+        if (site.job == job) CUserDisplay::Pager.AddMessage(site.notice, 140, 100, 1);
+
 }
 
 bool ready(const Site& site) {
@@ -47,7 +67,7 @@ bool ready(const Site& site) {
 void grant(int job) {
     auto* player = FindPlayerPed();
     if (!player) return;
-    for (const auto& site : sites)
+    for (const auto& site : Sites())
         if (job == site.job && ready(site))
             player->GiveWeapon(site.item,site.amount);
 }
@@ -68,7 +88,7 @@ void clear(Site& site) {
 
 void reset() {
     pendingPage = -1;
-    for (auto& site : sites) clear(site);
+    for (auto& site : Sites()) clear(site);
     nextScan = 0;
 }
 
@@ -79,7 +99,7 @@ void update(uint32 completed, bool busy) {
     if (int32(now-nextScan) < 0) return;
     nextScan = now + 1000;
     auto* player = FindPlayerPed();
-    for (auto& site : sites) {
+    for (auto& site : Sites()) {
         if (!(completed & (1u << site.job))) {
             clear(site);
             continue;

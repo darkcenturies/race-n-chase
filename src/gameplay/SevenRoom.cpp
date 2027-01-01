@@ -44,6 +44,8 @@ extern int32 nSampleBankSize[MAX_SFX_BANKS];
 #endif
 #include <algorithm>
 #include <array>
+#include <type_traits>
+#include "ModData.h"
 #include <cstring>
 #include <vector>
 
@@ -52,7 +54,67 @@ extern RwTexture *gpCollisionSmokeTex, *gpPointlightTex;
 
 namespace SevenRoom {
 namespace {
-const CVector origin(895.2f, -416.75f, 14.f);
+struct Line { int beat, actor, sample; };
+struct Scene : RoomData {
+    std::string model;
+    CVector origin, speaker, probe, booth, front, rear;
+    bool dance[10]{};
+    std::vector<Line> lines;
+};
+Scene ReadRoom()
+{
+    Scene data{};
+    int people = 0, lights = 0;
+    bool booth = false, beats = false, bounds = false;
+    for (const auto& r : ModData::Rows("room")) {
+        auto number = [&](int i, float& f) { return ModData::Number(r[i], f) && std::abs(f) < 10000; };
+        auto vector = [&](int i, CVector& v) { return number(i,v.x) && number(i+1,v.y) && number(i+2,v.z); };
+        auto flag = [&](int i, bool& f) { f = r[i] == "1"; return f || r[i] == "0"; };
+        if (r[0] == "site" && r.size() == 11 && data.model.empty()) {
+            if (r[1].empty() || r[1].size() > 23 || !vector(2,data.origin) ||
+                !vector(5,data.speaker) || !vector(8,data.probe)) return {};
+            data.model = r[1];
+        } else if (r[0] == "booth" && r.size() == 10 && !booth) {
+            if (!vector(1,data.booth) || !vector(4,data.front) || !vector(7,data.rear)) return {};
+            booth = true;
+        } else if (r[0] == "beats" && r.size() == 7 && !beats) {
+            for (int i=0; i<6; ++i)
+                if (!ModData::Integer(r[i+1], data.attacks[i]) || data.attacks[i] < 0 ||
+                    data.attacks[i] > clubFrames || (i && data.attacks[i] <= data.attacks[i-1])) return {};
+            if (data.attacks[5] < clubFrames/2) return {};
+            beats = true;
+        } else if (r[0] == "bounds" && r.size() == 5 && !bounds) {
+            for (int i=0; i<4; ++i) if (!number(i+1,data.bounds[i])) return {};
+            if (data.bounds[0]<=0 || data.bounds[1]>=data.bounds[2] || data.bounds[3]<=0) return {};
+            bounds = true;
+        } else if (r[0] == "actor" && r.size() == 10 && people < 10) {
+            auto& a = data.cast[people];
+            if (!ModData::Integer(r[1],a.model) || a.model < 0 || a.model >= MODELINFOSIZE ||
+                r[2].empty() || r[2].size()>23 || !number(3,a.x) || !number(4,a.y) ||
+                !number(5,a.z) || !number(6,a.heading) || !number(7,a.phase) ||
+                !flag(8,a.chat) || !flag(9,data.dance[people])) return {};
+            a.name = r[2].c_str();
+            ++people;
+        } else if (r[0] == "lens" && r.size() == 5 && lights < 4) {
+            auto& l = data.lenses[lights++];
+            if (!number(1,l.x) || !number(2,l.y) || !number(3,l.z) || !flag(4,l.red)) return {};
+#ifdef AUDIO_OAL
+        } else if (r[0] == "voice" && r.size() == 4 && data.lines.size() < 128) {
+            Line l{};
+            if (!ModData::Integer(r[1],l.beat) || !ModData::Integer(r[2],l.actor) ||
+                !ModData::Integer(r[3],l.sample) || l.actor<0 || l.actor>=10 ||
+                l.sample < 0 || l.sample >= TOTAL_AUDIO_SAMPLES) return {};
+            data.lines.push_back(l);
+#else
+        } else if (r[0] == "voice") { continue;
+#endif
+        } else return {};
+    }
+    data.valid = !data.model.empty() && people == 10 && lights == 4 && booth && beats && bounds;
+    return data;
+}
+const Scene& Site() { static const Scene scene = ReadRoom(); return scene; }
+
 bool active = false;
 bool render = false;
 uint32 lastAttempt = 0;
@@ -76,7 +138,7 @@ struct Actor {
             CWorld::Players[CWorld::PlayerInFocus].m_pHooker != p ? p : nullptr;
     }
 };
-std::array<Actor, std::size(cast)> actors;
+std::array<Actor, std::extent_v<decltype(RoomData::cast)>> actors;
 
 #ifdef AUDIO_OAL
 // Only the short loop belonging to this address. Keep the script's object
@@ -84,7 +146,7 @@ std::array<Actor, std::size(cast)> actors;
 bool ClubSpeaker(const cAudioScriptObject* p)
 {
     return p && p->AudioId == SCRIPT_SOUND_STRIP_CLUB_LOOP_2_S &&
-        (p->Posn - CVector(891.875f, -416.875f, 16.0625f)).MagnitudeSqr() < .01f &&
+        (p->Posn - Site().speaker).MagnitudeSqr() < .01f &&
         AudioManager.GetEntityPointer(p->AudioEntity) == p;
 }
 
@@ -193,10 +255,10 @@ struct Deck {
     {
         // Move the apparent source from the monitor shelf to the closest
         // threshold as the player steps out. The rear landing is 1.03 m up.
-        const CVector booth(2.36f, -2.91f, 1.45f);
-        const CVector door = at.x > 0 ? CVector(4, 0, 1.3f) : CVector(-4.1f, -.18f, 2.33f);
+        const CVector booth = Site().booth;
+        const CVector door = at.x > 0 ? Site().front : Site().rear;
         // Match AudioManager::TranslateEntity and SetChannel3DPosition.
-        const auto relative = MultiplyInverse(TheCamera.GetMatrix(), origin + door + (booth-door)*inside);
+        const auto relative = MultiplyInverse(TheCamera.GetMatrix(), Site().origin + door + (booth-door)*inside);
         alSource3f(source, AL_POSITION, -relative.x, relative.y, relative.z);
         const float room = .88f/(1 + .042f*(booth-at).Magnitude());
         const float street = (filter ? .46f : .19f)/(1 + .30f*(door-at).Magnitude());
@@ -251,31 +313,15 @@ struct Deck {
 // Keep the lounge conversation and the bar exchange within their own
 // groups. The cheers come from the crowd at the stage. Submit whole lines
 // to III's ped queue so nearer or higher priority speech can win the slot.
-struct Line { int beat, actor, sample; };
-constexpr Line lines[] = {
-    { 4, 5, SFX_LITTLE_ITALY_MALE_VOICE_1_CHAT_4},
-    { 7, 4, SFX_MODEL_FEMALE_VOICE_1_CHAT_5},
-    {13, 7, SFX_BUSINESS_MALE_YOUNG_VOICE_1_CHAT_6},
-    {15, 2, SFX_STEWARD_MALE_VOICE_1_CHAT_3},
-    {20, 6, SFX_WHITE_PROSTITUTE_VOICE_2_CHAT_4},
-    {28, 9, SFX_NORMAL_MALE_CHAT_6},
-    {31, 8, SFX_FEMALE_1_VOICE_1_CHAT_6},
-    {40, 4, SFX_FEMALE_1_VOICE_1_CHAT_3},
-    {43, 5, SFX_LITTLE_ITALY_MALE_VOICE_2_CHAT_3},
-    {46, 4, SFX_MODEL_FEMALE_VOICE_1_CHAT_1},
-    {53, 6, SFX_BLACK_PROSTITUTE_VOICE_2_CHAT_3},
-    {60, 7, SFX_WHITE_DOCKER_MALE_VOICE_1_CHAT_1},
-};
-
 void Talk(int beat, float inside)
 {
     if (beat == lastCue) return;
     lastCue = beat;
     if (inside < .5f || !DMAudio.IsAudioInitialised() || !CMenuManager::m_PrefsSfxVolume) return;
-    for (const auto& line : lines) {
+    for (const auto& line : Site().lines) {
         if (line.beat != beat) continue;
         const int i = line.actor;
-        auto* p = actors[i].Owned(cast[i].model);
+        auto* p = actors[i].Owned(Site().cast[i].model);
         if (!p || p->GetPedState() != PED_IDLE || AudioManager.GetEntityPointer(p->m_audioEntityId) != p ||
             SampleManager.GetSampleLength(line.sample) < 1200 ||
             SampleManager.GetSampleLength(line.sample) > PED_BLOCKSIZE / 2 ||
@@ -302,7 +348,7 @@ void Show(uint32 now)
     time = (now % 12000)*.001f;
     sweepTime = time;
     pulse = 0;
-    const auto at = FindPlayerPed()->GetPosition() - origin;
+    const auto at = FindPlayerPed()->GetPosition() - Site().origin;
     const float inside = Inside(at.x, at.y, at.z);
     float beat = (now % 32000)*.002f;
 #ifdef AUDIO_OAL
@@ -312,12 +358,13 @@ void Show(uint32 now)
         pulse = std::cos(beat*tau);
         // The two performers and the guests facing the stage keep their
         // native standing animation. Leave reactions and the bar staff alone.
-        for (int i : {0, 1, 3, 6}) {
-            auto* p = actors[i].Owned(cast[i].model);
+        for (int i = 0; i < int(actors.size()); ++i) {
+            if (!Site().dance[i]) continue;
+            auto* p = actors[i].Owned(Site().cast[i].model);
             if (!p || p->GetPedState() != PED_IDLE || !p->m_rwObject) continue;
             auto* idle = RpAnimBlendClumpGetAssociation(p->GetClump(), ANIM_STD_IDLE);
             if (idle && idle->hierarchy && idle->hierarchy->totalLength > 0 && idle->IsRepeating())
-                idle->SetCurrentTime(idle->hierarchy->totalLength*std::fmod(beat*.25f + cast[i].phase, 1.f));
+                idle->SetCurrentTime(idle->hierarchy->totalLength*std::fmod(beat*.25f + Site().cast[i].phase, 1.f));
         }
     }
 #endif
@@ -331,10 +378,10 @@ void ReleaseRequest(size_t index)
     owner.requested = false;
     // Peds, unlike buildings, do not enter the streamer's discard list when
     // loaded. Only release requests we started, and never undo a later claim.
-    const int id = cast[index].model;
+    const int id = Site().cast[index].model;
     auto* info = CModelInfo::GetModelInfo(id);
     if (info && info->GetModelType() == MITYPE_PED &&
-        !_stricmp(info->GetModelName(), cast[index].name) &&
+        !_stricmp(info->GetModelName(), Site().cast[index].name) &&
         CStreaming::ms_aInfoForModel[id].m_flags == 0)
         CStreaming::SetModelIsDeletable(id);
 }
@@ -350,7 +397,7 @@ void Clear()
     if (active && !CReplay::IsPlayingBack()) {
         for (size_t i = 0; i < actors.size(); ++i) {
             ReleaseRequest(i);
-            if (auto* p = actors[i].Owned(cast[i].model)) {
+            if (auto* p = actors[i].Owned(Site().cast[i].model)) {
                 CWorld::Remove(p);
                 delete p;
             }
@@ -362,7 +409,7 @@ void Clear()
 
 bool Classic()
 {
-    return CollectionFeatures::Enabled("GTA_COLLECTION_CLASSIC") &&
+    return Site().valid && CollectionFeatures::Enabled("GTA_COLLECTION_CLASSIC") &&
         !CollectionFeatures::IiiBeta() && !CollectionFeatures::BetaStory() &&
         !CollectionFeatures::IiiAlpha() && !CollectionFeatures::ForeverCampaign();
 }
@@ -382,7 +429,7 @@ bool Playing()
 // be reused by other maps and the room may be absent from a clean preset.
 CEntity* Surface(float x, float y, float z)
 {
-    const auto at = origin + CVector(x, y, z);
+    const auto at = Site().origin + CVector(x, y, z);
     CColPoint hit{};
     CEntity* owner = nullptr;
     if (!CWorld::ProcessVerticalLine(at + CVector(0,0,.25f), at.z - .12f,
@@ -394,17 +441,17 @@ CEntity* Surface(float x, float y, float z)
 
 CEntity* Room()
 {
-    const auto offset = FindPlayerPed()->GetPosition() - origin;
+    const auto offset = FindPlayerPed()->GetPosition() - Site().origin;
     const float range = active ? 21.f : 16.f;
     if (std::abs(offset.z - 1.5f) > 3.f ||
         offset.x*offset.x + (offset.y-3)*(offset.y-3) > range*range) return nullptr;
-    auto* room = Surface(.14f, 8.19f, .55f);
-    if (!room || (room->GetPosition() - origin).MagnitudeSqr() > .0025f) return nullptr;
+    auto* room = Surface(Site().probe.x, Site().probe.y, Site().probe.z);
+    if (!room || (room->GetPosition() - Site().origin).MagnitudeSqr() > .0025f) return nullptr;
     const int id = room->GetModelIndex();
     if (id < 0 || id >= MODELINFOSIZE || !CStreaming::HasModelLoaded(id)) return nullptr;
     auto* info = CModelInfo::GetModelInfo(id);
     if (!info || !info->IsSimple() || !info->GetRwObject() ||
-        _stricmp(info->GetModelName(), "sevenroom")) return nullptr;
+        _stricmp(info->GetModelName(), Site().model.c_str())) return nullptr;
     return room;
 }
 
@@ -416,7 +463,7 @@ void Populate(CEntity* room)
     for (size_t i = 0; i < actors.size() && available > 0; ++i) {
         // A dead, fled or reclaimed actor stays gone until the next visit.
         if (actors[i].handle >= 0) continue;
-        const Placement& s = cast[i];
+        const Placement& s = Site().cast[i];
         auto* info = CModelInfo::GetModelInfo(s.model);
         if (!info || info->GetModelType() != MITYPE_PED ||
             _stricmp(info->GetModelName(), s.name)) continue;
@@ -434,7 +481,7 @@ void Populate(CEntity* room)
         }
         ReleaseRequest(i);
         if (!info->GetRwObject() || Surface(s.x, s.y, s.z) != room) continue;
-        const CVector at = origin + CVector(s.x, s.y, s.z + FEET_OFFSET);
+        const CVector at = Site().origin + CVector(s.x, s.y, s.z + FEET_OFFSET);
         if (CWorld::TestSphereAgainstWorld(at, .24f, nullptr, true, true, true, true, true, false))
             continue;
         auto* ped = new CCivilianPed(type, s.model);
@@ -484,8 +531,8 @@ void Tick()
     // Alternate short native gestures. Keep the bartender's hands clear of
     // the taps and leave AI reactions, physics and idle stances intact.
     for (size_t i = 0; i < actors.size(); ++i) {
-        if (!cast[i].chat || std::fmod(sweepTime/6 + cast[i].phase, 1.f) > .08f) continue;
-        auto* p = actors[i].Owned(cast[i].model);
+        if (!Site().cast[i].chat || std::fmod(sweepTime/6 + Site().cast[i].phase, 1.f) > .08f) continue;
+        auto* p = actors[i].Owned(Site().cast[i].model);
         if (!p || p->GetPedState() != PED_IDLE || !p->m_rwObject ||
             RpAnimBlendClumpGetAssociation(p->GetClump(), ANIM_STD_CHAT)) continue;
         if (auto* chat = CAnimManager::BlendAnimation(p->GetClump(), ASSOCGRP_STD, ANIM_STD_CHAT, 4.f)) {
@@ -497,10 +544,10 @@ void Tick()
 
 void Light(int i)
 {
-    const auto& lamp = lenses[i];
+    const auto& lamp = Site().lenses[i];
     const auto aim = Sweep(i, sweepTime, pulse);
-    const CVector source = origin + CVector(lamp.x, lamp.y, lamp.z);
-    const CVector target = origin + CVector(aim.x, aim.y, .49f);
+    const CVector source = Site().origin + CVector(lamp.x, lamp.y, lamp.z);
+    const CVector target = Site().origin + CVector(aim.x, aim.y, .49f);
     const uint8 r = lamp.red ? 255 : 61, g = lamp.red ? 42 : 143, b = lamp.red ? 29 : 255;
     const float gain = aim.power/255.f;
     CCoronas::RegisterCorona(0xC7500000u + i, r, g, b, uint8(193*aim.power), source, .17f,
@@ -518,6 +565,8 @@ void Light(int i)
     }
 }
 }
+
+const RoomData& Data() { return Site(); }
 
 void OnEvent(std::uint32_t event)
 {
@@ -541,7 +590,7 @@ void DrawHaze()
     for (int side = 0; side < 2; ++side) {
         for (int j = 0; j < 20; ++j) {
             const auto p = Cloud(side, j, time);
-            const CVector point = origin + CVector(p.x, p.y, p.z);
+            const CVector point = Site().origin + CVector(p.x, p.y, p.z);
             sprites[count++] = {point, p.width*.5f, (point-TheCamera.GetPosition()).MagnitudeSqr(),
                 uint8(side ? 153 : 117), 117, uint8(side ? 130 : 173), uint8(p.opacity*255)};
         }
@@ -571,14 +620,14 @@ void DrawHaze()
         RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)rwBLENDONE);
         RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDONE);
         for (int i = 0; i < 4; ++i) {
-            const auto& l = lenses[i];
+            const auto& l = Site().lenses[i];
             const auto aim = Sweep(i, sweepTime, pulse);
             const CVector a(l.x, l.y, l.z), ray = CVector(aim.x, aim.y, .49f) - a;
             const float spread = .18f*ray.Magnitude();
             for (int j = 0; j < 24; ++j) {
                 const float f = (j+.5f)/24;
                 const float k = (1.f-.58f*f)*aim.power;
-                draw({origin + a + ray*f, .13f + spread*f, 0,
+                draw({Site().origin + a + ray*f, .13f + spread*f, 0,
                     uint8((l.red ? 15 : 4)*k), uint8((l.red ? 3 : 8)*k), uint8((l.red ? 2 : 15)*k), 255});
             }
         }

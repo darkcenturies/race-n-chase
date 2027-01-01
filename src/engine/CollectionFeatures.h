@@ -258,21 +258,6 @@ inline bool BetaVehicleLighting()
     return enabled;
 }
 
-inline bool BetaPackPaint()
-{
-    // Same switch as Collection.E3Paint. The older lighting override is independent.
-    const bool enabled = LinkedBeta() && !BetaVehicleLighting() &&
-        Component("loose-vehicle-571f18525be589544f1a", false);
-    return enabled;
-}
-
-inline bool BetaFireTruck()
-{
-    const bool enabled = LinkedBeta() &&
-        Component("loose-vehicle-35b9a5891bb2f4781bb6", false);
-    return enabled;
-}
-
 inline bool IiiAlpha()
 {
     static const bool enabled = Enabled("GTA_COLLECTION_III_ALPHA");

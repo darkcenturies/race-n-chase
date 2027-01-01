@@ -1,5 +1,7 @@
 #include "common.h"
 #include "PixelHost.h"
+#include "ModData.h"
+#include <string_view>
 #include "PixelHostScene.h"
 #include "../../vendor/librw/src/PixelBuildingSurface.h"
 #include "Camera.h"
@@ -22,6 +24,28 @@
 #include <cstring>
 #include <iterator>
 
+namespace gta2k::pixel {
+static WindowAppearance WindowForModel(const char* name)
+{
+    static const auto windows=[] {
+        std::map<std::string,WindowAppearance,std::less<>> result;
+        for (const auto& row : ModData::Rows("world")) {
+            if (row.size()!=6 || row[0]!="overlay" || row[1].empty()) continue;
+            WindowColor color{};
+            if (ModData::Number(row[2],color.red) && ModData::Number(row[3],color.green) &&
+                ModData::Number(row[4],color.blue) && (row[5]=="0" || row[5]=="1"))
+                result[row[1]]={true,color,row[5]=="1"};
+        }
+        return result;
+    }();
+    const auto it=windows.find(std::string_view(name));
+    return it==windows.end() ? WindowAppearance{} : it->second;
+}
+bool IsWindowOverlay(const char* name) { return WindowForModel(name).overlay; }
+bool HasMeasuredWindowReplacement(const char* name) { return WindowForModel(name).measuredReplacement; }
+WindowColor WindowTint(const char* name) { return WindowForModel(name).color; }
+}
+
 bool Re3PixelNativeFixture=false;
 #if defined(RW_D3D9) || defined(RW_D3D11)
 namespace gta2k::pixel {
@@ -31,62 +55,112 @@ unsigned FacadeSeed(const CVector& position)
 }
 
 float NightFixtureIntensity(){
+    struct Night { float morning,evening,fade; };
+    static const Night night=[] {
+        Night value{};
+        for (const auto& row : ModData::Rows("world"))
+            if (row.size()==4 && row[0]=="night" && ModData::Number(row[1],value.morning) &&
+                ModData::Number(row[2],value.evening) && ModData::Number(row[3],value.fade) &&
+                value.morning>=0 && value.morning<value.evening && value.evening<=24 && value.fade>0)
+                return value;
+        return Night{};
+    }();
+    if (night.fade<=0) return 0.f;
     const float hour=CClock::GetHours()+CClock::GetMinutes()/60.f;
-    return std::clamp((hour<12?6.5f-hour:hour-18.f)*2.f,0.f,1.f);
+    return std::clamp((std::max)(night.morning-hour,hour-night.evening)/night.fade,0.f,1.f);
 }
 
-void SubmitStadiumFloodlights(CEntity* entity,float night){
-    SubmitStadiumFloodlights(entity->GetMatrix(), reinterpret_cast<std::uintptr_t>(entity), night);
+struct PanelGroup {
+    std::string name;
+    float dx,y,dy,z,offset,range,red,green,blue,facing;
+    int r,g,b,a;
+    float radius,visibility;
+    std::vector<CVector> panels;
+};
+
+static const std::map<int,PanelGroup>& PanelLights()
+{
+    static const auto groups=[] {
+        std::map<int,PanelGroup> result;
+        for (const auto& row : ModData::Rows("world")) {
+            int id;
+            if (row.size()!=19 || row[0]!="panels" || !ModData::Integer(row[1],id) || id<0) continue;
+            PanelGroup g{};
+            g.name=row[2];
+            size_t i=3;
+            bool valid=true;
+            for (float* value : {&g.dx,&g.y,&g.dy,&g.z,&g.offset,&g.range,&g.red,&g.green,&g.blue,&g.facing})
+                if (!ModData::Number(row[i++],*value)) valid=false;
+            for (int* value : {&g.r,&g.g,&g.b,&g.a})
+                if (!ModData::Integer(row[i++],*value) || *value<0 || *value>255) valid=false;
+            if (valid && ModData::Number(row[17],g.radius) && ModData::Number(row[18],g.visibility) &&
+                g.radius>0 && g.visibility>0 && g.range>0) result[id]=g;
+        }
+        for (const auto& row : ModData::Rows("world")) {
+            int id;
+            CVector v;
+            if (row.size()!=5 || row[0]!="panel" || !ModData::Integer(row[1],id) || !result.count(id)) continue;
+            if (ModData::Number(row[2],v.x) && ModData::Number(row[3],v.y) && ModData::Number(row[4],v.z))
+                result[id].panels.push_back(v);
+        }
+        return result;
+    }();
+    return groups;
 }
 
-void SubmitStadiumFloodlights(const CMatrix& matrix,std::uintptr_t corona,float night){
-    // Centers of the inward-facing Floodlight quads in clnm_stadium.dff.
-    static const CVector panels[]={
-        {102.562f,7.072f,25.365f}, {96.744f,-56.369f,25.365f},
-        {74.384f,132.311f,25.365f}, {101.042f,74.930f,25.365f},
-        {-.705f,163.667f,25.365f}, {-97.113f,-56.062f,25.365f},
-        {-102.630f,6.474f,25.365f}, {-101.762f,74.895f,25.365f},
-        {-74.906f,131.392f,25.365f}
-    };
+bool HasPanelLights(int model) { return PanelLights().count(model)!=0; }
+
+void SubmitPanelLights(CEntity* entity,float night){
+    const auto id=entity->GetModelIndex();
+    const auto it=PanelLights().find(id);
+    auto* model=CModelInfo::GetModelInfo(id);
+    if (!model || it==PanelLights().end() || _stricmp(model->GetModelName(),it->second.name.c_str())) return;
+    const auto& g=it->second;
+    const auto& panels=g.panels;
+    const auto& matrix=entity->GetMatrix();
+    const auto corona=reinterpret_cast<std::uintptr_t>(entity);
     const auto& eye=TheCamera.GetPosition();
     for(unsigned i=0;i<std::size(panels);++i){
         const auto& panel=panels[i];
         // Aim at different areas of the existing pitch. Put each emitter
         // in front of its lens so the panel does not occlude its halo.
-        const CVector target(.16f*panel.x,10.f+.27f*panel.y,-29.f);
+        const CVector target(g.dx*panel.x,g.y+g.dy*panel.y,g.z);
         CVector inward(target.x-panel.x,target.y-panel.y,0.f);
         inward.Normalise();
-        const CVector position=matrix*(panel+inward*.32f);
+        const CVector position=matrix*(panel+inward*g.offset);
         const CVector front=Multiply3x3(matrix,inward);
         CVector axis=matrix*target-position;
         axis.Normalise();
-        Re3PixelLight(CPointLights::LIGHT_DIRECTIONAL,position,axis,168.f,
-            1.85f*night,1.72f*night,1.53f*night);
+        Re3PixelLight(CPointLights::LIGHT_DIRECTIONAL,position,axis,g.range,
+            g.red*night,g.green*night,g.blue*night);
 
         const float distance=(eye-position).Magnitude();
         const float facing=DotProduct(eye-position,front)/(std::max)(distance,1.f);
-        const float glow=night*std::clamp(4.f*facing,0.f,1.f);
+        const float glow=night*std::clamp(g.facing*facing,0.f,1.f);
         if(glow>0.f)
-            CCoronas::RegisterCorona(corona+i+1,255,240,219,uint8(105.f*glow),
-                position,7.f,700.f,CCoronas::TYPE_NORMAL,CCoronas::FLARE_NONE,
+            CCoronas::RegisterCorona(corona+i+1,uint8(g.r),uint8(g.g),uint8(g.b),uint8(g.a*glow),
+                position,g.radius,g.visibility,CCoronas::TYPE_NORMAL,CCoronas::FLARE_NONE,
                 CCoronas::REFLECTION_OFF,CCoronas::LOSCHECK_OFF,CCoronas::STREAK_OFF,0.f);
     }
 }
 
 }
 CVector gta2k::pixel::FixtureLocalDirection(int model,int effect){
-    // Aim at the receiving panel, not the tip of its old decorative cone. The
-    // authored effect ordinal is local to its contiguous native model group.
-    // Other fixtures retain their native point-light distribution.
-    CVector local(0,0,0);
-    if(model==1631 && effect>=24 && effect<27)
-        local=CVector(.58f,1.16f,-.40f);
-    if(model==1720 && effect>=51 && effect<69){
-        if(effect<54)local=CVector(-.884f,-1.393f,10.613f);
-        else if(effect<63)local=CVector(.885f,1.395f,10.614f);
-        else local=CVector(-1.642f,.17f,10.614f);
-    }
-    return local;
+    struct Direction { int model,begin,end; CVector axis; };
+    static const auto directions=[] {
+        std::vector<Direction> result;
+        for (const auto& row : ModData::Rows("world")) {
+            Direction d{};
+            if (row.size()==7 && row[0]=="fixture" && ModData::Integer(row[1],d.model) &&
+                ModData::Integer(row[2],d.begin) && ModData::Integer(row[3],d.end) && d.begin>=0 && d.begin<d.end &&
+                ModData::Number(row[4],d.axis.x) && ModData::Number(row[5],d.axis.y) && ModData::Number(row[6],d.axis.z))
+                result.push_back(d);
+        }
+        return result;
+    }();
+    for (const auto& d : directions)
+        if (d.model==model && effect>=d.begin && effect<d.end) return d.axis;
+    return CVector(0,0,0);
 }
 void Re3PixelFixtureLight(CEntity* entity,int effect,const CVector& position,float radius,float red,float green,float blue){
     const auto local=gta2k::pixel::FixtureLocalDirection(entity->GetModelIndex(),effect);

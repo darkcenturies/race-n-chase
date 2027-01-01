@@ -5478,13 +5478,14 @@ diff --git a/engine/src/core/Streaming.cpp b/engine/src/core/Streaming.cpp
 index ae022cd..dd7c6d6 100644
 --- a/engine/src/core/Streaming.cpp
 +++ b/engine/src/core/Streaming.cpp
-@@ -1,4 +1,13 @@
+@@ -1,4 +1,14 @@
 +#include "CollectionFeatures.h"
 +#include "Horizon.h"
 +#ifdef _WIN32
 +#define WITHWINDOWS
 +#endif
 +#include "StreamingMemory.h"
++#include "VehicleRules.h"
 +#include <cstdio>
  #include "common.h"
 +#include "CollectionModMenu.h"
@@ -5660,7 +5661,7 @@ index ae022cd..dd7c6d6 100644
  bool
  CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
  {
-@@ -603,7 +698,14 @@ CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
+@@ -603,7 +698,16 @@ CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
  	cdsize = ms_aInfoForModel[streamId].GetCdSize();
  	mem.start = (uint8*)buf;
  	mem.length = cdsize * CDSTREAM_SECTOR_SIZE;
@@ -5671,6 +5672,8 @@ index ae022cd..dd7c6d6 100644
 +    const char* replacement = CollectionModMenu::StreamFile(name,isTxd);
 +    stream = replacement ? RwStreamOpen(rwSTREAMFILENAME,rwSTREAMREAD,replacement) : nullptr;
 +    collectionPendingStreams.erase(streamId);
++    if (model && model->GetModelType()==MITYPE_VEHICLE)
++        VehicleRules::Stream(name,mem.start,mem.length,stream ? replacement : nullptr);
 +    if(stream)collectionPendingStreams.emplace(streamId,replacement);
 +    else stream=RwStreamOpen(rwSTREAMMEMORY,rwSTREAMREAD,&mem);
  

@@ -60,16 +60,9 @@ extern "C" const Re3ModApi* Re3GetModApi(uint32_t) noexcept;
 extern RwTexture *gpWaterTex, *gpWatersprayTex[3], *gpRainSplashTex[5];
 extern RwRGBAReal AmbientLightColourForFrame,AmbientLightColourForFrame_PedsCarsAndObjects;
 using gta2k::pixel::NightFixtureIntensity;
-using gta2k::pixel::StadiumModel;
-using gta2k::pixel::SubmitStadiumFloodlights;
-static float SignEmission(const char* texture, int model)
-{
-    // subposter05 contains the printed 69th Street face under the three lamps.
-    // Other uses of this texture keep their normal emission.
-    if (model == 3042 && texture && !_stricmp(texture, "poster2_128lit") &&
-        CollectionFeatures::BetaStory()) return 0.f;
-    return gta2k_pixel::SignEmission(texture, model);
-}
+using gta2k::pixel::HasPanelLights;
+using gta2k::pixel::SubmitPanelLights;
+using gta2k_pixel::SignEmission;
 
 namespace rw {namespace d3d {
 extern void* (*re3PixelDepthProvider)(Camera*,void*);
@@ -724,8 +717,8 @@ void Re3PixelBeginWorld(){
                         auto* model=CModelInfo::GetModelInfo(entity->GetModelIndex());
                         if(model && model->GetNum2dEffects())entity->ProcessPixelLights();
                         if(night>0.f && entity->IsBuilding() &&
-                           entity->GetModelIndex()==StadiumModel)
-                            SubmitStadiumFloodlights(entity,night);
+                           HasPanelLights(entity->GetModelIndex()))
+                            SubmitPanelLights(entity,night);
                 });
             };
             gather(CPools::GetBuildingPool());gather(CPools::GetTreadablePool());

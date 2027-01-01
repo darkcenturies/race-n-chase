@@ -5,6 +5,7 @@
 #include "User.h"
 #include "Hud.h"
 #include "CollectionFeatures.h"
+#include "ModData.h"
 #include "DarkelSceneHost.h"
 #include "TrainerHost.h"
 #include "DarkelWeaponHost.h"
@@ -311,7 +312,7 @@ void BetaVanEnd() {
 namespace {
 struct StoryShot {
     CVector source, focus;
-    uint32 start = 0;
+    uint32 start = 0, duration = 0;
     bool active = false;
     bool ownsView() const {
         return TheCamera.WhoIsInControlOfTheCamera == CAMCONTROL_SCRIPT &&
@@ -338,7 +339,7 @@ bool BetaHoldShot(uint32 now) {
     if (!storyShot.active) return false;
     auto* pad = CPad::GetPad(0);
     if (!storyShot.ownsView() || CCutsceneMgr::IsCutsceneProcessing() ||
-        now-storyShot.start >= 1800 || pad->NewState.CheckForInput() ||
+        now-storyShot.start >= storyShot.duration || pad->NewState.CheckForInput() ||
         pad->GetCharJustDown(' ') || pad->GetLeftMouseJustDown()) {
         BetaEndShot();
         return false;
@@ -347,20 +348,39 @@ bool BetaHoldShot(uint32 now) {
 }
 
 void BetaStartShot(int job, Re3DarkelPoint subject, uint32 now) {
-    if (!BetaDarkelStory() || (job != 0 && job != 1) || CReplay::IsPlayingBack() ||
+    if (!BetaDarkelStory() || CReplay::IsPlayingBack() ||
         CCutsceneMgr::IsCutsceneProcessing() ||
         TheCamera.WhoIsInControlOfTheCamera != CAMCONTROL_GAME) return;
     // Same heading handoff as SET_PLAYER_HEADING. The briefing leaves the
     // player facing the side wall. Face down the tunnel before returning control.
     auto* player = FindPlayerPed();
     if (!player || player->bInVehicle) return;
-    player->m_fRotationDest = player->m_fRotationCur = PI;
-    player->SetHeading(PI);
-    TheCamera.SetCameraDirectlyBehindForFollowPed_CamOnAString();
-    if (job == 0) return;
     auto& shot = storyShot;
-    shot.source = CVector(1317.65f, subject.y-6.2f, 15.65f);
-    shot.focus = CVector(subject.x, subject.y, 15.65f);
+    bool configured=false;
+    for (const auto& row : ModData::Rows("missions")) {
+        int selected,duration;
+        float heading;
+        if ((row.size()!=4 && row.size()!=8) || row[0]!="briefing" ||
+            !ModData::Integer(row[1],selected) || selected!=job ||
+            !ModData::Number(row[2],heading) || std::abs(heading)>2*PI ||
+            !ModData::Integer(row[3],duration) || duration<0 || duration>60000) continue;
+        if (duration) {
+            float x,dy,z,focus;
+            if (row.size()!=8 || !ModData::Number(row[4],x) || !ModData::Number(row[5],dy) ||
+                !ModData::Number(row[6],z) || !ModData::Number(row[7],focus) ||
+                std::abs(x)>4096 || std::abs(dy)>100 || std::abs(z)>4096 || std::abs(focus)>4096) continue;
+            shot.source=CVector(x,subject.y+dy,z);
+            shot.focus=CVector(subject.x,subject.y,focus);
+        }
+        player->m_fRotationDest = player->m_fRotationCur = heading;
+        player->SetHeading(heading);
+        TheCamera.SetCameraDirectlyBehindForFollowPed_CamOnAString();
+        if (!duration) return;
+        shot.duration=duration;
+        configured=true;
+        break;
+    }
+    if (!configured) return;
     if (!CWorld::GetIsLineOfSightClear(shot.source, shot.focus, true,false,false,true,false,false))
         return;
     TheCamera.SetCamPositionForFixedMode(shot.source, CVector(0,0,0));

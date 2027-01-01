@@ -11,31 +11,22 @@ struct Placement {
     float x, y, z, heading, phase;
     bool chat;
 };
-inline constexpr Placement cast[] = {
-    {39, "prostitute",  -.56f, 6.42f, .55f, -154, .32f, false},
-    {40, "prostitute2", 2.88f, 8.62f, .55f,  143, .83f, false},
-    {54, "docker2",    -3.23f,-3.96f,    0,  -94, .02f, false},
-    {61, "b_man3",     -1.48f, 5.51f,    0,  -38, .57f, false},
-    {36, "female03",   -2.18f, 4.00f,    0,  -53, .08f, false},
-    {49, "li_man1",    -1.03f, 4.62f,    0,  124, .24f, true},
-    {66, "mod_wom",     1.87f, 5.48f,    0,   33, .62f, false},
-    {81, "cas_man",    -1.46f,-4.08f,    0,   86, .15f, false},
-    {62, "b_wom1",       .02f,-3.56f,    0,  -95, .51f, false},
-    {59, "b_man1",      1.25f,-3.68f,    0,   85, .75f, true},
-};
-
 struct Lens { float x, y, z; bool red; };
-inline constexpr Lens lenses[] = {
-    {-1.60f, 7.77f, 3.32f, true},  {1.60f, 7.77f, 3.32f, false},
-    {-1.84f, 9.78f, 3.32f, false}, {1.84f, 9.78f, 3.32f, true},
+struct RoomData {
+    Placement cast[10]{};
+    Lens lenses[4]{};
+    int attacks[6]{};
+    float bounds[4]{};
+    bool valid = false;
 };
+const RoomData& Data();
 inline constexpr float tau = 6.28318530718f;
 // III's short club loop has two phrases of five unevenly spaced accents.
 // Interpolate between attacks in sample frames so that sweeps never jump.
 inline constexpr int clubFrames = 31248;
 inline float ClubBeat(int frame)
 {
-    constexpr int attacks[] = {240, 3120, 7020, 9960, 12840, 15864};
+    const auto& attacks = Data().attacks;
     constexpr int half = clubFrames / 2;
     const int section = frame / half;
     const int tick = frame % half;
@@ -50,8 +41,9 @@ inline float ClubBeat(int frame)
 // Fade through the door reveals, including when leaving via the back steps.
 inline float Inside(float x, float y, float z)
 {
-    const float wall = std::fmin(4.f - std::abs(x), std::fmin(y + 6.f, 11.75f - y));
-    const float edge = std::fmin(wall, std::fmin(z, 3.97f - z));
+    const auto& b = Data().bounds;
+    const float wall = std::fmin(b[0] - std::abs(x), std::fmin(y - b[1], b[2] - y));
+    const float edge = std::fmin(wall, std::fmin(z, b[3] - z));
     const float t = std::fmin(1.f, std::fmax(0.f, .5f + edge*.72f));
     return t*t*(3 - 2*t);
 }
@@ -59,6 +51,7 @@ inline float Inside(float x, float y, float z)
 struct Aim { float x, y, power; };
 inline Aim Sweep(int i, float t, float pulse = 0)
 {
+    const auto& lenses = Data().lenses;
     const float phase = t * tau / 12;
     const float a = phase * (i < 2 ? 2 : 1) + i * 1.57f;
     return {-.19f*lenses[i].x + 1.03f*std::sin(a),

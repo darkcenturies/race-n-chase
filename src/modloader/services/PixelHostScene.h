@@ -25,10 +25,9 @@ void CaptureWorldEnvironment(std::shared_ptr<WorldEnvironment>&, const WorldProj
 void PrepareWorldEnvironment(WorldEnvironment&, const WorldProjection&);
 void SelectWorldEnvironment(std::shared_ptr<const WorldEnvironment>);
 #endif
-inline constexpr int StadiumModel = 1952; // clnm_stadium
+bool HasPanelLights(int model);
 float NightFixtureIntensity();
-void SubmitStadiumFloodlights(CEntity* entity, float night);
-void SubmitStadiumFloodlights(const CMatrix& transform, std::uintptr_t corona, float night);
+void SubmitPanelLights(CEntity* entity, float night);
 bool UsesAuthoredSun();
 CVector FixtureLocalDirection(int model, int effect);
 unsigned FacadeSeed(const CVector& position);

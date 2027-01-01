@@ -4362,7 +4362,7 @@ index 06be58f..db72438 100644
  #include "Cranes.h"
  
 +#include "BetaCover.inc"
-+
++#include "VehicleRules.h"
 +namespace BetaSchoolBus {
 +    bool Active(CVehicle *);
 +    bool ApproachExit(CPed *, CVehicle *);
@@ -4434,7 +4434,7 @@ index 06be58f..db72438 100644
 +	bool closeDoor = !veh->IsDoorMissing(door) && !BetaCover::begin(ped, veh, door);
 +    if (BetaSchoolBus::Active(veh)) {
 +        // Allow the last rider to clear the swinging panel.
-+        ((CAutomobile*)veh)->SetBusDoorTimer(1450, 1);
++        ((CAutomobile*)veh)->SetBusDoorTimer(VehicleRules::Bus().doorMs, 1);
 +        closeDoor = false;
 +    }
  
@@ -4448,16 +4448,16 @@ index 06be58f..db72438 100644
 +	if (m_pVehicleAnim && m_pVehicleAnim->animId == ANIM_STD_COACH_GET_IN_RHS && BetaSchoolBus::Active(veh)) {
 +        BetaSchoolBus::ClearSteps(this, veh);
 +        // The coach clip turns down a wider aisle at the end of the climb.
-+        float turn = Clamp((m_pVehicleAnim->currentTime - 1.05f) / 0.65f, 0.0f, 1.0f);
-+        neededPos -= veh->GetRight() * (0.28f * turn);
-+        neededPos += veh->GetForward() * (0.32f * Clamp((m_pVehicleAnim->currentTime - 2.0f) / 0.4f, 0.0f, 1.0f));
++        float turn = Clamp((m_pVehicleAnim->currentTime - VehicleRules::Bus().turnStart) / VehicleRules::Bus().turnSpan, 0.0f, 1.0f);
++        neededPos -= veh->GetRight() * (VehicleRules::Bus().side * turn);
++        neededPos += veh->GetForward() * (VehicleRules::Bus().forward * Clamp((m_pVehicleAnim->currentTime - VehicleRules::Bus().forwardStart) / VehicleRules::Bus().forwardSpan, 0.0f, 1.0f));
 +    } else if (m_pVehicleAnim && m_pVehicleAnim->animId == ANIM_STD_COACH_GET_OUT_LHS && BetaSchoolBus::Active(veh)) {
 +        // This clip contains the full stair descent. Anchor at pavement
 +        // height even when the previous frame was walking on the deck.
-+        float step = Clamp((2.30f - m_pVehicleAnim->currentTime) / 0.60f, 0.0f, 1.0f);
-+        neededPos.z = autoZPos.z + (veh->GetPosition().z - 0.06f - autoZPos.z) * step;
-+        float start = Clamp((1.56f - m_pVehicleAnim->currentTime) / 0.51f, 0.0f, 1.0f);
-+        neededPos -= (0.30f * veh->GetRight() + 0.56f * veh->GetForward()) * start;
++        float step = Clamp((VehicleRules::Bus().descendStart - m_pVehicleAnim->currentTime) / VehicleRules::Bus().descendSpan, 0.0f, 1.0f);
++        neededPos.z = autoZPos.z + (veh->GetPosition().z - VehicleRules::Bus().drop - autoZPos.z) * step;
++        float start = Clamp((VehicleRules::Bus().exitStart - m_pVehicleAnim->currentTime) / VehicleRules::Bus().exitSpan, 0.0f, 1.0f);
++        neededPos -= (VehicleRules::Bus().exitSide * veh->GetRight() + VehicleRules::Bus().exitForward * veh->GetForward()) * start;
 +    }
 +    if (seatPosMult > 0.2f || vehIsUpsideDown) {
  		SetPosition(neededPos);
@@ -6309,7 +6309,7 @@ index 994dfb9..d7bf981 100644
  #endif
  
 +#include "VehicleDynamics.inc"
-+
++#include "VehicleRules.h"
  bool bAllCarCheat;	// unused
  
  RwObject *GetCurrentAtomicObjectCB(RwObject *object, void *data);
@@ -6317,14 +6317,14 @@ index 994dfb9..d7bf981 100644
  	bIsVan = !!(pHandling->Flags & HANDLING_IS_VAN);
  	bIsBig = !!(pHandling->Flags & HANDLING_IS_BIG);
  	bIsBus = !!(pHandling->Flags & HANDLING_IS_BUS);
-+    if (id == MI_BUS && CollectionFeatures::BetaStory()) {
++    if (VehicleRules::Boarding(mi->GetModelName())) {
 +        bIsBus = true;
 +        m_nNumMaxPassengers = ARRAY_SIZE(pPassengers);
 +    }
  	bLowVehicle = !!(pHandling->Flags & HANDLING_IS_LOW);
  
  	// Doors
-@@ -243,12 +267,18 @@ CVector vecDAMAGE_ENGINE_POS_BIG(-0.5f, -0.3f, 0.0f);
+@@ -243,12 +267,17 @@ CVector vecDAMAGE_ENGINE_POS_BIG(-0.5f, -0.3f, 0.0f);
  void
  CAutomobile::ProcessControl(void)
  {
@@ -6335,9 +6335,8 @@ index 994dfb9..d7bf981 100644
  	float brake = 0.0f;
  
 -	if(bUsingSpecialColModel)
-+    if (GetModelIndex() == MI_ESPERANT &&
-+        (CollectionFeatures::LinkedBeta()) &&
-+        (GetStatus() == STATUS_PLAYER || bUsingSpecialColModel))
++    if (bUsingSpecialColModel || (GetStatus()==STATUS_PLAYER &&
++        VehicleRules::Lift(CModelInfo::GetModelInfo(GetModelIndex())->GetModelName())))
 +        HydraulicControl();
 +
 +    if(bUsingSpecialColModel)
@@ -7059,7 +7058,7 @@ index 994dfb9..d7bf981 100644
  		switch(m_comedyControlState){
  		case 0:
  			if(rnd < 2)
-@@ -2726,13 +2865,28 @@ CAutomobile::FireTruckControl(void)
+@@ -2726,13 +2865,29 @@ CAutomobile::FireTruckControl(void)
  {
  #ifdef EX_FIRE_TRUCK_WATER_CANNON // Movement of the visible water cannon
  	// from reLCS
@@ -7070,14 +7069,15 @@ index 994dfb9..d7bf981 100644
 -		mat.Translate(pos);
 -		mat.UpdateRW();
 -	}
-+	auto aimMonitor = [this](float pitch) {
-+        RwFrame *gun = m_aCarNodes[CAR_BUMP_REAR];
-+        RwFrame *parent = RwFrameGetParent(gun);
++    RwFrame *gun = m_aCarNodes[CAR_BUMP_REAR];
++    RwFrame *parent = gun ? RwFrameGetParent(gun) : nullptr;
++    const bool mounted = parent && VehicleRules::HasMonitor(CModelInfo::GetModelInfo(GetModelIndex())->GetModelName()) &&
++        !CGeneral::faststricmp(GetFrameNodeName(parent), VehicleRules::Cannon().parent.c_str());
++    auto aimMonitor = [this,gun,parent,mounted](float pitch) {
 +        CMatrix nozzle(RwFrameGetMatrix(gun));
 +        CVector pos = nozzle.GetPosition();
 +        float yaw = -m_fCarGunLR;
-+        if (parent && CollectionFeatures::BetaFireTruck() &&
-+            !CGeneral::faststricmp(GetFrameNodeName(parent), "cistern_hi")) {
++        if (mounted) {
 +            CMatrix tank(RwFrameGetMatrix(parent));
 +            pos = tank.GetPosition();
 +            tank.SetRotateZOnly(yaw);
@@ -7095,35 +7095,38 @@ index 994dfb9..d7bf981 100644
  #endif
  
  	if(this == FindPlayerVehicle()){
-@@ -2756,6 +2910,10 @@ CAutomobile::FireTruckControl(void)
+@@ -2756,6 +2910,12 @@ CAutomobile::FireTruckControl(void)
  		CVector cannonPos, cannonDir;
  		CVector localOffset(0.0f, 0.75f, 0.0f);
  		CVector localPos(0.0f, 1.05f, 2.02f);
-+        if (CollectionFeatures::BetaFireTruck() && m_aCarNodes[CAR_BUMP_REAR]) {
++#ifdef EX_FIRE_TRUCK_WATER_CANNON
++        if (mounted) {
 +            localPos = aimMonitor(m_fCarGunUD);
-+            localOffset.y = 1.08f;
++            localOffset.y = VehicleRules::Cannon().offset;
 +        }
++#endif
  		CMatrix rotMat;
  		rotMat.SetUnity();
  		rotMat.SetRotate(m_fCarGunUD, 0.0f, -m_fCarGunLR);
-@@ -2812,6 +2970,10 @@ CAutomobile::FireTruckControl(void)
+@@ -2812,6 +2970,12 @@ CAutomobile::FireTruckControl(void)
  		CVector cannonPos, cannonDir;
  		CVector localOffset(0.0f, 0.75f, 0.0f);
  		CVector localPos(0.0f, 1.05f, 2.02f);
-+        if (CollectionFeatures::BetaFireTruck() && m_aCarNodes[CAR_BUMP_REAR]) {
++#ifdef EX_FIRE_TRUCK_WATER_CANNON
++        if (mounted) {
 +            localPos = aimMonitor(m_fCarGunUD);
-+            localOffset.y = 1.08f;
++            localOffset.y = VehicleRules::Cannon().offset;
 +        }
++#endif
  		CMatrix rotMat;
  		rotMat.SetUnity();
  		rotMat.SetRotate(m_fCarGunUD, 0.0f, -m_fCarGunLR);
-@@ -3055,7 +3217,13 @@ CAutomobile::HydraulicControl(void)
+@@ -3055,7 +3217,12 @@ CAutomobile::HydraulicControl(void)
  		return;
  	}
  
 -	// Player car
-+	const bool frontLift = GetModelIndex() == MI_ESPERANT &&
-+        (CollectionFeatures::LinkedBeta());
++	const bool frontLift = VehicleRules::Lift(mi->GetModelName());
 +    auto nextWheel = [frontLift](int wheel) {
 +        if (!frontLift) return wheel + 1;
 +        return wheel == CARWHEEL_FRONT_LEFT ? int(CARWHEEL_FRONT_RIGHT) : 4;

@@ -210,6 +210,19 @@ class Probe {
         string menu = Path.GetFullPath("engine/profiles/open-beta-menu.tsv");
         Directory.CreateDirectory(Path.GetDirectoryName(menu));
         File.WriteAllText(menu, "# fixture");
+        const string prefix = "GTA_COLLECTION_TABLE_";
+        string[] tables = { "world", "vehicles", "missions", "interface", "room", "glass" };
+        foreach (var name in tables) File.WriteAllText("engine/profiles/" + name + ".tsv", "# fixture");
+        foreach (var mode in new[] { story, new Edition("GTA III Beta","re3","beta"), new Edition("Clean re3","re3",null) }) {
+            Collection.SetStoryEnvironment(start, mode, false, false);
+            foreach (var name in tables) {
+                bool enabled = name == "room" ? mode.IsClean : !mode.IsClean || name == "world" || name == "glass";
+                Check(start.EnvironmentVariables[prefix + name] ==
+                      (enabled ? Path.GetFullPath("engine/profiles/" + name + ".tsv") : ""), "profile table " + name);
+            }
+            Collection.SetStoryEnvironment(start, mode, true, false);
+            foreach (var name in tables) Check(start.EnvironmentVariables[prefix + name] == "", "stock " + name);
+        }
         string roll = Path.GetFullPath("modloader/Beta Credits/team.txt");
         Directory.CreateDirectory(Path.GetDirectoryName(roll));
         File.WriteAllText(roll, "TITLE\nNAME\n");

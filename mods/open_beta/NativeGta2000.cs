@@ -96,14 +96,14 @@ namespace GtaCollection
                 File.WriteAllLines(dat, File.ReadAllLines(dat, encoding).Where(line =>
                     !line.Trim().Equals(radar, StringComparison.OrdinalIgnoreCase)), encoding);
             }
-            const string propsId = "restoredguy-restored-mapping";
+            var placements = WorldParts.Placements();
+            if (placements == null) return;
+            string propsId = placements.Provider;
             string ownershipFile = Path.Combine(scratch,"collection-appearance.txt");
             var owned = File.Exists(ownershipFile) ? File.ReadAllLines(ownershipFile)
                 .Select(line => line.Split('\t')).Where(row => row.Length == 3 && row[0] == propsId)
                 .Select(row => row[2]).ToArray() : new string[0];
-            const string mapFolder = "modloader/restoredguy-restored-mapping/world/portland2019/data/maps/";
-            var propFiles = new[] {"07_props.ipl","08_trees.ipl"};
-            if (File.Exists(dat) && propFiles.All(f => owned.Contains((mapFolder+f).Replace('/','\\'),StringComparer.OrdinalIgnoreCase)))
+            if (File.Exists(dat) && placements.Scenes.All(f => owned.Contains(f.Replace('/','\\'),StringComparer.OrdinalIgnoreCase)))
             {
                 string staged = Path.Combine(scratch,"collection-live",propsId);
                 Directory.CreateDirectory(staged);
@@ -111,11 +111,10 @@ namespace GtaCollection
             }
             else if (File.Exists(dat) && !enabled.Any(mod => mod.NativeFolder == propsId))
             {
-                const string props = "IPL modloader/restoredguy-restored-mapping/world/portland2019/data/maps/";
+                var directives = placements.Scenes.Select(f => "IPL " + f);
                 var encoding = System.Text.Encoding.GetEncoding(28591);
                 File.WriteAllLines(dat, File.ReadAllLines(dat, encoding).Where(line =>
-                    !line.Trim().Equals(props + "07_props.ipl", StringComparison.OrdinalIgnoreCase) &&
-                    !line.Trim().Equals(props + "08_trees.ipl", StringComparison.OrdinalIgnoreCase)), encoding);
+                    !directives.Contains(line.Trim(), StringComparer.OrdinalIgnoreCase)), encoding);
             }
         }
 

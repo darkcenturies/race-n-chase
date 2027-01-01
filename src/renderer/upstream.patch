@@ -213,7 +213,7 @@ index 46cc7f9..d8833ba 100644
  #include "common.h"
  #include <rpmatfx.h>
  
-@@ -19,6 +20,44 @@
+@@ -19,6 +20,49 @@
  #include "Bike.h"
  #include "ModelIndices.h"
  #include "ModelInfo.h"
@@ -231,7 +231,12 @@ index 46cc7f9..d8833ba 100644
 +    auto *shared = CTxdStore::GetSlot(slot)->texDict;
 +    if (auto *cached = RwTexDictionaryFindNamedTexture(shared, "beta_lc_plate")) return cached;
 +    // Read the mounted Beta pack, never an Alpha or stock game directory.
-+    for (auto *file : {"patriot", "pony", "police", "bus", "enforcer", "firetruk"}) {
++    for (const auto& row : ModData::Rows("vehicles")) {
++        int size;
++        if (row.size()!=4 || row[0]!="plate" || row[1].empty() || row[1].size()>31 ||
++            row[1].find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")!=std::string::npos ||
++            !ModData::Integer(row[3], size) || size<=0) continue;
++        const char* file=row[1].c_str();
 +        char path[320];
 +        snprintf(path, sizeof(path), "%smodloader/collection-streams/gta3.img/%s.txd",
 +                 CFileMgr::GetRootDirName(), file);
@@ -241,8 +246,8 @@ index 46cc7f9..d8833ba 100644
 +            ? RwTexDictionaryGtaStreamRead(stream) : nil;
 +        RwStreamClose(stream, nil);
 +        if (!dict) continue;
-+        auto *tex = RwTexDictionaryFindNamedTexture(dict, "platesa64");
-+        if (tex && tex->raster && tex->raster->width == 64 && tex->raster->height == 64) {
++        auto *tex = RwTexDictionaryFindNamedTexture(dict, row[2].c_str());
++        if (tex && tex->raster && tex->raster->width == size && tex->raster->height == size) {
 +            RwTextureSetName(tex, "beta_lc_plate");
 +            // librw moves the texture between dictionaries without changing its reference count.
 +            RwTexDictionaryAddTexture(shared, tex);
@@ -307,7 +312,7 @@ index 46cc7f9..d8833ba 100644
  		SetVehicleComponentFlags(assoc.frame, desc[i].flags);
  
  		if(desc[i].flags & VEHICLE_FLAG_ADD_WHEEL){
-+            if (CollectionFeatures::BetaFireTruck() && !CGeneral::faststricmp(GetModelName(), "firetruk")) {
++            if (VehicleRules::HasMonitor(GetModelName())) {
 +                RpAtomic *wheel = (RpAtomic*)GetFirstObject(assoc.frame);
 +                if (wheel) {
 +                    CVisibilityPlugins::SetAtomicRenderCallback(wheel, CVisibilityPlugins::RenderVehicleHiDetailCB);
@@ -317,13 +322,15 @@ index 46cc7f9..d8833ba 100644
  			if(m_wheelId == -1)
  				RwFrameDestroy(assoc.frame);
  #ifdef EX_VEHICLE_LOADER // Custom wheels
-@@ -722,6 +783,11 @@ CVehicleModelInfo::GetEditableMaterialListCB(RpMaterial *material, void *data)
+@@ -722,6 +783,13 @@ CVehicleModelInfo::GetEditableMaterialListCB(RpMaterial *material, void *data)
  
  	cbdata = (editableMatCBData*)data;
  	col = RpMaterialGetColor(material);
-+    if (col->red == 58 && col->green == 54 && col->blue == 76 && col->alpha == 142 &&
-+        CollectionFeatures::BetaStory() && !CGeneral::faststricmp(cbdata->vehicle->GetModelName(), "bus")) {
-+        RwRGBA glass = {58, 54, 76, 93};
++    const auto& cabin = VehicleRules::Bus();
++    if (col->red == cabin.red && col->green == cabin.green && col->blue == cabin.blue && col->alpha == cabin.alpha &&
++        VehicleRules::Boarding(cbdata->vehicle->GetModelName())) {
++        RwRGBA glass = *col;
++        glass.alpha = uint8(cabin.opacity);
 +        RpMaterialSetColor(material, &glass);
 +    }
  	if(col->red == 0x3C && col->green == 0xFF && col->blue == 0){
@@ -394,9 +401,9 @@ index 46cc7f9..d8833ba 100644
  
  	// ignoring "initialised" as that's a PS2 thing only
 -	RwTextureDestroy(gpWhiteTexture);
-+	if (stretchBands) {
-+        RwTextureDestroy(stretchBands);
-+        stretchBands = nil;
++	if (reflectionTexture) {
++        RwTextureDestroy(reflectionTexture);
++        reflectionTexture = nil;
 +    }
 +    RwTextureDestroy(gpWhiteTexture);
  	gpWhiteTexture = nil;
@@ -5605,7 +5612,7 @@ index 58e1ac3..af7f94e 100644
  	RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void *)TRUE);
  	RwRenderStateSet(rwRENDERSTATEFOGENABLE,         (void *)TRUE);
 -	RwRenderStateSet(rwRENDERSTATETEXTURERASTER,     (void *)gpWaterRaster);
-+	const bool e3Jet = CollectionFeatures::BetaFireTruck();
++	const bool e3Jet = VehicleRules::HasMonitor(VehicleRules::Cannon().name.c_str());
 +    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, e3Jet ? NULL : (void *)gpWaterRaster);
  	
  	float v = float(CGeneral::GetRandomNumber() & 255) / 256;

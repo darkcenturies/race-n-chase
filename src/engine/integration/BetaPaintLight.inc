@@ -1,22 +1,23 @@
+#include "VehicleRules.h"
 // Limit the change to one vehicle, including its deferred glass. Occupants
 // have already drawn and the original lights must be back before RemoveLighting.
 namespace {
 class BetaPaintLight {
     RwRGBAReal previous;
     bool active = false;
-    bool stretch = false;
+    bool reflected = false;
     bool light, tint;
 public:
     void Begin(CVehicle *vehicle)
     {
-        if (!CollectionFeatures::BetaPackPaint() || vehicle->bRenderScorched)
+        if (!VehicleRules::PaintEnabled() || vehicle->bRenderScorched)
             return;
         active = true;
-        stretch = vehicle->GetModelIndex() == MI_STRETCH;
+        reflected = VehicleRules::Reflection(CModelInfo::GetModelInfo(vehicle->GetModelIndex())->GetModelName());
         previous = pAmbient->color;
-        float scale = stretch ? .65f : .50f;
+        float scale = reflected ? VehicleRules::Paint().light : VehicleRules::Paint().ambient;
         pAmbient->setColor(previous.red * scale, previous.green * scale, previous.blue * scale);
-        if (stretch) {
+        if (reflected) {
             light = rw::MatFX::envMapApplyLight;
             tint = rw::MatFX::envMapUseMatColor;
             rw::MatFX::envMapApplyLight = rw::MatFX::envMapUseMatColor = false;
@@ -28,7 +29,7 @@ public:
         if (!active)
             return;
         RpLightSetColor(pAmbient, &previous);
-        if (stretch) {
+        if (reflected) {
             rw::MatFX::envMapApplyLight = light;
             rw::MatFX::envMapUseMatColor = tint;
         }

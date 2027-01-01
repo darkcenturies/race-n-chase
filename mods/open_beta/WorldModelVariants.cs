@@ -155,8 +155,8 @@ namespace GtaCollection
 
         static string AuthoredIde(string scratch)
         {
-            return Path.Combine(scratch, "modloader", "restoredguy-restored-mapping", "world",
-                                "portland2019", "data", "default.ide");
+            var placements = WorldParts.Placements();
+            return placements == null ? null : Path.Combine(scratch, placements.Ide);
         }
 
         static string[] Names(string[] row) { return new[] { row[1] + ".dff", row[2] + ".txd" }; }

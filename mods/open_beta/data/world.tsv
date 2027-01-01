@@ -1,0 +1,181 @@
+# Managed placement provider, data folder, IDE and individual scene files under maps/
+props	restoredguy-restored-mapping	world/portland2019/data	default.ide	07_props.ipl	08_trees.ipl
+# Selected IPLs, protected rectangles (xmin xmax ymin ymax), omitted models and partial material masks
+vegetation	industne.ipl
+vegetation	industnw.ipl
+vegetation	industse.ipl
+vegetation	industsw.ipl
+vegetation	comntop.ipl
+vegetation	comnbtm.ipl
+vegetation	comse.ipl
+vegetation	comsw.ipl
+preserve	394	555	-1522	-1267
+omit	trackshad04b
+omit	trackshad06b
+omit	ind_land006
+plant	ind_land105	shrub_64hva
+plant	ind_land122	shrub_64hva
+plant	ind_land143	shrub_64hva
+plant	ind_newrizzos	shrub_64hva	pinelo128	ivy3new	ivy4new
+plant	amcounder	tree2_128
+plant	block4_ground01	shrubg
+plant	condo_ivy	ivy4
+plant	tshrorckgrdn	tree_shadow_texture
+plant	tshrorckgrdn_alfas	jap_bush_texture	jap_bush2_texture	bark	waterlili01_64	waterlili02_64	waterlili03_64	wtrlilidetail01_64
+# Road reflection provider, width, length, brightness and night wetness
+road	beta-night-roads	1.65	1.6	1.35	0.8
+road	beta-cinema-evening	1.65	1.6	1.35	0.8
+# pane, texture, width, height, warmth %, required model, primary & alternate model, period, occupancy
+# Then 1-12 grids of x y dx dy width height columns rows omittedRepeatV stepXTenths (128-unit UVs)
+pane	bluewin256	128	128	76	-1	-1	-1	3	0.22	22	18	36	0	19	22	3	1	2	0	22	57	36	0	19	25	3	1	0	0	22	97	36	0	19	28	3	1	0	0
+pane	comsky128	128	128	52	1442	-1	-1	0	0.22	2	13	11	0	7	17	5	1	0	0	65	13	11	0	7	17	6	1	0	0	2	50	11	0	7	16	5	1	0	0	65	50	11	0	7	16	6	1	0	0	2	90	11	0	7	17	5	1	0	0	65	90	11	0	7	17	6	1	0	0
+pane	comsky64	64	64	52	1543	-1	-1	0	0.22	2	13	11	0	7	17	5	1	0	0	65	13	11	0	7	17	6	1	0	0	2	50	11	0	7	16	5	1	0	0	65	50	11	0	7	16	6	1	0	0	2	90	11	0	7	17	5	1	0	0	65	90	11	0	7	17	6	1	0	0
+pane	darkersky256	128	128	82	1461	-1	-1	0	0.05	4	13	12	0	8	19	10	1	0	6	4	47	12	0	8	12	10	1	0	6	4	74	12	0	8	12	10	1	0	6	4	101	12	0	8	12	10	1	5	6
+pane	darkersky64	64	64	82	1501	-1	-1	0	0.05	4	13	12	0	8	19	10	1	0	6	4	47	12	0	8	12	10	1	0	6	4	74	12	0	8	12	10	1	0	6	4	101	12	0	8	12	10	1	5	6
+pane	hilo4_1	64	64	78	1515	-1	-1	0	0.22	22	7	34	65	20	31	3	2	0	0
+pane	hilo4_2	64	64	78	1515	-1	-1	0	0.22	19	53	36	0	22	36	3	1	0	0
+pane	hilo4_3	64	64	78	1515	-1	-1	0	0.22	22	29	18	60	12	27	5	2	0	0
+pane	hilo4_4	64	64	78	1515	-1	-1	0	0.22	8	15	42	42	30	16	3	3	0	0
+pane	ind_tenred128	64	64	95	-1	-1	-1	0	0.22	26	25	57	64	18	22	2	2	0	0
+pane	lodwindowkb1_64	64	64	76	1536	-1	-1	0	0.22	11	20	59	0	40	86	2	1	0	0
+pane	lower2_256	128	128	82	1446	-1	-1	0	0.09	13	6	39	0	24	18	1	1	0	0	52	6	39	0	24	18	2	1	0	0	13	44	39	0	24	18	1	1	0	0	52	44	39	0	24	18	2	1	0	0	13	84	39	0	24	28	1	1	0	0	52	84	39	0	24	28	2	1	0	0
+pane	lower_1-256128	128	128	78	1456	-1	-1	0	0.22	4	34	0	0	20	25	1	1	0	0	31	34	36	0	30	25	2	1	0	0	104	34	0	0	20	25	1	1	0	0
+pane	niceten256	128	128	92	-1	-1	-1	0	0.22	10	15	26	65	12	30	2	2	0	0	77	15	25	65	14	30	2	2	0	0
+pane	skybig256128	128	128	64	1441	-1	-1	0	0.07	3	24	18	42	14	16	7	3	0	0
+pane	skyblueb128	128	128	45	1441	-1	-1	0	0.07	6	7	16	32	10	20	4	4	0	0	68	7	15	32	11	20	4	4	0	0
+pane	skyblueblod	64	64	45	1544	-1	-1	0	0.07	6	7	16	32	10	20	4	4	0	0	68	7	15	32	11	20	4	4	0	0
+pane	skyscrp26b_1	64	64	82	1545	-1	-1	0	0.09	13	6	39	0	24	18	1	1	0	0	52	6	39	0	24	18	2	1	0	0	13	44	39	0	24	18	1	1	0	0	52	44	39	0	24	18	2	1	0	0	13	84	39	0	24	28	1	1	0	0	52	84	39	0	24	28	2	1	0	0
+pane	snipe_1	64	64	78	1534	-1	-1	0	0.22	4	34	0	0	20	25	1	1	0	0	31	34	36	0	30	25	2	1	0	0	104	34	0	0	20	25	1	1	0	0
+pane	snipe_3	64	64	78	1534	-1	-1	0	0.22	15	6	0	20	15	11	1	6	0	0	45	6	19	20	16	11	2	6	0	0	99	6	0	20	15	11	1	6	0	0
+pane	snipe_4	64	64	78	1534	-1	-1	0	0.22	14	6	73	16	22	9	2	7	0	0
+pane	uper_floors_1128	128	128	78	1447	-1	-1	0	0.22	24	5	35	71	15	30	3	2	0	0
+pane	window59_64hv	64	64	0	-1	1568	1540	0	0.22	4	4	64	0	56	85	2	1	0	0	4	98	64	0	56	27	2	1	0	0
+pane	window62b_64hv	64	64	0	-1	1568	-1	0	0.22	3	5	0	37	122	32	1	2	0	0
+pane	windowkb1_64	64	64	76	1440	-1	-1	0	0.22	11	20	59	0	40	86	2	1	0	0
+# sign: texture, exact model (-1 any), emission (negative = tube), optional activation flag.
+# First active matching rule wins. More specific rows precede the general texture match.
+sign	poster2_128lit	3042	0	GTA_COLLECTION_BETA_STORY
+sign	white64	1393	-5
+sign	Floodlight	1952	-4.5
+sign	Squid128lit	1630	0
+sign	poster7	1630	1.8
+sign	poster5_64	1630	1.8
+sign	Squid128lit	1631	0
+sign	poster7	1631	1.8
+sign	poster5_64	1631	1.8
+sign	Squid128lit	1720	0
+sign	poster7	1720	1.8
+sign	poster5_64	1720	1.8
+sign	Squid128lit	-1	1.8
+sign	Fbk64	1720	1.8
+sign	neonwhite64	-1	-5
+sign	neon_yellowstrip02_64	-1	-5
+sign	neon_bluestrip_64_luigi	-1	-5
+sign	neon_yellowstrip_alt1_64	-1	-5
+sign	neon_yellowstrip_alt2_64	-1	-5
+sign	neon_redstrip_64	-1	-5
+sign	casinosign	-1	-5
+sign	kenjissign_128	-1	-5
+sign	sexclub7	-1	-5
+sign	DoG128lit	-1	1.8
+sign	Funcola128lit	-1	1.8
+sign	ITE128lit	-1	1.8
+sign	YFBC128lit	-1	1.8
+sign	doghouse128lit	-1	1.8
+sign	Fbk64lit	-1	1.8
+sign	SUMO_128lit	-1	1.8
+sign	convenience01_64lit	-1	1.8
+sign	convenience02_64lit	-1	1.8
+sign	convenience04_64lit	-1	1.8
+sign	cut_128lit	-1	1.8
+sign	poster2_128lit	-1	1.8
+sign	poster4_128lit	-1	1.8
+sign	flashback	-1	1.8
+sign	libertysoulfm128	-1	1.8
+sign	virg128	-1	1.8
+sign	girls_64a	-1	1.8
+sign	bunny_128	-1	1.8
+sign	decoclok_64	-1	1.8
+sign	noodle_128	-1	1.8
+sign	headlit	-1	1.8
+sign	lipslit	-1	1.8
+sign	msxfm	-1	1.8
+sign	ZIP_128lit	-1	1.8
+sign	cinemaboard_64hv	-1	1.8
+# lamp: visibility fallback, fade fraction, min/max size, range base & slope, power base & slope.
+lamp	100	0.2	0.25	4	4	2	0.45	0.15
+# beam: model, name, local right base & slope, forward base & slope, up, range, power.
+beam	1258	sub_billboard1	0.65	0	0	-0.045	-1	12	1.9
+beam	1259	sub_tripbboard	0	-0.075	0	-0.075	-1	18	1.35
+beam	765	billboard03	0	-0.075	0	-0.075	-1	18	1.35
+beam	1404	lamppost2	0	0	0	0	-1	16	1.1
+# Timed window overlays, RGB tint and measured pane replacement.
+overlay	comlights01	0.88	0.94	1	1
+overlay	comlights03	0.88	0.94	1	0
+overlay	comlights04	0.88	0.94	1	1
+overlay	comlights05	0.88	0.94	1	0
+overlay	comlights06	0.88	0.94	1	1
+overlay	comlights07	0.88	0.94	1	1
+overlay	comlights08	0.88	0.94	1	1
+overlay	comlights09	0.88	0.94	1	1
+overlay	comlights_top01	0.88	0.94	1	0
+overlay	comlights_top02	0.88	0.94	1	0
+overlay	comlights_top04	0.88	0.94	1	0
+overlay	comlights_top05	0.88	0.94	1	0
+overlay	block4_scplights	0.88	0.94	1	0
+overlay	flatironlt	1	0.96	0.87	0
+overlay	flatironlt01	1	0.96	0.87	0
+overlay	flatironlt02	1	0.96	0.87	0
+overlay	sublightsb	1	0.96	0.87	0
+overlay	inwindows11	1	0.89	0.72	0
+overlay	indwindows2	1	0.89	0.72	0
+overlay	indhibuild2_lights	0.88	0.94	1	0
+overlay	indmd2_lights	0.88	0.94	1	0
+overlay	gtw_buildlights01	1	0.96	0.87	0
+overlay	gtw_buildlights02	1	0.96	0.87	0
+overlay	gtw_buildlights03	1	0.96	0.87	0
+overlay	gtw_buildlights04	1	0.96	0.87	0
+overlay	gtw_buildlights05	1	0.96	0.87	0
+overlay	gtw_buildlights06	1	0.96	0.87	0
+overlay	gtw_buildlights07	1	0.96	0.87	0
+overlay	gtw_buildlights08	1	0.96	0.87	0
+overlay	LOD_buildlights01	1	0.96	0.87	0
+overlay	LOD_buildlights02	1	0.96	0.87	0
+overlay	LOD_buildlights05	1	0.96	0.87	0
+overlay	LOD_buildlights06	1	0.96	0.87	0
+overlay	LOD_buildlights07	1	0.96	0.87	0
+# Night lighting: morning end hour, evening start hour, fade in hours.
+night	6.5	18	0.5
+# Panel group: model, name, target X multiplier, target Y base and multiplier, target Z, lens offset,
+# range, RGB gain, facing multiplier, halo RGBA, radius and visibility.
+panels	1952	clnm_stadium	0.16	10	0.27	-29	0.32	168	1.85	1.72	1.53	4	255	240	219	105	7	700
+# Individual panel centers by model in local coordinates.
+panel	1952	102.562	7.072	25.365
+panel	1952	96.744	-56.369	25.365
+panel	1952	74.384	132.311	25.365
+panel	1952	101.042	74.930	25.365
+panel	1952	-.705	163.667	25.365
+panel	1952	-97.113	-56.062	25.365
+panel	1952	-102.630	6.474	25.365
+panel	1952	-101.762	74.895	25.365
+panel	1952	-74.906	131.392	25.365
+# Directional fixtures: model, first effect, end (exclusive), local X Y Z.
+fixture	1631	24	27	0.58	1.16	-0.40
+fixture	1720	51	54	-0.884	-1.393	10.613
+fixture	1720	54	63	0.885	1.395	10.614
+fixture	1720	63	69	-1.642	0.17	10.614
+
+# Dependencies for loose installs without a resolved profile
+required	valkyrie-base
+required	gta2k-campaign
+required	restoredguy-restored-mapping
+required	romaniandavid-alpha-assets
+required	upstate-liberty
+required	valkyrie-alpha-bank
+required	valkyrie-cut-radio
+required	valkyrie-development-claude
+required	valkyrie-menu-logos
+required	valkyrie-opening-masks
+required	valkyrie-radar-symbols
+required	valkyrie-resources
+required	valkyrie-talking-heads

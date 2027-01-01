@@ -10,12 +10,56 @@
 #ifdef MODLOADER
 #include "modloader.h"
 #endif
+#include "ModData.h"
 #include <cmath>
 #include <cstring>
 #include <vector>
 
 namespace BetaDamMotion {
 enum Beat { Approach, Decide, Shoot, Spare };
+struct PerformanceData {
+    std::string source, leadRole, rivalRole, captiveRole;
+    std::string turn, walkFemale, walkPlayer, idle, walkCop, aim, hurt, fall, surrender, idleFemale, cower, tired;
+    float walkStart, walkSeconds, walkDistance, startFemale, departFemale, startMale, turnMale, adjustMale, departMale;
+    float speedFemale, speedMale, strideFemale, strideMale;
+    bool valid;
+};
+static const PerformanceData& Motion()
+{
+    static const auto data=[]() -> PerformanceData {
+        PerformanceData m{};
+        bool clips=false, travel=false;
+        for (const auto& row : ModData::Rows("missions")) {
+            if (row.empty()) continue;
+            if (row[0]=="clips") {
+                if (clips || row.size()!=17) return {};
+                size_t index=1;
+                for (auto* name : {&m.source,&m.leadRole,&m.rivalRole,&m.captiveRole,&m.turn,
+                        &m.walkFemale,&m.walkPlayer,&m.idle,&m.walkCop,&m.aim,&m.hurt,&m.fall,
+                        &m.surrender,&m.idleFemale,&m.cower,&m.tired}) {
+                    *name=row[index++];
+                    if (name->empty() || name->size()>23 || name->find_first_not_of(
+                        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_")!=std::string::npos) return {};
+                }
+                if (m.source.size()>19) return {};
+                m.source+=".IFP";
+                clips=true;
+            } else if (row[0]=="travel") {
+                if (travel || row.size()!=14) return {};
+                size_t index=1;
+                for (float* value : {&m.walkStart,&m.walkSeconds,&m.walkDistance,&m.startFemale,
+                        &m.departFemale,&m.startMale,&m.turnMale,&m.adjustMale,&m.departMale,&m.speedFemale,
+                        &m.speedMale,&m.strideFemale,&m.strideMale})
+                    if (!ModData::Number(row[index++],*value) || *value<.01f || *value>120.f) return {};
+                if (m.startFemale>=m.departFemale || m.startMale>=m.turnMale || m.turnMale>=m.adjustMale || m.adjustMale>=m.departMale) return {};
+                travel=true;
+            }
+        }
+        m.valid=clips && travel;
+        return m;
+    }();
+    return data;
+}
 enum Bone { Waist, ThighL, ShinL, FootL, ThighR, ShinR, FootR, Mid, Torso, Head,
             ArmR, ElbowR, HandR, ArmL, ElbowL, HandL, Count };
 static const char* const names[] = {
@@ -111,17 +155,17 @@ static bool ReadTakes(Slice file) {
     for (uint32 i=0; i<info.Word(0); ++i) {
         if (!pack.Take("NAME",name) || !pack.Take("DGAN",group)) return false;
         const char* n=name.Name();
-        Actor* a=!strcasecmp(n,"player") ? &lead : !strcasecmp(n,"cat") ? &rival :
-                 !strcasecmp(n,"maria") ? &captive : nullptr;
+        Actor* a=!strcasecmp(n,Motion().leadRole.c_str()) ? &lead : !strcasecmp(n,Motion().rivalRole.c_str()) ? &rival :
+                 !strcasecmp(n,Motion().captiveRole.c_str()) ? &captive : nullptr;
         if (a && !a->Import(group)) return false;
     }
     return !lead.take[Head].empty() && !rival.take[Head].empty() && !captive.take[Head].empty();
 }
-static bool Load() {
-    holdClock=11.f;
+static bool Load(float opening) {
+    holdClock=opening;
     uint32 offset, size;
     auto* directory=CCutsceneMgr::ms_pCutsceneDir;
-    if (!directory || !directory->FindItem("C1_TEX.IFP",offset,size) ||
+    if (!directory || !directory->FindItem(Motion().source.c_str(),offset,size) ||
         !size || size>2048 || offset>0xFFFFF) return false;
     const char* path="ANIM\\CUTS.IMG";
 #ifdef MODLOADER
@@ -223,32 +267,32 @@ struct Body {
 
 // Two measured player walking cycles, with a soft start and stop.
 static float Advance(float t) {
-    float u=Unit((t-1.f)/3.2f);
+    float u=Unit((t-Motion().walkStart)/Motion().walkSeconds);
     float s=u<.1f ? 5.f*u*u : u>.9f ? .9f-5.f*(1.f-u)*(1.f-u) : u-.05f;
-    return 3.03f*s/.9f;
+    return Motion().walkDistance*s/.9f;
 }
 static float DepartureHeading(float t, bool female) {
-    if (female) return -1.02f-1.86f*Ease(4.27f,5.85f,t);
-    return -HALFPI-2.08f*Ease(2.6f,4.2f,t)+(HALFPI+2.08f-2.88f)*Ease(5.15f,5.96f,t);
+    if (female) return -1.02f-1.86f*Ease(Motion().startFemale,Motion().departFemale,t);
+    return -HALFPI-2.08f*Ease(Motion().startMale,Motion().turnMale,t)+(HALFPI+2.08f-2.88f)*Ease(Motion().adjustMale,Motion().departMale,t);
 }
 static float DepartureDistance(float t, bool female) {
-    float elapsed=t-(female ? 5.85f : 5.96f);
+    float elapsed=t-(female ? Motion().departFemale : Motion().departMale);
     if (elapsed<=0.f) return 0.f;
-    return (female ? 1.07f : 1.16f)*(elapsed<.32f ? elapsed*elapsed/.64f : elapsed-.16f);
+    return (female ? Motion().speedFemale : Motion().speedMale)*(elapsed<.32f ? elapsed*elapsed/.64f : elapsed-.16f);
 }
 static void Departure(Body& actor, float t, bool female) {
-    const float u=female ? Ease(4.27f,5.85f,t) : Ease(2.6f,4.2f,t);
+    const float u=female ? Ease(Motion().startFemale,Motion().departFemale,t) : Ease(Motion().startMale,Motion().turnMale,t);
     if (u>0.f && u<1.f) {
         // The entity supplies the turn. Remove the recorded half-turn,
         // keeping its two steps and weight transfer.
         const float w=Ease(0.f,.12f,u)*(1.f-Ease(.87f,1.f,u));
         Body pivot;
-        pivot.Clip("turn_180",u);
+        pivot.Clip(Motion().turn.c_str(),u);
         // The extra 0.746 s right-leg key in the PC turn briefly straightens
         // the raised knee. Sample across it between the two regular frames.
         if (u>22.f/30.f && u<23.f/30.f) {
-            pivot.Clip("turn_180",22.f/30.f,1.f,ThighR,FootR);
-            pivot.Clip("turn_180",23.f/30.f,u*30.f-22.f,ThighR,FootR);
+            pivot.Clip(Motion().turn.c_str(),22.f/30.f,1.f,ThighR,FootR);
+            pivot.Clip(Motion().turn.c_str(),23.f/30.f,u*30.f-22.f,ThighR,FootR);
         }
         CQuaternion hips;
         hips.Multiply(CQuaternion(0,0,Sin(HALFPI*u),Cos(HALFPI*u)),pivot.q[Waist]);
@@ -262,8 +306,8 @@ static void Departure(Body& actor, float t, bool female) {
     const float d=DepartureDistance(t,female);
     if (d>0.f) {
         // Measured metres per stride and corresponding native cycle times.
-        const float cycle=std::fmod(d/(female ? 1.16f : 1.515f)+.23f,1.f);
-        actor.Clip(female ? "woman_walknorm" : "walk_player",
+        const float cycle=std::fmod(d/(female ? Motion().strideFemale : Motion().strideMale)+.23f,1.f);
+        actor.Clip(female ? Motion().walkFemale.c_str() : Motion().walkPlayer.c_str(),
                    cycle*((female ? 31.f : 35.f)/30.f),Ease(0.f,.23f,d));
         actor.root.y=0.f;
     }
@@ -271,34 +315,34 @@ static void Departure(Body& actor, float t, bool female) {
 static void Officer(CPed* ped, float seconds) {
     Body cop;
     const float stop=Ease(3.92f,4.35f,seconds);
-    cop.Clip("idle_stance",std::fmod(seconds,2.8f));
-    cop.Clip("walk_civi",std::fmod(.18f+seconds*(3.25f*1.2f/4.2f),1.2f),1.f-stop);
-    cop.Clip("idle_stance",1.20f,stop,Waist,Mid);
+    cop.Clip(Motion().idle.c_str(),std::fmod(seconds,2.8f));
+    cop.Clip(Motion().walkCop.c_str(),std::fmod(.18f+seconds*(3.25f*1.2f/4.2f),1.2f),1.f-stop);
+    cop.Clip(Motion().idle.c_str(),1.20f,stop,Waist,Mid);
     cop.root.y=0.f;
-    cop.Clip("weapon_hgun_body",.538f+.003f*Sin(2.f*seconds),Ease(3.36f,4.33f,seconds),Mid);
+    cop.Clip(Motion().aim.c_str(),.538f+.003f*Sin(2.f*seconds),Ease(3.36f,4.33f,seconds),Mid);
     cop.Lean(Mid,.17f*stop);
     cop.Apply(ped,officer);
 }
-static void Pose(CPed* player, CPed* antagonist, CPed* hostage, Beat beat, float seconds) {
-    if (beat==Decide) holdClock=11.f+seconds;
+static void Pose(CPed* player, CPed* antagonist, CPed* hostage, Beat beat, float seconds, float opening, float gun) {
+    if (beat==Decide) holdClock=opening+seconds;
     const bool shoot=beat==Shoot, spare=beat==Spare;
     const float t=beat==Approach ? seconds : holdClock+(beat==Decide ? 0.f : seconds);
     const float out=shoot || spare ? seconds : 0.f;
     const float breath=Sin(2.4f*t), gaze=Sin(1.46f*t);
-    const float recoil=shoot ? Ease(.40f,.48f,out)*(1.f-Ease(.48f,.78f,out)) : 0.f;
+    const float recoil=shoot ? Ease(gun,gun+.08f,out)*(1.f-Ease(gun+.08f,gun+.38f,out)) : 0.f;
     const float release=spare ? Ease(.55f,1.94f,out) : Ease(2.4f,3.54f,out);
     const float aim=Ease(7.8f,9.12f,t)*(1.f-release);
 
     Body shooter;
-    shooter.Clip("idle_stance",std::fmod(t,2.8f));
+    shooter.Clip(Motion().idle.c_str(),std::fmod(t,2.8f));
     shooter.Performance(lead,34.f+4.f*Ease(3.9f,8.f,t),1.f);
     const float stride=Ease(.93f,1.35f,t)*(1.f-Ease(3.82f,4.27f,t));
-    shooter.Clip("walk_player",std::fmod(Advance(t)/1.515f,1.f)*(35.f/30.f),stride);
+    shooter.Clip(Motion().walkPlayer.c_str(),std::fmod(Advance(t)/Motion().strideMale,1.f)*(35.f/30.f),stride);
     // Plant the hips before aiming. Cycling the idle here sweeps the muzzle
     // across the target even when the arm pose itself is held.
-    shooter.Clip("idle_stance",.482f,aim,Waist,Mid);
+    shooter.Clip(Motion().idle.c_str(),.482f,aim,Waist,Mid);
     shooter.root.y=0.f;
-    shooter.Clip("weapon_hgun_body",.539f+.001f*breath-.17f*recoil,aim,Mid);
+    shooter.Clip(Motion().aim.c_str(),.539f+.001f*breath-.17f*recoil,aim,Mid);
     shooter.Lean(Mid,.082f*aim);
     shooter.Performance(lead,45.f+4.4f*Ease(1.8f,5.6f,out),release);
     shooter.Lean(Head,.08f*aim);
@@ -308,11 +352,11 @@ static void Pose(CPed* player, CPed* antagonist, CPed* hostage, Beat beat, float
     // Clutch the wound as the knees buckle. Hold the planted knees under a
     // separate upper-body performance so an indefinite decision stays alive.
     Body wounded;
-    wounded.Clip("idle_stance",1.20f);
-    wounded.Clip("ko_shot_stom",.33f+.99f*Ease(0.f,1.8f,t),1.f,Mid);
+    wounded.Clip(Motion().idle.c_str(),1.20f);
+    wounded.Clip(Motion().hurt.c_str(),.33f+.99f*Ease(0.f,1.8f,t),1.f,Mid);
     const float down=Ease(1.37f,2.68f,t);
-    const float fall=shoot ? Unit((out-.4f)/1.12f) : 0.f;
-    wounded.Clip("ko_shot_front",.655f*down+1.12f*fall,down,Waist,Mid);
+    const float fall=shoot ? Unit((out-gun)/1.12f) : 0.f;
+    wounded.Clip(Motion().fall.c_str(),.655f*down+1.12f*fall,down,Waist,Mid);
     wounded.root.y=fall>0.f ? wounded.root.y-.686f : 0.f;
     wounded.root.z+=.045f*down;
     const float resolve=Ease(0.f,.3f,fall);
@@ -320,20 +364,20 @@ static void Pose(CPed* player, CPed* antagonist, CPed* hostage, Beat beat, float
     const float gesture=38.45f+5.03f*Ease(2.4f,9.2f,t)+.25f*gaze;
     wounded.Performance(rival,gesture,up,Mid,ArmR);
     wounded.Performance(rival,gesture,.83f*up*(1.f-Ease(6.6f,8.4f,t)),ArmL);
-    wounded.Clip("ko_shot_stom",1.24f+.15f*breath,up,ArmR,ArmL);
+    wounded.Clip(Motion().hurt.c_str(),1.24f+.15f*breath,up,ArmR,ArmL);
     const float slump=spare ? Ease(1.f,3.5f,out) : 0.f;
     wounded.Lean(Mid,.13f+.033f*breath+.33f*slump);
     wounded.Lean(Head,-.22f*up+.15f*slump+.033f*gaze);
     if (spare) {
         const float surrender=Ease(3.1f,5.25f,out);
-        wounded.Clip("handsup",.70f+.13f*breath,surrender,Mid);
+        wounded.Clip(Motion().surrender.c_str(),.70f+.13f*breath,surrender,Mid);
         wounded.Lean(Head,.21f*surrender);
     }
-    if (shoot) wounded.Clip("ko_shot_front",.655f+1.12f*fall,resolve,Mid);
+    if (shoot) wounded.Clip(Motion().fall.c_str(),.655f+1.12f*fall,resolve,Mid);
     wounded.Apply(antagonist,rival);
 
     Body witness;
-    witness.Clip("woman_idlestance",std::fmod(t,2.5f));
+    witness.Clip(Motion().idleFemale.c_str(),std::fmod(t,2.5f));
     witness.root.y=0.f;
     // In the source take guards hold her by the arms. After the rescue
     // retain her glances and recoil, with her own free-standing arms.
@@ -342,9 +386,9 @@ static void Pose(CPed* player, CPed* antagonist, CPed* hostage, Beat beat, float
     witness.Performance(captive,look,.85f,Head,ArmR);
     if (shoot) {
         const float flinch=Ease(.44f,.67f,out)*(1.f-Ease(1.66f,3.82f,out));
-        witness.Clip("handsCOWER",.06f+1.43f*Ease(.45f,3.77f,out),flinch,Mid);
+        witness.Clip(Motion().cower.c_str(),.06f+1.43f*Ease(.45f,3.77f,out),flinch,Mid);
     }
-    witness.Clip("idle_tired",std::fmod(t,1.1f),.68f*release,Mid);
+    witness.Clip(Motion().tired.c_str(),std::fmod(t,1.1f),.68f*release,Mid);
     if (spare) Departure(witness,out,true);
     witness.Apply(hostage,captive);
 }

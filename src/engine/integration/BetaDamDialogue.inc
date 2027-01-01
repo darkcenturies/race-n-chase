@@ -6,7 +6,7 @@
 #include <mpg123.h>
 #include <cstring>
 #include <fstream>
-#include <initializer_list>
+#include "ModData.h"
 #include <string>
 #include <vector>
 
@@ -17,24 +17,47 @@ static constexpr int rate = 44100;
 static int Frames(int ms) { return (ms*441+5)/10; }
 
 struct ScriptLine {
-    int maxMs;
-    const char* local;
-    const char* mounted;
+    int maxMs, beat;
+    float start, pan;
+    std::string local, mounted;
 };
-// Order is part of RNCVOX1. The game font uses byte 174 for lowercase n-tilde.
-static constexpr ScriptLine script[] = {
-    {2170, "I should've put two in you.", "Shooting you was only business, amigo."},
-    {2500, "Hey! You came for me, remember?", "Listen! I've seen too much killing!"},
-    {2500, "Oh, Christ! It's in my hair!", "Too much blood, I..."},
-    {2680, "You'll see me again, cari\xAEo.", "But you haven't learned."},
-    {3030, "Yeah, through six inches of glass.", "Look, I've gotta get out of here."}
-};
-static_assert(sizeof(script)/sizeof(script[0]) == LineCount);
+
+// The order belongs to RNCVOX1. Reject partial scripts before taking over.
+static const std::vector<ScriptLine>& Script()
+{
+    static const auto lines=[]() -> std::vector<ScriptLine> {
+        std::vector<ScriptLine> result;
+        for (const auto& row : ModData::Rows("missions")) {
+            if (row.empty() || row[0]!="voice") continue;
+            ScriptLine line{};
+            int index;
+            if (row.size()!=8 || !ModData::Integer(row[1],index) || index!=int(result.size()) ||
+                index>=LineCount || !ModData::Integer(row[2],line.maxMs) ||
+                line.maxMs<=0 || line.maxMs>30000 || !ModData::Integer(row[3],line.beat) ||
+                line.beat<0 || line.beat>3 || !ModData::Number(row[4],line.start) ||
+                line.start<0 || line.start>120 || !ModData::Number(row[5],line.pan) ||
+                line.pan< -1 || line.pan>1 || row[6].empty() || row[7].empty() ||
+                row[6].size()>120 || row[7].size()>120) return {};
+            line.local=row[6];
+            line.mounted=row[7];
+            // Font byte 174 represents n-tilde.
+            for (auto* text : {&line.local,&line.mounted}) {
+                size_t at;
+                while ((at=text->find("\\xAE"))!=std::string::npos) text->replace(at,4,1,char(174));
+            }
+            result.push_back(line);
+        }
+        if (result.size()!=LineCount) result.clear();
+        return result;
+    }();
+    return lines;
+}
 
 // Win64 little-endian. The header has an eight-byte signature, rate,
 // line count and one sample count per line, followed by mono PCM16.
 static bool LoadLocal(std::vector<int16> (&lines)[LineCount])
 {
+    if (Script().empty()) return false;
     const char* folder = Re3UserFilesFolder();
     if (!folder || !*folder) return false;
     std::ifstream file(std::string(folder)+"\\dam-dialogue.dat", std::ios::binary);
@@ -45,7 +68,7 @@ static bool LoadLocal(std::vector<int16> (&lines)[LineCount])
         !file.read(reinterpret_cast<char*>(&count),sizeof(count)) || count!=LineCount ||
         !file.read(reinterpret_cast<char*>(lengths),sizeof(lengths))) return false;
     for (int i=0; i<LineCount; ++i)
-        if (!lengths[i] || lengths[i]>uint32(Frames(script[i].maxMs))) return false;
+        if (!lengths[i] || lengths[i]>uint32(Frames(Script()[i].maxMs))) return false;
 
     // A partial pack must never mix one script's captions with the other's takes.
     std::vector<int16> takes[LineCount];
@@ -83,7 +106,7 @@ struct Track {
         mpg123_delete(mp3);
         return ok;
     }
-    void Cut(std::vector<int16>& line, std::initializer_list<Edit> edits, float gain)
+    void Cut(std::vector<int16>& line, const std::vector<Edit>& edits, float gain)
     {
         for (auto e : edits) {
             const int begin = Frames(e.first), end = Frames(e.last);
@@ -118,20 +141,41 @@ struct Dialogue {
         if (!alcGetCurrentContext()) return;
         localTakes=LoadLocal(lines);
         if (localTakes) return;
+        if (Script().empty()) return;
         Track track;
-        track.stereo.resize(2*Frames(56000));
-        if (track.Load("audio\\c1_tex.mp3",2556908)) {
-            track.Cut(lines[Business],{{38805,39267,36},{41005,42230,20},{43548,43980,0}},.61f);
-            track.Cut(lines[Learned],{{52720,54110,0}},.61f);
-        } else if (track.Load("audio\\c1_tex.mp3",1043772)) {
-            track.Cut(lines[Business],{{40052,40520,36},{42318,43585,20},{44920,45355,0}},.96f);
-            track.Cut(lines[Learned],{{54200,55560,0}},.96f);
-        }
-        track.stereo.resize(2*Frames(20000));
-        if (track.Load("audio\\s5_lrqb.mp3",641695)) {
-            track.Cut(lines[Listen],{{640,1182,120},{16278,17620,0}},1.26f);
-            track.Cut(lines[Blood],{{17620,19040,0}},1.10f);
-            track.Cut(lines[Leave],{{13120,13422,65},{14990,15965,0}},1.36f);
+        std::string loaded;
+        int loadedBytes=0, loadedMs=0;
+        for (const auto& row : ModData::Rows("missions")) {
+            if (row.size()<9 || row.size()>54 || row.size()%3 || row[0]!="take") continue;
+            const auto& file=row[1];
+            int bytes, ms, id;
+            float gain;
+            if (file.size()<5 || file.size()>64 || file.find('.')!=file.size()-4 ||
+                file.substr(file.size()-4)!=".mp3" ||
+                file.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_.")!=std::string::npos ||
+                !ModData::Integer(row[2],bytes) || bytes<=0 || !ModData::Integer(row[3],ms) ||
+                ms<=0 || ms>120000 || !ModData::Integer(row[4],id) || id<0 || id>=LineCount ||
+                !lines[id].empty() || !ModData::Number(row[5],gain) || gain<=0 || gain>4) continue;
+            std::vector<Edit> edits;
+            int duration=0;
+            for (size_t i=6; i<row.size(); i+=3) {
+                Edit edit{};
+                if (!ModData::Integer(row[i],edit.first) || !ModData::Integer(row[i+1],edit.last) ||
+                    !ModData::Integer(row[i+2],edit.gap) || edit.first<0 || edit.last<=edit.first ||
+                    edit.last>ms || edit.gap<0 || edit.gap>1000) break;
+                duration+=edit.last-edit.first+edit.gap;
+                edits.push_back(edit);
+            }
+            if (edits.size()!=(row.size()-6)/3 || duration>30000) continue;
+            if (loaded!=file || loadedBytes!=bytes || loadedMs!=ms) {
+                loaded.clear();
+                track.stereo.resize(2*Frames(ms));
+                if (!track.Load(("audio\\"+file).c_str(),bytes)) continue;
+                loaded=file;
+                loadedBytes=bytes;
+                loadedMs=ms;
+            }
+            track.Cut(lines[id],edits,gain);
         }
     }
     void Stop()
@@ -160,8 +204,10 @@ struct Dialogue {
         if (!pause && state==AL_PAUSED) alSourcePlay(source);
         paused=pause;
     }
-    void Cue(Line id, float t, float start, float pan, bool skipping)
+    void Cue(int id, float t, bool skipping)
     {
+        const auto& cue=Script()[id];
+        const float start=cue.start, pan=cue.pan;
         if (t<start || (spoken & (1u<<id))) return;
         spoken |= 1u<<id;
         Stop();
@@ -179,7 +225,7 @@ struct Dialogue {
         alSourcei(source,AL_BUFFER,buffer);
         Sync(false,false);
         alSourcePlay(source);
-        caption=localTakes ? script[id].local : script[id].mounted;
+        caption=localTakes ? cue.local.c_str() : cue.mounted.c_str();
         until=CTimer::GetTimeInMilliseconds()+uint32(pcm.size()*1000/rate)+150;
     }
 };

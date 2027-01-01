@@ -1,4 +1,5 @@
 #include "CollectionFeatures.h"
+#include "ModData.h"
 #include "E3LogoFade.h"
 #include "RwHelper.h"
 
@@ -44,13 +45,28 @@ void DrawCollectionE3Logo()
         e3LogoFade = {};
         return;
     }
-    // Approximate bounds in the visible 4:3 image on the PSXNation show-floor tape.
+    struct Logo { float x, y, w, h; std::string texture; };
+    static const Logo logo = [] {
+        Logo result{};
+        for (const auto& row : ModData::Rows("interface")) {
+            if (row[0] != "logo") continue;
+            if (!result.texture.empty() || row.size() != 6 ||
+                !ModData::Number(row[1], result.x) || !ModData::Number(row[2], result.y) ||
+                !ModData::Number(row[3], result.w) || !ModData::Number(row[4], result.h) ||
+                result.x < 0 || result.y < 0 || result.w <= 0 || result.h <= 0 ||
+                result.x + result.w > 1 || result.y + result.h > 1 ||
+                row[5].empty() || row[5].size() > 31) return Logo{};
+            result.texture = row[5];
+        }
+        return result;
+    }();
+    if (logo.texture.empty()) return;
     const float height = SCREEN_HEIGHT;
     const float frameWidth = Min(float(SCREEN_WIDTH), height * (4.0f / 3.0f));
-    const float left = frameWidth * 0.077f;
-    const float top = height * 0.073f;
-    const float right = left + frameWidth * 0.110f;
-    const float bottom = top + height * 0.115f;
+    const float left = frameWidth * logo.x;
+    const float top = height * logo.y;
+    const float right = left + frameWidth * logo.w;
+    const float bottom = top + height * logo.h;
     const auto opacity = e3LogoFade.update(E3LogoCovered(right, top, bottom), CTimer::GetHudFrameMilliseconds());
     if (!opacity)
         return;
@@ -64,7 +80,7 @@ void DrawCollectionE3Logo()
         RwStreamClose(stream, nullptr);
         if (!dictionary)
             return;
-        auto* texture = RwTexDictionaryFindNamedTexture(dictionary, "e3logo");
+        auto* texture = RwTexDictionaryFindNamedTexture(dictionary, logo.texture.c_str());
         if (texture)
             e3Logo.m_pTexture = RwTextureAddRef(texture);
         RwTexDictionaryDestroy(dictionary);

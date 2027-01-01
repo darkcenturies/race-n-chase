@@ -4,8 +4,8 @@ repo|engine/plugins/Appearance.cpp|mods/open_beta/native/Appearance.cpp
 repo|engine/plugins/Bagels.cpp|mods/open_beta/native/Bagels.cpp
 repo|engine/plugins/BasicMoneyFont.cpp|mods/open_beta/native/BasicMoneyFont.cpp
 repo|engine/plugins/BetaHud.cpp|mods/open_beta/native/BetaHud.cpp
-repo|engine/plugins/BetaHud.h|src/engine/integration/BetaHud.h
-repo|engine/plugins/BetaResults.h|src/engine/integration/BetaResults.h
+repo|engine/plugins/BetaHud.h|mods/open_beta/native/BetaHud.h
+repo|engine/plugins/BetaResults.h|mods/open_beta/native/BetaResults.h
 repo|engine/plugins/BlastCode.inc|mods/open_beta/native/BlastCode.inc
 repo|engine/plugins/BlastLight.cpp|mods/open_beta/native/BlastLight.cpp
 repo|engine/plugins/BlinkingBlips.cpp|mods/open_beta/native/BlinkingBlips.cpp
@@ -58,3 +58,6 @@ repo|engine/plugins/YakuzaTrim.cpp|mods/open_beta/native/YakuzaTrim.cpp
 repo|engine/plugins/extra.json|mods/open_beta/native/extra.json
 repo|engine/plugins/inner.json|mods/open_beta/native/inner.json
 repo|engine/plugins/modules.json|mods/open_beta/native/modules.json
+repo|engine/src/extras/collection-buskers/val/StreetPerformance.inc|mods/open_beta/native/StreetPerformance.inc
+repo|engine/plugins/BetaHudGlyphs.h|mods/open_beta/native/BetaHudGlyphs.h
+repo|engine/plugins/BetaWheel.inc|mods/open_beta/native/BetaWheel.inc

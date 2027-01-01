@@ -187,6 +187,8 @@ repo|engine/src/animation/BetaLiveAnimation.inc|src/gameplay/BetaLiveAnimation.i
 repo|engine/src/animation/CollectionPoseTemplates.inc|src/engine/integration/CollectionPoseTemplates.inc
 repo|engine/src/control/BetaLiveScript.inc|src/engine/integration/BetaLiveScript.inc
 repo|engine/src/control/Gta3Stunts.h|src/engine/integration/Gta3Stunts.h
+repo|engine/src/core/ModData.h|src/engine/integration/ModData.h
+repo|engine/src/core/VehicleRules.h|src/engine/integration/VehicleRules.h
 repo|engine/src/core/ModText.h|src/engine/integration/ModText.h
 repo|engine/src/core/MapLocations.h|src/engine/integration/MapLocations.h
 repo|engine/src/core/BetaHeadCollision.inc|src/gameplay/BetaHeadCollision.inc

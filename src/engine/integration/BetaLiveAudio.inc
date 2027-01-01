@@ -1,5 +1,6 @@
 // Included by the integrated III OpenAL sample manager. The ordinary audio/
 // mount may be in use by an open decoder or the pedestrian comment reader.
+#include "ModData.h"
 #include <array>
 #include <filesystem>
 #include <fstream>
@@ -12,22 +13,46 @@ namespace fs = std::filesystem;
 
 struct Track {
     uint8 index;
-    const char* file;
+    std::string file;
+    bool radio;
 };
-static constexpr Track tracks[] = {
-    {STREAMED_SOUND_RADIO_HEAD, "head.wav"},
-    {STREAMED_SOUND_RADIO_LIPS, "lips.wav"},
-    {STREAMED_SOUND_RADIO_POLICE, "police.wav"},
-    {STREAMED_SOUND_CUTSCENE_ASUKA_3_SS, "a3_ss.wav"},
-    {STREAMED_SOUND_CUTSCENE_CATALINA1_TEX, "c1_tex.mp3"}
-};
-using Files = std::array<std::string, std::size(tracks)>;
+
+// Slot bindings are native stream IDs. Only the active pack selects files.
+static const std::vector<Track>& Tracks()
+{
+    static const std::vector<Track> tracks = [] {
+        std::vector<Track> result;
+        for (const auto& row : ModData::Rows("missions")) {
+            if (row.size()!=4 || row[0]!="stream") continue;
+            if (row[3]=="story" && !CollectionFeatures::BetaStory()) continue;
+            if (row[3]!="all" && row[3]!="story") continue;
+            const auto& file=row[2];
+            if (file.size()<5 || file.size()>80 || file.find_first_not_of(
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-")!=std::string::npos ||
+                file.find('.')!=file.size()-4 || (file.substr(file.size()-4)!=".mp3" &&
+                file.substr(file.size()-4)!=".wav")) continue;
+            uint8 index;
+            if (row[1]=="HEAD") index=STREAMED_SOUND_RADIO_HEAD;
+            else if (row[1]=="LIPS") index=STREAMED_SOUND_RADIO_LIPS;
+            else if (row[1]=="POLICE") index=STREAMED_SOUND_RADIO_POLICE;
+            else if (row[1]=="ASUKA_3_SS") index=STREAMED_SOUND_CUTSCENE_ASUKA_3_SS;
+            else if (row[1]=="CATALINA1_TEX") index=STREAMED_SOUND_CUTSCENE_CATALINA1_TEX;
+            else continue;
+            bool duplicate=false;
+            for (const auto& old : result) if (index==old.index) duplicate=true;
+            if (!duplicate) result.push_back({index,file,index<=STREAMED_SOUND_RADIO_POLICE});
+        }
+        return result;
+    }();
+    return tracks;
+}
+using Files = std::vector<std::string>;
 static Files selected;
 
 static const char* Selected(uint32 index)
 {
     for (size_t i = 0; i < selected.size(); ++i)
-        if (tracks[i].index == index && !selected[i].empty()) return selected[i].c_str();
+        if (Tracks()[i].index == index && !selected[i].empty()) return selected[i].c_str();
     return nullptr;
 }
 
@@ -66,9 +91,11 @@ static uint32 Duration(const char* path, uint8 index)
 
 static bool Streams(const fs::path& source, const fs::path& relative, const fs::path& root, bool enabled)
 {
-    Files next;
-    std::array<uint32, std::size(tracks)> lengths{};
-    const size_t count = CollectionFeatures::BetaStory() ? next.size() : 3;
+    const auto& tracks=Tracks();
+    const size_t count=tracks.size();
+    if (!count) return false;
+    Files next(count);
+    std::vector<uint32> lengths(count);
     const auto playing = MusicManager.m_nNextTrack;
     uint32 seek = 0, stationLength = 0;
     for (size_t i = 0; i < count; ++i) {
@@ -79,7 +106,7 @@ static bool Streams(const fs::path& source, const fs::path& relative, const fs::
         next[i] = path.string();
         lengths[i] = Duration(next[i].c_str(), track.index);
         if (!lengths[i]) return false;
-        if (i < 3 && playing == track.index && !_bIsMp3Active &&
+        if (track.radio && playing == track.index && !_bIsMp3Active &&
             MusicManager.m_nMusicMode != MUSICMODE_CUTSCENE && !MusicManager.m_bAnnouncementInProgress &&
             !Gta2kMenuMusicOwnsStream() && SampleManager.IsStreamPlaying()) {
             stationLength = lengths[i];
@@ -143,7 +170,9 @@ bool BetaLiveAudioMatches(const std::string& id, bool enabled)
     const auto folder = fs::path("collection-live") / id;
     const std::string prefix = enabled ? "on-" : "off-";
     if (id == "pack-beta-audio") {
-        const size_t count = CollectionFeatures::BetaStory() ? selected.size() : 3;
+        const auto& tracks=Tracks();
+        const size_t count=tracks.size();
+        if (!count || selected.size()!=count) return false;
         for (size_t i = 0; i < count; ++i) {
             const auto index = tracks[i].index;
             if (selected[i] != (folder / (prefix + tracks[i].file)).string()) return false;

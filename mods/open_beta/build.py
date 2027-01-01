@@ -59,6 +59,8 @@ def version_file(version):
 MENU_LOGO = "runtime/re3/models/race-n-chase.png"
 LOCATIONS = "modloader/City & Roads/locations.dat"
 TEAM = "modloader/Beta Credits/team.txt"
+TABLES = {f"engine/profiles/{name}.tsv": f"data/{name}.tsv"
+          for name in ("world", "vehicles", "missions", "interface", "room")}
 MENU_GROUPS = "engine/profiles/open-beta-menu.tsv"
 REWARD_POSES = "modloader/GTA III Beta Story/Darkel Missions/files/models/betadk.ifp"
 
@@ -340,6 +342,8 @@ def stage(archive, base, root, work, compiled, player, extra, *, qa=False, repla
     # Read directly by the Story launcher. A data update needs no new cache layout.
     save(LOCATIONS, (SOURCE / "locations.dat").read_bytes())
     save(TEAM, (SOURCE / "team.txt").read_bytes())
+    for key, asset in TABLES.items():
+        save(key, (SOURCE / asset).read_bytes())
     save(MENU_GROUPS, (SOURCE / "menu.tsv").read_bytes())
     save("Read Me.txt", guide)
     save("race-n-chase.ini", (SOURCE / "race-n-chase.ini").read_bytes())
@@ -441,7 +445,7 @@ def check_payload(names, manifest, recipes):
     expected.update(row.attrib["path"] for row in recipes.iter() if row.tag in ("sample", "flac"))
     # Read directly by the launcher, Mod Loader and CLEO rather than mounted.
     expected.update(LAUNCH)
-    expected.update({LOCATIONS, TEAM, MENU_GROUPS, "Read Me.txt", "credits.txt", "rnc.exe", "race-n-chase.ini",
+    expected.update({*TABLES, LOCATIONS, TEAM, MENU_GROUPS, "Read Me.txt", "credits.txt", "rnc.exe", "race-n-chase.ini",
                      "engine/Beta-defaults.ini", "engine/Flac.dll", "engine/import.bin",
                      "engine/layout.gz", "engine/recipes.gz",
                      "re3.pdb", "bass64.dll", "cleo_redux64.asi", "cleo/LICENSE.txt", "cleo/.config/manifest.json"})

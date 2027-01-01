@@ -1,0 +1,47 @@
+#pragma once
+#include "ModText.h"
+#include <charconv>
+#include <cmath>
+#include <map>
+#include <mutex>
+
+namespace ModData {
+using Table = std::vector<std::vector<std::string>>;
+inline const Table& Rows(const std::string& id)
+{
+    static std::mutex guard;
+    std::lock_guard<std::mutex> lock(guard);
+    static std::map<std::string,Table> cache;
+    auto entry = cache.try_emplace(id);
+    Table& table = entry.first->second;
+    if (!entry.second) return table;
+    auto data = ModText::Read(("GTA_COLLECTION_TABLE_" + id).c_str(), 2*1024*1024);
+    if (data.find('\0') != std::string::npos) return table;
+    for (size_t pos = 0; pos < data.size();) {
+        auto end = data.find('\n', pos);
+        auto line = data.substr(pos, end-pos);
+        pos = end == std::string::npos ? data.size() : end+1;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty() || line.front() == '#') continue;
+        auto& row = table.emplace_back();
+        for (size_t start = 0;;) {
+            auto tab = line.find('\t', start);
+            row.emplace_back(line.substr(start, tab-start));
+            if (tab == std::string::npos) break;
+            start = tab+1;
+        }
+    }
+    return table;
+}
+template<class T> inline bool Parse(const std::string& s, T& out)
+{
+    T value{};
+    auto end = s.data()+s.size();
+    auto result = std::from_chars(s.data(), end, value);
+    if (result.ec != std::errc{} || result.ptr != end || !std::isfinite(value)) return false;
+    out = value;
+    return true;
+}
+inline bool Number(const std::string& s, float& out) { return Parse(s,out); }
+inline bool Integer(const std::string& s, int& out) { return Parse(s,out); }
+}

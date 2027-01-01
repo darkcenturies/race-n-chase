@@ -123,13 +123,7 @@ repo|engine/src/extras/ShadowHost.cpp|src/renderer/ShadowHost.cpp
 repo|engine/src/extras/ShadowHost.h|src/modloader/services/ShadowHost.h
 repo|engine/src/extras/photoMode.cpp|src/renderer/photoMode.cpp
 repo|engine/src/modelinfo/BetaCarNormals.inc|src/engine/integration/BetaCarNormals.inc
-repo|engine/src/modelinfo/BetaMagazine.inc|src/engine/integration/BetaMagazine.inc
 repo|engine/src/modelinfo/BetaPaint.inc|src/engine/integration/BetaPaint.inc
-repo|engine/src/modelinfo/BetaPlates.inc|src/engine/integration/BetaPlates.inc
-repo|engine/src/modelinfo/BetaSpace.inc|src/engine/integration/BetaSpace.inc
-repo|engine/src/modelinfo/BetaStands.inc|src/engine/integration/BetaStands.inc
-repo|engine/src/modelinfo/BetaWheel.inc|src/renderer/BetaWheel.inc
-repo|engine/src/modelinfo/BetaYakuza.inc|src/engine/integration/BetaYakuza.inc
 repo|engine/src/modelinfo/CollectionBetaFleet.inc|src/renderer/CollectionBetaFleet.inc
 repo|engine/src/modelinfo/CollectionPedVariants.inc|src/engine/integration/CollectionPedVariants.inc
 repo|engine/src/modelinfo/CollectionVehicleVariants.inc|src/engine/integration/CollectionVehicleVariants.inc
@@ -138,7 +132,6 @@ repo|engine/src/renderer/BetaHeading.h|src/engine/integration/BetaHeading.h
 repo|engine/src/renderer/BetaHeadlightFlares.h|src/engine/integration/BetaHeadlightFlares.h
 repo|engine/src/renderer/BetaHud.h|src/renderer/BetaHud.h
 repo|engine/src/renderer/BetaRewardIcons.h|src/renderer/BetaRewardIcons.h
-repo|engine/src/renderer/BetaHudGlyphs.h|src/engine/integration/BetaHudGlyphs.h
 repo|engine/src/renderer/BetaPaintLight.inc|src/engine/integration/BetaPaintLight.inc
 repo|engine/src/renderer/BetaResults.h|src/renderer/BetaResults.h
 repo|engine/src/renderer/CollectionBetaHud.inc|src/renderer/CollectionBetaHud.inc

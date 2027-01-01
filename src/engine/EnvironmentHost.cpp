@@ -1,3 +1,4 @@
+#include "ModData.h"
 #include "common.h"
 #include "EnvironmentService.h"
 #include "SpatialHost.h"
@@ -99,16 +100,23 @@ gta2k::RoadReflectionFrame Gta2kRoadReflectionsFrame(){
     Re3RoadFrame frame{};frame.size=sizeof(frame);
     if(const auto* api=Service())api->road_frame(api->user,CClock::GetHours()+CClock::GetMinutes()/60.f,CWeather::WetRoads,&frame);
     else {
-        const bool betaRoads = (CollectionFeatures::LinkedBeta()) &&
-            (CollectionFeatures::Component("beta-night-roads", false) ||
-             CollectionFeatures::Component("beta-cinema-evening", false));
-        if (betaRoads) {
-            gta2k::RoadReflections beta;
-            beta.width = 1.65f;
-            beta.length = 1.6f;
-            beta.brightness = 1.35f;
-            return gta2k::RoadReflectionProfile(beta, CClock::GetHours()+CClock::GetMinutes()/60.f, CWeather::WetRoads);
-        }
+        struct Preset { std::string provider; gta2k::RoadReflections settings; };
+        static const auto presets = [] {
+            std::vector<Preset> result;
+            for (const auto& row : ModData::Rows("world")) {
+                if (row.size()!=6 || row[0]!="road" || row[1].empty()) continue;
+                gta2k::RoadReflections value;
+                if (ModData::Number(row[2],value.width) && ModData::Number(row[3],value.length) &&
+                    ModData::Number(row[4],value.brightness) && ModData::Number(row[5],value.nightWetness) &&
+                    value.nightWetness>=0 && value.nightWetness<=1 && value.width>0 && value.length>0 && value.brightness>=0)
+                    result.push_back({row[1],value});
+            }
+            return result;
+        }();
+        if (CollectionFeatures::LinkedBeta())
+            for (const auto& preset : presets)
+                if (CollectionFeatures::Component(preset.provider.c_str(),false))
+                    return gta2k::RoadReflectionProfile(preset.settings, CClock::GetHours()+CClock::GetMinutes()/60.f, CWeather::WetRoads);
         frame.rain=frame.wetness=CWeather::WetRoads;frame.width=frame.length=frame.brightness=1;}
     return {frame.rain,frame.extra,frame.wetness,frame.width,frame.length,frame.brightness};
 }

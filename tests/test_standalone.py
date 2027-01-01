@@ -57,7 +57,7 @@ class StandaloneTests(unittest.TestCase):
         ET.SubElement(layout, "file", src="modloader/Trainer/keys.ini")
         ET.SubElement(layout, "native", path="modloader/Trainer/trainer-re3.dll")
         recipes = ET.fromstring('<assets><file><sample path="modloader/Sound Effects/one.wav"/></file></assets>')
-        files = set(LAUNCH) | {
+        files = set(LAUNCH) | set(build.TABLES) | {
             "Read Me.txt", "credits.txt", "rnc.exe", "race-n-chase.ini", "re3.pdb",
             "engine/Beta-defaults.ini", "engine/Flac.dll", "engine/import.bin", "engine/layout.gz",
             "engine/recipes.gz", "engine/profiles/open-beta-menu.tsv", "bass64.dll",

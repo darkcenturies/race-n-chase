@@ -1019,6 +1019,11 @@ diff --git a/engine/src/audio/PolRadio.cpp b/engine/src/audio/PolRadio.cpp
 index 077cd47..92915fa 100644
 --- a/engine/src/audio/PolRadio.cpp
 +++ b/engine/src/audio/PolRadio.cpp
+@@ -1,3 +1,4 @@
+ #include "common.h"
++#include "ModData.h"
+ 
+ #include "DMAudio.h"
 @@ -159,11 +159,7 @@ cAudioManager::ServicePoliceRadio()
  		if (!crimeReport) {
  			if (wantedLevel != 0) {
@@ -1043,12 +1048,19 @@ index 077cd47..92915fa 100644
  			return;
  		}
  		if (g_nMissionAudioSfx != TOTAL_AUDIO_SAMPLES && !bChannelOpen) {
-@@ -570,7 +562,7 @@ cAudioManager::SetupSuspectLastSeenReport()
+@@ -570,7 +563,14 @@ cAudioManager::SetupSuspectLastSeenReport()
  						sample = veh->GetModelInfo()->m_policeRadioIndex;
  					else
  #endif
 -					switch (veh->GetModelIndex()) {
-+					switch (([&]() { switch (veh->GetModelIndex()) { case MI_BELLYUP: return int(MI_MULE); case MI_MAFIA: return int(MI_SENTINEL); case MI_YARDIE: return int(MI_ESPERANT); case MI_YAKUZA: return int(MI_STINGER); case MI_DIABLOS: return int(MI_INFERNUS); case MI_COLUMB: return int(MI_BOBCAT); case MI_HOODS: return int(MI_RUMPO); default: return int(veh->GetModelIndex()); } })()) {
++					switch ([&]() {
++					    for (const auto& r:ModData::Rows("vehicles")) {
++					        int source,report;
++					        if (r.size()==3 && r[0]=="radio" && ModData::Integer(r[1],source) &&
++					            source==veh->GetModelIndex() && ModData::Integer(r[2],report)) return report;
++					    }
++					    return int(veh->GetModelIndex());
++					}()) {
  #ifdef FIX_BUGS
  					case MI_COLUMB:
  						main_color = SFX_POLICE_RADIO_BLUE;

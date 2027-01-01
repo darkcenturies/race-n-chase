@@ -1,3 +1,4 @@
+#include "ModData.h"
 #include "CollectionFeatures.h"
 #include <filesystem>
 #include <unordered_set>
@@ -8,24 +9,50 @@ std::unordered_set<CEntity*> portlandEntities;
 bool collectPortlandProps;
 bool respawningPortlandProps;
 bool portlandHasPaths;
+struct ManagedPlacements {
+    std::string provider;
+    std::vector<std::string> scenes;
+    bool managed=false;
+};
+
+const ManagedPlacements& Placements()
+{
+    static const auto data=[] {
+        ManagedPlacements result;
+        for (const auto& row : ModData::Rows("world")) {
+            if (row.size()<5 || row[0]!="props") continue;
+            for (size_t i=1; i<row.size(); ++i) {
+                const auto& part=row[i];
+                if (part.empty() || part.front()=='/' || part.back()=='/' ||
+                    part.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-./")!=std::string::npos ||
+                    part.find("..")!=std::string::npos || (i!=2 && part.find('/')!=std::string::npos) ||
+                    (i<=2 && part.find('.')!=std::string::npos) ||
+                    (i>=3 && std::filesystem::path(part).extension()!=(i==3?".ide":".ipl"))) return ManagedPlacements{};
+            }
+            result.provider=row[1];
+            for (size_t i=4; i<row.size(); ++i)
+                result.scenes.push_back("modloader/"+row[1]+"/"+row[2]+"/maps/"+row[i]);
+            result.managed=std::filesystem::is_regular_file("collection-live/"+row[1]+"/placements");
+            break;
+        }
+        return result;
+    }();
+    return data;
+}
+
 bool& PortlandEnabled()
 {
-    static bool enabled=CollectionFeatures::Component("restoredguy-restored-mapping",true);
+    static bool enabled=!Placements().provider.empty() && CollectionFeatures::Component(Placements().provider.c_str(),true);
     return enabled;
 }
-const char* const propScenes[] = {
-    "modloader/restoredguy-restored-mapping/world/portland2019/data/maps/07_props.ipl",
-    "modloader/restoredguy-restored-mapping/world/portland2019/data/maps/08_trees.ipl"
-};
 struct CollectionPropScene {
     bool selected=false;
     bool previous=collectPortlandProps;
     explicit CollectionPropScene(const char* file)
     {
-        static const bool managed=std::filesystem::is_regular_file("collection-live/restoredguy-restored-mapping/placements");
-        if (!managed || !file || !*file) return;
+        if (!Placements().managed || !file || !*file) return;
         const auto path=std::filesystem::absolute(file).lexically_normal();
-        for (auto scene : propScenes)
+        for (const auto& scene : Placements().scenes)
             if (!_wcsicmp(path.c_str(),std::filesystem::absolute(scene).lexically_normal().c_str())) selected=true;
         collectPortlandProps=selected;
     }
@@ -51,16 +78,24 @@ void CollectionTransferPortlandEntity(CEntity* oldEntity,CEntity* newEntity)
     if (portlandEntities.erase(oldEntity)) portlandEntities.insert(newEntity);
 }
 
+const char* CollectionPlacementProvider() { return Placements().provider.c_str(); }
+
 bool CollectionPortlandProps(bool enabled)
 {
-    if (portlandHasPaths) return false;
+    if (portlandHasPaths || !Placements().managed) return false;
     if (PortlandEnabled()==enabled) return true;
+    if (enabled) {
+        CFileMgr::SetDir("");
+        for (const auto& file : Placements().scenes) {
+            std::error_code error;
+            if (!std::filesystem::is_regular_file(file,error)) return false;
+        }
+    }
     PortlandEnabled()=enabled;
     if (FrontEndMenuManager.m_bGameNotLoaded) return true;
     if (enabled) {
-        CFileMgr::SetDir("");
         respawningPortlandProps=true;
-        for (auto file : propScenes) CFileLoader::LoadScene(file);
+        for (const auto& file : Placements().scenes) CFileLoader::LoadScene(file.c_str());
         respawningPortlandProps=false;
     } else {
         while (!portlandEntities.empty()) {

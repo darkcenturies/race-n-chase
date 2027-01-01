@@ -1,41 +1,62 @@
+#include "ModData.h"
 // GTA III stores halo visibility and local light range independently. Only
 // fill in missing emitters here. Native timing, damage and fog checks run first.
 static void SubmitCollectionLamp(CEntity* entity, const C2dEffect& effect, const CVector& position,
                                  int ordinal)
 {
     if (effect.light.size <= 0.f) return;
-    const float visibility = effect.light.dist > 0.f ? effect.light.dist : 100.f;
-    const float distance = (position - TheCamera.GetPosition()).Magnitude();
-    if (distance >= visibility) return;
-    const float fade = std::clamp((visibility - distance) / (.2f * visibility), 0.f, 1.f);
-
-    // Keep small decorative bulbs local. Large coronas need not flood a block.
-    const float size = std::clamp(effect.light.size, .25f, 4.f);
-    float range = 4.f + 2.f * size;
-    float power = .45f + .15f * size;
-    CVector axis(0.f, 0.f, 0.f);
-    const int model = entity->GetModelIndex();
-    const char* name = CModelInfo::GetModelInfo(model)->GetModelName();
-    if (model == 1258 && !_stricmp(name, "sub_billboard1")) {
-        // Three arms sit in front of the print. Aim down and back at the
-        // panel, toeing the two outer lamps slightly inward.
-        axis = entity->GetRight() * .65f - entity->GetForward() * (effect.pos.y * .045f) - entity->GetUp();
-        range = 12.f;
-        power = 1.9f;
-    } else if ((model == 1259 && !_stricmp(name, "sub_tripbboard")) ||
-               (model == 765 && !_stricmp(name, "billboard03"))) {
-        // Three-sided advertising towers. Each row serves its own face.
-        axis = entity->GetRight() * (-.075f * effect.pos.x) -
-               entity->GetForward() * (.075f * effect.pos.y) - entity->GetUp();
-        range = 18.f;
-        power = 1.35f;
-    } else if (model == 1404 && !_stricmp(name, "lamppost2")) {
-        // This mast already has an 18 m central light. Retain it and direct
-        // the additional amber light straight down from each arm.
-        axis = entity->GetUp() * -1.f;
-        range = 16.f;
-        power = 1.1f;
+    struct Beam {
+        int model;
+        std::string name;
+        float x,dx,y,dy,z,range,power;
+    };
+    struct FixtureSet {
+        float visibility,fade,minSize,maxSize,range,rangeSlope,power,powerSlope;
+        std::vector<Beam> beams;
+    };
+    static const auto settings=[] {
+        FixtureSet lights{};
+        for (const auto& row : ModData::Rows("world")) {
+            if (row.size()==9 && row[0]=="lamp") {
+                size_t i=1;
+                for (auto* part : {&lights.visibility,&lights.fade,&lights.minSize,&lights.maxSize,
+                                   &lights.range,&lights.rangeSlope,&lights.power,&lights.powerSlope})
+                    if (!ModData::Number(row[i++],*part)) return FixtureSet{};
+                if (lights.visibility<=0 || lights.fade<=0 || lights.fade>1 ||
+                    lights.minSize<0 || lights.maxSize<lights.minSize) return FixtureSet{};
+            }
+            if (row.size()==10 && row[0]=="beam") {
+                Beam beam{};
+                if (!ModData::Integer(row[1],beam.model) || row[2].empty()) continue;
+                beam.name=row[2];
+                size_t i=3;
+                for (auto* part : {&beam.x,&beam.dx,&beam.y,&beam.dy,&beam.z,&beam.range,&beam.power})
+                    if (!ModData::Number(row[i++],*part)) return FixtureSet{};
+                lights.beams.push_back(beam);
+            }
+        }
+        return lights;
+    }();
+    if (settings.visibility<=0) return;
+    const float visibility=effect.light.dist>0.f ? effect.light.dist : settings.visibility;
+    const float distance=(position-TheCamera.GetPosition()).Magnitude();
+    if (distance>=visibility) return;
+    const float fade=std::clamp((visibility-distance)/(settings.fade*visibility),0.f,1.f);
+    const float size=std::clamp(effect.light.size,settings.minSize,settings.maxSize);
+    float range=settings.range+settings.rangeSlope*size;
+    float power=settings.power+settings.powerSlope*size;
+    CVector axis(0.f,0.f,0.f);
+    const int model=entity->GetModelIndex();
+    const char* name=CModelInfo::GetModelInfo(model)->GetModelName();
+    for (const auto& beam : settings.beams) {
+        if (model!=beam.model || _stricmp(name,beam.name.c_str())) continue;
+        axis=entity->GetRight()*(beam.x+beam.dx*effect.pos.x)+
+             entity->GetForward()*(beam.y+beam.dy*effect.pos.y)+entity->GetUp()*beam.z;
+        range=beam.range;
+        power=beam.power;
+        break;
     }
+    if (range<=0 || power<=0) return;
     const float gain = power * fade / 255.f;
     const float red = effect.col.r * gain, green = effect.col.g * gain, blue = effect.col.b * gain;
     if (axis.MagnitudeSqr() > 0.f)

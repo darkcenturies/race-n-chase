@@ -37,6 +37,7 @@ extern bool CollectionSetGenericGeometry(const char* mesh,const char* textures);
 #include "HudHost.h"
 #include "MenuHost.h"
 #include "IndustryHost.h"
+extern const char* CollectionPlacementProvider();
 extern bool CollectionPortlandProps(bool enabled);
 #include "FireHost.h"
 extern void CollectionReloadParticleTextures();
@@ -1033,7 +1034,7 @@ void ApplySwitch(re3mod::CollectionMod& mod)
         if (!CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")) return;
         CollectionFeatures::GtaMenuRequested()=mod.enabled;
     }
-    else if (mod.id == "restoredguy-restored-mapping") {
+    else if (mod.id == CollectionPlacementProvider()) {
         const auto folder=std::filesystem::path(profile.root)/"collection-live"/mod.id;
         if(!std::filesystem::is_regular_file(folder/"placements") || !CollectionPortlandProps(mod.enabled))return;
     }

@@ -1,14 +1,16 @@
+#include "VehicleRules.h"
 // The E3 bus has a single stair door. Its two seat dummies coincide.
 // Keep authoritative ownership in CVehicle, and only track movement here.
 namespace BetaSchoolBus {
+using VehicleRules::Bus;
 bool Active(CVehicle *v)
 {
-    return v && v->GetModelIndex() == MI_BUS && CollectionFeatures::BetaStory();
+    return v && VehicleRules::Boarding(CModelInfo::GetModelInfo(v->GetModelIndex())->GetModelName());
 }
 
 CVector Steps()
 {
-    return CVector(1.49f, 1.245f, -0.15f);
+    return CVector(Bus().stepX, Bus().stepY, Bus().stepZ);
 }
 
 enum Stage { Seated, ClearedSteps, Boarding, Leaving };
@@ -35,7 +37,7 @@ static Journey &Trip(CPed *p, CVehicle *v)
 void ClearSteps(CPed *p, CVehicle *v)
 {
     if (p->m_objective != OBJECTIVE_ENTER_CAR_AS_PASSENGER ||
-        p->m_pVehicleAnim->currentTime < 1.25f ||
+        p->m_pVehicleAnim->currentTime < Bus().clear ||
         v->m_nNumPassengers + v->m_nNumGettingIn >= v->m_nNumMaxPassengers)
         return;
 
@@ -82,7 +84,7 @@ static int Slot(CPed *p, CVehicle *v)
 static CVector Seat(int i)
 {
     // Every other 0.71-unit bench, filling pairs from back to front.
-    return CVector(i % 2 ? -0.67f : 0.67f, -4.505f + (i / 2) * 1.42f, 0.52f);
+    return CVector(i % 2 ? -Bus().seatX : Bus().seatX, Bus().seatY + (i / 2) * Bus().rowPitch, Bus().seatZ);
 }
 
 static float Smooth(float x)
@@ -96,9 +98,9 @@ static void Walk(CPed *p, Journey &j, Stage stage)
     j.start = CTimer::GetTimeInMilliseconds();
     j.stage = stage;
     p->m_pVehicleAnim = CAnimManager::BlendAnimation(p->GetClump(), p->m_animGroup, ANIM_STD_WALK,
-                                                    stage == Boarding ? 100.0f : 4.0f);
+                                                    stage == Boarding ? Bus().enterBlend : Bus().exitBlend);
     p->m_pVehicleAnim->Start(0.0f);
-    p->m_pVehicleAnim->speed = 1.22f;
+    p->m_pVehicleAnim->speed = Bus().walkRate;
 }
 
 bool Enter(CPed *p, CVehicle *v, bool stairs)
@@ -112,8 +114,6 @@ bool Enter(CPed *p, CVehicle *v, bool stairs)
     return true;
 }
 
-static const float speed = 1.65f;
-static const float landing = 0.92f;
 
 bool ApproachExit(CPed *p, CVehicle *v)
 {
@@ -126,7 +126,7 @@ bool ApproachExit(CPed *p, CVehicle *v)
             if (other && other != p && Trip(other, v).stage == Leaving) return false;
         Walk(p, j, Leaving);
     }
-    if ((CTimer::GetTimeInMilliseconds() - j.start) * 0.001f < 0.48f + (landing - Seat(i).y) / speed)
+    if ((CTimer::GetTimeInMilliseconds() - j.start) * 0.001f < Bus().turnTime + (Bus().landing - Seat(i).y) / Bus().speed)
         return false;
     if ((v->m_nGettingOutFlags & CAR_DOOR_FLAG_RF) || !v->IsRoomForPedToLeaveCar(CAR_DOOR_RF, nil))
         return false;
@@ -137,7 +137,7 @@ bool ApproachExit(CPed *p, CVehicle *v)
 static void Sit(CPed *p, Journey &j)
 {
     j.stage = Seated;
-    p->m_pVehicleAnim = CAnimManager::BlendAnimation(p->GetClump(), ASSOCGRP_STD, ANIM_STD_CAR_SIT_P, 5.0f);
+    p->m_pVehicleAnim = CAnimManager::BlendAnimation(p->GetClump(), ASSOCGRP_STD, ANIM_STD_CAR_SIT_P, Bus().sitBlend);
     p->StopNonPartialAnims();
 }
 
@@ -166,21 +166,21 @@ bool Position(CPed *p, CVehicle *v)
         Sit(p, j);
     }
     if (j.stage == Boarding) {
-        float travel = -pos.y / speed;
-        float turn = Smooth((t - travel + 0.14f) / 0.62f);
-        if (t >= travel + 0.48f) {
+        float travel = -pos.y / Bus().speed;
+        float turn = Smooth((t - travel + Bus().turnLead) / (Bus().turnTime + Bus().turnLead));
+        if (t >= travel + Bus().turnTime) {
             Sit(p, j);
         } else {
             angle = (pos.x > 0 ? -PI : PI) * (1.0f - turn);
             pos.x *= turn;
-            pos.y = Max(pos.y, -speed * t);
-            pos.z += (0.84f - pos.z) * (1.0f - Smooth((turn - 0.5f) * 2.0f));
+            pos.y = Max(pos.y, -Bus().speed * t);
+            pos.z += (Bus().deckZ - pos.z) * (1.0f - Smooth((turn - 0.5f) * 2.0f));
         }
     } else if (j.stage == Leaving) {
-        float turn = Smooth(t / 0.48f);
+        float turn = Smooth(t / Bus().turnTime);
         pos.x *= 1.0f - turn;
-        pos.y = Min(landing, pos.y + speed * Max(t - 0.48f, 0.0f));
-        pos.z += (0.84f - pos.z) * Smooth(t / 0.3f);
+        pos.y = Min(Bus().landing, pos.y + Bus().speed * Max(t - Bus().turnTime, 0.0f));
+        pos.z += (Bus().deckZ - pos.z) * Smooth(t / Bus().riseTime);
     }
     CMatrix mat(v->GetMatrix());
     mat.GetPosition() += Multiply3x3(mat, pos);

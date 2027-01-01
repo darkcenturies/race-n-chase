@@ -4,6 +4,26 @@ An author moving a package, choosing a paint colour or editing a credit should
 be able to ship the changed mod alone. A new game format, a new simulation
 operation or a change to save compatibility still warrants a player review.
 
+## Data deployed with the player
+
+The authoring files in [data](../mods/open_beta/data/) ship under
+`engine/profiles`. Restart the player after changing a table. Active mod
+and resource checks still apply. The files are read once per process.
+
+| Table | Content |
+|---|---|
+| vehicles | Mesh signatures, paint, vehicle features, boarding and radio aliases |
+| missions | Rewards, stream routing, finale staging, motion and dialogue |
+| world | Placement provider, vegetation, signs, windows and lighting |
+| interface | Corner logo layout and driving prompt keys |
+| room | Optional interior location, performers, guests, voice cues, lights and beat grid |
+
+Street performance, cart and HUD art sources live under
+`mods/open_beta/native`. Their native plugins still require recompilation
+for source edits. Old duplicate includes have been removed. The historical
+review below includes work that remains, including radio station policy,
+procedural scene tuning and launcher defaults.
+
 ## What was checked
 
 This is a source review of [05bcb5e](https://github.com/darkcenturies/race-n-chase/commit/05bcb5e23f3f8739ddb8deaef8649719b351ae27),

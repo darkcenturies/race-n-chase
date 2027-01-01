@@ -1,0 +1,18 @@
+# Logo x y width height in a 4:3 frame and texture name
+logo	0.077	0.073	0.110	0.115	e3logo
+vehicle-fire	DRIVE_A
+vehicle-fire	DRIVE_B
+vehicle-fire	GA_6
+vehicle-fire	GA_6B
+vehicle-fire	GA_7
+vehicle-fire	GA_7B
+vehicle-fire	HM2_1
+vehicle-fire	HM2_1A
+vehicle-fire	KM1_8A
+vehicle-fire	KM1_8D
+vehicle-fire	PBOAT_1
+vehicle-fire	PBOAT_2
+vehicle-fire	RCHELP
+vehicle-fire	RCHELPA
+vehicle-fire	SPRAY_1
+vehicle-fire	SPRAY_4

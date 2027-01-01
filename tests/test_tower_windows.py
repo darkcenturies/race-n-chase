@@ -1,10 +1,11 @@
 from pathlib import Path
-import re,unittest
+import unittest
 
 
 class TowerWindows(unittest.TestCase):
     def test_tower_masks_stay_inside_glass(self):
-        source = (Path(__file__).resolve().parents[1] / "src/engine/shared/FacadeWindowLayouts.h").read_text()
+        source = (Path(__file__).resolve().parents[1] / "mods/open_beta/data/world.tsv").read_text()
+        layouts = {row[1]: row[10:] for row in (line.split("\t") for line in source.splitlines()) if row[0] == "pane"}
         # Exclude the posts and floor rails measured on the classic PC textures.
         for name, posts, rails, count in [
             ("darkersky256", [2, 14, 27, 39, 52, 64, 77, 90, 102, 115, 127], [11, 33, 45, 60, 72, 87, 99, 114], 40),
@@ -14,13 +15,11 @@ class TowerWindows(unittest.TestCase):
         ]:
             lod = {"darkersky256": "darkersky64", "skyblueb128": "skyblueblod",
                    "comsky128": "comsky64", "lower2_256": "skyscrp26b_1"}[name]
-            def layout(key):
-                return re.search(r'\{"' + key + r'",[^{}]+(\{\{.*?\}\})', source, re.S)[1]
             with self.subTest(texture=name):
-                self.assertEqual(layout(name), layout(lod))
+                self.assertEqual(layouts[name], layouts[lod])
                 panes = set()
-                for grid in re.findall(r'\{([^{}]+)\}', layout(name)):
-                    x, y, dx, dy, w, h, cols, rows, *options = map(int, grid.split(','))
+                for offset in range(0, len(layouts[name]), 10):
+                    x, y, dx, dy, w, h, cols, rows, *options = map(int, layouts[name][offset:offset+10])
                     for col in range(cols):
                         for row in range(rows):
                             tenths = options[1] if len(options) > 1 else 0

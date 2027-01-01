@@ -653,6 +653,37 @@ namespace GtaCollection
                 AddTree(files, root, child, include);
         }
 
+        static readonly string[] TableNames = { "world", "vehicles", "missions", "interface", "room", "glass" };
+
+        static string TablePath(string name)
+        {
+            if (Array.IndexOf(TableNames, name) >= 0)
+            {
+                string relative = "engine/profiles/" + name + ".tsv";
+#if RNC_STANDALONE
+                string path = BetaAssets.CheckedPath(AppDomain.CurrentDomain.BaseDirectory, relative);
+#else
+                string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, relative);
+#endif
+                if (File.Exists(path) && new FileInfo(path).Length <= 2097152) return path;
+            }
+            return "";
+        }
+
+        internal static IEnumerable<string[]> ModTable(string name)
+        {
+            string path = TablePath(name);
+            if (path.Length == 0) yield break;
+            string text = File.ReadAllText(path);
+            if (text.IndexOf('\0') >= 0) yield break;
+            using (var input = new StringReader(text))
+            {
+                string line;
+                while ((line = input.ReadLine()) != null)
+                    if (line.Length != 0 && line[0] != '#') yield return line.Split('\t');
+            }
+        }
+
         internal static void SetStoryEnvironment(ProcessStartInfo start, Edition edition, bool stock, bool configure)
         {
             bool story = edition.IsBetaStory && !stock && !configure;
@@ -662,6 +693,13 @@ namespace GtaCollection
             string rules = "";
             string team = "";
             string groups = "";
+            foreach (string name in TableNames)
+            {
+                bool active = name == "room" ? edition.IsClean :
+                    name == "world" || name == "glass" || edition.ContentPreset == "GTA III Beta";
+                start.EnvironmentVariables["GTA_COLLECTION_TABLE_" + name] =
+                    active && !stock && !configure ? TablePath(name) : "";
+            }
 #if RNC_STANDALONE
             if (!stock && !configure && edition.ContentPreset == "GTA III Beta")
             {
@@ -2605,6 +2643,7 @@ namespace GtaCollection
             };
             var entries = new List<string>();
             var owners = new HashSet<string>(Paths);
+            var placement = WorldParts.Placements();
             foreach (var mod in available)
             {
                 string family = String.IsNullOrEmpty(mod.MountAs) ? mod.NativeFolder : mod.MountAs;
@@ -2622,7 +2661,6 @@ namespace GtaCollection
                     case "valkyrie-reclined-occupants": case "g2k-weapon-effects":
                     case "valkyrie-darkel-missions":
                     case "valkyrie-modern-catalina": case "g2k-sa-catalina": case "valkyrie-sa-characters":
-                    case "restoredguy-restored-mapping":
                     case "valkyrie-particle-styles": case "valkyrie-alpha-bank": media = "*"; break;
                     case "valkyrie-gta2-effects": media = "fireballs.txd"; break;
                     case "valkyrie-first-person": media = "gta2k-first-person.val"; break;
@@ -2633,6 +2671,7 @@ namespace GtaCollection
                     case "valkyrie-timecycles": media = "beta.dat"; break;
                     default: media = null; break;
                 }
+                if (placement != null && mod.Id == placement.Provider) media = "*";
                 if (media == null && !families.Contains(family)) continue;
                 string folder = Path.GetDirectoryName(mod.AssetRoot);
                 if (!mod.LooseNative && String.IsNullOrEmpty(mod.MountAs)) folder = Path.Combine(folder, "native");

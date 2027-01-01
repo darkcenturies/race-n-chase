@@ -1,5 +1,6 @@
 #include "CollectionFeatures.h"
 #include "ControllerConfig.h"
+#include "ModData.h"
 #include "Text.h"
 #include "BetaPagerHelp.h"
 #include <fstream>
@@ -28,10 +29,10 @@ static Text wording(const wchar* input)
     const auto fire = ascii("~k~~PED_FIREWEAPON~");
     const auto pos = message.find(fire);
     if (pos != Text::npos) {
-        for (auto key : {"DRIVE_A", "DRIVE_B", "GA_6", "GA_6B", "GA_7", "GA_7B",
-                         "HM2_1", "HM2_1A", "KM1_8A", "KM1_8D", "PBOAT_1", "PBOAT_2",
-                         "RCHELP", "RCHELPA", "SPRAY_1", "SPRAY_4"}) {
-            if (input != TheText.Get(key)) continue;
+        for (const auto& row : ModData::Rows("interface")) {
+            if (row.size() != 2 || row[0] != "vehicle-fire" || row[1].empty() ||
+                row[1].size() > 8 || row[1].find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != std::string::npos ||
+                input != TheText.Get(row[1].c_str())) continue;
             message.replace(pos, fire.size(), ascii("~k~~VEHICLE_FIREWEAPON~"));
             break;
         }

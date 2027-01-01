@@ -7,6 +7,8 @@
 #include <cctype>
 #include <cstring>
 #include <iterator>
+#include <fstream>
+#include <vector>
 #include <string>
 
 namespace {
@@ -75,11 +77,23 @@ class Re3ModMenuBridge {
     }
     static bool Required(const Loader::ModInformation& mod){
         const auto& name=mod.GetName();
-        static const char* const bundled[]={"valkyrie-base","gta2k-campaign","restoredguy-restored-mapping",
-            "romaniandavid-alpha-assets","upstate-liberty","valkyrie-alpha-bank","valkyrie-cut-radio",
-            "valkyrie-development-claude","valkyrie-menu-logos","valkyrie-opening-masks",
-            "valkyrie-radar-symbols","valkyrie-resources","valkyrie-talking-heads"};
-        return std::any_of(std::begin(bundled),std::end(bundled),[&](const char* item){return !_stricmp(name.c_str(),item);});
+        static const auto bundled=[] {
+            std::vector<std::string> ids;
+            wchar_t path[32768];
+            const auto n=GetEnvironmentVariableW(L"GTA_COLLECTION_TABLE_world",path,32768);
+            if(!n || n>=32768)return ids;
+            std::ifstream input(path,std::ios::binary|std::ios::ate);
+            if(!input || input.tellg()>2097152)return ids;
+            input.seekg(0);
+            std::string line;
+            while(std::getline(input,line)){
+                if(!line.empty() && line.back()=='\r')line.pop_back();
+                if(line.compare(0,9,"required\t")==0 && line.find('\0')==std::string::npos)
+                    ids.push_back(line.substr(9));
+            }
+            return ids;
+        }();
+        return std::any_of(bundled.begin(),bundled.end(),[&](const std::string& item){return !_stricmp(name.c_str(),item.c_str());});
     }
 public:
     static unsigned Count(){

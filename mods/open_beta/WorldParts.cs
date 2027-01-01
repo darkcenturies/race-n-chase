@@ -8,6 +8,30 @@ namespace GtaCollection
 {
     static class WorldParts
     {
+        internal sealed class PlacementSet
+        {
+            internal string Provider, Ide;
+            internal string[] Scenes;
+        }
+
+        internal static PlacementSet Placements()
+        {
+            var row = Collection.ModTable("world").FirstOrDefault(r => r.Length >= 5 && r[0] == "props");
+            if (row == null) return null;
+            for (int i = 1; i < row.Length; ++i)
+            {
+                string part = row[i];
+                if (part.Length == 0 || part.StartsWith("/") || part.EndsWith("/") || part.Contains("..") ||
+                    part.Any(c => !"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-./".Contains(c)) ||
+                    (i != 2 && part.Contains("/")) || (i <= 2 && part.Contains(".")) ||
+                    (i >= 3 && Path.GetExtension(part) != (i == 3 ? ".ide" : ".ipl")))
+                    throw new InvalidDataException("Invalid placement path in the world table.");
+            }
+            string root = "modloader/" + row[1] + "/" + row[2] + "/";
+            return new PlacementSet { Provider = row[1], Ide = root + row[3],
+                Scenes = row.Skip(4).Select(name => root + "maps/" + name).ToArray() };
+        }
+
         internal const string Marker = "# world-parts-v1";
         internal static bool IsPart(Mod mod)
         {
@@ -309,9 +333,8 @@ namespace GtaCollection
             }
             var ids = props.Elements("model").ToDictionary(
                 e => (string)e.Attribute("name"), e => (string)e.Attribute("id"), StringComparer.OrdinalIgnoreCase);
-            foreach (string name in new[] { "07_props.ipl", "08_trees.ipl" })
+            foreach (string relative in Placements().Scenes)
             {
-                string relative = "modloader/restoredguy-restored-mapping/world/portland2019/data/maps/" + name;
                 string path = Path.Combine(scratch, relative);
                 if (!File.Exists(path))
                     continue;
@@ -337,8 +360,9 @@ namespace GtaCollection
             var enc = System.Text.Encoding.GetEncoding(28591);
             var lines = File.ReadAllLines(dat, enc).ToList();
             bool stockCity = !active.Contains("world-city"), stockCars = !active.Contains("world-vehicles");
-            string authored = Path.Combine(scratch, "modloader", "restoredguy-restored-mapping", "world",
-                                           "portland2019", "data", "default.ide");
+            var placements = Placements();
+            if (placements == null) throw new InvalidDataException("The selected map has no placement definition.");
+            string authored = Path.Combine(scratch, placements.Ide);
             var authoredIde = File.ReadAllLines(authored, enc);
             var classicIde = File.ReadAllLines(Path.Combine(baseline, "data", "default.ide"), enc);
             if (stockCars || stockCity)
@@ -363,7 +387,7 @@ namespace GtaCollection
                 File.WriteAllBytes(Path.Combine(folder, "cullzone.dat"), new byte[0]);
                 var stockDat = new[] { "COLFILE 0 MODELS/COLL/WEAPONS.COL" }.Concat(
                     File.ReadAllLines(Path.Combine(baseline, "data", "gta3.dat"), enc));
-                lines.Insert(0, "IDE modloader/restoredguy-restored-mapping/world/portland2019/data/default.ide");
+                lines.Insert(0, "IDE " + placements.Ide);
                 foreach (string line in stockDat)
                 {
                     var fields = line.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
@@ -451,8 +475,8 @@ namespace GtaCollection
                     lines.Add("CDIMAGE " + mount + "classic.img");
                 }
             }
-            if (stockCity && props != null && mods.ContainsKey("restoredguy-restored-mapping"))
-                AddRetailProps(scratch, world, props, mods["restoredguy-restored-mapping"], lines, enc);
+            if (stockCity && props != null && mods.ContainsKey(placements.Provider))
+                AddRetailProps(scratch, world, props, mods[placements.Provider], lines, enc);
             if (!active.Contains("world-weapons"))
                 lines.RemoveAll(l => l.IndexOf("alpha-weapon", StringComparison.OrdinalIgnoreCase) >= 0);
             if (!active.Contains("world-people"))

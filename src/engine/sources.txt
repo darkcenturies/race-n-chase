@@ -492,7 +492,6 @@ repo|engine/src/extras/collection-appearance/val/PreviewPolicy.inc|src/gameplay/
 repo|engine/src/extras/collection-appearance/val/StoryClaude.inc|src/engine/integration/StoryClaude.inc
 repo|engine/src/extras/collection-buskers/ExtendedGripMath.h|src/engine/ExtendedGripMath.h
 repo|engine/src/extras/collection-buskers/val/OptionalMod.h|src/gameplay/modules/OptionalMod.h
-repo|engine/src/extras/collection-buskers/val/StreetPerformance.inc|src/gameplay/modules/BuskerModule.cpp
 repo|engine/src/extras/collection-darkel/ExtendedGripMath.h|src/engine/ExtendedGripMath.h
 repo|engine/src/extras/collection-darkel/mod_api/MenuService.h|src/modloader/services/MenuService.h
 repo|engine/src/extras/collection-darkel/source/ArtworkScale.h|src/engine/shared/ArtworkScale.h

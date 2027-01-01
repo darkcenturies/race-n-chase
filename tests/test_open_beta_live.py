@@ -717,7 +717,7 @@ int main() {
         self.assertIn("vehicles && !refreshWheels(root)", wheels)
         self.assertIn("rim && tread", wheels)
         for getter in ("StoryDarkel", "BedfordAvenue", "KeepPlayerOutfit", "BetaVehicleLighting",
-                       "BetaPackPaint", "BetaFireTruck", "IiiBeta"):
+                       "IiiBeta"):
             body = features.split(f"inline bool {getter}()", 1)[1].split("}", 1)[0]
             self.assertNotIn("static const bool enabled", body, getter)
         for file in ("renderer/Coronas.cpp", "renderer/Hud.cpp", "extras/GirlsHost.cpp", "extras/EnvironmentHost.cpp"):
@@ -741,7 +741,9 @@ int main() {
         self.assertIn("if (enabled && !beta)", banks)
         self.assertLess(banks.index("CollectionReadSamples(table.get()"), banks.index("channel.Stop()"))
         audio = self.files["audio/BetaLiveAudio.inc"]
-        self.assertEqual(set(re.findall(r'"(\w+\.(?:wav|mp3))"', audio)),
+        self.assertIn('ModData::Rows("missions")', audio)
+        streams = source("data/missions.tsv")
+        self.assertEqual(set(re.findall(r"^stream\t\w+\t(\w+\.(?:wav|mp3))\t", streams, re.M)),
                          {"head.wav", "lips.wav", "police.wav", "a3_ss.wav", "c1_tex.mp3"})
         self.assertIn("OpenStreamedSound(&probe, index)", audio)
         self.assertIn("GetSampleBaseFrequency(i)", audio)

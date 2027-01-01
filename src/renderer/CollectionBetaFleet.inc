@@ -1,3 +1,4 @@
+#include "VehicleRules.h"
 #include <algorithm>
 #include <array>
 #include <set>
@@ -14,33 +15,15 @@ struct BetaFinish {
 // Match both the model and its identifiable panel, never all unmarked materials.
 bool BetaFixedPanel(const char *model, const char *map, const RwRGBA &color)
 {
-    if (color.alpha != 255)
-        return false;
-    auto is = [model](const char *id) { return !CGeneral::faststricmp(model, id); };
-    auto uses = [map](const char *id) { return !CGeneral::faststricmp(map, id); };
-    const unsigned rgb = (color.red << 16) | (color.green << 8) | color.blue;
+    if (color.alpha != 255 || !VehicleRules::Matches(model)) return false;
+    char rgb[8];
     if (!map[0]) {
-        if (is("blista")) return rgb == 0x2d1680;
-        if (is("securica")) return rgb == 0x363c4e;
-        if (is("rhino")) return rgb == 0x2f402e;
-        if (is("barracks")) return rgb == 0x494e36;
-        if (is("flatbed")) return rgb == 0x544f3f;
-        if (is("trash")) return rgb == 0x354333;
-        if (is("rcbandit")) return rgb == 0x584ac2 || rgb == 0xb34141 ||
-                                  rgb == 0xdcd156 || rgb == 0xffffff;
-        return false;
+        std::snprintf(rgb,sizeof(rgb),"#%02x%02x%02x",unsigned(color.red),unsigned(color.green),unsigned(color.blue));
+        map=rgb;
     }
-    if (is("rcbandit"))
-        return uses("rcbanditbody64") || uses("rcbanditbodyb64") ||
-               uses("rcbanditbodyc64") || uses("rcbanditbodyd64");
-    if (is("train"))
-        return uses("subexteriora64") || uses("subexteriorb64") || uses("subextfront64") ||
-               uses("subroof") || uses("subdoor");
-    if (is("blista")) return uses("allcolor");
-    if (is("diablos")) return uses("diablos4bit64");
-    if (is("reefer")) return uses("reeferbodyc64");
-    if (is("bus")) return uses("busbodyd64");
-    if (is("hoods")) return uses("hoodsbodyc64") || uses("hoodsbodyd64");
+    for (const auto& row:ModData::Rows("vehicles"))
+        if (row.size()==3 && row[0]=="panel" && VehicleRules::Same(model,row[1].c_str()) &&
+            VehicleRules::Same(map,row[2].c_str())) return true;
     return false;
 }
 
@@ -50,13 +33,13 @@ RpMaterial *BetaMaterial(RpMaterial *mat, void *data)
     const RwRGBA &color = *RpMaterialGetColor(mat);
     RwTexture *texture = RpMaterialGetTexture(mat);
     const char *name = texture ? RwTextureGetName(texture) : "";
-    if (CollectionFeatures::BetaPackPaint()) {
+    if (VehicleRules::PaintEnabled()) {
         // A zero coefficient skips MatFX creation, even for shared window,
         // lettering and rotor textures and editable paint on the Escape.
         if (finish.matte)
             mat->surfaceProps.specular = 0.f;
         else if (BetaFixedPanel(finish.modelName, name, color))
-            mat->surfaceProps.specular = 0.35f;
+            mat->surfaceProps.specular = VehicleRules::Paint().specular;
     }
     return mat;
 }
@@ -64,7 +47,7 @@ RpMaterial *BetaMaterial(RpMaterial *mat, void *data)
 RpAtomic *BetaAtomic(RpAtomic *atomic, void *data)
 {
     const BetaFinish &finish = *static_cast<BetaFinish *>(data);
-    if(CollectionFeatures::BetaPackPaint())
+    if(VehicleRules::PaintEnabled())
         RpGeometryForAllMaterials(RpAtomicGetGeometry(atomic),BetaMaterial,data);
     if(finish.lighting){
         using Light = void(*)(const ModelServices&,RpAtomic*,const char*,bool);
@@ -86,7 +69,7 @@ void ApplyBetaFinish(CVehicleModelInfo *model)
                         (car && model->m_handlingId==HANDLING_DODO);
     BetaFinish finish={CollectionFeatures::Component("beta-dark-glass",false),CollectionFeatures::BetaVehicleLighting(),
                        car,aircraft,model->GetModelName()};
-    if(!finish.tint && !finish.lighting && !CollectionFeatures::BetaPackPaint())return;
+    if(!finish.tint && !finish.lighting && !VehicleRules::PaintEnabled())return;
     RpClumpForAllAtomics(model->m_clump, BetaAtomic, &finish);
     for (int i = 0; i < model->m_numComps; ++i)
         BetaAtomic(model->m_comps[i], &finish);

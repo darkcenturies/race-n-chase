@@ -18,9 +18,14 @@ PROBE = r"""
 using uint32 = unsigned;
 using int16 = short;
 const char* Re3UserFilesFolder() { return "story"; }
+#include "ModData.h"
 #include "reader.inc"
 }
+#include "direction.inc"
 int main(int argc, char**) {
+    if (argc==3) return Plan().valid && Motion().valid ? 10 : 0;
+    if (argc==4) return !Plan().valid || Plan().x!=100.f ? 11 : 0;
+    if (!Motion().valid || !Plan().valid || Plan().shots[0].size()!=5 || Plan().shots[2].size()!=3) return 9;
     using namespace BetaDamDialogue;
     std::vector<int16> lines[LineCount];
     for (auto& line : lines) line.push_back(-1);
@@ -30,7 +35,7 @@ int main(int argc, char**) {
         if (!expect) {
             if (lines[i].size()!=1 || lines[i][0]!=-1) return 2;
         } else {
-            if (lines[i].size()!=Frames(script[i].maxMs)) return 3;
+            if (lines[i].size()!=Frames(Script()[i].maxMs)) return 3;
             if (lines[i].front()!=i+1234 || lines[i].back()!=-i-2345) return 4;
         }
     }
@@ -60,10 +65,30 @@ class DamDialogue(unittest.TestCase):
         reader = source[source.index("namespace BetaDamDialogue {"):source.index("struct Track {")]
         with TemporaryDirectory() as temp:
             work = Path(temp)
+            headers = ROOT / "src/engine/integration"
+            scene = (headers / "BetaDamScene.inc").read_text(encoding="utf-8")
+            direction = scene[scene.index("struct Shot {"):scene.index("static bool Enabled()")]
+            motion = (headers / "BetaDamMotion.inc").read_text(encoding="utf-8")
+            direction += motion[motion.index("struct PerformanceData {"):motion.index("enum Bone")]
+            (work / "direction.inc").write_text(direction, encoding="utf-8")
             (work / "reader.inc").write_text(reader, encoding="utf-8")
             (work / "probe.cpp").write_text(PROBE, encoding="utf-8")
-            command = f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 probe.cpp'
+            command = f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /I"{headers}" probe.cpp'
             subprocess.run(command, cwd=work, shell=True, check=True, creationflags=flags)
+            table = ROOT / "mods/open_beta/data/missions.tsv"
+            env = dict(os.environ, GTA_COLLECTION_TABLE_missions=str(table))
+            alternative = work / "other.tsv"
+            override = dict(os.environ, GTA_COLLECTION_TABLE_missions=str(alternative))
+            original = table.read_text(encoding="utf-8")
+            for case in (None, original.replace("shot\t1\t", "shot\t2\t"), original.replace("3.25", "nan"),
+                         original.replace("C1_TEX", "../outside")):
+                if case is not None:
+                    alternative.write_text(case, encoding="utf-8")
+                subprocess.run([work / "probe.exe", "invalid", "scene"], cwd=work, check=True,
+                               env=override, creationflags=flags)
+            alternative.write_text(original.replace("-1170.4", "100"), encoding="utf-8")
+            subprocess.run([work / "probe.exe", "changed", "scene", "location"], cwd=work,
+                           check=True, env=override, creationflags=flags)
             target = work / "story/dam-dialogue.dat"
             target.parent.mkdir()
 
@@ -72,7 +97,7 @@ class DamDialogue(unittest.TestCase):
                     if payload is not None:
                         target.write_bytes(payload)
                     args = [work / "probe.exe"] + (["valid"] if valid else [])
-                    subprocess.run(args, cwd=work, check=True, timeout=15, creationflags=flags)
+                    subprocess.run(args, cwd=work, check=True, timeout=15, env=env, creationflags=flags)
 
             data = pack()
             check("missing")

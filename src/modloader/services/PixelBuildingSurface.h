@@ -9,41 +9,6 @@ inline unsigned BuildingSeed(float x, float y)
     return static_cast<unsigned char>(int(std::floor(x*.5f))*47 + int(std::floor(y*.5f))*53);
 }
 
-inline bool IsWindowOverlay(const char* name)
-{
-    // Separate timed light overlays in the selected campaign IDE. white64
-    // elsewhere is ordinary paint, not an emission classification.
-    static constexpr const char* overlays[]={"comlights01","comlights03","comlights04","comlights05","comlights06","comlights07","comlights08","comlights09",
-        "comlights_top01","comlights_top02","comlights_top04","comlights_top05","block4_scplights","flatironlt","flatironlt01","flatironlt02",
-        "sublightsb","inwindows11","indwindows2","indhibuild2_lights","indmd2_lights",
-        "gtw_buildlights01","gtw_buildlights02","gtw_buildlights03","gtw_buildlights04",
-        "gtw_buildlights05","gtw_buildlights06","gtw_buildlights07","gtw_buildlights08",
-        "LOD_buildlights01","LOD_buildlights02","LOD_buildlights05","LOD_buildlights06","LOD_buildlights07"};
-    // Reject ordinary models before running every window-name comparison.
-    // The mask is built from the same list. Collisions still take the exact path.
-    static constexpr auto bit=[](const char* text){
-        unsigned key=0;
-        for(unsigned i=0;i<6 && text[i];++i)key=key*33u+static_cast<unsigned char>(text[i]);
-        return 1ull << (key&63u);
-    };
-    static constexpr auto mask=[](){
-        unsigned long long value=0;
-        for(const auto* overlay:overlays)value|=bit(overlay);
-        return value;
-    }();
-    if(!(bit(name)&mask))return false;
-    for(const auto* overlay:overlays)if(!std::strcmp(name,overlay))return true;
-    return false;
-}
-inline bool HasMeasuredWindowReplacement(const char* name)
-{
-    // comse.ipl pairs with measured glass on both the main and LOD models.
-    return std::strcmp(name, "comlights01") == 0 || std::strcmp(name, "comlights04") == 0 ||
-        std::strcmp(name, "comlights06") == 0 ||
-        std::strcmp(name, "comlights07") == 0 || std::strcmp(name, "comlights08") == 0 ||
-        std::strcmp(name, "comlights09") == 0;
-}
-
 inline constexpr float HiddenWindowCard = -5.f;
 struct WindowColor { float red, green, blue; };
 struct WindowAppearance {
@@ -52,16 +17,9 @@ struct WindowAppearance {
     bool measuredReplacement = false;
 };
 
-inline WindowColor WindowTint(const char* name)
-{
-    // Retint the native card in place, keeping its textured mask and timing.
-    if (std::strcmp(name, "inwindows11") == 0 || std::strcmp(name, "indwindows2") == 0)
-        return {1.f, .89f, .72f};
-    if (std::strncmp(name, "comlights", 9) == 0 || std::strcmp(name, "block4_scplights") == 0 ||
-        std::strcmp(name, "indhibuild2_lights") == 0 || std::strcmp(name, "indmd2_lights") == 0)
-        return {.88f, .94f, 1.f};
-    return {1.f, .96f, .87f};
-}
+bool IsWindowOverlay(const char* name);
+bool HasMeasuredWindowReplacement(const char* name);
+WindowColor WindowTint(const char* name);
 
 struct SurfaceEmission {
     int model = -1;

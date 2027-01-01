@@ -33,10 +33,78 @@ struct Sequence {
 static Sequence scene;
 static int Phase() { return scene.phase; }
 
+struct Shot {
+    float start, from[3], to[3], begin, end, move[3], pan[3], kick, peak, stop, height;
+};
+struct Direction {
+    std::vector<Shot> shots[4];
+    std::string prompt, retreat;
+    float x,y,ray,floorMin,fallback,leadX,leadY,witnessX,witnessY,witnessHeading;
+    float fadeIn,fadeOut,gun,sprayEnd;
+    int opening,delay,execution,mercy,exit;
+    bool valid;
+};
+
+static const Direction& Plan()
+{
+    static const auto plan=[]() -> Direction {
+        Direction d{};
+        bool stage=false, timing=false;
+        for (const auto& row : ModData::Rows("missions")) {
+            if (row.empty()) continue;
+            size_t i=1;
+            auto number=[&](float& n) {
+                return i<row.size() && ModData::Number(row[i++],n) && n>=-4096 && n<=4096;
+            };
+            auto duration=[&](int& n) {
+                return i<row.size() && ModData::Integer(row[i++],n) && n>0 && n<=120000;
+            };
+            if (row[0]=="prompt") {
+                if (row.size()!=3 || row[1].size()>120 || row[2].size()>120) return {};
+                d.prompt=row[1];
+                d.retreat=row[2];
+            } else if (row[0]=="stage") {
+                if (stage || row.size()!=11 || !number(d.x) || !number(d.y) || !number(d.ray) ||
+                    !number(d.floorMin) || !number(d.fallback) || !number(d.leadX) || !number(d.leadY) ||
+                    !number(d.witnessX) || !number(d.witnessY) || !number(d.witnessHeading)) return {};
+                stage=true;
+            } else if (row[0]=="timing") {
+                if (timing || row.size()!=10 || !duration(d.opening) || !duration(d.delay) ||
+                    !duration(d.execution) || !duration(d.mercy) || !duration(d.exit) ||
+                    !number(d.fadeIn) || !number(d.fadeOut) || !number(d.gun) || !number(d.sprayEnd) ||
+                    d.fadeIn<=0 || d.fadeOut<=0 || d.fadeOut*1000>d.exit ||
+                    d.gun<0 || d.gun>=d.sprayEnd || d.sprayEnd*1000>d.execution) return {};
+                timing=true;
+            } else if (row[0]=="shot") {
+                int beat;
+                Shot shot{};
+                if ((row.size()!=9 && row.size()!=17 && row.size()!=21) ||
+                    !ModData::Integer(row[i++],beat) || beat<0 || beat>3 || !number(shot.start)) return {};
+                auto& track=d.shots[beat];
+                if (track.empty() ? shot.start!=0 : shot.start<=track.back().start) return {};
+                for (auto& f:shot.from) if (!number(f)) return {};
+                for (auto& f:shot.to) if (!number(f)) return {};
+                if (row.size()>=17) {
+                    if (!number(shot.begin) || !number(shot.end) || shot.begin>=shot.end) return {};
+                    for (auto& f:shot.move) if (!number(f)) return {};
+                    for (auto& f:shot.pan) if (!number(f)) return {};
+                }
+                if (row.size()==21 && (!number(shot.kick) || !number(shot.peak) || !number(shot.stop) ||
+                    !number(shot.height) || shot.kick>=shot.peak || shot.peak>=shot.stop)) return {};
+                track.push_back(shot);
+            }
+        }
+        for (const auto& track : d.shots) if (track.empty()) return {};
+        d.valid=stage && timing && !d.prompt.empty() && !d.retreat.empty();
+        return d;
+    }();
+    return plan;
+}
+
 static bool Enabled()
 {
     return CollectionFeatures::BetaStory() && !CollectionFeatures::IiiAlpha() &&
-           !CollectionFeatures::ForeverCampaign();
+           !CollectionFeatures::ForeverCampaign() && Plan().valid && Motion().valid && !BetaDamDialogue::Script().empty();
 }
 
 static CVector Point(float x, float y, float z)
@@ -99,29 +167,30 @@ static bool Begin()
         CStreaming::LoadAllRequestedModels(false);
     }
     // Keep the entire walk north of the concrete parapet finials.
-    const float x=-1170.4f, y=345.8f;
+    const auto& d=Plan();
+    const float x=d.x, y=d.y;
     bool found = false;
-    const float floor = CWorld::FindGroundZFor3DCoord(x, y, 34.f, &found);
-    scene.origin = CVector(x, y, found && floor > 28.f ? floor+1.f : 31.4f);
+    const float floor = CWorld::FindGroundZFor3DCoord(x, y, d.ray, &found);
+    scene.origin = CVector(x, y, found && floor > d.floorMin ? floor+1.f : d.fallback);
     scene.playerRef = CPools::GetPedRef(player);
     scene.mariaRef = CPools::GetPedRef(maria);
     scene.playerVisible = player->bIsVisible;
     scene.mariaVisible = maria->bIsVisible;
     player->bIsVisible = maria->bIsVisible = false;
-    scene.leadPed = Double(player->GetModelIndex(), false, Point(-5.48f,.17f,0));
+    scene.leadPed = Double(player->GetModelIndex(), false, Point(d.leadX,d.leadY,0));
     scene.wounded = Double(MI_SPECIAL02, true, scene.origin);
-    scene.witness = Double(maria->GetModelIndex(), true, Point(-3.85f,-1.62f,0));
+    scene.witness = Double(maria->GetModelIndex(), true, Point(d.witnessX,d.witnessY,0));
     if (CStreaming::HasModelLoaded(MI_COLT)) {
         scene.leadPed->GiveWeapon(WEAPONTYPE_COLT45, 1);
         scene.leadPed->SetCurrentWeapon(WEAPONTYPE_COLT45);
     }
-    scene.imported = Load();
+    scene.imported = Load(d.opening*.001f);
     scene.dialogue.Prepare();
     scene.phase = Opening;
     scene.began = CTimer::GetTimeInMilliseconds();
     TheCamera.SetWideScreenOn();
     TheCamera.m_FadeTargetIsSplashScreen = false;
-    TheCamera.Fade(.65f, FADE_IN);
+    TheCamera.Fade(d.fadeIn, FADE_IN);
     return true;
 }
 
@@ -135,40 +204,17 @@ static void Aim(CVector from, CVector at)
 // settles on the injured woman and stays there for as long as needed.
 static void FrameShot(Beat beat, float t)
 {
-    if (beat == Approach) {
-        if (t < 3.25f) {
-            float u = Ease(0.f,3.25f,t);
-            Aim({-5.8f+1.6f*u,-5.45f,1.52f-.92f*u}, {-2.15f+.87f*u,0,-.08f});
-        } else if (t < 5.65f) {
-            Aim({-1.42f,-.79f,.24f}, {0,0,-.08f});
-        } else if (t < 7.72f) {
-            Aim({-2.27f,-.59f,.48f}, {-3.85f,-1.62f,.44f});
-        } else if (t < 9.84f) {
-            float u = Ease(7.72f,9.84f,t);
-            Aim({-1.1f,-1.36f+.25f*u,.27f}, {-2.29f,.08f,.36f});
-        } else {
-            Aim({-3.75f,-.62f,.72f}, {-.42f,.04f,-.04f});
-        }
-    } else if (beat == Decide) {
-        Aim({-3.75f,-.62f,.72f}, {-.42f,.04f,-.04f});
-    } else if (beat == Shoot) {
-        if (t < 1.94f) {
-            float kick=.035f*Ease(.4f,.46f,t)*(1.f-Ease(.46f,.65f,t));
-            Aim({-3.75f,-.62f,.72f}, {-.42f,.04f,-.04f+kick-.46f*Ease(.55f,1.64f,t)});
-        } else if (t < 3.65f) {
-            Aim({-2.07f,-.84f,.47f}, {-3.85f,-1.62f,.31f});
-        } else {
-            float u=Ease(3.65f,6.5f,t);
-            Aim({1.77f+.55f*u,-2.14f,-.48f+.28f*u}, {-1.45f,0,-.28f});
-        }
-    } else if (t < 2.65f) {
-        Aim({-1.14f,-1.36f,.25f}, {-2.35f,.08f,.32f-.17f*Ease(.6f,1.9f,t)});
-    } else if (t < 5.65f) {
-        Aim({-1.28f,-1.04f,.04f}, {0,0,-.14f});
-    } else {
-        float u=Ease(5.65f,9.f,t);
-        Aim({-6.15f+.65f*u,-5.4f,1.25f+.48f*u}, {-1.36f+.94f*u,0,-.08f});
+    const auto& track=Plan().shots[beat];
+    const Shot* selected=&track.front();
+    for (const auto& shot : track) {
+        if (t<shot.start) break;
+        selected=&shot;
     }
+    const auto& s=*selected;
+    float u=s.end>s.begin ? Ease(s.begin,s.end,t) : 0.f;
+    float kick=s.height ? s.height*Ease(s.kick,s.peak,t)*(1.f-Ease(s.peak,s.stop,t)) : 0.f;
+    Aim({s.from[0]+u*s.move[0],s.from[1]+u*s.move[1],s.from[2]+u*s.move[2]},
+        {s.to[0]+u*s.pan[0],s.to[1]+u*s.pan[1],s.to[2]+u*s.pan[2]+kick});
 }
 
 static void Gunshot()
@@ -204,7 +250,7 @@ static void Gunshot()
 static void HeadshotFountain(float t)
 {
     auto* actor = scene.wounded;
-    const bool active = CGame::nastyGame && t < 1.94f && actor->m_pFrames[PED_HEAD];
+    const bool active = CGame::nastyGame && t < Plan().sprayEnd && actor->m_pFrames[PED_HEAD];
     if (actor->bBodyPartJustCameOff && actor->m_bodyPartBleeding == PED_HEAD) {
         // CPed::PreRender follows the animated neck and emits the classic
         // pulsing jet. Supply only the animation flag normally owned by SetDie.
@@ -223,37 +269,32 @@ static void HeadshotFountain(float t)
 
 static void Perform(Beat beat, float t)
 {
-    const float distance = beat == Approach ? Advance(t) : 3.03f;
+    const auto& d=Plan();
+    const float distance = beat == Approach ? Advance(t) : Motion().walkDistance;
     if (beat == Spare) {
         auto depart = [t](CPed* ped, CVector start, bool female) {
             const float angle = DepartureHeading(t,female);
             const float travel = DepartureDistance(t,female);
             Place(ped, start+CVector(-Sin(angle)*travel,Cos(angle)*travel,0), angle);
         };
-        depart(scene.leadPed, Point(-2.45f,.17f,0), false);
-        depart(scene.witness, Point(-3.85f,-1.62f,0), true);
+        depart(scene.leadPed, Point(d.leadX+distance,d.leadY,0), false);
+        depart(scene.witness, Point(d.witnessX,d.witnessY,0), true);
     } else {
-        Place(scene.leadPed, Point(-5.48f+distance,.17f,0), -HALFPI);
-        Place(scene.witness, Point(-3.85f,-1.62f,0), -1.02f);
+        Place(scene.leadPed, Point(d.leadX+distance,d.leadY,0), -HALFPI);
+        Place(scene.witness, Point(d.witnessX,d.witnessY,0), d.witnessHeading);
     }
     Place(scene.wounded, scene.origin, HALFPI);
-    Pose(scene.leadPed,scene.wounded,scene.witness,beat,t);
+    Pose(scene.leadPed,scene.wounded,scene.witness,beat,t,d.opening*.001f,d.gun);
     auto& dialogue = scene.dialogue;
     const bool skip = StorySceneSkip::active;
-    if (beat == Approach) {
-        dialogue.Cue(BetaDamDialogue::Business,t,3.32f,.08f,skip);
-        dialogue.Cue(BetaDamDialogue::Listen,t,5.69f,-.12f,skip);
-    } else if (beat == Shoot) {
-        dialogue.Cue(BetaDamDialogue::Blood,t,2.01f,-.12f,skip);
-    } else if (beat == Spare) {
-        dialogue.Cue(BetaDamDialogue::Learned,t,2.89f,.08f,skip);
-        dialogue.Cue(BetaDamDialogue::Leave,t,5.77f,-.18f,skip);
-    }
+    const auto& script=BetaDamDialogue::Script();
+    for (int id=0; id<int(script.size()); ++id)
+        if (script[id].beat==beat) dialogue.Cue(id,t,skip);
     if (beat == Approach && scene.steps < 6 && distance > .22f+.5f*scene.steps) {
         ++scene.steps;
         DMAudio.PlayOneShot(scene.leadPed->m_audioEntityId,SOUND_STEP_START,1.f);
     }
-    if (beat == Shoot && t >= .4f) {
+    if (beat == Shoot && t >= d.gun) {
 #ifdef PED_SKIN
         if (IsClumpSkinned(scene.wounded->GetClump())) scene.wounded->UpdateRpHAnim();
 #endif
@@ -288,14 +329,15 @@ static bool Tick()
 {
     if (scene.phase == Off && !Begin()) return true;
     const unsigned now = CTimer::GetTimeInMilliseconds();
+    const auto& d=Plan();
     unsigned ms = now - scene.began;
-    if (scene.phase == Leaving) return ms >= 900;
-    if (scene.phase == Opening && ms >= 11000) {
+    if (scene.phase == Leaving) return ms >= unsigned(d.exit);
+    if (scene.phase == Opening && ms >= unsigned(d.opening)) {
         scene.phase = Choice;
         scene.began = now;
         ms = 0;
     }
-    if (scene.phase == Choice && ms >= 350) {
+    if (scene.phase == Choice && ms >= unsigned(d.delay)) {
         // Use the player's mapped actions on a snapshot. The live pad stays
         // locked throughout so neither action can affect the real player.
         CPad actions = *CPad::GetPad(0);
@@ -311,10 +353,10 @@ static bool Tick()
     const Beat beat = scene.phase == Opening ? Approach : scene.phase == Choice ? Decide :
                       scene.phase == Execution ? Shoot : Spare;
     Perform(beat, ms*.001f);
-    if ((beat == Shoot && ms >= 6500) || (beat == Spare && ms >= 9000)) {
+    if ((beat == Shoot && ms >= unsigned(d.execution)) || (beat == Spare && ms >= unsigned(d.mercy))) {
         scene.phase = Leaving;
         scene.began = now;
-        TheCamera.Fade(.8f, FADE_OUT);
+        TheCamera.Fade(d.fadeOut, FADE_OUT);
     }
     return false;
 }
@@ -363,7 +405,6 @@ const char* BetaDamPrompt()
             int32(voice.until-CTimer::GetTimeInMilliseconds()) > 0) return voice.caption;
         return nullptr;
     }
-    return BetaDamScene::scene.input.retreating ?
-        "Keep moving back to leave her for the cops." :
-        "Fire to kill Catalina. Hold Move Back to leave her for the cops.";
+    const auto& d=BetaDamScene::Plan();
+    return BetaDamScene::scene.input.retreating ? d.retreat.c_str() : d.prompt.c_str();
 }
