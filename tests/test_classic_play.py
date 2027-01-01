@@ -20,6 +20,17 @@ class ClassicPlayTests(unittest.TestCase):
                 self.assertNotIn(literal, text, name)
 
 
+    def test_registration_is_owned_by_profile_tables(self):
+        launcher = ROOT / "mods/open_beta"
+        managed = (launcher / "Collection.cs").read_text(encoding="utf-8")
+        self.assertNotIn('new Edition("', managed)
+        self.assertNotIn('edition.Name == "GTA 2000"', managed)
+        self.assertNotIn("bool betaNative =", managed)
+        catalog = (launcher / "data/launcher.tsv").read_text(encoding="utf-8")
+        self.assertIn("edition\tGTA 2000\tre3\tmodpack\t", catalog)
+        self.assertIn("route\t--demo\t", catalog)
+        self.assertIn("route\t--story\t", catalog)
+
     def test_classic_lists_the_full_mod_catalog(self):
         launcher = (ROOT / "mods/open_beta/Collection.cs").read_text(encoding="utf-8")
         self.assertNotIn('edition.IsClean && scope != "shared"', launcher)

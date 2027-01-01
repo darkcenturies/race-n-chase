@@ -9,7 +9,7 @@ import unittest
 from xml.etree import ElementTree as ET
 
 from mods.open_beta.build import embed_registrations
-from tools.open_beta.build import build_profile_library
+from tools.open_beta.build import build_profile_library, stage_profile_inputs
 
 
 PROBE = r"""
@@ -187,6 +187,7 @@ class RegistrationTest(unittest.TestCase):
                 original.unlink()
             self.assertFalse(list(root.rglob("*.xml")))
             ET.ElementTree(layout).write(root / "manifest")
+            stage_profile_inputs(root)
             build_profile_library(root, integrated=True, standalone=True)
             csc = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
             probe = root / "Probe.cs"

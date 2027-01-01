@@ -101,6 +101,15 @@ foreach ($entry in $shortcuts.PSObject.Properties) {
             (Path(temp) / name).replace(destination / name)
 
 
+def stage_profile_inputs(destination):
+    """Provide launcher fixtures with the same profile rules as a packaged host."""
+    profiles = destination / "engine/profiles"
+    profiles.mkdir(parents=True, exist_ok=True)
+    for name in ("launcher", "resources", "groups", "world"):
+        path = f"{name}.tsv"
+        (profiles / path).write_bytes((SOURCE / "data" / path).read_bytes())
+
+
 def build_profile_library(destination, *, integrated, standalone=False, player=False):
     """Compile the integrated module used by the profile and setup tests."""
     if not integrated:
@@ -122,7 +131,7 @@ def build_profile_library(destination, *, integrated, standalone=False, player=F
         [str(compiler), "/nologo", "/warnaserror+", "/optimize+", *setup,
          "/platform:anycpu", "/target:module", "/define:INTEGRATED_BETA",
          "/reference:System.Xml.Linq.dll", f"/out:{launch}",
-         str(SOURCE / "Collection.cs"), str(SOURCE / "BetaMount.cs"), str(SOURCE / "BetaSession.cs"), str(SOURCE / "ModPriorities.cs"), str(SOURCE / "FocusAudio.cs"), str(SOURCE / "RecordingMode.cs"),
+         str(SOURCE / "Edition.cs"), str(SOURCE / "Collection.cs"), str(SOURCE / "BetaMount.cs"), str(SOURCE / "BetaSession.cs"), str(SOURCE / "ModPriorities.cs"), str(SOURCE / "FocusAudio.cs"), str(SOURCE / "RecordingMode.cs"),
          str(SOURCE / "OriginalPayloads.cs"), str(SOURCE / "WorldParts.cs"), str(SOURCE / "RadioPolicy.cs"), str(SOURCE / "WorldModelVariants.cs"), str(SOURCE / "ArchiveReuse.cs"), str(SOURCE / "FrontendText.cs"),
          str(SOURCE / "PixelGfx.cs"), str(SOURCE / "CollectionModProfile.cs"),
          str(SOURCE / "NativeGta2000.cs"), str(SOURCE / "DropInMods.cs"), str(SOURCE / "BetaWeaponIcons.cs"),

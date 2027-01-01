@@ -1,3 +1,12 @@
+# Stable directory name, host, kind, owner, linked catalog, role. Keep profile order stable.
+edition	GTA Forever	reVC	modpack	forever-campaign	-	-
+edition	GTA 2000	re3	modpack	masks-campaign	-	mounted-world
+edition	GTA III Alpha	re3	modpack	iii-alpha-demo	-	-
+edition	GTA III Beta	re3	modpack	iii-beta-demo	-	demo
+edition	GTA Vice City Beta	reVC	modpack	vc-beta-demo	-	-
+edition	GTA III Beta Story	re3	modpack	e3-player	GTA III Beta	story
+edition	Clean re3	re3	clean	-	-	-
+edition	Clean reVC	reVC	clean	-	-	-
 # Initial selections only. Existing profiles, user choices and native validation take precedence.
 # primary: exact edition and installed home provider.
 primary	GTA Forever	forever-campaign
@@ -119,3 +128,8 @@ runtime-only	beta-lc-plates
 runtime-only	beta-donkey-magazine
 runtime-only	beta-no-camera-shake
 runtime-only	beta-headlight-flares
+reserved-folder	Oicho-Kabu Casino
+# Argument, registered profile, managed shortcut and icon index
+route	--demo	GTA III Beta	Demo.lnk	1
+route	--story	GTA III Beta Story	GTA III Beta.lnk	1
+route	--stock	Clean re3	-	0

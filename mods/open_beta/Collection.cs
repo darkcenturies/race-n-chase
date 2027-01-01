@@ -15,26 +15,6 @@ using System.Xml.Linq;
 
 namespace GtaCollection
 {
-    sealed class Edition
-    {
-        internal readonly string Name;
-        internal readonly string Engine;
-        internal readonly string DefaultMod;
-
-        internal Edition(string name, string engine, string defaultMod)
-        {
-            Name = name;
-            Engine = engine;
-            DefaultMod = defaultMod;
-        }
-
-
-        internal bool IsBetaStory { get { return Name == "GTA III Beta Story"; } }
-        internal string ContentPreset { get { return IsBetaStory ? "GTA III Beta" : Name; } }
-        internal bool IsClean { get { return DefaultMod == null; } }
-        public override string ToString() { return Name; }
-    }
-
     sealed class Mod
     {
         internal int Priority = ModPriorities.Default;
@@ -149,20 +129,6 @@ namespace GtaCollection
                 Rows.Where(r => r.Length == 2 && r[0] == "simple").Select(r => r[1]));
         }
         internal static string BetaMenuColours { get { return ResourceBindings.Menu; } }
-        // Stable profile order and owner IDs are part of saved profiles and
-        // native manifest validation. First-run choices live in launcher.tsv.
-        internal static readonly Edition[] Editions = {
-            new Edition("GTA Forever", "reVC", "forever-campaign"),
-            new Edition("GTA 2000", "re3", "masks-campaign"),
-            new Edition("GTA III Alpha", "re3", "iii-alpha-demo"),
-            new Edition("GTA III Beta", "re3", "iii-beta-demo"),
-            new Edition("GTA Vice City Beta", "reVC", "vc-beta-demo"),
-            new Edition("GTA III Beta Story", "re3", "e3-player"),
-        };
-        internal static readonly Edition[] CleanEditions = {
-            new Edition("Clean re3", "re3", null),
-            new Edition("Clean reVC", "reVC", null),
-        };
 #if RNC_STANDALONE
         internal static readonly string Root = FirstLaunch.Cache(Environment.GetCommandLineArgs().Skip(1).ToArray());
 #elif INTEGRATED_BETA
@@ -245,8 +211,8 @@ namespace GtaCollection
         internal static Edition ContentEdition(Edition launch)
         {
 #if INTEGRATED_BETA
-            if (launch.Name == "GTA III Beta" && PortableBeta.Active(launch))
-                return Editions.Single(e => e.IsBetaStory);
+            if (launch.Role == "demo" && PortableBeta.Active(launch))
+                return Editions.Single(e => e.IsBetaStory && e.ContentPreset == launch.Name);
 #endif
             return launch;
         }
@@ -307,12 +273,12 @@ namespace GtaCollection
                             throw new ArgumentException("-spawncar needs a vehicle model name, for example police.");
                         spawnCar = args[i];
                     }
-                    else if (args[i] == "--vulkan" && edition.Name == "GTA 2000" && !vulkan)
+                    else if (args[i] == "--vulkan" && NativeGta2000.IsEdition(edition) && !vulkan)
                         vulkan = true;
-                    else if (args[i] == "--prepare-only" && edition.ContentPreset == "GTA III Beta" && !prepareOnly)
+                    else if (args[i] == "--prepare-only" && edition.LinkedProfile && !prepareOnly)
                         prepareOnly = true;
 #if INTEGRATED_BETA
-                    else if (args[i] == "--verify-beta" && (edition.ContentPreset == "GTA III Beta" || edition.IsClean))
+                    else if (args[i] == "--verify-beta" && (edition.LinkedProfile || edition.IsClean))
                         continue;
 #endif
                     else if (args[i] == "--configure" && !configure)
@@ -335,7 +301,7 @@ namespace GtaCollection
                 reportToProfile = reviewed == null;
                 // Verify the selected game in parallel with discovering the mod
                 // library. Keep the picker and explicit imports on this thread.
-                var original = (edition.ContentPreset == "GTA III Beta" || (edition.IsClean && edition.Engine == "re3")) && source == null
+                var original = (edition.LinkedProfile || (edition.IsClean && edition.Engine == "re3")) && source == null
                     ? BetaOriginal.CheckSaved() : null;
                 var mods = stock ? new List<Mod>() :
                     discovery == null ? Discover(edition) : discovery.GetAwaiter().GetResult();
@@ -405,7 +371,7 @@ namespace GtaCollection
         static bool EnsureOriginal(Edition edition, string engine, string source, string fontSource, bool unattended)
         {
             string destination = BasePath(engine);
-            if (engine == "re3" && (edition.IsClean || edition.ContentPreset == "GTA III Beta") && BetaOriginal.UsePath(source, destination))
+            if (engine == "re3" && (edition.IsClean || edition.LinkedProfile) && BetaOriginal.UsePath(source, destination))
                 return BetaOriginal.SelectOriginal(source, unattended);
             string key;
             using (var hash = SHA256.Create())
@@ -604,25 +570,9 @@ namespace GtaCollection
                 !new[] { ".exe", ".dll", ".asi", ".bat", ".cmd", ".ps1", ".lnk" }.Contains(Path.GetExtension(relative), Paths);
         }
 
-        // Collection folders expose standard file names. Older native modules
-        // still read the original runtime paths in the temporary launch view.
-        static string NativeAssetKey(string family, string relative)
-        {
-            if (family == "valkyrie-gta2-effects" && Paths.Equals(relative, "fireballs.txd"))
-                return "fireballs.rwtexture";
-            if (family == "valkyrie-opening-masks" || family == "valkyrie-buskers" ||
-                family == "romaniandavid-alpha-assets")
-            {
-                string extension = Path.GetExtension(relative);
-                if (Paths.Equals(extension, ".dff")) return Path.ChangeExtension(relative, ".rwmodel");
-                if (Paths.Equals(extension, ".txd")) return Path.ChangeExtension(relative, ".rwtexture");
-            }
-            return relative;
-        }
-
         static string NativeAssetPath(string family, string relative)
         {
-            return Path.Combine("modloader", family, NativeAssetKey(family, relative));
+            return Path.Combine("modloader", family, NativeGta2000.AssetKey(family, relative));
         }
 
         static void AddTree(IDictionary<string, string> files, string root, string directory, Func<string, bool> include)
@@ -702,7 +652,7 @@ namespace GtaCollection
                 start.EnvironmentVariables["GTA_COLLECTION_TABLE_" + name] =
                     enabledTables.Contains(name) ? TablePath(name) : "";
 #if RNC_STANDALONE
-            if (!stock && !configure && edition.ContentPreset == "GTA III Beta")
+            if (!stock && !configure && edition.LinkedProfile)
             {
                 string menu = BetaAssets.CheckedPath(AppDomain.CurrentDomain.BaseDirectory,
                     "engine/profiles/open-beta-menu.tsv");
@@ -962,6 +912,7 @@ namespace GtaCollection
             var scopes = new[] { "shared" }.Concat(origins.Select(item => item.Name));
             foreach (string scope in scopes)
             {
+                if (scope != edition.Name && NativePolicy.Isolated(scope)) continue;
                 Edition owner = origins.FirstOrDefault(item => item.Name == scope);
                 string directory = Path.Combine(contentRoot, "modloader", scope);
                 foreach (var entry in CollectionModProfile.Folders(directory, bundled))
@@ -1007,17 +958,17 @@ namespace GtaCollection
                     if (edition.IsBetaStory && id == ResourceBindings.Owner("logo") && needs == ResourceBindings.Owner("mode")) needs = "";
                     string mount = (string)xml.Attribute("mountAs") ?? "";
                     if (new[] { component, needs, mount }.Any(value => value.Length > 0 && !ValidId(value)) ||
-                        (mount.Length > 0 && (scope != "GTA 2000" || component.Length == 0)))
+                        (mount.Length > 0 && (!NativeGta2000.IsEdition(owner) || component.Length == 0)))
                         throw new InvalidDataException("Invalid component in " + manifest);
                     bool looseNative = (string)xml.Attribute("layout") == "loose";
                     // Older bundles opted the two interface replacements in automatically.
                     bool optionalUi = Launcher.Optional(id);
                     bool defaultEnabled = !optionalUi && ((bool?)xml.Attribute("defaultEnabled") ?? false);
-                    bool sharedMusicians = scope == "shared" && id == "valkyrie-buskers" && nativeFolder == id;
-                    if (nativeFolder.Length != 0 && ((scope != "GTA 2000" && !sharedMusicians) ||
+                    bool declaredFolder = NativeGta2000.AllowsFolder(scope, id, nativeFolder, looseNative, engines);
+                    if (nativeFolder.Length != 0 && ((!NativeGta2000.IsEdition(owner) && !declaredFolder) ||
                         !ValidId(nativeFolder) || (!looseNative && !Directory.Exists(Path.Combine(folder, "native"))) ||
                         mods.Any(mod => mod.NativeFolder == nativeFolder)))
-                        throw new InvalidDataException("Invalid GTA 2000 native package: " + manifest);
+                        throw new InvalidDataException("Invalid native package: " + manifest);
                     var dependencies = xml.Elements("depends").Select(node => (string)node.Attribute("on") ?? "").ToArray();
                     if (!Token.IsMatch(id) || string.IsNullOrWhiteSpace(name) ||
                         (variant.Length != 0 && !Token.IsMatch(variant)) ||
@@ -1026,28 +977,9 @@ namespace GtaCollection
                     string assets = Path.Combine(folder, "files");
                     if (feature.Length == 0 && nativeFolder.Length == 0 && component.Length == 0 && !Directory.Exists(assets))
                         throw new InvalidDataException("No files folder for " + name);
-                    if (id == PixelGfx.ModId && edition.ContentPreset == "GTA III Beta") continue;
-                    bool sharedPixel = feature == PixelGfx.ModId && id == feature && scope == "shared";
-
-                    bool sharedAntennas = feature == "rc-vehicle-antennas" && id == feature && scope == "shared";
-                    bool betaNative = (id == "beta-dark-glass" || id == "beta-vehicle-lighting" ||
-                        id == "beta-gang-sprint" || id == "beta-no-light-streaks" ||
-                        id == "beta-manana-horn" || id == "beta-gold-bullion" || id == "beta-yakuza-trim" || id == "beta-bagels" ||
-                        id == "beta-space-paint" || id == "beta-lc-plates" || id == "beta-donkey-magazine" ||
-                        id == "beta-no-camera-shake" || id == "beta-headlight-flares" ||
-                        id == "beta-door-cover" || id == "beta-blast-light" ||
-                        id == "beta-impact-blood" || id == "beta-detached-heads" || id == "beta-shot-kick" || id == "beta-player-walk" ||
-                        id == "e3-light-glows" || id == "e3-colour-filter" || id == "e3-lit-tiles" ||
-                        id == "e3-gray-radar-rim" || id == "e3-ambient-occlusion") &&
-                        id == feature && scope == "GTA III Beta" && engines.SequenceEqual(new[] { "re3" });
-                    if (feature.Length != 0 && !betaNative && feature != "manual-reload" && !sharedPixel && !sharedAntennas &&
-                        !(feature == "fusionfix-re3" && id == feature && scope == "shared" && engines.SequenceEqual(new[] { "re3" })) &&
-                        !(feature == "trainer" && id == TrainerId && scope == "shared") &&
-                        (owner == null || feature != owner.DefaultMod || id != feature || variant.Length == 0 ||
-                         feature == "vc-beta-demo"))
-                        throw new InvalidDataException("Unsupported native feature for " + edition.Name + ": " + feature);
-                    if (id == PixelGfx.ModId && scope != "shared")
-                        throw new InvalidDataException("PixelGFX must be shared: " + manifest);
+                    if (NativePolicy.Hidden(edition, id)) continue;
+                    if (!NativePolicy.Allowed(edition, owner, scope, engines, id, feature, variant))
+                        throw new InvalidDataException("Unsupported native provider for " + edition.Name + ": " + id + " / " + feature);
                     Dictionary<string, string> replacements = null;
                     if ((string)xml.Attribute("layout") == "replacements")
                     {
@@ -1073,11 +1005,11 @@ namespace GtaCollection
             // User-created folders immediately below modloader are shared by both Betas.
             // Never scan the packaged categories, other games or loader internals as mods.
             string library = Path.Combine(contentRoot, "modloader");
-            if ((edition.ContentPreset == "GTA III Beta" || edition.IsClean) && Directory.Exists(library))
+            if ((edition.LinkedProfile || edition.IsClean) && Directory.Exists(library))
             {
                 // Standby assets have private loader mounts. Never rediscover
                 // those copies (even from a previous launch) as user add-ons.
-                var skip = new HashSet<string>(scopes, Paths) { "valkyrie-pixelgfx", "valkyrie-buskers" };
+                var skip = new HashSet<string>(scopes.Concat(NativePolicy.ReservedDirectories()), Paths);
                 skip.UnionWith(mods.Select(m => m.NativeFolder).Where(name => !String.IsNullOrEmpty(name)));
                 // The launcher records user folders separately from bundled root overlays.
                 var additions = Path.Combine(contentRoot, "add-ons.txt");
@@ -1116,7 +1048,7 @@ namespace GtaCollection
                 foreach (Mod mod in group)
                     mod.Name += " (" + mod.Scope + ")";
             if (mods.Any(NativeGta2000.IsContent) && mods.GroupBy(mod => CollectionModProfile.Label(mod.Name), Paths).Any(group => group.Count() > 1))
-                throw new InvalidDataException("Use unique labels for the GTA 2000 mod list.");
+                throw new InvalidDataException("Use unique labels for the mounted mod list.");
             ModPriorities.Load(edition, mods);
             return mods.OrderBy(item => item.Name, Paths).ToList();
         }
@@ -1135,7 +1067,7 @@ namespace GtaCollection
             if (assets.Count == 0) return null;
             string name = Path.GetFileName(folder);
             // Keep the IDs already saved by GTA 2000's loose vehicle support.
-            string identity = scope == "GTA 2000" ? name : scope + "/" + name;
+            string identity = Editions.Any(e => e.Name == scope && NativeGta2000.IsEdition(e)) ? name : scope + "/" + name;
             string id;
             using (var hash = SHA256.Create())
                 id = LooseModPrefix + BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(identity.ToUpperInvariant())),
@@ -1167,7 +1099,7 @@ namespace GtaCollection
         const string StreetMusiciansMarker = "# street-musicians-v1";
         const string E3LogoMarker = "# e3-logo-v1";
         const string E3WeaponIconsMarker = "# e3-weapon-icons-v1";
-        const string TrainerId = "valkyrie-trainer-settings";
+        static string TrainerId { get { return NativeGta2000.Owner("trainer"); } }
         const string TrainerMarker = "# shared-trainer-v1";
 
         const string SharedSeen = "# shared-mod ";
@@ -1221,7 +1153,7 @@ namespace GtaCollection
         // Only the opt-in single-edition export has a reviewed starting selection.
         internal static XElement Reviewed(Edition edition)
         {
-            if (edition.ContentPreset != "GTA III Beta") return null;
+            if (!edition.LinkedProfile) return null;
             var catalog = ReleaseData.Read(Root, "bundled-mods.xml");
             return catalog == null ? null : catalog.Elements("reviewed")
                 .SingleOrDefault(e => (string)e.Attribute("profile") == edition.Name);
@@ -1342,16 +1274,16 @@ namespace GtaCollection
                     if (!rows.Contains(TrainerMarker) && available.Any(mod => mod.NativeFeature == "trainer"))
                     {
                         // GTA 2000 already had this switch. Preserve its saved choice.
-                        if (edition.Name != "GTA 2000") saved.Mods.Add(TrainerId);
+                        if (!NativeGta2000.IsEdition(edition)) saved.Mods.Add(TrainerId);
                         saved.HasNewDropIns = true;
                     }
                     EnableNewDropIns(saved, home.Where(m => m.Scope == edition.Name), rows);
                     if (NativeGta2000.IsEdition(edition) && !rows.Contains(NativeGta2000.ProfileMarker))
                         NativeGta2000.AddDefaults(saved.Mods, home);
                     if (edition.Engine == "re3" && !NativeGta2000.IsEdition(edition) && !rows.Contains(StreetMusiciansMarker) &&
-                        available.Any(mod => mod.Id == "valkyrie-buskers" && mod.Scope == "shared" && mod.DefaultEnabled))
+                        available.Any(mod => mod.Id == NativeGta2000.Owner("musicians") && mod.Scope == "shared" && mod.DefaultEnabled))
                     {
-                        saved.Mods.Add("valkyrie-buskers");
+                        saved.Mods.Add(NativeGta2000.Owner("musicians"));
                         saved.HasNewDropIns = true;
                     }
                 }
@@ -1373,11 +1305,11 @@ namespace GtaCollection
                     saved.Mods.Add(ResourceBindings.Owner("logo"));
                     saved.HasNewDropIns = true;
                 }
-                if (!available.Any(mod => mod.Id == "valkyrie-modern-catalina") &&
-                    available.Any(mod => mod.Id == "g2k-sa-catalina" && mod.ReplacesModernCatalina) &&
-                    saved.Mods.Remove("valkyrie-modern-catalina"))
+                if (!available.Any(mod => mod.Id == NativeGta2000.Owner("previous-character")) &&
+                    available.Any(mod => mod.Id == NativeGta2000.Owner("updated-character") && mod.ReplacesModernCatalina) &&
+                    saved.Mods.Remove(NativeGta2000.Owner("previous-character")))
                 {
-                    saved.Mods.Add("g2k-sa-catalina");
+                    saved.Mods.Add(NativeGta2000.Owner("updated-character"));
                     saved.HasNewDropIns = true;
                 }
                 if (!rows.Contains(E3WeaponIconsMarker) && saved.Mods.Contains(ResourceBindings.Owner("mode")) &&
@@ -1389,7 +1321,7 @@ namespace GtaCollection
                 if (!edition.IsClean) SelectShared(edition, available, saved, rows);
                 saved.Mods.RemoveWhere(id => id.StartsWith(LooseModPrefix, StringComparison.Ordinal) &&
                     !available.Any(mod => mod.Id == id));
-                if (edition.Name == "GTA 2000" && available.Any(mod => mod.Id == ResourceBindings.Owner("poster")) &&
+                if (NativeGta2000.IsEdition(edition) && available.Any(mod => mod.Id == ResourceBindings.Owner("poster")) &&
                     !available.Any(mod => mod.Id == ResourceBindings.Owner("plain-loading")))
                     saved.Mods.Remove(ResourceBindings.Owner("plain-loading"));
                 if (configure) saved.Mods.IntersectWith(available.Select(mod => mod.Id));
@@ -1475,7 +1407,7 @@ namespace GtaCollection
                 var lines = selected.Mods.OrderBy(id => id, StringComparer.Ordinal).ToList();
                 if (mods.Any(mod => !string.IsNullOrEmpty(mod.ComponentOf))) lines.Add("# components-v1");
                 if (mods.Any(WorldParts.IsPart)) lines.Add(WorldParts.Marker);
-                if (mods.Any(mod => mod.Id == "valkyrie-buskers" && mod.Scope == "shared"))
+                if (mods.Any(mod => mod.Id == NativeGta2000.Owner("musicians") && mod.Scope == "shared"))
                     lines.Add(StreetMusiciansMarker);
                 if (mods.Any(mod => mod.Id == ResourceBindings.Owner("logo"))) lines.Add(E3LogoMarker);
                 if (mods.Any(mod => mod.Id == ResourceBindings.Owner("icons"))) lines.Add(E3WeaponIconsMarker);
@@ -1525,7 +1457,7 @@ namespace GtaCollection
                 }
             }
             // The portable collection omits the private musician assets.
-            if (!byId.ContainsKey("valkyrie-buskers")) requested.Remove("valkyrie-buskers");
+            if (!byId.ContainsKey(NativeGta2000.Owner("musicians"))) requested.Remove(NativeGta2000.Owner("musicians"));
             // Profiles remain usable if an optional model's source is removed.
             foreach (var set in Launcher.Models(edition))
                 if (requested.Contains(set.Id) && (!byId.ContainsKey(set.Id) ||
@@ -1624,7 +1556,7 @@ namespace GtaCollection
                 .Select(r => r[3]).LastOrDefault();
             variant += DropInMods.SaveSuffix(dropIns);
             string editionProfile = Path.Combine(Root, "profiles", stock ? "Clean " + edition.Engine :
-                delivery ? "GTA III Beta" : edition.Name);
+                delivery ? edition.ContentPreset : edition.Name);
 #if INTEGRATED_BETA
             if (DirectBeta.Verify) variant = "verify-native-d3d9";
 #endif
@@ -1641,7 +1573,7 @@ namespace GtaCollection
             string package = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
             bool inplace = true;
 #endif
-            bool needsMount = edition.ContentPreset == "GTA III Beta";
+            bool needsMount = edition.LinkedProfile;
 #if RNC_STANDALONE
             // Mod Loader scans a top-level folder recursively. Including an
             // internal category for one saved choice would also install every
@@ -1679,7 +1611,7 @@ namespace GtaCollection
             string executable = edition.Engine + ".exe";
 #if INTEGRATED_BETA
             // The standalone Open Beta pair ships just the GTA III host.
-            if (edition.ContentPreset == "GTA III Beta" || edition.IsClean)
+            if (edition.LinkedProfile || edition.IsClean)
                 executable = Path.GetFileName(Assembly.GetExecutingAssembly().Location);
 #endif
 #if RNC_STANDALONE
@@ -1783,7 +1715,7 @@ namespace GtaCollection
                 {
                     string translator = Path.Combine(Root, "renderers", edition.Name, "vulkan", "d3d9.dll");
                     if (!File.Exists(translator))
-                        throw new FileNotFoundException("The optional GTA 2000 Vulkan runtime is missing.", translator);
+                        throw new FileNotFoundException("The optional Vulkan runtime is missing.", translator);
                     files["d3d9.dll"] = translator;
                 }
                 const string configPath = @"modloader\.data\config.ini";
@@ -1815,7 +1747,7 @@ namespace GtaCollection
                             foreach (var file in baseFiles)
                             {
                                 string family = file.Key.Split(Path.DirectorySeparatorChar)[0];
-                                if ((family == "alpha-edition-assets" || family == "valkyrie-sa-characters") &&
+                                if (NativeGta2000.Gated(family) &&
                                     !enabled.Any(m => m.NativeFolder == family || m.MountAs == family)) continue;
                                 overlay.Add(Path.Combine("modloader", file.Key), file.Value);
                             }
@@ -2236,7 +2168,7 @@ namespace GtaCollection
                             !dropIns.Any(m => m.DropInAssets.Keys.Any(k => Paths.Equals(Path.GetFileName(k), "fonts.txd"))))
                             StageBetaInterface(scratch, interfaceParts, enabled, handles);
                         // Compose the contacts first so both live icon-switch states keep the same radar.
-                        bool betaAssets = edition.ContentPreset == "GTA III Beta" || (edition.IsClean && direct);
+                        bool betaAssets = edition.LinkedProfile || (edition.IsClean && direct);
                         if (sharedHud && betaAssets && active.Contains(ResourceBindings.Owner("portraits")))
                         {
                             var portraits = enabled.Single(m => m.Id == ResourceBindings.Owner("portraits"));
@@ -2361,7 +2293,7 @@ namespace GtaCollection
                             Path.Combine(antennas.AssetRoot, @"data\rcwhip.dat");
                     start.EnvironmentVariables["GTA_COLLECTION_MANUAL_RELOAD"] = useNativeReload ? "1" : "0";
                     start.EnvironmentVariables["GTA_COLLECTION_BETA_VEGETATION"] =
-                        edition.ContentPreset == "GTA III Beta" && !stock && !configure &&
+                        edition.LinkedProfile && !stock && !configure &&
                         active.Contains("beta-no-vegetation") ? "1" : "0";
                     start.EnvironmentVariables["GTA_COLLECTION_III_BETA"] = useBeta ? "1" : "0";
                     start.EnvironmentVariables["GTA_COLLECTION_BETA_WEAPON_HUD"] = betaWeaponHudStaged ? "1" : "0";
@@ -2371,12 +2303,12 @@ namespace GtaCollection
 #if RNC_STANDALONE
                     DirectBeta.Loading(DirectBeta.Step.Settings);
 #endif
-                    string gta2000Settings = Path.Combine(profile, NativeGta2000.Settings);
+                    string gta2000Settings = nativeGta2000 ? Path.Combine(profile, NativeGta2000.Settings) : null;
                     if (nativeGta2000)
                     {
-                        NativeGta2000.SaveDirectory(saves, components && !active.Contains("g2k-menu"));
+                        NativeGta2000.SaveDirectory(saves, components && !active.Contains(NativeGta2000.Owner("world-menu")));
                         NativeGta2000.StageSettings(scratch, gta2000Campaign, gta2000Settings, pixelModule != null, pixelSettings,
-                            enabled.Any(mod => mod.NativeFolder == "valkyrie-vehicle-deformation"));
+                            enabled.Any(mod => mod.NativeFolder.Length != 0 && mod.NativeFolder == NativeGta2000.Owner("deformation")));
                     }
                     else PixelGfx.Stage(scratch, !configure && selected.Mods.Contains(PixelGfx.ModId), pixelSettings);
                     if (availablePixel != null)
@@ -2417,7 +2349,7 @@ namespace GtaCollection
                     else
 #endif
                     if (File.Exists(oldIni)) File.Copy(oldIni, sessionIni, true);
-                    else if (edition.ContentPreset == "GTA III Beta" && !stock && !configure && !File.Exists(sessionIni))
+                    else if (edition.LinkedProfile && !stock && !configure && !File.Exists(sessionIni))
                     {
                         // Start at re3's slider minimum. Saved settings always win on later launches.
                         var display = new List<string> { "[Display]", "DrawDistance=0.800000" };
@@ -2692,7 +2624,7 @@ namespace GtaCollection
             }
             var entries = new List<string>();
             var owners = new HashSet<string>(Paths);
-            var placement = WorldParts.Placements();
+            var placement = NativeGta2000.Placements();
             foreach (var mod in available)
             {
                 string family = String.IsNullOrEmpty(mod.MountAs) ? mod.NativeFolder : mod.MountAs;
@@ -2717,7 +2649,7 @@ namespace GtaCollection
                 else if (media != null)
                 {
                     string asset = Path.Combine(folder, media);
-                    if (!File.Exists(asset)) asset = Path.Combine(folder, NativeAssetKey(family, media));
+                    if (!File.Exists(asset)) asset = Path.Combine(folder, NativeGta2000.AssetKey(family, media));
                     if (!File.Exists(asset)) continue;
                     sources = new[] { asset };
                 }

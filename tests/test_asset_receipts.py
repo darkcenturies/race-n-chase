@@ -200,7 +200,7 @@ class Probe {
         const string key = "GTA_COLLECTION_LOCATIONS";
         const string team = "GTA_COLLECTION_CREDITS_TEAM";
         const string groups = "GTA_COLLECTION_MOD_GROUPS";
-        var story = new Edition("GTA III Beta Story", "re3", "beta");
+        var story = new Edition("GTA III Beta Story", "re3", "beta", "GTA III Beta", "story");
         start.EnvironmentVariables[key] = "inherited";
         start.EnvironmentVariables[team] = "inherited";
         Collection.SetStoryEnvironment(start, story, false, false);

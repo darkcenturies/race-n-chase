@@ -35,7 +35,7 @@ function(rnc_add_engine)
     target_include_directories(re3 PRIVATE "${RNC_SDK_DIR}/netfx")
     set(profile_sources "${PROJECT_SOURCE_DIR}/mods/open_beta")
     set(sources
-        Collection.cs BetaMount.cs BetaSession.cs ModPriorities.cs FocusAudio.cs
+        Edition.cs Collection.cs BetaMount.cs BetaSession.cs ModPriorities.cs FocusAudio.cs
         RecordingMode.cs OriginalPayloads.cs WorldParts.cs RadioPolicy.cs WorldModelVariants.cs
         ArchiveReuse.cs FrontendText.cs PixelGfx.cs CollectionModProfile.cs
         NativeGta2000.cs DropInMods.cs BetaWeaponIcons.cs BetaOriginal.cs

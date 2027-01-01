@@ -1,7 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
-#include <filesystem>
 #include <string>
 #include <cstdio>
 #include <wrl/client.h>
@@ -18,32 +17,17 @@ int CollectionStartPreset(const wchar_t* engine)
     int argc = 0;
     auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv) return 1;
-#ifdef RNC_STANDALONE
-    // Every shortcut and a bare re3.exe enter the same integrated profile host.
-    const bool preset = true;
-    const bool embedded = true;
-#else
-    const bool preset = argc > 1 && wcscmp(argv[1], L"-modprof") == 0;
-#ifdef INTEGRATED_BETA
-    const bool embedded = preset && argc >= 3 && (!_wcsicmp(argv[2], L"GTA III Beta") ||
-        !_wcsicmp(argv[2], L"GTA III Beta Story") || !_wcsicmp(argv[2], L"Clean re3"));
-#endif
-#endif
+    // Engine.cmake selects NativeEntry.cpp for builds without the managed host.
+    // Every invocation here goes through the bundled profile catalog.
     bool unattended = false;
     for (int i = 1; i < argc; ++i) unattended |= wcscmp(argv[i], L"--test") == 0 || wcscmp(argv[i], L"--base-game") == 0 ||
         wcscmp(argv[i], L"--prepare-only") == 0 || wcscmp(argv[i], L"--verify-beta") == 0;
     LocalFree(argv);
-    if (!preset) return -1;
 
     wchar_t path[32768];
     const DWORD length = GetModuleFileNameW(nullptr, path, ARRAYSIZE(path));
     if (!length || length >= ARRAYSIZE(path)) return 1;
-    const auto runtime = std::filesystem::path(path).parent_path();
-    std::wstring assembly = (runtime.parent_path().parent_path() / L"GTA Forever Collection.dll").wstring();
-#ifdef INTEGRATED_BETA
-    // LINK merges the C# module into the normal Windows executable at build time.
-    if (embedded) assembly = path;
-#endif
+    const std::wstring assembly(path);
     DWORD result = 1;
     using Microsoft::WRL::ComPtr;
     ComPtr<ICLRMetaHost> meta;

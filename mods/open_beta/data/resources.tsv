@@ -145,3 +145,52 @@ service	valkyrie-iron-radio	state
 service	alpha-edition-assets	effects
 stock-models	alpha-cars
 stock-models	alpha-pedestrians
+# Native permissions apply only to these declared manifest providers.
+# Source scope, allowed engines, provider ID, feature ID, registration kind.
+native-hide	GTA III Beta	pixelgfx
+native-scope	pixelgfx	shared
+native-feature	shared	re3 reVC	pixelgfx	pixelgfx	switch
+native-feature	shared	re3 reVC	rc-vehicle-antennas	rc-vehicle-antennas	switch
+native-feature	shared	re3 reVC	extended-manual-reload	manual-reload	switch
+native-feature	shared	re3 reVC	valkyrie-trainer-settings	trainer	switch
+native-feature	shared	re3	fusionfix-re3	fusionfix-re3	switch
+native-feature	GTA Forever	reVC	forever-campaign	forever-campaign	campaign
+native-feature	GTA 2000	re3	masks-campaign	masks-campaign	campaign
+native-feature	GTA III Alpha	re3	iii-alpha-demo	iii-alpha-demo	campaign
+native-feature	GTA III Beta	re3	iii-beta-demo	iii-beta-demo	campaign
+native-feature	GTA III Beta Story	re3	e3-player	e3-player	campaign
+native-feature	GTA III Beta	re3	beta-dark-glass	beta-dark-glass	switch
+native-feature	GTA III Beta	re3	beta-vehicle-lighting	beta-vehicle-lighting	switch
+native-feature	GTA III Beta	re3	beta-gang-sprint	beta-gang-sprint	switch
+native-feature	GTA III Beta	re3	beta-no-light-streaks	beta-no-light-streaks	switch
+native-feature	GTA III Beta	re3	beta-manana-horn	beta-manana-horn	switch
+native-feature	GTA III Beta	re3	beta-gold-bullion	beta-gold-bullion	switch
+native-feature	GTA III Beta	re3	beta-yakuza-trim	beta-yakuza-trim	switch
+native-feature	GTA III Beta	re3	beta-bagels	beta-bagels	switch
+native-feature	GTA III Beta	re3	beta-space-paint	beta-space-paint	switch
+native-feature	GTA III Beta	re3	beta-lc-plates	beta-lc-plates	switch
+native-feature	GTA III Beta	re3	beta-donkey-magazine	beta-donkey-magazine	switch
+native-feature	GTA III Beta	re3	beta-no-camera-shake	beta-no-camera-shake	switch
+native-feature	GTA III Beta	re3	beta-headlight-flares	beta-headlight-flares	switch
+native-feature	GTA III Beta	re3	beta-door-cover	beta-door-cover	switch
+native-feature	GTA III Beta	re3	beta-blast-light	beta-blast-light	switch
+native-feature	GTA III Beta	re3	beta-impact-blood	beta-impact-blood	switch
+native-feature	GTA III Beta	re3	beta-detached-heads	beta-detached-heads	switch
+native-feature	GTA III Beta	re3	beta-shot-kick	beta-shot-kick	switch
+native-feature	GTA III Beta	re3	beta-player-walk	beta-player-walk	switch
+native-feature	GTA III Beta	re3	e3-light-glows	e3-light-glows	switch
+native-feature	GTA III Beta	re3	e3-colour-filter	e3-colour-filter	switch
+native-feature	GTA III Beta	re3	e3-lit-tiles	e3-lit-tiles	switch
+native-feature	GTA III Beta	re3	e3-gray-radar-rim	e3-gray-radar-rim	switch
+native-feature	GTA III Beta	re3	e3-ambient-occlusion	e3-ambient-occlusion	switch
+# Native mount capability, settings stem and required module
+mounted-world	gta-2k	gta2k-campaign
+native-folder	shared	valkyrie-buskers	any	*
+foundation-gated	alpha-edition-assets
+foundation-gated	valkyrie-sa-characters
+native-texture	valkyrie-gta2-effects	fireballs.txd
+native-models	valkyrie-opening-masks
+native-models	valkyrie-buskers
+native-models	romaniandavid-alpha-assets
+native-reserved	valkyrie-pixelgfx
+native-reserved	valkyrie-buskers

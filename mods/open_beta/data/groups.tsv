@@ -194,3 +194,9 @@ operation	depth	e3-ambient-occlusion
 operation	map-bank	g2k-radar
 operation	initial-campaign	iii-alpha-demo
 operation	alternate-campaign	forever-campaign
+operation	world-story	g2k-story
+operation	world-menu	g2k-menu
+operation	deformation	valkyrie-vehicle-deformation
+operation	musicians	valkyrie-buskers
+operation	previous-character	valkyrie-modern-catalina
+operation	updated-character	g2k-sa-catalina

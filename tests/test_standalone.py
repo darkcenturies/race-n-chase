@@ -111,8 +111,9 @@ class StandaloneTests(unittest.TestCase):
             "Demo.lnk": "--demo",
             "GTA III Beta.lnk": "--story",
         })
-        launcher = (SOURCE / "FirstLaunch.cs").read_text(encoding="utf-8")
-        self.assertEqual(re.findall(r'"([^"]+\.lnk)"', launcher), list(LAUNCH))
+        routes = [line.split("\t") for line in (SOURCE / "data/launcher.tsv").read_text(encoding="utf-8").splitlines()
+                  if line.startswith("route\t")]
+        self.assertEqual({row[3]: row[1] for row in routes if row[4] == "1"}, LAUNCH)
 
     def test_source_bundle_requires_all_compiled_targets(self):
         with tempfile.TemporaryDirectory() as temp:

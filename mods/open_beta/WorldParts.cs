@@ -8,30 +8,6 @@ namespace GtaCollection
 {
     static class WorldParts
     {
-        internal sealed class PlacementSet
-        {
-            internal string Provider, Ide;
-            internal string[] Scenes;
-        }
-
-        internal static PlacementSet Placements()
-        {
-            var row = Collection.ModTable("world").FirstOrDefault(r => r.Length >= 5 && r[0] == "props");
-            if (row == null) return null;
-            for (int i = 1; i < row.Length; ++i)
-            {
-                string part = row[i];
-                if (part.Length == 0 || part.StartsWith("/") || part.EndsWith("/") || part.Contains("..") ||
-                    part.Any(c => !"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-./".Contains(c)) ||
-                    (i != 2 && part.Contains("/")) || (i <= 2 && part.Contains(".")) ||
-                    (i >= 3 && Path.GetExtension(part) != (i == 3 ? ".ide" : ".ipl")))
-                    throw new InvalidDataException("Invalid placement path in the world table.");
-            }
-            string root = "modloader/" + row[1] + "/" + row[2] + "/";
-            return new PlacementSet { Provider = row[1], Ide = root + row[3],
-                Scenes = row.Skip(4).Select(name => root + "maps/" + name).ToArray() };
-        }
-
         internal const string Marker = "# world-parts-v1";
         internal static bool IsPart(Mod mod)
         {
@@ -333,7 +309,7 @@ namespace GtaCollection
             }
             var ids = props.Elements("model").ToDictionary(
                 e => (string)e.Attribute("name"), e => (string)e.Attribute("id"), StringComparer.OrdinalIgnoreCase);
-            foreach (string relative in Placements().Scenes)
+            foreach (string relative in NativeGta2000.Placements().Scenes)
             {
                 string path = Path.Combine(scratch, relative);
                 if (!File.Exists(path))
@@ -360,7 +336,7 @@ namespace GtaCollection
             var enc = System.Text.Encoding.GetEncoding(28591);
             var lines = File.ReadAllLines(dat, enc).ToList();
             bool stockCity = !active.Contains(Collection.ResourceBindings.Owner("world-city")), stockCars = !active.Contains(Collection.ResourceBindings.Owner("world-vehicles"));
-            var placements = Placements();
+            var placements = NativeGta2000.Placements();
             if (placements == null) throw new InvalidDataException("The selected map has no placement definition.");
             string authored = Path.Combine(scratch, placements.Ide);
             var authoredIde = File.ReadAllLines(authored, enc);

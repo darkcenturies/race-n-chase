@@ -22,9 +22,9 @@ and resource checks still apply. The files are read once per process.
 | groups | Menu labels, membership, alternatives, linked selections and live reload operations |
 | world | Placement provider, vegetation, signs, windows and lighting |
 | interface | Corner logo layout and driving prompt keys |
-| launcher | First-run providers, selection rules, linked model sets, catalog labels and recovery settings |
+| launcher | Edition registrations, shortcut destinations, first-run providers, linked model sets and recovery settings |
 | features | Component owners, tyre damage policy, session choices and follow camera tuning |
-| resources | Table scopes, reload operations, menu textures, appearance assets, dependencies and restart rules |
+| resources | Native feature permissions, mount rules, table scopes, reload operations, textures and dependencies |
 | radio | Station metadata, unlocks, vehicle presets, artwork, layout, cut broadcasts and optional audio probes |
 | room | Optional interior location, performers, guests, voice cues, lights and beat grid |
 
@@ -32,6 +32,14 @@ Street performance, cart and HUD art sources live under
 `mods/open_beta/native`. Their native plugins still require recompilation
 for source edits. Old duplicate includes have been removed. The historical
 review below describes an earlier revision.
+
+The launcher registers GTA 2000 as a modpack on the re3 host. Its mounted
+world provides the campaign, native modules and settings. Only the installed
+catalog can grant a manifest access to a native operation. Each permission
+binds the provider, operation, scope and supported engines. The host checks
+identifiers, paths, duplicates and campaign ownership. A manifest cannot
+grant itself a permission. Preserve registration order and saved folder names
+when editing the catalog.
 
 The launcher reads its own defaults before starting the player. A missing
 launcher table leaves saved choices available and omits first-run selections. A missing resource policy disables loose live

@@ -17,7 +17,7 @@ namespace GtaCollection
 #endif
         internal static bool Active(Edition edition)
         {
-            if (edition.ContentPreset != "GTA III Beta") return false;
+            if (!edition.LinkedProfile) return false;
             return File.Exists(Ini);
         }
 

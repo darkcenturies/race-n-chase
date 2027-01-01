@@ -8,11 +8,74 @@ namespace GtaCollection
     static class NativeGta2000
     {
         internal const string ProfileMarker = "# gta2000-native";
-        internal const string Campaign = "masks-campaign";
-        internal const string Settings = "gta-2k.ini";
-        internal const string Story = "g2k-story";
+        static readonly string[][] Rules = Collection.ModTable("resources").ToArray();
+        static readonly string[][] Operations = Collection.ModTable("groups")
+            .Where(r => r.Length == 3 && r[0] == "operation" && Collection.ValidId(r[2])).ToArray();
+        internal static string Owner(string action)
+        {
+            return Operations.Where(r => r[1] == action).Select(r => r[2]).FirstOrDefault() ?? "";
+        }
+        internal static bool IsEdition(Edition edition) { return edition != null && edition.Role == "mounted-world"; }
+        internal static string Campaign { get {
+            var owner = Collection.Editions.SingleOrDefault(IsEdition);
+            return owner == null ? "" : owner.DefaultMod;
+        } }
+        internal static string Story { get { return Owner("world-story"); } }
+        static string[] Contract()
+        {
+            var row = Rules.SingleOrDefault(r => r.Length == 3 && r[0] == "mounted-world" &&
+                Collection.ValidId(r[1]) && Collection.ValidId(r[2]));
+            if (row == null) throw new InvalidDataException("Missing mounted world configuration.");
+            return row;
+        }
+        internal static string Settings { get { return Contract()[1] + ".ini"; } }
+        internal static bool AllowsFolder(string scope, string id, string folder, bool loose, string[] engines)
+        {
+            return id == folder && Rules.Any(r => r.Length == 5 && r[0] == "native-folder" &&
+                r[1] == scope && r[2] == id && (r[3] == "any" || (r[3] == "packed" && !loose)) &&
+                (r[4] == "*" || engines.SequenceEqual(new[] { r[4] })));
+        }
+        internal static bool Gated(string family)
+        {
+            return Rules.Any(r => r.Length == 2 && r[0] == "foundation-gated" && r[1] == family);
+        }
+        internal static string AssetKey(string family, string relative)
+        {
+            if (Rules.Any(r => r.Length == 3 && r[0] == "native-texture" && r[1] == family &&
+                String.Equals(relative, r[2], StringComparison.OrdinalIgnoreCase)))
+                return Path.ChangeExtension(relative, ".rwtexture");
+            if (Rules.Any(r => r.Length == 2 && r[0] == "native-models" && r[1] == family))
+            {
+                string ext = Path.GetExtension(relative);
+                if (String.Equals(ext, ".dff", StringComparison.OrdinalIgnoreCase)) return Path.ChangeExtension(relative, ".rwmodel");
+                if (String.Equals(ext, ".txd", StringComparison.OrdinalIgnoreCase)) return Path.ChangeExtension(relative, ".rwtexture");
+            }
+            return relative;
+        }
 
-        internal static bool IsEdition(Edition edition) { return edition.DefaultMod == Campaign; }
+        internal sealed class PlacementSet
+        {
+            internal string Provider, Ide;
+            internal string[] Scenes;
+        }
+
+        internal static PlacementSet Placements()
+        {
+            var row = Collection.ModTable("world").FirstOrDefault(r => r.Length >= 5 && r[0] == "props");
+            if (row == null) return null;
+            for (int i = 1; i < row.Length; ++i)
+            {
+                string part = row[i];
+                if (part.Length == 0 || part.StartsWith("/") || part.EndsWith("/") || part.Contains("..") ||
+                    part.Any(c => !"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-./".Contains(c)) ||
+                    (i != 2 && part.Contains("/")) || (i <= 2 && part.Contains(".")) ||
+                    (i >= 3 && Path.GetExtension(part) != (i == 3 ? ".ide" : ".ipl")))
+                    throw new InvalidDataException("Invalid placement path in the world table.");
+            }
+            string root = "modloader/" + row[1] + "/" + row[2] + "/";
+            return new PlacementSet { Provider = row[1], Ide = root + row[3],
+                Scenes = row.Skip(4).Select(name => root + "maps/" + name).ToArray() };
+        }
 
         internal static bool IsContent(Mod mod) { return mod.NativeFolder.Length != 0; }
 
@@ -27,7 +90,7 @@ namespace GtaCollection
             var campaign = mods.FirstOrDefault(mod => mod.Id == Campaign && IsContent(mod));
             if (campaign == null || !pending.Contains(Campaign) || campaign.Dependencies.All(pending.Contains))
                 return;
-            pending.ExceptWith(mods.Where(mod => mod.Scope == "GTA 2000" && IsContent(mod)).Select(mod => mod.Id));
+            pending.ExceptWith(mods.Where(mod => mod.Scope == campaign.Scope && IsContent(mod)).Select(mod => mod.Id));
         }
 
         internal static void SelectRetailStory(string baseline, Mod campaign, IDictionary<string, string> files)
@@ -50,7 +113,8 @@ namespace GtaCollection
             if (!File.Exists(english))
                 throw new FileNotFoundException("Missing imported GTA III story text", english);
             string baseText = Path.Combine(scratch, "text");
-            string liveText = Path.Combine(scratch, "collection-live", "world-language");
+            string language = Owner("world-language");
+            string liveText = language.Length == 0 ? null : Path.Combine(scratch, "collection-live", language);
             foreach (string folder in new[] { baseText, liveText }.Where(Directory.Exists))
                 foreach (string file in Directory.GetFiles(folder, "*.gxt"))
                 {
@@ -70,7 +134,7 @@ namespace GtaCollection
 
         internal static void StageMounts(string scratch, Mod campaign, List<Mod> enabled)
         {
-            File.WriteAllText(Path.Combine(scratch, "modloader", "required.vals"), "gta2k-campaign\n");
+            File.WriteAllText(Path.Combine(scratch, "modloader", "required.vals"), Contract()[2] + "\n");
             string path = Path.Combine(scratch, "modloader", campaign.NativeFolder, "assets.mounts");
             if (!File.Exists(path)) return;
             // The foundation owns permanent files at the native paths the engine reads.
@@ -79,16 +143,16 @@ namespace GtaCollection
                 string[] fields = line.Split('\t');
                 if (fields.Length != 2 || File.Exists(Path.Combine(scratch, fields[1]))) return true;
                 if (ReleaseData.HasWorldParts(Collection.Root) &&
-                    ((!enabled.Any(m=>m.Id=="world-controls") && fields[0].EndsWith("btns.txd",StringComparison.OrdinalIgnoreCase)) ||
-                     (!enabled.Any(m=>m.Id=="world-sounds") && fields[0].StartsWith("audio/LibertyEx.",StringComparison.OrdinalIgnoreCase)))) return false;
+                    ((!enabled.Any(m=>m.Id==Owner("world-controls")) && fields[0].EndsWith("btns.txd",StringComparison.OrdinalIgnoreCase)) ||
+                     (!enabled.Any(m=>m.Id==Owner("world-sounds")) && fields[0].StartsWith("audio/LibertyEx.",StringComparison.OrdinalIgnoreCase)))) return false;
                 string target = fields[1].Replace('\\', '/');
-                if (target.Equals("modloader/valkyrie-resources/models/radio.txd", StringComparison.OrdinalIgnoreCase) ||
+                if (target.Equals("modloader/" + Owner("resource-provider") + "/models/radio.txd", StringComparison.OrdinalIgnoreCase) ||
                     File.Exists(Path.Combine(scratch, fields[0]))) return false;
                 throw new FileNotFoundException("Missing campaign resource for " + fields[0], fields[1]);
             }).ToArray();
             if (retained.Length != lines.Length) File.WriteAllLines(path, retained);
             string dat = Path.Combine(Path.GetDirectoryName(path), "world", "data", "gta3.dat");
-            var mapBank = Collection.ResourceBindings.Owner("map-bank");
+            var mapBank = Owner("map-bank");
             if (File.Exists(dat) && ((mapBank.Length > 0 && Directory.Exists(Path.Combine(scratch,"collection-live",mapBank))) ||
                 !File.Exists(Path.Combine(scratch, "modloader", campaign.NativeFolder, "world", "models", "core-radar.img"))))
             {
@@ -97,7 +161,7 @@ namespace GtaCollection
                 File.WriteAllLines(dat, File.ReadAllLines(dat, encoding).Where(line =>
                     !line.Trim().Equals(radar, StringComparison.OrdinalIgnoreCase)), encoding);
             }
-            var placements = WorldParts.Placements();
+            var placements = Placements();
             if (placements == null) return;
             string propsId = placements.Provider;
             string ownershipFile = Path.Combine(scratch,"collection-appearance.txt");

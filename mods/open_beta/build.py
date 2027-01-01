@@ -35,10 +35,24 @@ GROUPS.update({label: [item["path"]] for label, item in additions.EXTRA.items()}
 GROUPS["Skip Startup Videos"] = []
 GROUPS["Scenery LODs"] = []
 MOD_FOLDERS = {key.split(" / ")[-1] for key in GROUPS}
-LAUNCH = {
-    "Demo.lnk": "--demo",
-    "GTA III Beta.lnk": "--story",
-}
+def managed_shortcuts():
+    links = {}
+    for line in (SOURCE / "data/launcher.tsv").read_text(encoding="utf-8-sig").splitlines():
+        if not line.startswith("route\t"):
+            continue
+        _, mode, profile, name, icon = line.split("\t")
+        if icon != "1" or name == "-":
+            continue
+        require(name.endswith(".lnk") and Path(name).name == name and not set(name) & set('/\\:') and
+                mode.startswith("--") and mode[2:].isalnum() and profile and
+                name.casefold() not in {k.casefold() for k in links} and mode not in links.values(),
+                "Invalid shortcut registration")
+        links[name] = mode
+    require(links, "Missing shortcut registrations")
+    return links
+
+
+LAUNCH = managed_shortcuts()
 DATA = "engine/"
 
 

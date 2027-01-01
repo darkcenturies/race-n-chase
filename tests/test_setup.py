@@ -68,6 +68,8 @@ class SetupTests(unittest.TestCase):
                 (source / name).write_bytes(b"excluded fixture")
             root = Path(temp) / "package"
             root.mkdir()
+            from tools.open_beta.build import stage_profile_inputs
+            stage_profile_inputs(root)
             library = root.parent / "library"
             for name in ("data/main.scm", "data/gta3.dat", "models/gta3.img", "models/gta3.dir", "anim/ped.ifp",
                          "TEXT/american.gxt", "audio/sfx.raw"):
@@ -400,6 +402,8 @@ class ProfileProbe {
             mods = root / "modloader"
             mods.mkdir()
             (root / "engine").mkdir(parents=True)
+            from tools.open_beta.build import stage_profile_inputs
+            stage_profile_inputs(root)
             (root / "engine/Beta-defaults.ini").write_bytes(preset((SOURCE / "profiles/Beta.ini").read_bytes()))
             decoder = root / "engine/Flac.dll"
             decoder.write_bytes(b"inert")

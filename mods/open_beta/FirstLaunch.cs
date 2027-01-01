@@ -17,8 +17,28 @@ namespace GtaCollection
     {
         static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
         static readonly string Mods = Path.Combine(Root, "modloader");
-        static readonly string[] Links = { "Demo.lnk", "GTA III Beta.lnk" };
-        static readonly string[] Modes = { "--demo", "--story" };
+        static readonly Lazy<string[][]> Registry = new Lazy<string[][]>(() => {
+            string file = BetaAssets.CheckedPath(Root, "engine/profiles/launcher.tsv");
+            if (!File.Exists(file) || new FileInfo(file).Length > 2097152)
+                throw new InvalidDataException("Missing or oversized profile catalog.");
+            return File.ReadLines(file).Select(line => line.Split('\t')).ToArray();
+        });
+        static readonly Lazy<string[][]> Routes = new Lazy<string[][]>(() => {
+            var profiles = new HashSet<string>(Registry.Value.Where(r => r.Length == 7 && r[0] == "edition" &&
+                r[2] == "re3").Select(r => r[1]));
+            var args = new HashSet<string>();
+            var links = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var rows = Registry.Value.Where(r => r[0] == "route").ToArray();
+            foreach (var r in rows)
+                if (r.Length != 5 || !System.Text.RegularExpressions.Regex.IsMatch(r[1], @"\A--[a-z][a-z0-9-]*\z") ||
+                    !args.Add(r[1]) || !profiles.Contains(r[2]) || (r[4] != "0" && r[4] != "1") ||
+                    (r[3] != "-" && (!links.Add(r[3]) ||
+                     !System.Text.RegularExpressions.Regex.IsMatch(r[3], @"\A[A-Za-z0-9][A-Za-z0-9 _'-]{0,78}\.lnk\z"))))
+                    throw new InvalidDataException("Invalid launcher route.");
+            return rows;
+        });
+        static IEnumerable<string[]> Shortcuts { get { return Routes.Value.Where(r => r[3] != "-"); } }
+        static IEnumerable<string> Modes { get { return Routes.Value.Select(r => r[1]); } }
         internal static readonly HashSet<string> MissingPlugins = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
@@ -33,18 +53,18 @@ namespace GtaCollection
 
         static void SetIcons()
         {
-            // Explorer caches an absolute icon path. Refresh only the two Beta links.
+            // Explorer caches an absolute icon path. Refresh only managed shortcuts.
             try
             {
                 dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
                 string exe = Path.Combine(Root, "rnc.exe");
-                for (int i = 0; i < Links.Length; ++i)
+                foreach (var route in Shortcuts)
                 {
-                    string path = BetaAssets.CheckedPath(Root, Links[i]);
+                    string path = BetaAssets.CheckedPath(Root, route[3]);
                     if (!File.Exists(path)) continue;
                     dynamic link = shell.CreateShortcut(path);
-                    string icon = exe + (BetaProfile(Modes[i]) ? ",1" : ",0");
-                    if (link.Arguments != Modes[i] || (link.IconLocation == icon && link.TargetPath == exe)) continue;
+                    string icon = exe + "," + route[4];
+                    if (link.Arguments != route[1] || (link.IconLocation == icon && link.TargetPath == exe)) continue;
                     link.TargetPath = exe;
                     link.IconLocation = icon;
                     link.Save();
@@ -57,7 +77,7 @@ namespace GtaCollection
         static HashSet<string> LinkStamps()
         {
             var result = new HashSet<string>();
-            foreach (string link in Links)
+            foreach (string link in Shortcuts.Select(r => r[3]))
             {
                 string path = BetaAssets.CheckedPath(Root, link);
                 if (!File.Exists(path)) continue;
@@ -127,10 +147,17 @@ namespace GtaCollection
                 foreach (string file in LooseFiles(child)) yield return file;
         }
 
+        static readonly Lazy<HashSet<string>> ReservedFolders = new Lazy<HashSet<string>>(() => {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "shared" };
+            foreach (var row in Registry.Value)
+                if ((row.Length == 7 && row[0] == "edition") ||
+                    (row.Length == 2 && row[0] == "reserved-folder")) names.Add(row[1]);
+            return names;
+        });
+
         static bool InternalFolder(string name)
         {
-            return new[] { "GTA 2000", "GTA III Beta", "GTA III Beta Story", "shared", "Oicho-Kabu Casino" }
-                .Contains(name, StringComparer.OrdinalIgnoreCase);
+            return ReservedFolders.Value.Contains(name);
         }
 
         static void Register(string cache, XElement map)
@@ -299,7 +326,7 @@ namespace GtaCollection
 
         static bool BetaProfile(string mode)
         {
-            return mode == "--story" || mode == "--demo";
+            return Routes.Value.Any(route => route[1] == mode && route[4] == "1");
         }
 
         static string Pick(string reason)
@@ -821,8 +848,7 @@ namespace GtaCollection
             // Preserve settings whenever the user has edited them.
             RaceControl.ImportBeta(Root, ini);
             BetaAssets.Build(cache, original, cache, Root, recipes);
-            string profile = mode == "--stock" ? "Clean re3" :
-                mode == "--demo" ? "GTA III Beta" : "GTA III Beta Story";
+            string profile = Routes.Value.Single(row => row[1] == mode)[2];
             var profileArgs = new List<string> { "-modprof", profile };
             if (test && args[3] == "prepare") profileArgs.Add("--prepare-only");
             else if (args.Length == 2 && args[1] == "--prepare-only") profileArgs.Add("--prepare-only");

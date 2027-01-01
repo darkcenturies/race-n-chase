@@ -211,7 +211,7 @@ namespace GtaCollection
                 {
                     Collection.MoveToSession(text, target);
                 }
-                else if (edition.ContentPreset == "GTA III Beta" &&
+                else if (edition.LinkedProfile &&
                          mods.Any(m => BetaJobs.PedIndex(m.Id, asset.Key) && m.DropInAssets.Values.Contains(asset.Value, Paths)))
                     BetaJobs.StagePedIndex(asset.Value, target);
                 else if (mount != null && BetaMount.Linkable(asset.Key))

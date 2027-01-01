@@ -155,7 +155,7 @@ namespace GtaCollection
 
         static string AuthoredIde(string scratch)
         {
-            var placements = WorldParts.Placements();
+            var placements = NativeGta2000.Placements();
             return placements == null ? null : Path.Combine(scratch, placements.Ide);
         }
 
