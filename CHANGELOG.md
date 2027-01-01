@@ -2,11 +2,16 @@
 
 ## Unreleased
 
+## 1.1-R3
+
 - Moved three hidden packages in Bedford Point and Liberty Campus. Existing saves move only uncollected packages.
 - Relocated two unique stunt jumps in Belleville Park and Newport.
 - Grouped 52 mods into eight categories with individual controls under Advanced.
 - Added a Beta prefix to 40 exclusive mod names in Open Beta and Demo.
-- Open Beta and Demo keep Sport Rims and restore the original tyre detail. Dark Wheels starts off and can be turned back on in Mod Loader.
+- Restored the original tyre detail in Open Beta and Demo. Turn on Dark Wheels in Mod Loader to use the darker tyres.
+- Integrated the passage at Luigi's club into City & Roads.
+- Fixed stray pixels in the setup screen lettering.
+- Moved HUD layout, vehicle finishes, lighting and mission settings into modpack data.
 
 ## [1.1-R2](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.1-R2) — 2026-12-31
 

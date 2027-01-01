@@ -215,7 +215,7 @@ namespace GtaCollection
                 }
                 if (priorities != null)
                     SetPriorities(lines, edition, priorities.ToDictionary(p => p.Key.Id, p => p.Value, StringComparer.OrdinalIgnoreCase));
-                var folders = available.Where(TrackFolder).Select(m => m.Id).ToArray();
+                var folders = available.Where(m => TrackFolder(edition, m)).Select(m => m.Id).ToArray();
                 if (folders.Length != 0 || lines.Contains(Key("Beta", "KnownFolders")))
                     Set(lines, "Beta", "KnownFolders", folders);
                 Set(lines, "Beta", "IncludeMods", selection.Where(id => !Local.Contains(id)));
