@@ -295,7 +295,7 @@ Attach the full ZIP and verified updater. Include `Manifest SHA-256:` followed b
 
 ## Credits
 
-### Open Beta team
+### SP-RP Team
 
 - **tecvalkyrie** (valkyrie/darkcenturies)
 - **Norbi** (restoredguy)
