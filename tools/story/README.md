@@ -105,6 +105,13 @@ reports batches and replay through its own rate log. Depth counters count
 frames, not objects. Check a camera with moving objects, a menu transition
 and a cleared depth buffer before drawing conclusions from a counter.
 
+Keep the per-slot pending draw count in ordinary CPU memory. The direct
+depth buffer code publishes the count with a store after each successful
+append. Reading it back per mesh can stall on uncached mapped memory.
+The indirect argument allocation prefers host-cached coherent memory and
+falls back to any compatible coherent type. Read the GPU counters only
+after the slot fence completes.
+
 The direct Vulkan path supports controlled comparisons with
 `RNC_DISABLE_GPU_BATCH=1`, `RNC_DISABLE_GPU_REPLAY=1` or
 `RNC_DISABLE_HIZ=1`. The hosted depth switch is `RESA_NO_HIZ=1`.

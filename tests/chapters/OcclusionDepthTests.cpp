@@ -120,6 +120,7 @@ int main()
     for (unsigned frame=0;frame<4;++frame) {
         Frame& f=depth.slots[frame%Slots];
         f.begin();
+        CHECK(f.queuedCount==0 && f.commands()->count==0);
         f.grouped=grouped.handle;
         VkCommandBufferBeginInfo begin{};
         begin.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -206,6 +207,9 @@ int main()
         }
         f.active=false;
         CHECK(f.append({},scene,world,-1)<0);
+#ifndef RNC_TEST_HOSTED
+        CHECK(f.queuedCount && f.queuedCount==f.commands()->count);
+#endif
         VK(vkEndCommandBuffer(cmd));
         VkSubmitInfo submit{};
         submit.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO;

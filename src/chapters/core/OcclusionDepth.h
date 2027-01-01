@@ -37,7 +37,9 @@ struct Buffer {
         const VkMemoryPropertyFlags require=mapped ?
             VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT :
             VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
-        for (uint32_t i=0;i<props.memoryTypeCount;++i) {
+        const bool preferCached=mapped && (usage&VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT);
+        for (int pass=preferCached ? 0 : 1; pass<2; ++pass) for (uint32_t i=0;i<props.memoryTypeCount;++i) {
+            if (!pass && !(props.memoryTypes[i].propertyFlags&VK_MEMORY_PROPERTY_HOST_CACHED_BIT)) continue;
             if (!(need.memoryTypeBits&(1u<<i)) ||
                 (props.memoryTypes[i].propertyFlags&require)!=require) continue;
             VkMemoryAllocateInfo a{};
@@ -63,20 +65,22 @@ struct Frame {
     VkDescriptorSet set{};
     VkBuffer grouped{};
     bool used{}, active{};
+    uint32_t queuedCount{};
     Arguments* commands() { return static_cast<Arguments*>(args.cpu); }
     void begin() {
         Arguments* a=commands();
         if (used && a->count && a->tested<=a->count)
             RncOcclusionResult(a->tested,a->rejected);
-        a->count=a->tested=a->rejected=a->first=0;
+        queuedCount=a->count=a->tested=a->rejected=a->first=0;
         used=active=false;
         grouped=VK_NULL_HANDLE;
     }
     // Append only. A clear, a non-monotone depth write, or the end of the
     // recording prevents all later draws from using this snapshot.
     int append(const Bounds& bounds,const void* scene,const void* world,int groupedIndex) {
-        if (!active || commands()->count>=MaxDraws) return -1;
-        const uint32_t id=commands()->count++;
+        if (!active || queuedCount>=MaxDraws) return -1;
+        const uint32_t id=queuedCount++;
+        commands()->count=queuedCount;
         Model& m=static_cast<Model*>(models.cpu)[id];
         std::memcpy(m.scene,scene,sizeof(m.scene));
         std::memcpy(m.world,world,sizeof(m.world));
