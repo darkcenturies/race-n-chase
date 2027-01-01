@@ -1,3 +1,4 @@
+bool BetaSessionDemo(bool wanted) { return wanted; }
 #include "MenuFlowHost.h"
 #include "Re3ModApi.h"
 #include "TextHost.h"

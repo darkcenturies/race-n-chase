@@ -116,7 +116,7 @@ bool Re3PreviewStart(RpClump* clump){
         auto* hierarchy=skinned?GetAnimHierarchyFromSkinClump(clump):nullptr;
         if(hierarchy)hierarchy->attach();
         for(int i=0;i<data->numFrames;++i){
-            if(skinned && !CollectionFeatures::BetaStory() && !CollectionFeatures::IiiDemo())data->frames[i].flag|=AnimBlendFrameData::IGNORE_TRANSLATION;
+            if(skinned && !CollectionFeatures::SessionPolicy("StoryOutfits") && !CollectionFeatures::IiiDemo())data->frames[i].flag|=AnimBlendFrameData::IGNORE_TRANSLATION;
             if(!preview->association->nodes[i].sequence)data->frames[i].flag|=AnimBlendFrameData::IGNORE_ROTATION;
             auto* frame=skinned?hierarchy->nodeInfo[i].frame:data->frames[i].frame;
             const char* name=frame?GetFrameNodeName(frame):nullptr;

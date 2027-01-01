@@ -132,6 +132,44 @@ namespace GtaCollection
             {
                 return Operations.Where(r => r[1] == operation).Select(r => r[2]).FirstOrDefault() ?? "";
             }
+            // Catalog rows only match an existing role or an already approved provider.
+            // Never take environment variable names or additional native permissions from data.
+            static readonly string[][] Sessions = Rows.Where(r => r.Length == 4 && r[0] == "session" &&
+                Token(r[1]) && ValidId(r[3])).ToArray();
+            internal static bool SessionRole(string capability, Edition edition)
+            {
+                return Sessions.Any(r => r[1] == capability && r[2] == "role" && r[3] == edition.Role);
+            }
+            internal static bool SessionNative(string capability, IEnumerable<Mod> enabled)
+            {
+                foreach (var rule in Sessions.Where(r => r[1] == capability && r[2] == "native"))
+                {
+                    string provider = Owner(rule[3]);
+                    if (provider.Length != 0 && enabled.Any(m => m.NativeFeature == provider)) return true;
+                }
+                return false;
+            }
+            internal static bool SessionBinding(string capability, HashSet<string> active)
+            {
+                return Sessions.Any(r => r[1] == capability && r[2] == "binding" && active.Contains(Binding(r[3])));
+            }
+            internal static string SessionFile(string role, string folder, string extension)
+            {
+                var entry = Rows.FirstOrDefault(r => r.Length == 3 && r[0] == "session-file" && r[1] == role);
+                if (entry == null || !entry[2].EndsWith(extension, StringComparison.OrdinalIgnoreCase)) return "";
+#if RNC_STANDALONE
+                string path = BetaAssets.CheckedPath(AppDomain.CurrentDomain.BaseDirectory, folder + "/" + entry[2]);
+#else
+                if (!FolderLabel(entry[2]) || folder != "engine/profiles") return "";
+#if RNC_DESKTOP
+                string path = Path.Combine(Root, folder, entry[2]);
+#else
+                string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, folder, entry[2]);
+#endif
+                if (File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return "";
+#endif
+                return File.Exists(path) ? path : "";
+            }
             internal static string Operation(string id)
             {
                 return Operations.Where(r => r[2] == id).Select(r => r[1]).FirstOrDefault();
@@ -163,9 +201,10 @@ namespace GtaCollection
         const string SeenDropIn = "# drop-in ";
         internal static bool ValidId(string id) { return Token.IsMatch(id); }
         static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
+        // Only the import validator can approve original bytes. Profile data may
+        // suggest a donor location but never supply hashes or change this layout.
         const string ViceCityFontHash = "789DE34EB6982E7F38E452DBF7758F2BF88AA3D0799719EC7AD13090E19469A4";
         const string FontFile = @"models\fonts.txd";
-        const string SteamFontChunk = "12110_12111_53c33cef86524bf145bef79a90f440e47c366dfb.chunk";
         static readonly string[] CoreFiles = { @"data\main.scm", @"models\gta3.dir", @"models\gta3.img" };
         static readonly string[,] KnownBase = {
             { "re3", "E4F809E770418842565C86D133EDF88F42C85D61A4825D1322CD70C584D17E96", "773B90354A7CCE1AF62B490FE778254F10B2B4B7A743A42909ED51862D54D987", "D0195989D780A021698523DA296822D59CBB8B3EA45C639C3E8F5334DE6EEC25" },
@@ -231,7 +270,7 @@ namespace GtaCollection
         internal static Edition ContentEdition(Edition launch)
         {
 #if INTEGRATED_BETA
-            if (launch.Role == "demo" && PortableBeta.Active(launch))
+            if (ResourceBindings.SessionRole("redirect", launch) && PortableBeta.Active(launch))
                 return Editions.Single(e => e.IsBetaStory && e.ContentPreset == launch.Name);
 #endif
             return launch;
@@ -407,7 +446,7 @@ namespace GtaCollection
                         if (engine != "reVC") return true;
                         string target = Path.Combine(destination, FontFile);
                         if (MatchesViceCityFont(target)) return true;
-                        string original = SelectViceCityFont(source, fontSource, unattended);
+                        string original = SelectViceCityFont(engine, source, fontSource, unattended);
                         if (original == null) return false;
                         Directory.CreateDirectory(Path.GetDirectoryName(target));
                         string temporary = target + ".import-" + Guid.NewGuid().ToString("N");
@@ -484,17 +523,34 @@ namespace GtaCollection
             return OriginalSource(engine)[3];
         }
 
+        static int TrustedOriginal(string engine)
+        {
+            for (int i = 0; i < KnownBase.GetLength(0); ++i)
+                if (KnownBase[i, 0] == engine) return i;
+            throw new InvalidDataException("No trusted original file layout for " + engine);
+        }
+
+        static string CachedFont(string engine)
+        {
+            // Accept Steam single-file cache keys only, never relative paths.
+            var row = Launcher.Rows.FirstOrDefault(r => r.Length == 3 && r[0] == "font-cache" &&
+                r[1] == engine && Regex.IsMatch(r[2], @"\A[0-9]{1,10}_[0-9]{1,10}_[0-9a-f]{40}\.chunk\z"));
+            return row == null ? null : row[2];
+        }
+
         static bool MatchesViceCityFont(string path)
         {
             return File.Exists(path) && Hash(path) == ViceCityFontHash;
         }
 
-        static string SelectViceCityFont(string source, string supplied, bool unattended)
+        static string SelectViceCityFont(string engine, string source, string supplied, bool unattended)
         {
+            string gameName = OriginalName(engine);
+            string chunk = CachedFont(engine);
             if (supplied != null)
             {
                 if (MatchesViceCityFont(supplied)) return supplied;
-                throw new InvalidDataException("The selected Vice City font file does not match the supported English PC original: " + supplied);
+                throw new InvalidDataException("The selected " + gameName + " font file does not match the supported English PC original: " + supplied);
             }
             if (source != null)
             {
@@ -502,42 +558,42 @@ namespace GtaCollection
                 string candidate = Path.Combine(game.FullName, FontFile);
                 if (MatchesViceCityFont(candidate)) return candidate;
                 var common = game.Parent;
-                if (common != null && Paths.Equals(common.Name, "common") && common.Parent != null && Paths.Equals(common.Parent.Name, "steamapps"))
+                if (chunk != null && common != null && Paths.Equals(common.Name, "common") && common.Parent != null && Paths.Equals(common.Parent.Name, "steamapps"))
                 {
-                    candidate = Path.Combine(common.Parent.FullName, "content", SteamFontChunk);
+                    candidate = Path.Combine(common.Parent.FullName, "content", chunk);
                     if (MatchesViceCityFont(candidate)) return candidate;
                 }
             }
             // Steam writes single-file downloads to its primary library on some installations.
             string steamRoot = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
-            if (!String.IsNullOrEmpty(steamRoot))
+            if (chunk != null && !String.IsNullOrEmpty(steamRoot))
             {
-                string cached = Path.Combine(steamRoot, "steamapps", "content", SteamFontChunk);
+                string cached = Path.Combine(steamRoot, "steamapps", "content", chunk);
                 if (MatchesViceCityFont(cached)) return cached;
             }
-            const string reason = @"Vice City's models\fonts.txd is missing or differs from the supported English PC original.";
+            string reason = gameName + " " + FontFile + " is missing or differs from the supported English PC original.";
             if (unattended) throw new InvalidDataException(reason + " Supply the original with --vc-fonts <file>.");
             using (var picker = new OpenFileDialog())
             {
                 picker.Title = reason + " Select the original font file.";
-                picker.Filter = "Vice City font files|fonts.txd;*.chunk|All files|*.*";
+                picker.Filter = gameName + " font files|fonts.txd;*.chunk|All files|*.*";
                 if (picker.ShowDialog() != DialogResult.OK) return null;
                 if (MatchesViceCityFont(picker.FileName)) return picker.FileName;
-                throw new InvalidDataException("The chosen file does not match the original English Vice City fonts. See Read Me.txt for Steam recovery.");
+                throw new InvalidDataException("The chosen file does not match the original English " + gameName + " fonts. See Read Me.txt for Steam recovery.");
             }
         }
 
         static void CopyViceCityFont(string source, string target)
         {
             File.Copy(source, target);
-            if (!MatchesViceCityFont(target)) throw new InvalidDataException("Vice City models\\fonts.txd changed during import. Retry with the original file.");
+            if (!MatchesViceCityFont(target)) throw new InvalidDataException(FontFile + " changed during import. Retry with the original file.");
         }
 
         internal static void ValidateOriginal(string engine, string source)
         {
             if (Under(source, Root) || Under(Root, source))
                 throw new InvalidOperationException("Select the original game outside the collection folder.");
-            int row = engine == "re3" ? 0 : 1;
+            int row = TrustedOriginal(engine);
             for (int i = 0; i < CoreFiles.Length; ++i)
             {
                 string core = Path.Combine(source, CoreFiles[i]);
@@ -553,7 +609,7 @@ namespace GtaCollection
             source = Path.GetFullPath(source);
             string destination = BasePath(engine);
             ValidateOriginal(engine, source);
-            string font = engine == "reVC" ? SelectViceCityFont(source, fontSource, unattended) : null;
+            string font = engine == "reVC" ? SelectViceCityFont(engine, source, fontSource, unattended) : null;
             if (engine == "reVC" && font == null) return false;
 
             var files = new Dictionary<string, string>(Paths);
@@ -687,7 +743,7 @@ namespace GtaCollection
         internal static void SetStoryEnvironment(ProcessStartInfo start, Edition edition, bool stock, bool configure)
         {
             bool story = edition.IsBetaStory && !stock && !configure;
-            start.EnvironmentVariables["GTA_COLLECTION_BETA_STORY"] = story ? "1" : "0";
+            start.EnvironmentVariables["GTA_COLLECTION_STORY_SESSION"] = story ? "1" : "0";
             // DirectBeta copies values into the current process. Explicitly clear any
             // inherited route even when switching to an unrelated profile.
             string rules = "";
@@ -702,20 +758,20 @@ namespace GtaCollection
 #if RNC_STANDALONE
             if (!stock && !configure && edition.LinkedProfile)
             {
-                string menu = BetaAssets.CheckedPath(AppDomain.CurrentDomain.BaseDirectory,
-                    "engine/profiles/open-beta-menu.tsv");
-                if (File.Exists(menu)) groups = menu;
+                groups = ResourceBindings.SessionFile("menu", "engine/profiles", ".tsv");
             }
             if (story)
             {
                 // Supply the table even when City & Roads starts disabled. The live
                 // component list decides which positions apply to outstanding pickups.
-                string path = BetaAssets.CheckedPath(AppDomain.CurrentDomain.BaseDirectory,
-                    "modloader/City & Roads/locations.dat");
-                if (File.Exists(path)) rules = path;
-                string roll = BetaAssets.CheckedPath(AppDomain.CurrentDomain.BaseDirectory,
-                    "modloader/Beta Credits/team.txt");
-                if (File.Exists(roll)) team = roll;
+                rules = ResourceBindings.SessionFile("locations", "modloader", ".dat");
+                team = ResourceBindings.SessionFile("credits", "modloader", ".txt");
+            }
+#else
+            if (story)
+            {
+                team = ResourceBindings.SessionFile("team", "engine/profiles", ".txt");
+                rules = ResourceBindings.SessionFile("placements", "engine/profiles", ".dat");
             }
 #endif
             start.EnvironmentVariables["GTA_COLLECTION_LOCATIONS"] = rules;
@@ -1683,10 +1739,9 @@ namespace GtaCollection
 #endif
                 throw new FileNotFoundException("Missing pinned engine: " + executable);
             bool useNativeReload = enabled.Any(mod => !String.IsNullOrEmpty(mod.NativeFeature) && mod.NativeFeature == ResourceBindings.Binding("manual"));
-            string modeOwner = ResourceBindings.Owner("mode");
-            bool useBeta = modeOwner.Length != 0 && enabled.Any(mod => mod.NativeFeature == modeOwner);
-            bool useAlpha = enabled.Any(mod => !String.IsNullOrEmpty(mod.NativeFeature) && mod.NativeFeature == ResourceBindings.Owner("initial-campaign"));
-            bool useForever = enabled.Any(mod => !String.IsNullOrEmpty(mod.NativeFeature) && mod.NativeFeature == ResourceBindings.Owner("alternate-campaign"));
+            bool useBeta = ResourceBindings.SessionNative("demo", enabled);
+            bool useAlpha = ResourceBindings.SessionNative("opening", enabled);
+            bool useForever = ResourceBindings.SessionNative("alternate", enabled);
             var pixelModule = enabled.SingleOrDefault(mod => mod.NativeFeature == PixelGfx.ModId);
             var availablePixel = pixelModule;
 #if INTEGRATED_BETA
@@ -1750,11 +1805,16 @@ namespace GtaCollection
 #endif
                 string symbolSheet = null;
                 string sourceFont;
+                // Size hints limit unnecessary I/O. Both exact identities remain mandatory.
+                var fontPair = Launcher.Rows.FirstOrDefault(r => r.Length == 4 && r[0] == "font-pair" && r[1] == edition.Engine);
+                int symbolSize, originalSize;
                 // Some Steam installs have an HD replacement. Look only for the
                 // exact clean import, locally or in a nearby Collection. Never
                 // bundle the original atlas or write to the source installation.
                 if (direct && !edition.IsClean && !stock && !configure && files.TryGetValue(FontFile, out sourceFont) &&
-                    new FileInfo(sourceFont).Length == 5508520 &&
+                    fontPair != null && Int32.TryParse(fontPair[2], out symbolSize) && symbolSize > 0 &&
+                    Int32.TryParse(fontPair[3], out originalSize) && originalSize > 0 &&
+                    new FileInfo(sourceFont).Length == symbolSize &&
                     Hash(sourceFont) == "960E29A6A00EBF2278E7024A3195EA66A7416010B1825545CF72D4105B2D499A")
                 {
                     var libraries = new List<string> { Root };
@@ -1766,7 +1826,7 @@ namespace GtaCollection
                     foreach (string library in libraries.Distinct(Paths))
                     {
                         string imported = Path.Combine(library, "shared", OriginalSource(edition.Engine)[2], FontFile);
-                        if (!File.Exists(imported) || new FileInfo(imported).Length != 1379752 ||
+                        if (!File.Exists(imported) || new FileInfo(imported).Length != originalSize ||
                             Hash(imported) != "D037658489B87D270C80DE89D607CEAEDDC0C6DA28D727706B39F3AEF9A6A59D")
                             continue;
                         symbolSheet = sourceFont;
@@ -2302,9 +2362,9 @@ namespace GtaCollection
 #endif
 #if RNC_STANDALONE
                     start.EnvironmentVariables["GTA_COLLECTION_CLASSIC"] = edition.IsClean ? "1" : "0";
-                    start.EnvironmentVariables["GTA_COLLECTION_LINKED_BETA"] = direct || (edition.IsClean && !configure) ? "1" : "0";
+                    start.EnvironmentVariables["GTA_COLLECTION_LINKED_PROFILE"] = direct || (edition.IsClean && !configure) ? "1" : "0";
 #else
-                    start.EnvironmentVariables["GTA_COLLECTION_LINKED_BETA"] = direct ? "1" : "0";
+                    start.EnvironmentVariables["GTA_COLLECTION_LINKED_PROFILE"] = direct ? "1" : "0";
 #endif
                     SetStoryEnvironment(start, edition, stock, configure);
                     // Resolve the voice even on an off launch so the live switch can enable it.
@@ -2342,7 +2402,7 @@ namespace GtaCollection
                     ProfileSignals(start, edition, active, !stock && !configure);
                     start.EnvironmentVariables["GTA_COLLECTION_ACTIVE"] = components ?
                         "|" + string.Join("|", active) + "|" : "";
-                    start.EnvironmentVariables["GTA_COLLECTION_FOREVER"] = useForever ? "1" : "0";
+                    start.EnvironmentVariables["GTA_COLLECTION_ALTERNATE_SESSION"] = useForever ? "1" : "0";
                     start.EnvironmentVariables["GTA_COLLECTION_MOUNTED_WORLD"] = nativeGta2000 ? "1" : "0";
                     start.EnvironmentVariables["GTA_COLLECTION_RETAIL_STORY"] = retailGta2000Story ? "1" : "0";
                     start.EnvironmentVariables["GTA_COLLECTION_FUSION_FIXES"] = enabled.Any(m => m.Id == ResourceBindings.Binding("FusionFix")) ? "1" : "0";
@@ -2354,12 +2414,13 @@ namespace GtaCollection
                         start.EnvironmentVariables["GTA_COLLECTION_ANTENNA_SETTINGS"] =
                             Path.Combine(antennas.AssetRoot, @"data\rcwhip.dat");
                     start.EnvironmentVariables["GTA_COLLECTION_MANUAL_RELOAD"] = useNativeReload ? "1" : "0";
-                    start.EnvironmentVariables["GTA_COLLECTION_BETA_VEGETATION"] =
+                    start.EnvironmentVariables["GTA_COLLECTION_VEGETATION_ACTIVE"] =
                         edition.LinkedProfile && !stock && !configure &&
-                        active.Contains(ResourceBindings.Binding("vegetation")) ? "1" : "0";
-                    start.EnvironmentVariables["GTA_COLLECTION_III_BETA"] = useBeta ? "1" : "0";
-                    start.EnvironmentVariables["GTA_COLLECTION_BETA_WEAPON_HUD"] = betaWeaponHudStaged ? "1" : "0";
-                    start.EnvironmentVariables["GTA_COLLECTION_III_ALPHA"] = useAlpha ? "1" : "0";
+                        ResourceBindings.SessionBinding("vegetation", active) ? "1" : "0";
+                    start.EnvironmentVariables["GTA_COLLECTION_SKIP_FEATURE_INI"] = ResourceBindings.SessionNative("skip-feature-ini", enabled) ? "1" : "0";
+                    start.EnvironmentVariables["GTA_COLLECTION_DEMO_SESSION"] = useBeta ? "1" : "0";
+                    start.EnvironmentVariables["GTA_COLLECTION_WEAPON_HUD_STAGED"] = betaWeaponHudStaged ? "1" : "0";
+                    start.EnvironmentVariables["GTA_COLLECTION_OPENING_SESSION"] = useAlpha ? "1" : "0";
                     if (prepareOnly) return 0;
                     if (direct) mount.PrepareLaunch(savedLoaderConfig);
 #if RNC_STANDALONE

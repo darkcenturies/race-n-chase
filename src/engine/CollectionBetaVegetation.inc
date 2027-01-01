@@ -35,7 +35,7 @@ const VegetationFilter& VegetationRules()
 
 bool& BetaVegetation()
 {
-    static bool enabled = CollectionFeatures::Enabled("GTA_COLLECTION_BETA_VEGETATION");
+    static bool enabled = CollectionFeatures::Enabled("GTA_COLLECTION_VEGETATION_ACTIVE");
     return enabled;
 }
 

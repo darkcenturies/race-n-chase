@@ -21,7 +21,7 @@ bool cSampleManager::ReloadCollectionSoundBanks(bool enabled)
 {
     const wchar_t* root = _wgetenv(L"GTA_COLLECTION_MOD_MENU");
     if (!root || !fpSampleDataHandle) return false;
-    const bool beta = CollectionFeatures::LinkedBeta();
+    const bool beta = CollectionFeatures::SessionPolicy("SoundBanks");
     const auto& owner = ModData::MenuOwner(beta ? "sounds" : "world-sounds");
     if (owner.empty()) return false;
     const auto folder = std::filesystem::path(root) / "collection-live" / owner;

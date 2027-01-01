@@ -84,7 +84,7 @@ static bool modelChangeMatches(const std::string& id,bool enabled) {
 }
 static bool supported(const std::string& id) {
     return betaComposer && !BetaSimpleSwitch(id) &&
-           !(id==ModData::MenuOwner("loading") && CollectionFeatures::BetaStory());
+           !(id==ModData::MenuOwner("loading") && CollectionFeatures::SessionPolicy("StoryLoading"));
 }
 #ifdef RNC_QA
 // Verification of the complete shipped preset. Custom partial selections can
@@ -93,7 +93,7 @@ static bool cityMatches(bool enabled) {
     using namespace CollectionFeatures;
     if(!betaWorldTimeRead || !BetaStream::edits || !BetaStream::placements ||
        !BetaStream::collisions || !BetaStream::casinoCollision ||
-       (BetaStory() && !BetaLiveScriptReady()))return false;
+       (SessionPolicy("LiveMissionScript") && !BetaLiveScriptReady()))return false;
     bool observed=false;
     for(const auto& row:ModData::Rows("groups")){
         if(row.size()<2)continue;
@@ -171,7 +171,7 @@ static bool apply(const std::string& id,bool enabled) try {
         return true;
     };
     for(const char* key:{"GTA_COLLECTION_ACTIVE","GTA_COLLECTION_VEHICLE_ANTENNAS",
-        "GTA_COLLECTION_BETA_VEGETATION","GTA_COLLECTION_III_BETA"}){
+        "GTA_COLLECTION_VEGETATION_ACTIVE","GTA_COLLECTION_DEMO_SESSION"}){
         char value[32768]={};
         auto n=GetEnvironmentVariableA(key,value,sizeof(value));
         if(n>=sizeof(value) || _putenv_s(key,value))return false;
@@ -228,7 +228,7 @@ static bool apply(const std::string& id,bool enabled) try {
         }
     }else if(id==ModData::MenuOwner("audio") || id==ModData::MenuOwner("sounds")) {
         ok=BetaLiveAudio(id,enabled,path);
-        if(ok && BetaStory() && id==ModData::MenuOwner("audio"))ok=BetaLiveScript(path,id.c_str(),enabled);
+        if(ok && SessionPolicy("LiveMissionScript") && id==ModData::MenuOwner("audio"))ok=BetaLiveScript(path,id.c_str(),enabled);
     }else if(id==ModData::MenuOwner("animations")){
         ok=BetaLiveAnimation(path,enabled);
     }else if(isScript(id)){
@@ -297,7 +297,7 @@ static bool apply(const std::string& id,bool enabled) try {
         }
         if(readers.count("audio") && !BetaLiveAudio(ModData::MenuOwner("audio"),enabled,path))return false;
         if(readers.count("sounds") && !BetaLiveAudio(ModData::MenuOwner("sounds"),enabled,path))return false;
-        if(((city && BetaStory()) || readers.count("script")) &&
+        if(((city && SessionPolicy("LiveMissionScript")) || readers.count("script")) &&
            !BetaLiveScript(path,ModData::MenuOwner("script-hud").c_str(),enabled))return false;
         ok=readers.count("direct") || BetaStream::select(root,city,vehicle,radar,modelTarget(id));
     }

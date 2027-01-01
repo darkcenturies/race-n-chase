@@ -7,7 +7,7 @@
 namespace CollectionShadows {
 inline bool Active()
 {
-    static const bool active = CollectionFeatures::Enabled("GTA_COLLECTION_BETA_STORY") &&
+    static const bool active = CollectionFeatures::SessionPolicy("StoryShadows") &&
                                !CollectionFeatures::MountedWorld();
     return active;
 }

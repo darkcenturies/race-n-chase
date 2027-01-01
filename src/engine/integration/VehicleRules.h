@@ -62,7 +62,8 @@ struct Cabin {
     float stepX,stepY,stepZ,seatX,seatY,rowPitch,seatZ,walkRate,speed,landing,clear,turnTime,
           turnLead,deckZ,riseTime,turnStart,turnSpan,side,forward,forwardStart,forwardSpan,
           descendStart,descendSpan,drop,exitStart,exitSpan,exitSide,exitForward,enterBlend,exitBlend,sitBlend;
-    int doorMs, red,green,blue,alpha,opacity;
+    int doorMs, red,green,blue,alpha,opacity,holdMs;
+    float exitTime;
     bool valid;
 };
 inline const Cabin& Bus()
@@ -75,7 +76,7 @@ inline const Cabin& Bus()
             &v.descendStart,&v.descendSpan,&v.drop,&v.exitStart,&v.exitSpan,&v.exitSide,&v.exitForward,
             &v.enterBlend,&v.exitBlend,&v.sitBlend};
         for (const auto& row:ModData::Rows("vehicles")) {
-            if (row.size()!=3+std::size(values)+6 || row[0]!="cabin") continue;
+            if (row.size()!=3+std::size(values)+8 || row[0]!="cabin") continue;
             v.model=row[1]; v.provider=row[2];
             size_t i=3;
             for (float* value:values)
@@ -83,6 +84,8 @@ inline const Cabin& Bus()
             if (!ModData::Integer(row[i++],v.doorMs) || v.doorMs<0 || v.doorMs>60000) return Cabin{};
             for (int* channel:{&v.red,&v.green,&v.blue,&v.alpha,&v.opacity})
                 if (!ModData::Integer(row[i++],*channel) || *channel<0 || *channel>255) return Cabin{};
+            if (!ModData::Integer(row[i++],v.holdMs) || v.holdMs<500 || v.holdMs>60000 ||
+                !ModData::Number(row[i],v.exitTime) || v.exitTime<0 || v.exitTime>60) return Cabin{};
             v.valid=v.speed>0 && v.turnTime>0 && v.turnLead>=0 && v.riseTime>0 &&
                 v.turnSpan>0 && v.forwardSpan>0 && v.descendSpan>0 && v.exitSpan>0;
             break;

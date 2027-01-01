@@ -553,8 +553,8 @@ class LiveProfileTest(unittest.TestCase):
                 self.skipTest("Set OPEN_BETA_ROOT to a resolved profile or an extracted 1.0 package")
             for mode in ("demo", "story", "other"):
                 env = dict(os.environ, GTA_COLLECTION_TABLE_outfits=str(SOURCE / "data/outfits.tsv"),
-                           GTA_COLLECTION_BETA_STORY=str(int(mode == "story")),
-                           GTA_COLLECTION_III_BETA=str(int(mode == "demo")))
+                           GTA_COLLECTION_STORY_SESSION=str(int(mode == "story")),
+                           GTA_COLLECTION_DEMO_SESSION=str(int(mode == "demo")))
                 subprocess.run([catalogue / "check.exe", mode, models], cwd=root, env=env,
                                check=True, timeout=10, creationflags=flags)
 
@@ -673,11 +673,11 @@ int main() {
     for (int i = 0; i < 37; ++i) logo.update(false, 10);
     assert(logo.update(false, 0) == 255);
     _putenv_s("GTA_COLLECTION_COMPONENTS","0");
-    _putenv_s("GTA_COLLECTION_III_BETA","0");
+    _putenv_s("GTA_COLLECTION_DEMO_SESSION","0");
     assert(!Component("prefix",true) && !IiiBeta());
     _putenv_s("GTA_COLLECTION_COMPONENTS","1");
     _putenv_s("GTA_COLLECTION_ACTIVE","|prefix-more|");
-    _putenv_s("GTA_COLLECTION_III_BETA","1");
+    _putenv_s("GTA_COLLECTION_DEMO_SESSION","1");
     publish();
     pending = true;
     assert(!Component("prefix",true) && Component("prefix-more",false) && !IiiBeta());
@@ -694,7 +694,7 @@ int main() {
     publish();
     assert(!IiiDemo() && !BetaVehicleLighting() && Component("prefix-more",false));
     _putenv_s("GTA_COLLECTION_ACTIVE","");
-    _putenv_s("GTA_COLLECTION_III_BETA","0");
+    _putenv_s("GTA_COLLECTION_DEMO_SESSION","0");
     publish();
     assert(!Component("prefix-more",true) && !IiiBeta());
     _putenv_s("GTA_COLLECTION_ACTIVE","|e3-player|");
@@ -715,10 +715,12 @@ int main() {
     def test_refreshes_component_consumers_and_streams(self):
         features = self.files["core/CollectionFeatures.h"]
         self.assertNotIn("static const char* active =", features)
-        self.assertIn("GTA_COLLECTION_LINKED_BETA", features)
+        self.assertIn("GTA_COLLECTION_LINKED_PROFILE", features)
         self.assertIn("BetaVerifyRegularMods()", self.files["control/BetaLiveScript.inc"])
         for name in ("audio/BetaLiveAudio.inc", "animation/BetaLiveAnimation.inc", "audio/CollectionSoundBanks.inc"):
-            self.assertIn("CollectionFeatures::LinkedBeta()", self.files[name])
+            policy = {"BetaLiveAudio.inc":"LiveRadio", "BetaLiveAnimation.inc":"LiveAnimation",
+                      "CollectionSoundBanks.inc":"SoundBanks"}[Path(name).name]
+            self.assertIn(f'CollectionFeatures::SessionPolicy("{policy}")', self.files[name])
         wheels = self.files["core/BetaLiveStreams.inc"]
         self.assertIn("vehicles && !refreshWheels(root)", wheels)
         self.assertIn("rim && tread", wheels)
@@ -792,7 +794,7 @@ int main() {
         table = source("data/weapons.tsv").splitlines()
         self.assertIn("asset\trewardBank\tmodels/betadk.ifp", table)
         self.assertIn('WeaponBindings::Asset("rewardBank")', host)
-        self.assertIn("CollectionFeatures::BetaStory() || CollectionFeatures::WeaponEffects()", host)
+        self.assertIn('CollectionFeatures::SessionPolicy("WeaponPoseLayer") || CollectionFeatures::WeaponEffects()', host)
         names = [row.split("\t")[1] for row in table if row.startswith("clip\t") and row.endswith("\t1")]
         self.assertEqual(names, ["vc_python_fire", "vc_python_cfire", "vc_python_reload", "vc_minigun_fire"])
         self.assertNotIn("vc_python", self.files["animation/BetaLiveAnimation.inc"])

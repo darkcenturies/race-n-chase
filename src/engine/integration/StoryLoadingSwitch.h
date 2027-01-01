@@ -58,7 +58,7 @@ inline int lastLoaded = -1;
 
 inline bool Select(const std::filesystem::path& root, bool blue)
 {
-    if (!CollectionFeatures::BetaStory() || CollectionFeatures::BetaLoading()) return false;
+    if (!CollectionFeatures::SessionPolicy("StoryLoading") || CollectionFeatures::BetaLoading()) return false;
     std::filesystem::path folder;
     if (blue != BlueAtLaunch()) {
         if (ModData::MenuOwner("loading").empty()) return false;

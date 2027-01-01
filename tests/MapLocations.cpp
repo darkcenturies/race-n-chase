@@ -1,3 +1,4 @@
+bool BetaSessionDemo(bool wanted) { return wanted; }
 #include <cassert>
 #include <cstdio>
 #include <cstring>

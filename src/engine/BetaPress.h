@@ -8,9 +8,9 @@ namespace BetaPress {
 inline bool Enabled(const char *id)
 {
 #ifdef INTEGRATED_BETA
-    return CollectionFeatures::LinkedBeta() && CollectionFeatures::Component(id, false) && RncPlugin::available(id);
+    return CollectionFeatures::SessionPolicy("LinkedPlugins") && CollectionFeatures::Component(id, false) && RncPlugin::available(id);
 #else
-    return (CollectionFeatures::IiiBeta() || CollectionFeatures::BetaStory()) &&
+    return (CollectionFeatures::SessionPolicy("SessionPlugins")) &&
         CollectionFeatures::Component(id, false);
 #endif
 }

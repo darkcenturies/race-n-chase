@@ -132,3 +132,61 @@ wheel-part	wheel_lighttruck	wheel_lighttruck64	2
 wheel-part	wheel_smallcar	wheel_smallcar64	2
 held-part	173	colt45_l0	colt_all
 held-part	178	uzi_l0	uzi_all
+# Multiple sources for one behavior are alternatives.
+directory-capacity	8192
+session	AlternateMap	alternate
+session	BedfordAvenue	linked
+session	BetaPager	linked
+session	BetaPagerHelpEnabled	linked
+session	ControlCaptions	linked
+session	CornerLogo	demo
+session	CornerLogo	story
+session	EnvironmentPresets	linked
+session	EveningCinema	linked
+session	ExtendedDirectory	opening
+session	HeadCollision	demo
+session	HeadCollision	story
+session	HeadlightFlares	linked
+session	IsolateWeaponMeshes	linked
+session	KeepPlayerOutfit	linked
+session	LimitPedCamera	demo
+session	LiveAnimation	linked
+session	LiveMissionScript	story
+session	LiveRadio	linked
+session	LocationRules	story
+session	NativeBorders	linked
+session	Navigation	linked
+session	NightRoads	linked
+session	OutfitCaptions	demo
+session	OutfitCaptions	story
+session	RestrictCheats	demo
+session	SceneCasting	story
+session	SceneSkip	story
+session	SkipDriverCamera	demo
+session	SoundBanks	linked
+session	StartRadarNear	demo
+session	StoryAudio	story
+session	StoryCredits	story
+session	StoryJobs	story
+session	StoryLoading	story
+session	StoryOutfits	story
+session	StoryShadows	story
+session	StreetPerformers	linked
+session	SuppressExitHold	demo
+session	SuppressGPS	linked
+session	SuppressRadarZoom	demo
+session	SuppressWalkKey	demo
+session	VehicleLighting	linked
+session	WeaponPoseLayer	story
+session	LinkedPlugins	linked
+session	SessionPlugins	demo
+session	SessionPlugins	story
+session	ExcludeRoom	demo
+session	ExcludeRoom	story
+session	ExcludeRoom	opening
+session	ExcludeRoom	alternate
+session	BodyLighting	linked
+session	BodyLighting	story
+session	BodyLighting	demo
+session	VehicleFinish	story
+session	VehicleFinish	demo

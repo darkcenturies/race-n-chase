@@ -696,7 +696,7 @@ index e0fe975..d9dca81 100644
 +
 +static bool CinemaEvening()
 +{
-+    const bool enabled = (CollectionFeatures::LinkedBeta()) &&
++    const bool enabled = (CollectionFeatures::SessionPolicy("EveningCinema")) &&
 +        CollectionFeatures::FeatureEnabled("EveningCinema");
 +    return enabled;
 +}
@@ -723,7 +723,7 @@ index e0fe975..d9dca81 100644
 +
 +bool BetaHeadlightFlaresEnabled()
 +{
-+    return (CollectionFeatures::LinkedBeta()) &&
++    return (CollectionFeatures::SessionPolicy("HeadlightFlares")) &&
 +        CollectionFeatures::FeatureEnabled("HeadlightFlares");
 +}
 +
@@ -819,7 +819,7 @@ index e0fe975..d9dca81 100644
 +						                spriteh * cc.size * fogscale * glow.size * radius,
 +						                r / fogscale, g / fogscale, b / fogscale, Min(255, alpha), recipz, 20.f * recipz, 255);
 +						    };
-+						    const bool cinemaLights = (CollectionFeatures::LinkedBeta()) &&
++						    const bool cinemaLights = (CollectionFeatures::SessionPolicy("NightRoads")) &&
 +						        CollectionFeatures::FeatureEnabled("NightRoads");
 +						    if (glow.blue && cinemaLights) {
 +						        // Keep the 2DFX colour in both layers of the double streetlight.
@@ -922,7 +922,7 @@ index e0fe975..d9dca81 100644
 -	if(CWeather::WetRoads > 0.0f){
 +	const auto road=Gta2kRoadReflectionsFrame();
 +    static const bool betaLamps = CinemaEvening() ||
-+        ((CollectionFeatures::LinkedBeta()) &&
++        ((CollectionFeatures::SessionPolicy("NightRoads")) &&
 +         CollectionFeatures::FeatureEnabled("NightRoads"));
 +    const float nightGain = CinemaEvening() ?
 +        gta2k::NightWeight(CClock::GetHours() + CClock::GetMinutes() / 60.f) : 0.f;
@@ -1300,7 +1300,7 @@ index 6058179..ef02a5f 100644
  	CFont::SetPropOn();
  	CFont::SetColor(CRGBA(220, 220, 220, 220));
  	CFont::SetFontStyle(FONT_HEADING);
-+	if (CollectionFeatures::BetaStory()) BetaCredits::Team(lineoffset, scrolloffset);
++	if (CollectionFeatures::SessionPolicy("StoryCredits")) BetaCredits::Team(lineoffset, scrolloffset);
  
  	PrintCreditSpace(2.0f, lineoffset);
  	PrintCreditText(1.7f, 1.0f, TheText.Get("CRED002"), lineoffset, scrolloffset);
@@ -1349,7 +1349,7 @@ index a1737a0..e25364d 100644
 +	}
 +	else if (CollectionFeatures::FusionFixes()) {
 +		const float aspect = GetAspectRatio();
-+		const bool nativeBars = CollectionFeatures::LinkedBeta()
++		const bool nativeBars = CollectionFeatures::SessionPolicy("NativeBorders")
 +#ifdef CUTSCENE_BORDERS_SWITCH
 +            && CMenuManager::m_PrefsCutsceneBorders
 +#endif
@@ -4466,7 +4466,7 @@ index 2690a2a..238fa18 100644
 +{
 +    if (!vehicle->IsCar() || vehicle->bRenderScorched || VehicleRules::Find("no-light-plane", CModelInfo::GetModelInfo(vehicle->GetModelIndex())->GetModelName(), 2) ||
 +        !CollectionFeatures::BetaVehicleLighting() ||
-+        !(CollectionFeatures::LinkedBeta()))
++        !(CollectionFeatures::SessionPolicy("VehicleLighting")))
 +        return;
 +    using Plane = void(*)(const CVector&,const CVector&,const CVector&,const CVector&,float,const RwRGBA&,float*);
 +    static const auto setup=RncPlugin::resolve<Plane>("VehicleLighting","Plane");

@@ -8,7 +8,7 @@ extern bool BetaSessionDemo(bool);
 namespace CollectionFeatures {
 inline bool ForeverCampaign()
 {
-    static const bool enabled = Enabled("GTA_COLLECTION_FOREVER");
+    static const bool enabled = Enabled("GTA_COLLECTION_ALTERNATE_SESSION");
     return enabled;
 }
 
@@ -71,42 +71,31 @@ inline bool& VehicleAntennas()
 
 inline bool BetaStory()
 {
-    static const bool enabled = Enabled("GTA_COLLECTION_BETA_STORY");
+    static const bool enabled = Enabled("GTA_COLLECTION_STORY_SESSION");
     return enabled;
 }
 
 inline bool StoryDarkel()
 {
-    const bool enabled = BetaStory() && FeatureEnabled("StoryDarkel");
+    const bool enabled = SessionPolicy("StoryJobs") && FeatureEnabled("StoryDarkel");
     return enabled;
 }
 
 inline bool LinkedBeta()
 {
-    static const bool linked = Enabled("GTA_COLLECTION_LINKED_BETA");
+    static const bool linked = Enabled("GTA_COLLECTION_LINKED_PROFILE");
     return linked;
 }
 
 inline bool IiiBeta()
 {
-    const bool enabled = Enabled("GTA_COLLECTION_III_BETA");
+    const bool enabled = Enabled("GTA_COLLECTION_DEMO_SESSION");
+#ifdef RNC_PLUGIN_NAME
+    // Separate modules do not link the host script VM.
+    return enabled;
+#else
     return ::BetaSessionDemo(enabled);
-}
-
-inline bool SessionPolicy(const char* role)
-{
-    using Rules = std::map<std::string,std::string,std::less<>>;
-    static const Rules rules = [] {
-        Rules result;
-        for (const auto& row : ModData::Rows("features")) {
-            if (row[0] != "session") continue;
-            if (row.size() != 3 || !result.emplace(row[1],row[2]).second) return Rules{};
-        }
-        return result;
-    }();
-    const auto it = rules.find(role);
-    if (it == rules.end()) return false;
-    return (it->second == "demo" && IiiBeta()) || (it->second == "story" && BetaStory());
+#endif
 }
 
 struct FollowCamera {
@@ -141,13 +130,13 @@ inline bool& BetaNoCameraShake()
 
 inline bool& BetaPagerHelpEnabled()
 {
-    static bool enabled = LinkedBeta() && FeatureEnabled("BetaPagerHelpEnabled");
+    static bool enabled = SessionPolicy("BetaPagerHelpEnabled") && FeatureEnabled("BetaPagerHelpEnabled");
     return enabled;
 }
 
 inline bool& BetaPager()
 {
-    static bool enabled = LinkedBeta() && FeatureEnabled("BetaPager");
+    static bool enabled = SessionPolicy("BetaPager") && FeatureEnabled("BetaPager");
     return enabled;
 }
 
@@ -185,14 +174,14 @@ inline const char*& BetaMenuFile()
 
 inline bool BedfordAvenue()
 {
-    const bool enabled = LinkedBeta() &&
+    const bool enabled = SessionPolicy("BedfordAvenue") &&
         FeatureEnabled("BedfordAvenue");
     return enabled;
 }
 
 inline bool KeepPlayerOutfit()
 {
-    const bool enabled = LinkedBeta() && FeatureEnabled("KeepPlayerOutfit");
+    const bool enabled = SessionPolicy("KeepPlayerOutfit") && FeatureEnabled("KeepPlayerOutfit");
     return enabled;
 }
 
@@ -208,45 +197,6 @@ inline const char* PlayerOutfit(const char* name)
 #endif
 }
 
-inline bool MatchesLabel(const std::string& value,const char* label,size_t capacity)
-{
-    if (!label || value.empty() || value.size()>capacity) return false;
-    for (size_t i=0;i<value.size();++i)
-        if (!label[i] || std::tolower(static_cast<unsigned char>(value[i]))!=
-                         std::tolower(static_cast<unsigned char>(label[i]))) return false;
-    return value.size()==capacity || label[value.size()]==0;
-}
-
-inline bool ScenePolicy(const char* role,const char* scene)
-{
-    for (const auto& row:ModData::Rows("features"))
-        if (row.size()==3 && row[0]=="scene" && row[1]==role && MatchesLabel(row[2],scene,32)) return true;
-    return false;
-}
-
-inline bool SelectPlayerSkin(const char* model)
-{
-    for (const auto& row:ModData::Rows("outfits"))
-        if (row.size()==4 && row[0]=="dress" && MatchesLabel(row[1],model,32))
-            return row[2]=="always" || (row[2]=="scripted" && SessionPolicy("ScriptedBodies"));
-    return false;
-}
-
-// A null result keeps the game model. An empty key reapplies the user selection.
-// The returned pointer is backed by the immutable table across the two VM calls.
-inline const char* ScriptOutfit(const char* name,size_t capacity)
-{
-    if (SessionPolicy("ScriptedBodies")) return nullptr;
-    for (const auto& row:ModData::Rows("outfits")) {
-        if (row.size()!=4 || row[0]!="dress" || !MatchesLabel(row[1],name,capacity)) continue;
-        if (row[3]=="@selected" || !MatchesLabel(row[1],PlayerOutfit(row[1].c_str()),capacity)) return "";
-        if (row[3].size()>2 && row[3].size()<=31 && row[3].compare(0,2,"$$")==0 &&
-            row[3].find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-",2)==std::string::npos)
-            return row[3].c_str();
-    }
-    return nullptr;
-}
-
 inline bool BetaVehicleLighting()
 {
     const bool enabled = FeatureEnabled("BetaVehicleLighting");
@@ -255,7 +205,7 @@ inline bool BetaVehicleLighting()
 
 inline bool IiiAlpha()
 {
-    static const bool enabled = Enabled("GTA_COLLECTION_III_ALPHA");
+    static const bool enabled = Enabled("GTA_COLLECTION_OPENING_SESSION");
     return enabled;
 }
 
@@ -383,7 +333,7 @@ inline bool& GtaRadar()
 // may request a different choice while a Darkel job is finishing.
 inline bool& DarkelActive()
 {
-    static bool active = BetaStory() ? StoryDarkel() : FeatureEnabled("DarkelActive");
+    static bool active = SessionPolicy("StoryJobs") ? StoryDarkel() : FeatureEnabled("DarkelActive");
     return active;
 }
 inline bool& DarkelRequested()
@@ -490,7 +440,7 @@ inline bool& GtaFonts()
 
 inline bool& BetaWeaponHud()
 {
-    static bool enabled = Enabled("GTA_COLLECTION_BETA_WEAPON_HUD") &&
+    static bool enabled = Enabled("GTA_COLLECTION_WEAPON_HUD_STAGED") &&
         FeatureEnabled("BetaWeaponHud");
     return enabled;
 }

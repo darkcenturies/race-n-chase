@@ -106,7 +106,7 @@ RwTexture* Transform(Tile& t,RwTexture* texture,uint32_t key,uint32_t role){
 uint32 Packed(CRGBA c){return (uint32(c.r)<<24)|(uint32(c.g)<<16)|(uint32(c.b)<<8)|c.a;}
 CRGBA Unpack(uint32 c){return {uint8(c>>24),uint8(c>>16),uint8(c>>8),uint8(c)};}
 bool BetaNavigation(){
-    return CollectionFeatures::LinkedBeta();
+    return CollectionFeatures::SessionPolicy("Navigation");
 }
 uint32 Colour(uint32 role,uint32 original){
     if(BetaNavigation())return BetaNavigationColour(role,original);

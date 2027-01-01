@@ -48,7 +48,7 @@ const Re3BuskerService* Re3BuskerApi(){const auto* host=Re3GetModApi(1);if(!host
     static const auto* shared = [] {
         using Start = const Re3BuskerService*(*)(const wchar_t*,bool);
         const auto start = RncPlugin::resolve<Start>("StreetMusicians","Start");
-        return start ? start(std::filesystem::current_path().c_str(),CollectionFeatures::LinkedBeta()) : nullptr;
+        return start ? start(std::filesystem::current_path().c_str(),CollectionFeatures::SessionPolicy("StreetPerformers")) : nullptr;
     }();
     return shared;
 }const auto* api=campaign->buskers;return api->size>=sizeof(*api)&&api->version==1?api:nullptr;}

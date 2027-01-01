@@ -987,11 +987,11 @@ void ApplySwitch(re3mod::CollectionMod& mod)
         CollectionFeatures::FlashVariant() = int(mod.enabled);
     }
     else if(mod.id == CollectionFeatures::FeatureOwner("Travel") || mod.id == CollectionFeatures::FeatureOwner("Cabin")){
-        if(!CollectionFeatures::ForeverCampaign() || !std::filesystem::is_directory(std::filesystem::path(profile.root)/"collection-live"/mod.id))return;
+        if(!CollectionFeatures::SessionPolicy("AlternateMap") || !std::filesystem::is_directory(std::filesystem::path(profile.root)/"collection-live"/mod.id))return;
         (mod.id == CollectionFeatures::FeatureOwner("Travel") ? CollectionFeatures::Travel() : CollectionFeatures::Cabin())=mod.enabled;
     }
     else if (mod.id == CollectionFeatures::FeatureOwner("LibertyTraffic") || mod.id == CollectionFeatures::FeatureOwner("LibertyPedestrians")) {
-        if (!CollectionFeatures::ForeverCampaign()) return;
+        if (!CollectionFeatures::SessionPolicy("AlternateMap")) return;
         auto& state = mod.id == CollectionFeatures::FeatureOwner("LibertyTraffic") ? CollectionFeatures::LibertyTraffic() : CollectionFeatures::LibertyPedestrians();
         state = mod.enabled;
     }
@@ -1924,7 +1924,7 @@ const char* CollectionGenericFile(bool wheels,const char* name)
 #ifdef INTEGRATED_BETA
     // The linked editions mount a composed weapon clump. Ignore stale
     // whole-Alpha switch files left in the cache by other installations.
-    if(!wheels && CollectionFeatures::LinkedBeta() && !strcmp(name,"weapons.dff"))return nullptr;
+    if(!wheels && CollectionFeatures::SessionPolicy("IsolateWeaponMeshes") && !strcmp(name,"weapons.dff"))return nullptr;
 #endif
     const auto& provider = ModData::ResourceBinding(wheels?"wheels-archive":"weapons-archive");
     if (provider.empty()) return nullptr;

@@ -23,12 +23,13 @@ class MenuKeyTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         with TemporaryDirectory() as temp:
             command = (f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /DINTEGRATED_BETA '
-                       f'/I"{root / "src/modloader/api"}" /I"{root / "src/modloader/services"}" '
+                       f'/I"{root / "src/engine/integration"}" /I"{root / "src/modloader/api"}" /I"{root / "src/modloader/services"}" '
                        f'"{root / "tests/ControlCaptions.cpp"}" "{root / "src/engine/TextHost.cpp"}"')
             subprocess.run(command, cwd=temp, shell=True, check=True, creationflags=flags)
             for linked in (False, True):
                 args = [Path(temp) / "ControlCaptions.exe"] + (["linked"] if linked else [])
-                env = dict(os.environ, GTA_COLLECTION_LINKED_BETA=str(int(linked)))
+                env = dict(os.environ, GTA_COLLECTION_LINKED_PROFILE=str(int(linked)),
+                           GTA_COLLECTION_TABLE_features=str(root / "mods/open_beta/data/features.tsv")))
                 subprocess.run(args, cwd=temp, env=env, check=True, timeout=15, creationflags=flags)
 
     def test_partial_dictionary_contains_every_menu_control(self):

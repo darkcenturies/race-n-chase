@@ -11,7 +11,7 @@ bool BetaDetachedHead(CEntity *entity)
 #ifdef INTEGRATED_BETA
         BetaPress::Heads();
 #else
-        (CollectionFeatures::IiiBeta() || CollectionFeatures::BetaStory());
+        (CollectionFeatures::SessionPolicy("HeadCollision"));
 #endif
 }
 

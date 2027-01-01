@@ -24,7 +24,7 @@ static const std::vector<Track>& Tracks()
         std::vector<Track> result;
         for (const auto& row : ModData::Rows("missions")) {
             if (row.size()!=4 || row[0]!="stream") continue;
-            if (row[3]=="story" && !CollectionFeatures::BetaStory()) continue;
+            if (row[3]=="story" && !CollectionFeatures::SessionPolicy("StoryAudio")) continue;
             if (row[3]!="all" && row[3]!="story") continue;
             const auto& file=row[2];
             if (file.size()<5 || file.size()>80 || file.find_first_not_of(
@@ -144,7 +144,7 @@ bool BetaLiveAudio(const std::string& id, bool enabled, const char* stagedRoot)
 {
     namespace fs = std::filesystem;
     if (id.empty() || !_bSampmanInitialised || !stagedRoot || !*stagedRoot ||
-        !CollectionFeatures::LinkedBeta() ||
+        !CollectionFeatures::SessionPolicy("LiveRadio") ||
         (id != ModData::MenuOwner("sounds") && id != ModData::MenuOwner("audio"))) return false;
     const wchar_t* profile = _wgetenv(L"GTA_COLLECTION_MOD_MENU");
     if (!profile || !*profile) return false;

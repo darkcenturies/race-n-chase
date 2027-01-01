@@ -150,3 +150,6 @@ caption	priorities	GTA Forever Collection  •  Mod Priorities
 caption	desktop	GTA Forever Collection
 caption	standalone	Race'n'Chase
 library	GTA Forever Collection
+# Optional Steam cache key and size hints. The importer separately verifies all candidate bytes.
+font-cache	reVC	12110_12111_53c33cef86524bf145bef79a90f440e47c366dfb.chunk
+font-pair	re3	5508520	1379752

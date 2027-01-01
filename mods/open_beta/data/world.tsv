@@ -54,7 +54,7 @@ pane	window62b_64hv	64	64	0	-1	1568	-1	0	0.22	3	5	0	37	122	32	1	2	0	0
 pane	windowkb1_64	64	64	76	1440	-1	-1	0	0.22	11	20	59	0	40	86	2	1	0	0
 # sign: texture, exact model (-1 any), emission (negative = tube), optional activation flag.
 # First active matching rule wins. More specific rows precede the general texture match.
-sign	poster2_128lit	3042	0	GTA_COLLECTION_BETA_STORY
+sign	poster2_128lit	3042	0	GTA_COLLECTION_STORY_SESSION
 sign	white64	1393	-5
 sign	Floodlight	1952	-4.5
 sign	Squid128lit	1630	0

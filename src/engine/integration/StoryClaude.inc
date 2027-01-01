@@ -6,7 +6,7 @@ struct StoryClaude {
 
 bool StoryActive()
 {
-    const char* value = std::getenv("GTA_COLLECTION_BETA_STORY");
+    const char* value = std::getenv("GTA_COLLECTION_STORY_SESSION");
     return value && !std::strcmp(value, "1");
 }
 
@@ -20,7 +20,7 @@ const std::vector<StoryClaude>& StoryChoices()
 {
     static const auto choices = [] {
         std::vector<StoryClaude> rows;
-        const char* demo = std::getenv("GTA_COLLECTION_III_BETA");
+        const char* demo = std::getenv("GTA_COLLECTION_DEMO_SESSION");
         if (!StoryActive() && !(demo && !std::strcmp(demo, "1"))) return rows;
         const auto& catalog = ModData::Rows("outfits");
         std::string directory, source, replacement;

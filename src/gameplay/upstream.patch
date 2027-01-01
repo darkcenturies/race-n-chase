@@ -4546,7 +4546,7 @@ index 06be58f..db72438 100644
  				}
 -				m_pVehicleAnim->SetFinishCallback(PedAnimStepOutCarCB, this);
 +				if (schoolBus && m_pVehicleAnim->animId == ANIM_STD_COACH_GET_OUT_LHS)
-+                    m_pVehicleAnim->SetCurrentTime(1.05f);
++                    m_pVehicleAnim->SetCurrentTime(VehicleRules::Bus().exitTime);
 +                m_pVehicleAnim->SetFinishCallback(PedAnimStepOutCarCB, this);
  			} else {
  				if (m_vehDoor == CAR_DOOR_RF || m_vehDoor == CAR_DOOR_RR) {
@@ -7586,15 +7586,15 @@ index 994dfb9..d7bf981 100644
  	m_nBusDoorTimerEnd = m_nBusDoorTimerStart + timer;
  }
  
++#include "VehicleRules.h"
 +namespace BetaSchoolBus { bool Active(CVehicle *); bool HoldDoor(CVehicle *); }
-+
  void
  CAutomobile::ProcessAutoBusDoors(void)
  {
 +    if (m_nBusDoorTimerStart && BetaSchoolBus::HoldDoor(this)) {
 +        // Defer closing, including gaps between queued exit animations.
 +        // On cancellation the normal timer can finish without a callback.
-+        SetBusDoorTimer(1250, 1);
++        SetBusDoorTimer(VehicleRules::Bus().holdMs, 1);
 +        return;
 +    }
  	if(CTimer::GetTimeInMilliseconds() < m_nBusDoorTimerEnd){

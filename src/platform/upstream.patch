@@ -1165,7 +1165,7 @@ index 6afe8e3..7d984d1 100644
 +    explicit BetaEndingVoice(const char* path)
 +    {
 +        if (!WorldBindings::CreditsTrack(path)) return;
-+        if (!CollectionFeatures::BetaStory()) return;
++        if (!CollectionFeatures::SessionPolicy("StoryCredits")) return;
 +        int samples=0, cut=0, blend=0;
 +        for (const auto& row : ModData::Rows("missions")) {
 +            if (row[0] != "credits-mix") continue;

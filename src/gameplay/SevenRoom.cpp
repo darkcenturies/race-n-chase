@@ -450,8 +450,7 @@ void Clear()
 bool Classic()
 {
     return Site().valid && CollectionFeatures::Enabled("GTA_COLLECTION_CLASSIC") &&
-        !CollectionFeatures::IiiBeta() && !CollectionFeatures::BetaStory() &&
-        !CollectionFeatures::IiiAlpha() && !CollectionFeatures::ForeverCampaign();
+        !CollectionFeatures::SessionPolicy("ExcludeRoom");
 }
 
 bool Playing()

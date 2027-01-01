@@ -257,6 +257,8 @@ repo|engine/src/core/CollectionBetaVegetation.inc|src/engine/CollectionBetaVeget
 repo|engine/src/core/CollectionControllerArt.h|src/engine/integration/CollectionControllerArt.h
 repo|engine/src/core/CollectionFeatures.h|src/engine/CollectionFeatures.h
 repo|engine/src/core/MenuResources.inc|src/engine/MenuResources.inc
+repo|engine/src/control/LiveScriptFormat.inc|src/gameplay/LiveScriptFormat.inc
+repo|engine/src/control/ScriptProgress.inc|src/gameplay/ScriptProgress.inc
 repo|engine/src/core/LiveParts.inc|src/engine/LiveParts.inc
 repo|engine/src/core/GtaLoadingBar.h|src/engine/GtaLoadingBar.h
 repo|engine/src/core/ReleaseFooter.h|src/engine/integration/ReleaseFooter.h
@@ -496,9 +498,9 @@ repo|engine/src/extras/collection-darkel/mod_api/MenuService.h|src/modloader/ser
 repo|engine/src/extras/collection-darkel/source/ArtworkScale.h|src/engine/shared/ArtworkScale.h
 repo|engine/src/extras/collection-darkel/val/MenuImages.h|src/gameplay/modules/MenuImages.h
 repo|engine/src/extras/collection-girls/mod_api/GirlsService.h|src/modloader/services/GirlsService.h
-repo|engine/src/extras/collection-girls/source/OpeningScenePolicy.h|src/engine/shared/OpeningScenePolicy.h
-repo|engine/src/extras/collection-girls/val/GirlsModule.h|src/gameplay/modules/GirlsModule.h
-repo|engine/src/extras/collection-girls/val/GirlsPolicy.inc|src/gameplay/modules/GirlsModule.cpp
+repo|engine/src/extras/collection-girls/source/OpeningScenePolicy.h|mods/open_beta/native/OpeningScenePolicy.h
+repo|engine/src/extras/collection-girls/val/GirlsModule.h|mods/open_beta/native/GirlsModule.h
+repo|engine/src/extras/collection-girls/val/GirlsPolicy.inc|mods/open_beta/native/GirlsPolicy.inc
 repo|engine/src/extras/collection-shadows/mod_api/ShadowService.h|src/modloader/services/ShadowService.h
 repo|engine/src/extras/collection-shadows/source/DistanceLogic.h|src/engine/shared/DistanceLogic.h
 repo|engine/src/extras/collection-shadows/source/ShadowCaptureBounds.h|src/engine/shared/ShadowCaptureBounds.h

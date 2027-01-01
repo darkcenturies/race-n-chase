@@ -15,8 +15,9 @@ namespace GtaCollection
             // Only reuse a completed output check for this exact source root.
             // Old packages and separate Collection imports retain their checks.
             if (BetaAssets.VerifiedOutputs(path)) return true;
+            int row = TrustedOriginal("re3");
             for (int i = 0; i < CoreFiles.Length; ++i)
-                if (!BetaAssets.ValidatedSource(path, CoreFiles[i].Replace('\\', '/'), KnownBase[0, i + 1].ToLowerInvariant()))
+                if (!BetaAssets.ValidatedSource(path, CoreFiles[i].Replace('\\', '/'), KnownBase[row, i + 1].ToLowerInvariant()))
                     return false;
             return true;
         }

@@ -27,7 +27,7 @@ const uint16_t* Re3ModTextFallback(const char* key,const uint16_t* original,cons
     // Classic reads the retail GXT, which predates the extra graphics and
     // controller settings. Only fill missing labels in the linked player.
     const bool betaControl = original==missing && key &&
-        (CollectionFeatures::LinkedBeta()) &&
+        (CollectionFeatures::SessionPolicy("ControlCaptions")) &&
         (!std::strncmp(key,"FEC_",4) || !std::strncmp(key,"FM_FP",5) ||
          !std::strcmp(key,"FED_BRL") || !std::strcmp(key,"FET_AGS") ||
          !std::strcmp(key,"FED_MBL") || !std::strcmp(key,"FEM_AUT") ||

@@ -121,6 +121,7 @@ class NativePlugins(unittest.TestCase):
             for name in checks:
                 env = os.environ.copy()
                 if name == "PortlandParking":
+                    env["GTA_COLLECTION_TABLE_features"] = str(ROOT / "mods/open_beta/data/features.tsv")
                     env["GTA_COLLECTION_LOCATIONS"] = str(ROOT / "mods/open_beta/locations.dat")
                 if name == "TeamCredits":
                     env["GTA_COLLECTION_CREDITS_TEAM"] = str(ROOT / "mods/open_beta/team.txt")

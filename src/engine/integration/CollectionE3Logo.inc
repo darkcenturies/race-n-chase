@@ -41,7 +41,7 @@ bool E3LogoCovered(float right, float top, float bottom)
 
 void DrawCollectionE3Logo()
 {
-    if ((!CollectionFeatures::IiiBeta() && !CollectionFeatures::BetaStory()) || !CollectionFeatures::BetaLogo()) {
+    if (!CollectionFeatures::SessionPolicy("CornerLogo") || !CollectionFeatures::BetaLogo()) {
         e3LogoFade = {};
         return;
     }

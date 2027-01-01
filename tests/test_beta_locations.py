@@ -34,7 +34,8 @@ class LocationTest(unittest.TestCase):
         scan_defender(cls.work)
 
     def probe(self, mode, path=LOCATIONS, story=True, data=b""):
-        env = dict(os.environ, GTA_COLLECTION_COMPONENTS="1", GTA_COLLECTION_BETA_STORY=str(int(story)),
+        env = dict(os.environ, GTA_COLLECTION_COMPONENTS="1", GTA_COLLECTION_STORY_SESSION=str(int(story)),
+                   GTA_COLLECTION_TABLE_features=str(ROOT / "mods/open_beta/data/features.tsv"),
                    GTA_COLLECTION_LOCATIONS=str(path))
         return subprocess.check_output([self.work / "MapLocations.exe", mode], input=data, cwd=self.work,
                                        env=env, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
@@ -46,7 +47,7 @@ class LocationTest(unittest.TestCase):
         self.probe("empty", path=self.work / "missing.dat")
 
     def test_replacement_file_and_invalid_rules(self):
-        path = self.work / "Carte-жќ±дє¬.dat"
+        path = self.work / "Carte-Р¶СњВ±РґС”В¬.dat"
         base = "pickup foo,alt 1 2 3 4 5 6 7 8 9 10 11 12\n"
         path.write_bytes(base.encode())
         self.probe("custom", path)

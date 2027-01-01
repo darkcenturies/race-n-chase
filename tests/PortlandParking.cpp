@@ -1,3 +1,4 @@
+bool BetaSessionDemo(bool wanted) { return wanted; }
 #include <cassert>
 #include <cstring>
 #include "MapSpawns.h"
@@ -9,7 +10,7 @@ struct Point {
 
 int main() {
     _putenv_s("GTA_COLLECTION_COMPONENTS","1");
-    _putenv_s("GTA_COLLECTION_BETA_STORY","1");
+    _putenv_s("GTA_COLLECTION_STORY_SESSION","1");
     _putenv_s("GTA_COLLECTION_ACTIVE","|beta-fulger-portland|");
     Point old(1140.6875f,-630.1875f,-100.f);
     auto p=old;

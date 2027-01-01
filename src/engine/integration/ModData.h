@@ -78,6 +78,13 @@ inline const std::string& ResourceBinding(const char* key)
             return row[2];
     return missing;
 }
+inline const char* DefaultLabel()
+{
+    for (const auto& row : Rows("outfits"))
+        if (row.size()==2 && row[0]=="default-label" && !row[1].empty() && row[1].size()<=95)
+            return row[1].c_str();
+    return "";
+}
 // Bare asset names only. The reader chooses the search root and file format.
 inline const char* AssetName(const char* key)
 {

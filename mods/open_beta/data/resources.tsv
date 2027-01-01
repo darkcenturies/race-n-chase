@@ -264,6 +264,7 @@ session	linked	role	story
 session	story	role	story
 session	redirect	role	demo
 session	demo	native	mode
+session	skip-feature-ini	native	mode
 session	opening	native	initial-campaign
 session	alternate	native	alternate-campaign
 session	vegetation	binding	vegetation

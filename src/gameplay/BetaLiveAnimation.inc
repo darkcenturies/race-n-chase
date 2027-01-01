@@ -174,7 +174,7 @@ bool BetaLiveSprint()
 bool BetaLiveAnimation(const char* root, bool enabled)
 {
     using namespace BetaAnimation;
-    if (!root || !*root || !CollectionFeatures::LinkedBeta()) return false;
+    if (!root || !*root || !CollectionFeatures::SessionPolicy("LiveAnimation")) return false;
     Choice pending;
     pending.sprint = enabled && CollectionFeatures::FeatureEnabled("GangSprint");
     if (!ReadHand(root, pending) || (loaded && !Apply(pending))) return false;

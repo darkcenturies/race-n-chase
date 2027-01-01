@@ -117,7 +117,7 @@ bool usingWeaponLayer = false;
 }
 
 bool Gta2kHasWeaponPoseAnimations() {
-    return usingWeaponLayer && (CollectionFeatures::BetaStory() || CollectionFeatures::WeaponEffects());
+    return usingWeaponLayer && (CollectionFeatures::SessionPolicy("WeaponPoseLayer") || CollectionFeatures::WeaponEffects());
 }
 
 gta2k_animation::Bytes Gta2kWeaponPoseAnimations(int file, gta2k_animation::Bytes base) {
@@ -145,7 +145,7 @@ gta2k_animation::Bytes Gta2kWeaponPoseAnimations(int file, gta2k_animation::Byte
     }
 
     const auto stock = Parse(base);
-    const bool story = CollectionFeatures::BetaStory();
+    const bool story = CollectionFeatures::SessionPolicy("WeaponPoseLayer");
     const auto& weaponClips=WeaponBindings::Get().clips;
     auto layer = weaponClips.empty() ? Bytes{} : ReadWeaponLayer(story);
     Dictionary donor;

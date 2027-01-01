@@ -28,6 +28,19 @@ and resource checks still apply. The files are read once per process.
 | radio | Station metadata, unlocks, vehicle presets, artwork, layout, cut broadcasts and optional audio probes |
 | room | Optional interior location, performers, guests, voice cues, lights and beat grid |
 
+## Session behavior and file formats
+
+The launcher resolves session roles and approved providers in `resources.tsv`.
+A role can select several independent behaviors in `features.tsv`. Repeated
+`session` rows for the same behavior allow any listed source. The running
+script supplies the demo state during a deferred switch. The linked profile
+remains independent of that switch. Missing behavior rows leave overrides off.
+
+Keep binary field widths, archive and save bounds, trusted original checksums,
+and native stream identifiers in the format adapters. Packs select the actual
+tracks, mission layouts, visible captions and compatible presentation assets.
+A catalog cannot authorize another executable or approve its own original files.
+
 Street performance, cart and HUD art sources live under
 `mods/open_beta/native`. Their native plugins still require recompilation
 for source edits. Old duplicate includes have been removed. The historical

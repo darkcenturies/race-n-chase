@@ -2,6 +2,7 @@
 #include "ModData.h"
 
 #include <cstdlib>
+#include <cctype>
 #include <cstring>
 
 
@@ -124,4 +125,84 @@ inline const char* FeatureOwner(const char* role)
     auto binding = BindingFor(role);
     return binding ? binding->owner.c_str() : "";
 }
+
+// Resolve the selection when a feature is used. A pending script swap can
+// leave the running layout different from the one selected in the menu.
+inline bool IiiBeta();
+inline bool BetaStory();
+inline bool SessionPolicy(const char* role)
+{
+    enum : unsigned { Demo=1, Story=2, Linked=4, Opening=8, Alternate=16 };
+    using Rules = std::map<std::string,unsigned,std::less<>>;
+    static const Rules rules = [] {
+        Rules result;
+        for (const auto& row : ModData::Rows("features")) {
+            if (row[0]!="session" || row.size()!=3 || row[1].empty()) continue;
+            const auto& source=row[2];
+            const unsigned bit=source=="demo" ? Demo : source=="story" ? Story :
+                source=="linked" ? Linked : source=="opening" ? Opening : source=="alternate" ? Alternate : 0;
+            if (bit) result[row[1]] |= bit;
+        }
+        return result;
+    }();
+    const auto it=rules.find(role);
+    if (it==rules.end()) return false;
+    const auto mask=it->second;
+    return ((mask & Linked) && Enabled("GTA_COLLECTION_LINKED_PROFILE")) ||
+           ((mask & Opening) && Enabled("GTA_COLLECTION_OPENING_SESSION")) ||
+           ((mask & Alternate) && Enabled("GTA_COLLECTION_ALTERNATE_SESSION")) ||
+           ((mask & Story) && BetaStory()) || ((mask & Demo) && IiiBeta());
+}
+
+inline int ExtraDirectoryCapacity(int base)
+{
+    if (!SessionPolicy("ExtendedDirectory")) return base;
+    for (const auto& row : ModData::Rows("features")) {
+        int count;
+        if (row.size()==2 && row[0]=="directory-capacity" && ModData::Integer(row[1],count) &&
+            count>base && count<=65535) return count;
+    }
+    return base;
+}
+
+inline const char* PlayerOutfit(const char* name);
+inline bool MatchesLabel(const std::string& value,const char* label,size_t capacity)
+{
+    if (!label || value.empty() || value.size()>capacity) return false;
+    for (size_t i=0;i<value.size();++i)
+        if (!label[i] || std::tolower(static_cast<unsigned char>(value[i]))!=
+                         std::tolower(static_cast<unsigned char>(label[i]))) return false;
+    return value.size()==capacity || label[value.size()]==0;
+}
+
+inline bool ScenePolicy(const char* role,const char* scene)
+{
+    for (const auto& row:ModData::Rows("features"))
+        if (row.size()==3 && row[0]=="scene" && row[1]==role && MatchesLabel(row[2],scene,32)) return true;
+    return false;
+}
+
+inline bool SelectPlayerSkin(const char* model)
+{
+    for (const auto& row:ModData::Rows("outfits"))
+        if (row.size()==4 && row[0]=="dress" && MatchesLabel(row[1],model,32))
+            return row[2]=="always" || (row[2]=="scripted" && SessionPolicy("ScriptedBodies"));
+    return false;
+}
+
+// A null result keeps the game model. An empty key reapplies the user selection.
+// The returned pointer is backed by the immutable table across the two VM calls.
+inline const char* ScriptOutfit(const char* name,size_t capacity)
+{
+    if (SessionPolicy("ScriptedBodies")) return nullptr;
+    for (const auto& row:ModData::Rows("outfits")) {
+        if (row.size()!=4 || row[0]!="dress" || !MatchesLabel(row[1],name,capacity)) continue;
+        if (row[3]=="@selected" || !MatchesLabel(row[1],PlayerOutfit(row[1].c_str()),capacity)) return "";
+        if (row[3].size()>2 && row[3].size()<=31 && row[3].compare(0,2,"$$")==0 &&
+            row[3].find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-",2)==std::string::npos)
+            return row[3].c_str();
+    }
+    return nullptr;
+}
+
 }

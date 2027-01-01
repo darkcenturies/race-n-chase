@@ -113,7 +113,7 @@ gta2k::RoadReflectionFrame Gta2kRoadReflectionsFrame(){
             }
             return result;
         }();
-        if (CollectionFeatures::LinkedBeta())
+        if (CollectionFeatures::SessionPolicy("EnvironmentPresets"))
             for (const auto& preset : presets)
                 if (CollectionFeatures::Component(preset.provider.c_str(),false))
                     return gta2k::RoadReflectionProfile(preset.settings, CClock::GetHours()+CClock::GetMinutes()/60.f, CWeather::WetRoads);

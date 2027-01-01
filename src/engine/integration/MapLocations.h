@@ -155,7 +155,7 @@ inline Rules parse(const std::string& data)
 inline const Rules& current()
 {
     static const Rules empty;
-    if (!CollectionFeatures::BetaStory()) return empty;
+    if (!CollectionFeatures::SessionPolicy("LocationRules")) return empty;
     static const Rules rules = Detail::parse(ModText::Read("GTA_COLLECTION_LOCATIONS", 65536));
     return rules;
 }

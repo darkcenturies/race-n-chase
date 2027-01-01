@@ -1016,7 +1016,7 @@ index 822a41f..7705acb 100644
  #endif
  					CarZoomIndicator--;
 +#ifdef EX_FIRST_PERSON
-+					if (CollectionFeatures::IiiBeta() && CarZoomIndicator == CAM_ZOOM_REAL_1ST_PERSON) CarZoomIndicator--;
++					if (CollectionFeatures::SessionPolicy("SkipDriverCamera") && CarZoomIndicator == CAM_ZOOM_REAL_1ST_PERSON) CarZoomIndicator--;
 +#endif
  #ifdef EX_FIRST_PERSON // ZoomIndicator
  					if (CarZoomIndicator == CAM_ZOOM_REAL_1ST_PERSON)
@@ -1026,7 +1026,7 @@ index 822a41f..7705acb 100644
  				   !m_WideScreenOn){
  					CarZoomIndicator++;
 +#ifdef EX_FIRST_PERSON
-+					if (CollectionFeatures::IiiBeta() && CarZoomIndicator == CAM_ZOOM_REAL_1ST_PERSON) CarZoomIndicator++;
++					if (CollectionFeatures::SessionPolicy("SkipDriverCamera") && CarZoomIndicator == CAM_ZOOM_REAL_1ST_PERSON) CarZoomIndicator++;
 +#endif
  				}
  
@@ -1045,7 +1045,7 @@ index 822a41f..7705acb 100644
  					CarZoomIndicator = CAM_ZOOM_2;
  #ifdef EX_FIRST_PERSON // PedZoomIndicator
 -				} else if (PedZoomIndicator == CAM_ZOOM_TOPDOWN) {
-+				} else if (!CollectionFeatures::IiiBeta() && PedZoomIndicator == CAM_ZOOM_TOPDOWN) {
++				} else if (!CollectionFeatures::SessionPolicy("LimitPedCamera") && PedZoomIndicator == CAM_ZOOM_TOPDOWN) {
  					PedZoomIndicator = CAM_ZOOM_REAL_1ST_PERSON;
  					CarZoomIndicator = CAM_ZOOM_REAL_1ST_PERSON;
  				} else {
@@ -1063,7 +1063,7 @@ index 822a41f..7705acb 100644
  			if(PedZoomIndicator < CAM_ZOOM_1) PedZoomIndicator = CAM_ZOOM_TOPDOWN;
  #ifdef EX_FIRST_PERSON // PedZoomIndicator
 -			else if(PedZoomIndicator > CAM_ZOOM_REAL_1ST_PERSON) PedZoomIndicator = CAM_ZOOM_1;
-+			else if(PedZoomIndicator > (CollectionFeatures::IiiBeta() ? CAM_ZOOM_TOPDOWN : CAM_ZOOM_REAL_1ST_PERSON)) PedZoomIndicator = CAM_ZOOM_1;
++			else if(PedZoomIndicator > (CollectionFeatures::SessionPolicy("LimitPedCamera") ? CAM_ZOOM_TOPDOWN : CAM_ZOOM_REAL_1ST_PERSON)) PedZoomIndicator = CAM_ZOOM_1;
  #else
  			else if(PedZoomIndicator > CAM_ZOOM_TOPDOWN) PedZoomIndicator = CAM_ZOOM_1;
  #endif
@@ -1128,7 +1128,7 @@ index 822a41f..7705acb 100644
  	if(m_BlurType == MOTION_BLUR_NONE || m_BlurType == MOTION_BLUR_LIGHT_SCENE)
  		SetMotionBlurAlpha(80);
  
-+	if (CollectionFeatures::FusionFixes() && !CollectionFeatures::LinkedBeta()) {
++	if (CollectionFeatures::FusionFixes() && !CollectionFeatures::SessionPolicy("NativeBorders")) {
 +		const auto frame = CDraw::FitCutscene(CDraw::GetAspectRatio());
 +		const CRGBA black(0, 0, 0, 255);
 +		if (frame.side > 0) {
@@ -2606,7 +2606,7 @@ index 28c52af..1889e40 100644
 +        for(auto* skin=m_pSkinListHead.nextSkin;skin;skin=skin->nextSkin){
 +            Re3AppearanceChoice description{};
 +            if(Re3AppearanceDescribe(skin->skinNameOriginal,description))
-+                strncpy(skin->skinNameDisplayed, (CollectionFeatures::BetaStory() || CollectionFeatures::IiiBeta()) && CollectionFeatures::BetaPlayer() && !strcmp(skin->skinNameOriginal,DEFAULT_SKIN_NAME) ? "Claude (Default)" : description.label,sizeof(skin->skinNameDisplayed)-1);
++                strncpy(skin->skinNameDisplayed, CollectionFeatures::SessionPolicy("OutfitCaptions") && CollectionFeatures::BetaPlayer() && !strcmp(skin->skinNameOriginal,DEFAULT_SKIN_NAME) && *ModData::DefaultLabel() ? ModData::DefaultLabel() : description.label,sizeof(skin->skinNameDisplayed)-1);
 +            ordered.push_back(skin);
 +        }
 +        std::stable_sort(ordered.begin(),ordered.end(),[](const tSkinInfo* a,const tSkinInfo* b){
@@ -4632,7 +4632,7 @@ index 2fb45e3..a2c915e 100644
 -	// IAMINVINCIBLE
 -	if (!_CHEATCMP("ELBICNIVNIMAI"))
 -		InvincibleCheat();
-+	if (!CollectionFeatures::IiiBeta()) {
++	if (!CollectionFeatures::SessionPolicy("RestrictCheats")) {
 +		// IAMINVINCIBLE
 +		if (!_CHEATCMP("ELBICNIVNIMAI"))
 +			InvincibleCheat();
@@ -4710,7 +4710,7 @@ index 2fb45e3..a2c915e 100644
  #ifdef EX_PC_WALK // GetPedWalk
  bool CPad::GetPedWalk()
  {
-+	if (CollectionFeatures::IiiBeta()) return false;
++	if (CollectionFeatures::SessionPolicy("SuppressWalkKey")) return false;
  	if (ArePlayerControlsDisabled())
  		return false;
  
@@ -4718,7 +4718,7 @@ index 2fb45e3..a2c915e 100644
  #ifdef EX_RADAR_ZOOM // GetRadarZoomOut
  bool CPad::GetRadarZoomOut(void)
  {
-+	if (CollectionFeatures::IiiBeta()) return false;
++	if (CollectionFeatures::SessionPolicy("SuppressRadarZoom")) return false;
  	if (ArePlayerControlsDisabled())
  		return false;
  
@@ -4861,7 +4861,7 @@ index b42b6fd..b5c7e61 100644
  
  #ifdef EX_CAN_SHUT_DOWN_CAR // Implementation
 -	if (m_pPed->InVehicle()) {
-+	if (!CollectionFeatures::IiiBeta() && m_pPed->InVehicle()) {
++	if (!CollectionFeatures::SessionPolicy("SuppressExitHold") && m_pPed->InVehicle()) {
  		if (CPad::GetPad(0)->GetExitVehicle() && m_nTimeVehicleEngineOff < CTimer::GetTimeInMilliseconds())
  			m_nTimeVehicleEngineOff = CTimer::GetTimeInMilliseconds() + 500;
  		else if (!CPad::GetPad(0)->GetExitVehicle())
@@ -5173,7 +5173,7 @@ index be417dc..899545e 100644
  	// thank plugin-sdk\examples\GPS
  
 -	if (!FrontEndMenuManager.m_PrefsGPS)
-+	if (CollectionFeatures::LinkedBeta() || !FrontEndMenuManager.m_PrefsGPS)
++	if (CollectionFeatures::SessionPolicy("SuppressGPS") || !FrontEndMenuManager.m_PrefsGPS)
  		return;
  
  	CVehicle* vehicle = FindPlayerVehicle();
@@ -5214,7 +5214,7 @@ index be417dc..899545e 100644
  	}
  
  	m_radarRange = 350.0f;
-+    if (CollectionFeatures::IiiBeta()) {
++    if (CollectionFeatures::SessionPolicy("StartRadarNear")) {
 +        m_radarRange = RADAR_MIN_RANGE;
 +        RadarZoomOutTimer = -2000; // No pending zoom-out at game time zero.
 +    }
@@ -5586,7 +5586,7 @@ index ae022cd..dd7c6d6 100644
  	ms_numVehiclesLoaded = 0;
  
 -	ms_pExtraObjectsDir = new CDirectory(EXTRADIRSIZE);
-+	ms_pExtraObjectsDir = new CDirectory(CollectionFeatures::IiiAlpha() ? 8192 : EXTRADIRSIZE);
++	ms_pExtraObjectsDir = new CDirectory(CollectionFeatures::ExtraDirectoryCapacity(EXTRADIRSIZE));
  	ms_numPriorityRequests = 0;
  	ms_hasLoadedLODs = true;
  	ms_currentPedGrp = -1;
@@ -6994,7 +6994,7 @@ index b7ff4ce..7dfb232 100644
  			rect.bottom = SCREEN_HEIGHT;
  		}
 -		CSprite2d::DrawRect(rect, fadeColor);
-+		if (CollectionFeatures::LinkedBeta() && TheCamera.m_WideScreenOn &&
++		if (CollectionFeatures::SessionPolicy("NativeBorders") && TheCamera.m_WideScreenOn &&
 +            !fadeColor.r && !fadeColor.g && !fadeColor.b)
 +            rect = CRect(-2.0f, SCREEN_HEIGHT+2.0f, SCREEN_WIDTH+2.0f, -2.0f);
 +        CSprite2d::DrawRect(rect, fadeColor);
@@ -7071,7 +7071,7 @@ index b7ff4ce..7dfb232 100644
  	if(splashTxdId == -1)
  		splashTxdId = CTxdStore::AddTxdSlot("splash");
  
-+	const bool storyPicture = CollectionFeatures::BetaStory() && StoryLoadingSwitch::Numbered(name);
++	const bool storyPicture = CollectionFeatures::SessionPolicy("StoryLoading") && StoryLoadingSwitch::Numbered(name);
  	txd = CTxdStore::GetSlot(splashTxdId)->texDict;
 -	if(txd)
 +	if(txd && !(storyPicture && StoryLoadingSwitch::refresh))
@@ -7769,7 +7769,7 @@ index 3d14fe7..1f3b07e 100644
  mINI::INIStructure featuresCfg;
  
 -uint8 bInitFeaturesIni = featuresIni.read(featuresCfg);
-+uint8 bInitFeaturesIni = !CollectionFeatures::Enabled("GTA_COLLECTION_III_BETA") && featuresIni.read(featuresCfg);
++uint8 bInitFeaturesIni = !CollectionFeatures::ReadFlag("GTA_COLLECTION_SKIP_FEATURE_INI") && featuresIni.read(featuresCfg);
  
  uint16 ReadAndGetFeature(const char* key)
  {

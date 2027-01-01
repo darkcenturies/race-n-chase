@@ -18,7 +18,7 @@ static eWeaponType weapon(std::string name)
 
 static void alternateGrant(int job)
 {
-    if (!CollectionFeatures::DarkelActive() || CollectionFeatures::BetaStory()) return;
+    if (!CollectionFeatures::DarkelActive() || CollectionFeatures::SessionPolicy("StoryJobs")) return;
     auto* player = FindPlayerPed();
     if (!player) return;
     eWeaponType item = WEAPONTYPE_UNARMED;
