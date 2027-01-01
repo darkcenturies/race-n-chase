@@ -260,6 +260,22 @@ class Probe {
             "[Profiles.Beta.PausedMods]\nbeta-sideways-hand\n" +
             "[Profiles.Demo.Config]\nParents=Beta\n[Profiles.Story.Config]\nParents=Beta\n";
         File.WriteAllText(ini, saved);
+        var wheels = new List<Mod> { Part("dark-wheels"), Part("sport-rims") };
+        foreach (var e in Collection.Editions.Where(item => item.ContentPreset == "GTA III Beta")) {
+            File.WriteAllText(ini, saved.Replace("beta-radios-lite", "sport-rims\ndark-wheels"));
+            var wheelProfile = PortableBeta.Selection(e, wheels, true);
+            Check(wheelProfile.HasNewDropIns && wheelProfile.Mods.SetEquals(new [] { "sport-rims" }),
+                  "legacy wheel preset did not migrate");
+            PortableBeta.Save(e, wheelProfile.Mods, wheels);
+            Check(PortableBeta.PausedParts(e).SetEquals(new [] { "dark-wheels", "beta-sideways-hand" }),
+                  "wheel migration lost paused components");
+            Check(!PortableBeta.Selection(e, wheels, true).HasNewDropIns, "wheel migration repeated");
+            wheelProfile.Mods.Add("dark-wheels");
+            PortableBeta.Save(e, wheelProfile.Mods, wheels, (paused, storyIds, pausedIds) => paused.Remove("dark-wheels"));
+            Check(PortableBeta.Selection(e, wheels, true).Mods.SetEquals(wheelProfile.Mods),
+                  "explicit rim choice lost after migration");
+        }
+        File.WriteAllText(ini, saved);
         var menuOverlay = Part(Collection.BetaMenuColours);
         var otherFolder = Part("other-folder");
         menuOverlay.AutoEnableDropIn = otherFolder.AutoEnableDropIn = true;

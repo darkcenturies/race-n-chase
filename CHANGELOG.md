@@ -1,5 +1,9 @@
 # Race'n'Chase changelog
 
+## Unreleased
+
+- Open Beta and Demo keep Sport Rims and restore the original tyre detail. Dark Wheels starts off and can be turned back on in Mod Loader.
+
 ## [1.1-R2](https://github.com/darkcenturies/race-n-chase/releases/tag/open-beta-win64-1.1-R2) — 2026-12-31
 
 ### Installation and updates

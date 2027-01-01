@@ -174,6 +174,9 @@ class StandaloneTests(unittest.TestCase):
         for item in items.values():
             self.assertEqual(selected.count(item["id"]), 1)
         self.assertIn("extended-manual-reload", selected)
+        self.assertIn("sport-rims", selected)
+        self.assertNotIn("dark-wheels", selected)
+        self.assertIn("dark-wheels", ini.split("[Profiles.Beta.PausedMods]")[1].split("[")[0].splitlines())
         with tempfile.TemporaryDirectory() as temp:
             with self.assertRaises(FileNotFoundError):
                 additions.files(Path(temp))

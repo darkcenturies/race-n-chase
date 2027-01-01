@@ -56,6 +56,7 @@ namespace GtaCollection
         }
 
         static string Child(Edition edition) { return edition.IsBetaStory ? "Story" : "Demo"; }
+        const string TreadMarker = "# original-tread-v1";
         const string StoryLogoMarker = "# story-logo-v1";
         static string Key(string profile, string section)
         {
@@ -191,6 +192,10 @@ namespace GtaCollection
                 ids.Add(mod.Id);
                 selected.HasNewDropIns = true;
             }
+            // Older presets darkened the shared tread until its detail was lost.
+            // Apply the new default once, so later manual choices survive.
+            if (!lines.Any(line => line.Trim() == TreadMarker) && ids.Remove("dark-wheels"))
+                selected.HasNewDropIns = true;
             return selected;
         }
 
@@ -233,6 +238,13 @@ namespace GtaCollection
                         Set(lines, "Story", "IncludeMods", story);
                         Set(lines, "Story", "PausedMods", storyPaused);
                     }
+                }
+                if (!lines.Any(line => line.Trim() == TreadMarker))
+                {
+                    if (!selection.Contains("dark-wheels") && available.Any(m => m.Id == "dark-wheels"))
+                        Set(lines, "Beta", "PausedMods", Section(lines, "Beta", "PausedMods")
+                            .Concat(new[] { "dark-wheels" }).Distinct().ToArray());
+                    lines.Add(TreadMarker);
                 }
                 if (priorities != null)
                     SetPriorities(lines, edition, priorities.ToDictionary(p => p.Key.Id, p => p.Value, StringComparer.OrdinalIgnoreCase));
