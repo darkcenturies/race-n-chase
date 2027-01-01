@@ -2316,6 +2316,7 @@ namespace GtaCollection
                         "|" + string.Join("|", active) + "|" : "";
                     start.EnvironmentVariables["GTA_COLLECTION_FOREVER"] = useForever ? "1" : "0";
                     start.EnvironmentVariables["GTA_COLLECTION_NATIVE_GTA2000"] = nativeGta2000 ? "1" : "0";
+                    start.EnvironmentVariables["GTA_COLLECTION_MOUNTED_WORLD"] = nativeGta2000 ? "1" : "0";
                     start.EnvironmentVariables["GTA_COLLECTION_RETAIL_STORY"] = retailGta2000Story ? "1" : "0";
                     start.EnvironmentVariables["GTA_COLLECTION_FUSION_FIXES"] = enabled.Any(m => m.Id == ResourceBindings.Binding("FusionFix")) ? "1" : "0";
                     var antennas = available.FirstOrDefault(m => m.Id == ResourceBindings.Binding("antenna"));
