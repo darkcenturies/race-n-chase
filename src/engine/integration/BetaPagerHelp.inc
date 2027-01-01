@@ -42,7 +42,7 @@ static Text wording(const wchar* input)
     static const auto lines = [] {
         std::map<Text, Text> table;
         std::ifstream file("data/pagerhelp.dat");
-        if (!file) file.open("collection-live/beta-pager-help/on");
+        if (!file) if (const char* path = ModData::LivePath("pager-help", "on")) file.open(path);
         std::string line;
         while (std::getline(file, line)) {
             const auto tab = line.find('\t');

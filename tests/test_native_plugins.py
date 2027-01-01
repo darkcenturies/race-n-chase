@@ -25,8 +25,11 @@ class NativePlugins(unittest.TestCase):
 
     def test_native_registry_matches_the_pack(self):
         # The bare engine must compile without reading the pack manifests.
-        expected = [f'    {{"{stem}", "{component}", L"modloader/{folder}/{stem}.asi"}},'
+        expected = [f'    {{"{stem}", L"modloader/{folder}/{stem}.asi"}},'
                     for stem, (folder, component) in MODULES.items()]
+        bindings = (ROOT / "mods/open_beta/data/resources.tsv").read_text(encoding="utf-8").splitlines()
+        for stem, (_, component) in MODULES.items():
+            self.assertIn(f"native-module\t{stem}\t{component}", bindings)
         registry = ROOT / "src/engine/RncPlugins.inc"
         self.assertEqual(registry.read_text(encoding="utf-8").splitlines(), expected)
 
@@ -105,7 +108,7 @@ class NativePlugins(unittest.TestCase):
             for module in ("ManualReload", "BetaHud", "SkipStartupVideos"):
                 label, component = MODULES[module]
                 path = Path("modloader") / label / (module + ".asi")
-                rows.append(f'{{"{module}","{component}",L"{path.as_posix()}"}},')
+                rows.append(f'{{"{module}",L"{path.as_posix()}"}},')
                 dest = paths[module] = folder / path
                 dest.parent.mkdir(parents=True)
                 build.append(compile_flags + f' /LD /DRNC_PLUGIN_NAME=\\"{module}\\" '
@@ -135,6 +138,7 @@ class NativePlugins(unittest.TestCase):
             subprocess.run([folder / "roofs.exe"], cwd=work, timeout=15, check=True, creationflags=flags)
             def run(*args):
                 subprocess.run([folder / "probe.exe", *args], cwd=ROOT, timeout=15,
+                               env=dict(os.environ, GTA_COLLECTION_TABLE_resources=str(ROOT / "mods/open_beta/data/resources.tsv")),
                                check=True, creationflags=flags)
             ini = folder / "race-n-chase.ini"
             ini.write_text("[Game]\nDataPath=existing\n[Cutscenes]\nBlur=0\n")

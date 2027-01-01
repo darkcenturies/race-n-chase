@@ -20,9 +20,15 @@ inline bool FeatureEnabled(const char* role)
     return Component(FeatureOwner(role), false);
 }
 
+// Supplied only after the launcher has validated the selected native world.
+inline bool MountedWorld()
+{
+    return Enabled("GTA_COLLECTION_MOUNTED_WORLD");
+}
+
 inline bool& WorldMaterials()
 {
-    static bool enabled = !Enabled("GTA_COLLECTION_NATIVE_GTA2000") ||
+    static bool enabled = !MountedWorld() ||
         !Enabled("GTA_COLLECTION_WORLD_MATERIALS") || FeatureEnabled("WorldMaterials");
     return enabled;
 }

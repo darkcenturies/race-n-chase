@@ -3,7 +3,7 @@
 #include <cstring>
 #include <vector>
 
-// A pack registers the trusted native module in RncPlugins.inc with a
+// A pack binds a trusted module stem through native-module in resources.tsv to a
 // component ID beginning "colour-shader-". Its optional C export is
 //
 // RNC_EXPORT const unsigned char* RncColourShaderV1(unsigned* byteCount);

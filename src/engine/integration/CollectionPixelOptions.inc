@@ -15,25 +15,24 @@ const Re3PixelService* Service()
 struct Option {
     unsigned id;
     const char* key;
-    const char* label;
     float low, high, step;
 };
 constexpr Option options[] = {
-    {0,  "ML_PXE", "PixelGFX",        0, 1, 1},
-    {5,  "ML_PXS", "Sun shadows",     0, 1, 1},
-    {9,  "ML_PXW", "Shadow strength", 0, 1, .05f},
-    {14, "ML_PXF", "Shadow softness", 0, 4, .1f},
-    {1,  "ML_PXK", "Sky",             0, 1, 1},
-    {12, "ML_PXG", "Sun glow",        0, 4, .05f},
-    {2,  "ML_PXC", "Clouds",          0, 1, 1},
-    {6,  "ML_PXT", "Cloud style",     0, 2, 1},
-    {7,  "ML_PXQ", "Cloud quality",   0, 2, 1},
-    {3,  "ML_PXH", "Height fog",      0, 1, 1},
-    {13, "ML_PXD", "Fog density",     0, 8, .1f},
-    {4,  "ML_PXB", "Bloom",           0, 1, 1},
-    {8,  "ML_PXI", "Bloom strength",  0, 4, .05f},
-    {10, "ML_PXA", "Bloom threshold", 0, 1, .05f},
-    {11, "ML_PXR", "Bloom radius",    .25f, 4, .05f}
+    {0,  "ML_PXE",        0, 1, 1},
+    {5,  "ML_PXS",     0, 1, 1},
+    {9,  "ML_PXW", 0, 1, .05f},
+    {14, "ML_PXF", 0, 4, .1f},
+    {1,  "ML_PXK",             0, 1, 1},
+    {12, "ML_PXG",        0, 4, .05f},
+    {2,  "ML_PXC",          0, 1, 1},
+    {6,  "ML_PXT",     0, 2, 1},
+    {7,  "ML_PXQ",   0, 2, 1},
+    {3,  "ML_PXH",      0, 1, 1},
+    {13, "ML_PXD",     0, 8, .1f},
+    {4,  "ML_PXB",           0, 1, 1},
+    {8,  "ML_PXI",  0, 4, .05f},
+    {10, "ML_PXA", 0, 1, .05f},
+    {11, "ML_PXR",    .25f, 4, .05f}
 };
 
 template<int Index> wchar* Draw(bool* disabled, bool)
@@ -43,18 +42,18 @@ template<int Index> wchar* Draw(bool* disabled, bool)
     const auto& option = options[Index];
     if (!api || (option.id && !api->setting(api->user, 0))) {
         if (disabled) *disabled = true;
-        return Widen(api ? "-" : "Unavailable", text);
+        return Widen(api ? "-" : ModData::Caption("unavailable"), text);
     }
     const float value = api->setting(api->user, option.id);
     if (!option.id && !value && FrontEndMenuManager.m_nPrefsMSAALevel) {
         if (disabled) *disabled = true;
-        return Widen("Disable MSAA", text);
+        return Widen(ModData::Caption("disable-msaa"), text);
     }
     if (option.id <= 5) return TheText.Get(value ? "FEM_ON" : "FEM_OFF");
     if (option.id == 6 || option.id == 7) {
-        const char* styles[] = {"Painted", "SA", "Volumetric"};
-        const char* quality[] = {"Low", "Medium", "High"};
-        return Widen((option.id == 6 ? styles : quality)[std::clamp(int(value), 0, 2)], text);
+        const auto key=std::string(option.id == 6 ? "cloud-style-" : "cloud-quality-") +
+            std::to_string(std::clamp(int(value), 0, 2));
+        return Widen(ModData::Caption(key.c_str()),text);
     }
     char number[32];
     if (option.id == 9) snprintf(number, sizeof(number), "%.0f%%", value * 100);
@@ -70,7 +69,7 @@ template<int Index> void Change(int8 action)
     const auto& option = options[Index];
     if (option.id == 0) {
         // Use the mod switch so both menus agree and activation survives restart.
-        const auto it = std::find_if(mods.begin(), mods.end(), [](const auto& m){ return m.id == "pixelgfx"; });
+        const auto it = std::find_if(mods.begin(), mods.end(), [](const auto& m){ return m.id == ModData::NativeOwner("ProjectedShadows"); });
         if (it == mods.end() || (!it->enabled && FrontEndMenuManager.m_nPrefsMSAALevel)) return;
         const int previous = selectedMod;
         selectedMod = int(it - mods.begin());
@@ -100,8 +99,8 @@ void AddSunControls() { AddOptions<1>(std::make_index_sequence<3>{}); }
 
 void Install()
 {
-    if (CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000") ||
-        std::none_of(mods.begin(), mods.end(), [](const auto& m){ return m.id == "pixelgfx"; })) return;
+    if (CollectionFeatures::MountedWorld() ||
+        std::none_of(mods.begin(), mods.end(), [](const auto& m){ return m.id == ModData::NativeOwner("ProjectedShadows"); })) return;
     static_assert(std::size(options) + 1 < NUM_MENUROWS, "Reserve Back and a terminating row");
     screen = AddScreen("ML_PX", MENUPAGE_GRAPHICS_SETTINGS, 16);
     aScreens[screen].layout->fontScaleY *= .90f;

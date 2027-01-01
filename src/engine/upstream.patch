@@ -4012,7 +4012,7 @@ index b6bfcb6..21cc467 100644
 -	CFileLoader::LoadLevel(datFile);
 +	extern bool BetaDarkelInstalled();
 +    if (BetaDarkelInstalled())
-+        CFileLoader::LoadLevel("MODELS\\BETADK.DAT");
++        CFileLoader::LoadLevel(WeaponBindings::Asset("rewardLevel"));
 +    CFileLoader::LoadLevel(datFile);
  #else
  	CPedStats::Initialise();	// InitialiseOnceAfterRW
@@ -4161,7 +4161,7 @@ index b6bfcb6..21cc467 100644
  
  	PUSH_MEMID(MEMID_FRONTEND);
 -	if (!CCutsceneMgr::IsCutsceneProcessing() && !CTimer::GetIsCodePaused())
-+	if (CollectionFeatures::Component("alpha-free-roam", CollectionFeatures::IiiAlpha()) && !CollectionFeatures::BetaPause()) {
++	if (CollectionFeatures::FeatureEnabled("FreeRoam") && !CollectionFeatures::BetaPause()) {
 +		if (!CTimer::GetIsCodePaused() && CPad::GetPad(0)->GetEscapeJustDown()) {
 +			if (CTimer::GetIsUserPaused())
 +				CTimer::EndUserPause();

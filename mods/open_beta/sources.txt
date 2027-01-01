@@ -63,3 +63,5 @@ repo|engine/plugins/BetaHudGlyphs.h|mods/open_beta/native/BetaHudGlyphs.h
 repo|engine/plugins/BetaWheel.inc|mods/open_beta/native/BetaWheel.inc
 repo|engine/src/extras/collection-darkel/val/MissionPolicy.inc|mods/open_beta/native/MissionPolicy.inc
 repo|engine/src/extras/collection-appearance/val/AppearancePolicy.inc|mods/open_beta/native/AppearancePolicy.inc
+repo|engine/src/extras/collection-darkel/val/DarkelPolicy.inc|mods/open_beta/native/DarkelPolicy.inc
+repo|engine/src/extras/collection-darkel/val/ScenePolicy.inc|mods/open_beta/native/ScenePolicy.inc

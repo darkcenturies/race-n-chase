@@ -57,15 +57,22 @@ struct PipeMotion { int model; Re3IndustryPoint from,to; float radius; };
 std::vector<PipeMotion> pipeMotion;
 std::unordered_set<int> movingPipeModels;
 bool pipeModelsRead=false;
+static std::string IndustryFile(const char* role,const char* extension){
+ const std::string owner=CollectionFeatures::FeatureOwner("Industry");
+ const char* stem=ModData::AssetName(role);
+ if(owner.empty()||owner=="."||owner==".."||!*stem)return {};
+ return "modloader/"+owner+"/world/"+stem+extension;
+}
 void LoadMovingPipeModels(){
  if(pipeModelsRead)return;
  pipeModelsRead=true;
- std::ifstream file("modloader/valkyrie-portland-industry/world/pipe-motion.dat");
+ const auto prefix=ModData::AssetName("PipePrefix");if(!*prefix)return;
+ std::ifstream file(IndustryFile("PipeList",".dat"));
  std::unordered_set<int> loaded;
  std::string model;
  while(file>>model){
   int id=-1;
-  if(loaded.size()>=128||model.rfind("pp_rt",0)!=0||
+  if(loaded.size()>=128||model.rfind(prefix,0)!=0||
      !CModelInfo::GetModelInfo(model.c_str(),&id)||!loaded.insert(id).second)return;
  }
  if(file.eof())movingPipeModels=std::move(loaded);
@@ -80,13 +87,14 @@ bool ArcTexture(uint32_t now){
  arcLoadRetry=now+5000;
  // Own this tiny donor dictionary directly. No global particle override, TXD
  // slot allocation, or the filename LoadTxd overload which loops on missing files.
- auto*stream=RwStreamOpen(rwSTREAMFILENAME,rwSTREAMREAD,"modloader/valkyrie-portland-industry/world/electric.txd");
+ const auto path=IndustryFile("ArcDictionary",".txd");if(path.empty())return false;
+ auto*stream=RwStreamOpen(rwSTREAMFILENAME,rwSTREAMREAD,path.c_str());
  if(!stream)return false;
  if(RwStreamFindChunk(stream,rwID_TEXDICTIONARY,nullptr,nullptr))arcDictionary=RwTexDictionaryGtaStreamRead(stream);
  RwStreamClose(stream,nullptr);
  if(arcDictionary){
-  arcTexture=RwTexDictionaryFindNamedTexture(arcDictionary,"pointlight");
-  featherTexture=RwTexDictionaryFindNamedTexture(arcDictionary,"arc_feather");
+  arcTexture=RwTexDictionaryFindNamedTexture(arcDictionary,ModData::AssetName("ArcTexture"));
+  featherTexture=RwTexDictionaryFindNamedTexture(arcDictionary,ModData::AssetName("ArcFeather"));
  }
  if(arcTexture&&arcTexture->raster)return true;
  if(arcDictionary)RwTexDictionaryDestroy(arcDictionary);
@@ -233,7 +241,7 @@ bool Spawn(Slot&s,const Re3IndustryActor&a){
  if(model<0){spawnReason="model name/type unavailable";return false;}
  if(!Ready(model)){spawnReason="waiting for streamed model";return false;}
  if(!Space(CPools::GetPedPool())||(vehicle&&!Space(CPools::GetVehiclePool()))){spawnReason="native pool reserve";return false;}
- if(a.kind==RE3_INDUSTRY_TRAFFIC&&!Ready(Model("male01",false))){spawnReason="waiting for driver model";return false;}
+ if(a.kind==RE3_INDUSTRY_TRAFFIC&&!Ready(Model(ModData::AssetName("TrafficDriver"),false))){spawnReason="waiting for driver model";return false;}
  auto at=V(a.points[0]);if(!Floor(at)){spawnReason="native ground ray rejected";return false;}
  if(!Clear(at+CVector(0,0,vehicle?2.8f:1.f),vehicle?2.4f:.5f)){spawnReason="native clearance blocked";return false;}
  if(vehicle){
@@ -388,7 +396,7 @@ Re3IndustryShockShade::Re3IndustryShockShade(CPed& ped){
  if(age>=510||!ped.GetClump())return;
  data=new Data;
  if(arcDictionary&&(age/85)%2==0)
-  data->bones=RwTexDictionaryFindNamedTexture(arcDictionary,"shock_xray");
+  data->bones=RwTexDictionaryFindNamedTexture(arcDictionary,ModData::AssetName("ShockBones"));
  RpClumpForAllAtomics(ped.GetClump(),[](RpAtomic* atomic,void* context){
   auto& shade=*static_cast<Data*>(context);
   auto* geometry=RpAtomicGetGeometry(atomic);
@@ -602,7 +610,7 @@ void Re3IndustryRenderArcs()
 void Re3IndustryRenderArcs(){
  if(CTimer::GetIsPaused()||CReplay::IsPlayingBack()||CCutsceneMgr::IsCutsceneProcessing()||!FindPlayerPed())return;
  const auto*api=Service();int marker=-1;
- if(!api||!arcTexture||!CModelInfo::GetModelInfo("pp_rt000",&marker))return;
+ if(!api||!arcTexture||!CModelInfo::GetModelInfo(ModData::AssetName("PipeMarker"),&marker))return;
  const auto now=CTimer::GetTimeInMilliseconds();
  ArcRenderStates states;
  for(uint32_t i=0;i<api->count(api->user)&&i<slots.size();++i){
@@ -702,7 +710,7 @@ void Re3IndustryUpdate(){
  RetireIndustryArcs();
 #endif
  return;}
- const auto*api=Service();int marker=-1;if(!api||!CModelInfo::GetModelInfo("pp_rt000",&marker)){for(uint32_t i=0;i<warnings.size();++i)StopWarning(i);StopSounds();
+ const auto*api=Service();int marker=-1;if(!api||!CModelInfo::GetModelInfo(ModData::AssetName("PipeMarker"),&marker)){for(uint32_t i=0;i<warnings.size();++i)StopWarning(i);StopSounds();
 #ifdef RW_D3D11
  RetireIndustryArcs();
 #endif
@@ -840,7 +848,7 @@ void Re3IndustryUpdate(){
   // forever merely because the player never crossed the old 45 m boundary.
   if(!s.released&&distance<260){
    const int model=Model(a.model,a.kind>=RE3_INDUSTRY_PARKED);
-   if(a.kind==RE3_INDUSTRY_WORKER&&model>=0&&std::string_view(a.model)=="pp_worker"){
+   if(a.kind==RE3_INDUSTRY_WORKER&&model>=0&&std::string_view(a.model)==ModData::AssetName("IndustryWorker")){
     workerNearby=true;
     if(retainedWorkerModel!=model){
      ReleaseWorkerModel();

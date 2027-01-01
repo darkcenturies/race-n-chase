@@ -75,8 +75,11 @@ void Re3SampleBankLoad(tSample* output) {
     }
 
     try {
-        std::ifstream table(Gta2kUpstateFile("audio/alpha-weapons.sdt"), std::ios::binary);
-        std::ifstream raw(Gta2kUpstateFile("audio/alpha-weapons.raw"), std::ios::binary | std::ios::ate);
+        const auto stem=ModData::AssetName("WeaponSamples");
+        if (!*stem) return;
+        const auto bank=std::string("audio/")+stem;
+        std::ifstream table(Gta2kUpstateFile((bank+".sdt").c_str()), std::ios::binary);
+        std::ifstream raw(Gta2kUpstateFile((bank+".raw").c_str()), std::ios::binary | std::ios::ate);
         if (!table || !raw) return;
         const auto length = raw.tellg();
         if (length <= 0 || length > 1024 * 1024 || (uint32_t(length) & 1)) return;

@@ -24,7 +24,7 @@ inline std::string File(const char* variant, std::string name)
 inline const char*& Variant()
 {
     static const char* current = []() -> const char* {
-        if (!CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")) return nullptr;
+        if (!CollectionFeatures::MountedWorld()) return nullptr;
         const char* candidate = CollectionFeatures::Component(ModData::MenuOwner("world-language").c_str(), false) ? "on-" : "off-";
         return File(candidate, "english.gxt").empty() ? nullptr : candidate;
     }();

@@ -90,3 +90,17 @@ session	ScriptedBodies	story
 # Cutscene name and rendering policy
 scene	IntroFeedback	BET
 scene	AccompliceBody	JB
+component	StoryGirls	beta-luigis-girls
+# Dictionary, texture and model stems. The service supplies the owning root.
+asset	WeaponSamples	alpha-weapons
+asset	PipeList	pipe-motion
+asset	PipePrefix	pp_rt
+asset	PipeMarker	pp_rt000
+asset	ArcDictionary	electric
+asset	ArcTexture	pointlight
+asset	ArcFeather	arc_feather
+asset	ShockBones	shock_xray
+asset	TrafficDriver	male01
+asset	IndustryWorker	pp_worker
+asset	trimModel	yakuza
+asset	paintModel	blista

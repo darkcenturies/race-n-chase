@@ -492,7 +492,6 @@ repo|engine/src/extras/collection-darkel/ExtendedGripMath.h|src/engine/ExtendedG
 repo|engine/src/extras/collection-darkel/mod_api/MenuService.h|src/modloader/services/MenuService.h
 repo|engine/src/extras/collection-darkel/source/ArtworkScale.h|src/engine/shared/ArtworkScale.h
 repo|engine/src/extras/collection-darkel/val/MenuImages.h|src/gameplay/modules/MenuImages.h
-repo|engine/src/extras/collection-darkel/val/ScenePolicy.inc|src/engine/ScenePolicy.inc
 repo|engine/src/extras/collection-girls/mod_api/GirlsService.h|src/modloader/services/GirlsService.h
 repo|engine/src/extras/collection-girls/source/OpeningScenePolicy.h|src/engine/shared/OpeningScenePolicy.h
 repo|engine/src/extras/collection-girls/val/GirlsModule.h|src/gameplay/modules/GirlsModule.h

@@ -8,7 +8,7 @@ namespace CollectionShadows {
 inline bool Active()
 {
     static const bool active = CollectionFeatures::Enabled("GTA_COLLECTION_BETA_STORY") &&
-                               !CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000");
+                               !CollectionFeatures::MountedWorld();
     return active;
 }
 // Keep the service alive for settings and shutdown while rendering is suspended.

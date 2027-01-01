@@ -34,7 +34,7 @@ const std::map<int, CollectionVehicleVariant>& CollectionVehicleTable()
     static const auto variants = [] {
         std::map<int, CollectionVehicleVariant> result;
         const wchar_t* root = _wgetenv(L"GTA_COLLECTION_MOD_MENU");
-        if (!root || !CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")) return result;
+        if (!root || !CollectionFeatures::MountedWorld()) return result;
         const auto directory = std::filesystem::path(root) / "collection-live" / ModData::MenuOwner("world-vehicles");
         std::ifstream input(directory / "vehicles.txt");
         std::string text;
@@ -129,6 +129,6 @@ void CollectionPrepareVehicle(CVehicleModelInfo& model)
 bool CollectionSetVehicleModels(bool enabled)
 {
     if (CollectionVehicleTable().empty()) return false;
-    collectionVehicleAlternate = enabled != CollectionFeatures::Component("world-vehicles", false);
+    collectionVehicleAlternate = enabled != CollectionFeatures::Component(ModData::MenuOwner("world-vehicles").c_str(), false);
     return true;
 }

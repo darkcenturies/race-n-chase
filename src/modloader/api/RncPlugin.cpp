@@ -3,21 +3,21 @@
 #include <cstring>
 #include <filesystem>
 #include "RncPlugin.h"
+#include "ModData.h"
 
 namespace RncPlugin {
 namespace {
 struct Entry {
     const char* stem;
-    const char* component;
     const wchar_t* path;
     HMODULE library = nullptr;
 };
 Entry entries[] = {
 #include "RncPlugins.inc"
-    // Compatibility for separately installed providers outside the pack inventory.
-    {"VehicleDynamics", "vehicle-dynamics", L"modloader/Vehicle Dynamics/VehicleDynamics.asi"},
+    // The optional ABI modules use the same fixed trust boundary.
+    {"VehicleDynamics", L"modloader/Vehicle Dynamics/VehicleDynamics.asi"},
 #ifndef RNC_UNIFIED
-    {"ProjectedShadows", "pixelgfx", L"modloader/PixelGFX/ProjectedShadows.asi"},
+    {"ProjectedShadows", L"modloader/PixelGFX/ProjectedShadows.asi"},
 #endif
 };
 
@@ -42,8 +42,13 @@ HMODULE open(Entry& entry) {
 }
 }
 bool available(const char* component) {
-    for (auto& entry : entries)
-        if (!std::strcmp(component,entry.component)) return open(entry) != nullptr;
+    if (!component || !*component) return false;
+    for (const auto& row : ModData::NativeModules()) {
+        if (row[2] != component) continue;
+        for (auto& entry : entries)
+            if (row[1] == entry.stem) return open(entry) != nullptr;
+        return false;
+    }
     return true; // Ordinary asset mods have no native dependency.
 }
 Procedure procedure(const char* module, const char* name) {

@@ -8,7 +8,7 @@ inline const char*& Variant()
 {
     static const char* variant = []() -> const char* {
         const wchar_t* root = _wgetenv(L"GTA_COLLECTION_MOD_MENU");
-        if (!root || !CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")) return nullptr;
+        if (!root || !CollectionFeatures::MountedWorld()) return nullptr;
         const auto& owner = ModData::MenuOwner("world-controls");
         if (owner.empty()) return nullptr;
         const auto staged = std::filesystem::path(root) / "collection-live" / owner / "on/pcbtns.txd";

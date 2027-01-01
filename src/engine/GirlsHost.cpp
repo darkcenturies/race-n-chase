@@ -34,7 +34,7 @@ extern const Re3GirlsHost host;
 const Re3GirlsService* Service(){
     static const Re3GirlsService* running=nullptr;
     const bool betaGirls = CollectionFeatures::BetaStory() &&
-        CollectionFeatures::Component("beta-luigis-girls", false);
+        CollectionFeatures::FeatureEnabled("StoryGirls");
     if (!betaGirls && running) {
         const auto* previous=running;
         running=nullptr;

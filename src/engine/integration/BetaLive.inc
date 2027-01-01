@@ -86,6 +86,7 @@ static bool supported(const std::string& id) {
     return betaComposer && !BetaSimpleSwitch(id) &&
            !(id==ModData::MenuOwner("loading") && CollectionFeatures::BetaStory());
 }
+#ifdef RNC_QA
 // Verification of the complete shipped preset. Custom partial selections can
 // still use the ordinary switch without these full-preset expectations.
 static bool cityMatches(bool enabled) {
@@ -93,18 +94,24 @@ static bool cityMatches(bool enabled) {
     if(!betaWorldTimeRead || !BetaStream::edits || !BetaStream::placements ||
        !BetaStream::collisions || !BetaStream::casinoCollision ||
        (BetaStory() && !BetaLiveScriptReady()))return false;
-    for(auto* id:{"beta-fulger-portland","beta-portland-finishes","beta-mixed-lighting",
-                  "beta-bedford-avenue-e3","beta-campus-courtyard","loose-vehicle-234eb051e35f5d47fbd7"})
-        if(Component(id,false)!=enabled)return false;
-    for(auto* name:{"casino.dff","casino_garden.dff","lodino.dff","casinogarden.txd",
-                    "ctbend.dff","ind_mainten5.dff","road_broadway02.dff"})
-        if(bool(BetaStream::current.count(name))!=enabled)return false;
-    auto* casino=CModelInfo::GetModelInfo("casino",nullptr);
-    auto* garden=CModelInfo::GetModelInfo("casino_garden",nullptr);
-    return casino && garden && garden->IsSimple() &&
-        static_cast<CSimpleModelInfo*>(garden)->m_lodDistances[0]==(enabled?180.f:100.f) &&
-        casino->GetNum2dEffects()==(enabled?25:37) && garden->GetNum2dEffects()==(enabled?0:6);
+    bool observed=false;
+    for(const auto& row:ModData::Rows("groups")){
+        if(row.size()<2)continue;
+        if(row[0]=="probe-component" && Component(row[1].c_str(),false)!=enabled)return false;
+        if(row[0]=="probe-file" && bool(BetaStream::current.count(row[1]))!=enabled)return false;
+        if(row[0]!="probe-model")continue;
+        int effects;float distance;
+        if(row.size()!=6 || !ModData::Integer(row[enabled?2:3],effects) ||
+           !ModData::Number(row[enabled?4:5],distance))return false;
+        auto* model=CModelInfo::GetModelInfo(row[1].c_str(),nullptr);
+        if(!model || model->GetNum2dEffects()!=effects)return false;
+        if(distance>0 && (!model->IsSimple() ||
+           static_cast<CSimpleModelInfo*>(model)->m_lodDistances[0]!=distance))return false;
+        observed=true;
+    }
+    return observed;
 }
+#endif
 static bool isScript(const std::string& id) {
     for(const auto& r:ModData::Rows("scripts"))
         if(r.size()==3 && r[0]=="live" && r[1]==id && r[2]!="text")return true;
@@ -251,7 +258,7 @@ static bool apply(const std::string& id,bool enabled) try {
         const bool radar=id==ModData::MenuOwner("radar") || readers.count("radar");
         const bool vehicle=id==ModData::MenuOwner("vehicles") || readers.count("vehicles");
         const bool city=id==ModData::MenuOwner("city") || readers.count("city");
-        if(vehicle)VehicleAntennas()=Component("rc-vehicle-antennas",false);
+        if(vehicle)VehicleAntennas()=Component(ModData::ResourceBinding("antenna").c_str(),false);
         if(id==ModData::MenuOwner("cast") || readers.count("cast")){
             const auto owners=root/"collection-appearance.txt";
             if(!fs::is_regular_file(owners))return false;

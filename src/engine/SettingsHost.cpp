@@ -60,6 +60,11 @@ const Re3PixelService* Pixel(){const auto* host=Re3GetModApi(1);return host && h
 int NativePage(uint32_t id){switch(id){case RE3_SETTINGS_DISPLAY:return MENUPAGE_DISPLAY_SETTINGS;case RE3_SETTINGS_GRAPHICS:return MENUPAGE_GRAPHICS_SETTINGS;case RE3_SETTINGS_SOUND:return MENUPAGE_SOUND_SETTINGS;case RE3_SETTINGS_FIRST_PERSON:return MENUPAGE_FIRST_PERSON;case RE3_SETTINGS_OPTIONS:return MENUPAGE_OPTIONS;case RE3_SETTINGS_CONTROLS:return MENUPAGE_CONTROLLER_PC;case RE3_SETTINGS_COLOURS:return MENUPAGE_MULTIPLAYER_MAP;case RE3_SETTINGS_CUTSCENES:return MENUPAGE_MOD_SETTINGS_7;case RE3_SETTINGS_MODLOADER:return MENUPAGE_MOD_SETTINGS_8;case RE3_SETTINGS_MODLIST:return MENUPAGE_MOD_SETTINGS_9;case RE3_SETTINGS_MODDETAIL:return MENUPAGE_MOD_SETTINGS_10;default:if(id>=RE3_SETTINGS_PERFORMANCE && id<=RE3_SETTINGS_PIXEL)return MENUPAGE_MOD_SETTINGS_0+int(id-RE3_SETTINGS_PERFORMANCE);return -1;}}
 uint32_t SemanticPage(int page){for(auto id:{RE3_SETTINGS_DISPLAY,RE3_SETTINGS_GRAPHICS,RE3_SETTINGS_SOUND,RE3_SETTINGS_FIRST_PERSON,RE3_SETTINGS_OPTIONS,RE3_SETTINGS_CONTROLS,RE3_SETTINGS_PERFORMANCE,RE3_SETTINGS_QUALITY,RE3_SETTINGS_WORLD,RE3_SETTINGS_POPULATION,RE3_SETTINGS_SHADOWS,RE3_SETTINGS_EFFECTS,RE3_SETTINGS_PIXEL,RE3_SETTINGS_COLOURS,RE3_SETTINGS_CUTSCENES,RE3_SETTINGS_MODLOADER,RE3_SETTINGS_MODLIST,RE3_SETTINGS_MODDETAIL})if(NativePage(id)==page)return id;return RE3_SETTINGS_NONE;}
 struct ModEntry {std::string name;int enabled=0,priority=0,restart=0;};
+bool SettingsAlias(const std::string& name, const char* role){
+ for(const auto& row:ModData::Rows("groups"))
+  if(row.size()==3 && row[0]=="setting-alias" && row[1]==role && !_stricmp(name.c_str(),row[2].c_str()))return true;
+ return false;
+}
 int pixelModState=-1;
 std::vector<ModEntry> modEntries;std::string modSearch,modSelected;int modFirst=0;uint32 modSearchTime=0,modSearchFrame=0;
 template<class T>T ModSymbol(const char* name){
@@ -96,7 +101,7 @@ bool PixelModEnabled()
  pixelModState=0;
  for(unsigned i=0,n=count();i<n;++i){
   ModEntry mod;
-  if(ReadMod(i,mod) && (!_stricmp(mod.name.c_str(),"PixelGFX") || !_stricmp(mod.name.c_str(),"valkyrie-pixelgfx") || !_stricmp(mod.name.c_str(),"gta2k-pixelgfx"))){
+  if(ReadMod(i,mod) && SettingsAlias(mod.name,"pixel")){
    pixelModState=mod.enabled && mod.priority>0;
    break;
   }
@@ -211,15 +216,15 @@ void Navigate(uint32_t semantic){const auto target=NativePage(semantic);auto& m=
 bool Refresh(size_t n){if(n>=capacity)return false;const auto* s=Service();if(!s)return false;auto& b=bindings[n];const auto f=Facts();b.row.size=sizeof(b.row);if(!s->row(s->user,b.page,b.index,&f,&b.row))return false;
  if(PreviewPixelSetting(b.row.setting)){
   b.row.disabled=!(f.features&RE3_SETTINGS_HAS_PIXEL);
-  if(b.row.setting==RE3_SETTING_PIXEL_ENABLE)b.row.help="Enables Direct3D 11 sky, clouds, height fog, bloom, and directional shadows.";
+  if(b.row.setting==RE3_SETTING_PIXEL_ENABLE)b.row.help=ModData::Caption("pixel-help").c_str();
  }
- if(b.row.setting>=RE3_SETTING_MOD_0 && b.row.setting<=RE3_SETTING_MOD_8){const size_t index=size_t(modFirst+b.row.setting-RE3_SETTING_MOD_0);if(index>=modEntries.size()){b.row.disabled=1;b.row.label="";}else{const auto& mod=modEntries[index];b.row.disabled=mod.restart==2 || !_stricmp(mod.name.c_str(),"valkyrie-base");b.row.label=mod.name.c_str();}}
+ if(b.row.setting>=RE3_SETTING_MOD_0 && b.row.setting<=RE3_SETTING_MOD_8){const size_t index=size_t(modFirst+b.row.setting-RE3_SETTING_MOD_0);if(index>=modEntries.size()){b.row.disabled=1;b.row.label="";}else{const auto& mod=modEntries[index];b.row.disabled=mod.restart==2 || !_stricmp(mod.name.c_str(),ModData::MenuOwner("base-provider").c_str());b.row.label=mod.name.c_str();}}
  if(b.row.setting==RE3_SETTING_MOD_ENABLED || b.row.setting==RE3_SETTING_MOD_PRIORITY){
   const auto* m=CurrentMod();
-  b.row.disabled=!m || m->restart==2 || !_stricmp(m->name.c_str(),"valkyrie-base") ||
+  b.row.disabled=!m || m->restart==2 || !_stricmp(m->name.c_str(),ModData::MenuOwner("base-provider").c_str()) ||
       (m->restart==3 && b.row.setting==RE3_SETTING_MOD_PRIORITY);
  }
- if(b.row.setting==RE3_SETTING_MOD_PLUGINS){b.row.disabled=1;b.row.help="The required campaign uses Mod Loader plugins.";}
+ if(b.row.setting==RE3_SETTING_MOD_PLUGINS){b.row.disabled=1;b.row.help=ModData::Caption("campaign-plugins").c_str();}
  return true;}
 void Press(size_t n,int8 action){if(action==FEOPTION_ACTION_FOCUSLOSS || !Refresh(n))return;auto& b=bindings[n];if(b.row.disabled)return;const auto id=b.row.setting;
  if(PreviewPixelSetting(id) && b.row.kind==RE3_SETTING_CHOICE){
@@ -243,9 +248,9 @@ void Press(size_t n,int8 action){if(action==FEOPTION_ACTION_FOCUSLOSS || !Refres
     CollectionModMenu::ChangeMark(m->name.c_str(), enabled != 0);
     pixelModState=-1;
 #ifndef RNC_UNIFIED
-    if(!_stricmp(m->name.c_str(),"valkyrie-pixelgfx"))Re3PixelSuspend(!enabled || priority==0);
+    if(!_stricmp(m->name.c_str(),ModData::ResourceBinding("pixel-folder").c_str()))Re3PixelSuspend(!enabled || priority==0);
 #endif
-    if(!_stricmp(m->name.c_str(),"valkyrie-vehicle-deformation"))Re3VehicleShapeSuspend(!enabled || priority==0);
+    if(!_stricmp(m->name.c_str(),ModData::MenuOwner("deformation").c_str()))Re3VehicleShapeSuspend(!enabled || priority==0);
     ScanMods();
    }
   }
@@ -273,7 +278,7 @@ const auto changes=SlideFunctions(std::make_index_sequence<capacity>{});
 Binding* Current(int page,int row){if(!installed || page<0 || page>=MENUPAGES || row<0 || row>=NUM_MENUROWS)return nullptr;const int id=rowIds[page][row];return id<0?nullptr:&bindings[size_t(id)];}
 }
 void Re3SettingsPrepare(){
- if(CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")){
+ if(CollectionFeatures::MountedWorld()){
      // Snapshot all native page metadata and callbacks before either frontend changes them.
      static std::array<CMenuScreenCustom,MENUPAGES> base;
      static bool captured=false;
@@ -471,8 +476,8 @@ void Re3SettingsNativeDefaults(){const auto* s=Service();if(!s || !s->default_va
 }
 float Re3SettingsBrightness(float native){const auto* s=Service();return s && s->brightness?s->brightness(s->user,native):1.f;}
 void Re3SettingsHelp(const Re3MenuFrame& frame,const Re3MenuHost* canvas){auto* b=Current(FrontEndMenuManager.m_nCurrScreen,FrontEndMenuManager.m_nCurrOption);const auto* s=Service();if(b && s && s->draw_help && FrontEndMenuManager.m_nHelperTextMsgId==0){auto row=b->row;std::string help;
- if(b->page==RE3_SETTINGS_MODLIST){help=modSearch.empty()?"Arrow: restart to apply a changed switch. Type to search.":"Search: "+modSearch;const int n = int(b->row.setting) - int(RE3_SETTING_MOD_0) + modFirst;if(b->row.setting>=RE3_SETTING_MOD_0 && b->row.setting<=RE3_SETTING_MOD_8 && n>=0 && n<int(modEntries.size())) {const char* hint = CollectionModMenu::DependencyHint(modEntries[n].name.c_str());if(std::strncmp(hint,"Waiting for ",12)==0)help=hint;}row.help=help.c_str();}
- else if(b->page==RE3_SETTINGS_MODDETAIL){if(const auto* m=CurrentMod()){help=m->name+(!_stricmp(m->name.c_str(),"valkyrie-vehicle-deformation")?" - disabling takes effect now; loading requires a restart.":m->restart==2?" - bundled campaign resources cannot be switched here.":m->restart?" - changes take effect after restarting.":" - enabled and priority follow the active Mod Loader profile.");if(m->restart==3)help=CollectionModMenu::DependencyHint(m->name.c_str());if(m->name=="GTA 2000 City Map")help="Relaunch to load the selected city layout.";row.help=help.c_str();}}
+ if(b->page==RE3_SETTINGS_MODLIST){help=modSearch.empty()?ModData::Caption("switch-help"):ModData::Caption("search")+" "+modSearch;const int n = int(b->row.setting) - int(RE3_SETTING_MOD_0) + modFirst;if(b->row.setting>=RE3_SETTING_MOD_0 && b->row.setting<=RE3_SETTING_MOD_8 && n>=0 && n<int(modEntries.size())) {const char* hint = CollectionModMenu::DependencyHint(modEntries[n].name.c_str());if(std::string(hint).rfind(ModData::Caption("requires")+" ",0)==0)help=hint;}row.help=help.c_str();}
+ else if(b->page==RE3_SETTINGS_MODDETAIL){if(const auto* m=CurrentMod()){help=m->name+" - "+(!_stricmp(m->name.c_str(),ModData::MenuOwner("deformation").c_str())?ModData::Caption("deformation-help"):m->restart==2?ModData::Caption("campaign-help"):m->restart?ModData::Caption("restart-help"):ModData::Caption("profile-help"));if(m->restart==3)help=CollectionModMenu::DependencyHint(m->name.c_str());if(SettingsAlias(m->name,"city"))help=ModData::Caption("city");row.help=help.c_str();}}
  s->draw_help(s->user,canvas,&frame,&row);}
  if(canvas && canvas->rectangle && FrontEndMenuManager.m_nCurrScreen==MENUPAGE_MOD_SETTINGS_9 && modEntries.size()>re3mod::ModListVisible){
   const float left=ScrollMenuX(628),right=ScrollMenuX(638),top=ScrollMenuY(64),bottom=ScrollMenuY(262),height=bottom-top;

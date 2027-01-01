@@ -40,7 +40,7 @@ const std::unordered_map<int, CollectionPedVariant>& CollectionPedTable()
     static const auto variants = [] {
         std::unordered_map<int, CollectionPedVariant> result;
         const wchar_t* root = _wgetenv(L"GTA_COLLECTION_MOD_MENU");
-        if (!root || !CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")) return result;
+        if (!root || !CollectionFeatures::MountedWorld()) return result;
         const auto dir = std::filesystem::path(root) / "collection-live" / ModData::MenuOwner("world-people");
         std::ifstream input(dir / "peds.txt");
         int id;
@@ -167,6 +167,6 @@ void CollectionPreparePed(CPedModelInfo& model)
 bool CollectionSetPedestrianModels(bool enabled)
 {
     if (CollectionPedTable().empty()) return false;
-    collectionPedAlternate = enabled != CollectionFeatures::Component("world-people", false);
+    collectionPedAlternate = enabled != CollectionFeatures::Component(ModData::MenuOwner("world-people").c_str(), false);
     return true;
 }

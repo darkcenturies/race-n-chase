@@ -2,14 +2,21 @@
 // a menu change only publish a shader after all its inputs are available.
 #include "BetaPress.h"
 
+#include "ModData.h"
 #include "RncColourShader.h"
 namespace ColourHost {
-static Provider providers[] = {
-#include "RncPlugins.inc"
-    {nullptr,nullptr,nullptr}
-};
+static Provider* providers() {
+    static auto items=[] {
+        std::vector<Provider> providers;
+        for(const auto& row : ModData::NativeModules())
+            providers.push_back({row[1].c_str(),row[2].c_str(),nullptr});
+        providers.push_back({nullptr,nullptr,nullptr});
+        return providers;
+    }();
+    return items.data();
+}
 static void* active() {
-    return choose(providers,
+    return choose(providers(),
         [](const char* id){return CollectionFeatures::Component(id,false);},
         RncPlugin::resolve<Program>,rw::d3d::createPixelShader);
 }
@@ -92,7 +99,7 @@ static void BetaVisualsOpen()
 
 static void BetaVisualsClose()
 {
-    ColourHost::reset(ColourHost::providers,rw::d3d::destroyPixelShader);
+    ColourHost::reset(ColourHost::providers(),rw::d3d::destroyPixelShader);
     betaFilterEnabled = false;
     rw::d3d9::betaTiles = nil;
     for (auto** shader : {&betaGrade, &betaCloud, &betaTileShader, &presetShader}) {

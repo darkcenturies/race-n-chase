@@ -200,3 +200,91 @@ operation	deformation	valkyrie-vehicle-deformation
 operation	musicians	valkyrie-buskers
 operation	previous-character	valkyrie-modern-catalina
 operation	updated-character	g2k-sa-catalina
+# Freeze these appearance owners until a scene and its animation rig finish.
+scene-owner	valkyrie-alpha-bank
+scene-owner	valkyrie-modern-catalina
+scene-owner	g2k-sa-catalina
+scene-owner	valkyrie-sa-characters
+setting-alias	pixel	PixelGFX
+setting-alias	pixel	valkyrie-pixelgfx
+setting-alias	pixel	gta2k-pixelgfx
+setting-alias	city	GTA 2000 City Map
+# Player menu captions and pending change messages.
+caption	ML_FEO	MOD LOADER
+caption	ML_F0HH	MOD LOADER
+caption	ML_EXTR	EXTRAS
+caption	ML_CITY	GAMEPLAY
+caption	ML_FILM	MENUS AND CUTSCENES
+caption	ML_CTRL	ADVANCED CONTROLS
+caption	ML_SH	Shadows
+caption	ML_SHM	Shadow style
+caption	ML_SHD	Shadow distance
+caption	ML_SHB	Shadow limit
+caption	ML_PX	PixelGFX
+caption	ML_BLUR	MENU BLUR
+caption	ML_LODS	SCENERY LODS
+caption	ML_SKIP	SKIP STARTUP VIDEOS
+caption	ML_RATE	MENU FPS LIMIT
+caption	ML_SUB	SUBTITLE SIZE
+caption	ML_LOCK	LOCK RADIO STATION
+caption	ML_FOV	FIELD OF VIEW
+caption	ML_E3QT	QUIT DEMO
+caption	waiting	Waiting
+caption	dependent	waits for this mod
+caption	requires	Waiting for
+caption	msaa	Turn off MSAA to use this effect
+caption	depth	Depth textures unavailable
+caption	pending	Applies on New Game
+caption	priority	Restart to apply priority
+caption	city	Relaunch to load the selected city layout
+caption	restart	Restart to apply
+caption	failed	Change failed
+caption	idle	No pending change
+# Diagnostic expectations for a complete City & Roads toggle.
+probe-component	beta-fulger-portland
+probe-component	beta-portland-finishes
+probe-component	beta-mixed-lighting
+probe-component	beta-bedford-avenue-e3
+probe-component	beta-campus-courtyard
+probe-component	loose-vehicle-234eb051e35f5d47fbd7
+probe-file	casino.dff
+probe-file	casino_garden.dff
+probe-file	lodino.dff
+probe-file	casinogarden.txd
+probe-file	ctbend.dff
+probe-file	ind_mainten5.dff
+probe-file	road_broadway02.dff
+# Model, enabled/disabled effect counts, enabled/disabled first draw distance.
+probe-model	casino	25	37	0	0
+probe-model	casino_garden	0	6	180	100
+caption	ML_PXE	PixelGFX
+caption	ML_PXS	Sun shadows
+caption	ML_PXW	Shadow strength
+caption	ML_PXF	Shadow softness
+caption	ML_PXK	Sky
+caption	ML_PXG	Sun glow
+caption	ML_PXC	Clouds
+caption	ML_PXT	Cloud style
+caption	ML_PXQ	Cloud quality
+caption	ML_PXH	Height fog
+caption	ML_PXD	Fog density
+caption	ML_PXB	Bloom
+caption	ML_PXI	Bloom strength
+caption	ML_PXA	Bloom threshold
+caption	ML_PXR	Bloom radius
+caption	pixel-help	Enables Direct3D 11 sky, clouds, height fog, bloom, and directional shadows.
+caption	campaign-plugins	The required campaign uses Mod Loader plugins.
+caption	switch-help	Arrow: restart to apply a changed switch. Type to search.
+caption	deformation-help	disabling takes effect now; loading requires a restart.
+caption	campaign-help	bundled campaign resources cannot be switched here.
+caption	restart-help	changes take effect after restarting.
+caption	profile-help	enabled and priority follow the active Mod Loader profile.
+caption	search	Search:
+caption	unavailable	Unavailable
+caption	disable-msaa	Disable MSAA
+caption	cloud-style-0	Painted
+caption	cloud-style-1	SA
+caption	cloud-style-2	Volumetric
+caption	cloud-quality-0	Low
+caption	cloud-quality-1	Medium
+caption	cloud-quality-2	High

@@ -33,6 +33,65 @@ inline const Table& Rows(const std::string& id)
     }
     return table;
 }
+// A pack may bind components to existing module ABIs, never supply a library path.
+inline const Table& NativeModules()
+{
+    static const Table bindings = [] {
+        Table result;
+        std::map<std::string,bool> names;
+        for(const auto& row : Rows("resources")) {
+            if(row[0]!="native-module" || row.size()!=3 || row[1].empty() || row[2].empty() ||
+               row[1].size()>64 || row[2].size()>128 ||
+               row[1].find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")!=std::string::npos ||
+               row[2].find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-")!=std::string::npos ||
+               !names.emplace(row[1],true).second) continue;
+            result.push_back(row);
+        }
+        return result;
+    }();
+    return bindings;
+}
+inline const std::string& Caption(const char* key)
+{
+    static const auto captions=[] {
+        std::map<std::string,std::string,std::less<>> labels;
+        for(const auto& row : Rows("groups"))
+            if(row.size()==3 && row[0]=="caption" && !row[2].empty() && row[2].size()<128 &&
+               row[2].find_first_of("\r\n~")==std::string::npos) labels.emplace(row[1],row[2]);
+        return labels;
+    }();
+    static const std::string empty;
+    const auto it=captions.find(key);
+    return it==captions.end()?empty:it->second;
+}
+inline const char* NativeOwner(const char* stem)
+{
+    for(const auto& row : NativeModules()) if(row[1]==stem) return row[2].c_str();
+    return "";
+}
+inline const std::string& ResourceBinding(const char* key)
+{
+    static const std::string missing;
+    for(const auto& row: Rows("resources"))
+        if(row.size()==3 && row[0]=="binding" && row[1]==key && !row[2].empty() &&
+           row[2].find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-")==std::string::npos)
+            return row[2];
+    return missing;
+}
+// Bare asset names only. The reader chooses the search root and file format.
+inline const char* AssetName(const char* key)
+{
+    static const auto assets=[] {
+        std::map<std::string,std::string,std::less<>> result;
+        for(const auto& row : Rows("features"))
+            if(row.size()==3 && row[0]=="asset" && !row[2].empty() && row[2].size()<=63 &&
+               row[2].find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")==std::string::npos)
+                result.emplace(row[1],row[2]);
+        return result;
+    }();
+    const auto it=assets.find(key);
+    return it==assets.end() ? "" : it->second.c_str();
+}
 // Only identifiers may be used for live resource subdirectories.
 inline const std::string& MenuOwner(const std::string& role)
 {

@@ -258,7 +258,7 @@ bool BetaLivePlacement(const char* root)
         current = std::move(initial);
     }
     const bool oldVegetation = BetaVegetation();
-    BetaVegetation() = CollectionFeatures::Component("beta-no-vegetation", false);
+    BetaVegetation() = CollectionFeatures::Component(ModData::ResourceBinding("vegetation").c_str(), false);
     Map next;
     if (!load(std::filesystem::u8path(root), next)) {
         BetaVegetation() = oldVegetation;
