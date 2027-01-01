@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.21)
+if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+    project(RncPluginTests LANGUAGES C CXX)
+    enable_testing()
+endif()
+
+set(api "${CMAKE_CURRENT_SOURCE_DIR}/../../../src/unified/mods")
+add_library(rnc_example SHARED Example.c)
+add_library(rnc_rejected SHARED Rejected.c)
+add_executable(rnc_plugin_tests PluginTests.cpp "${api}/PluginHost.cpp")
+target_compile_features(rnc_plugin_tests PRIVATE cxx_std_17)
+foreach(target rnc_example rnc_rejected rnc_plugin_tests)
+    target_include_directories(${target} PRIVATE "${api}")
+endforeach()
+add_dependencies(rnc_plugin_tests rnc_example rnc_rejected)
+add_test(NAME rnc_plugin_tests COMMAND rnc_plugin_tests
+    "$<TARGET_FILE:rnc_example>" "$<TARGET_FILE:rnc_rejected>")

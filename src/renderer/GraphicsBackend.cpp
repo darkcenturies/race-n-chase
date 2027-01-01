@@ -24,7 +24,11 @@ static void PrepareBackend(const std::filesystem::path& root, bool early){
     const auto size=GetModuleFileNameW(nullptr,executable,32768);
     if(!size || size>=32768)throw std::runtime_error("Cannot identify the graphics executable");
     constexpr bool testVulkan=false;
+#ifdef RNC_UNIFIED
+    constexpr bool vulkan=true;
+#else
     const bool vulkan=_wcsicmp(std::filesystem::path(executable).filename().c_str(),L"re3-vulkan.exe")==0;
+#endif
     std::filesystem::path library;
     wchar_t configured[32768]{};
     const DWORD count=GetEnvironmentVariableW(L"GTA_COLLECTION_USERFILES",configured,32768);

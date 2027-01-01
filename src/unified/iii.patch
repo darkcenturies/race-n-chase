@@ -1,0 +1,28 @@
+--- a/engine/src/CMakeLists.txt
++++ b/engine/src/CMakeLists.txt
+@@ -21,5 +21,5 @@
+ list(APPEND ${PROJECT}_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/extras/GitSHA1.cpp")
+ 
+-add_executable(${EXECUTABLE} WIN32
++add_library(${EXECUTABLE} MODULE
+     ${${PROJECT}_SOURCES}
+ )
+--- a/engine/src/skel/win/win.cpp
++++ b/engine/src/skel/win/win.cpp
+@@ -2001,5 +2001,6 @@
+ 	int preset = CollectionStartPreset(L"re3");
+ 	if (preset >= 0) ExitProcess(static_cast<UINT>(preset));
+-    return RunGame(instance, GetCommandLine(), cmdShow);
++    char name[] = "re3";
++    return RunGame(instance, name, cmdShow);
+ }
+ 
+--- a/engine/src/core/main.cpp
++++ b/engine/src/core/main.cpp
+@@ -1925,4 +1925,6 @@
+ Idle(void *arg)
+ {
++	extern void RncIIIFrame();
++	RncIIIFrame();
+ #ifdef MODLOADER
+ 	ModLoader_Tick();

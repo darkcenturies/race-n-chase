@@ -1,0 +1,14 @@
+{
+    "rnc-librw-vulkan": {
+        "url": "https://codeload.github.com/Polarrrris/librw-vulkan/zip/0cc4af5669523418999f9d46f13a497468c9f3fd",
+        "sha256": "3b11aa50111ad3bb4a93f2eddd71b0f4e2df55a4fca451db5218254779800f0d"
+    },
+    "rnc-sdl": {
+        "url": "https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-devel-2.32.10-VC.zip",
+        "sha256": "af347939395a58b365846aaea27391e69f9ec9d4dd650d6ac40802159b418a6e"
+    },
+    "rnc-glslang": {
+        "url": "https://codeload.github.com/KhronosGroup/glslang/zip/refs/tags/16.1.0",
+        "sha256": "a8b7e8511b00a8626f9f00c955e852c376d2880c435e94ee0ecdf4c8f8167392"
+    }
+}
