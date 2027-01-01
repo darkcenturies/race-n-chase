@@ -1,6 +1,8 @@
 """Link the local x64 chapter sources. No game executables or modules are inputs."""
 from pathlib import Path
-import argparse, shlex, subprocess, struct, shutil
+import argparse, shlex, subprocess, struct
+import shared
+from check_core import verify_inputs
 from concurrent.futures import ThreadPoolExecutor
 
 root=Path(__file__).resolve().parents[2]
@@ -68,13 +70,7 @@ def generate(key, folder, lines, objs):
     scratch=work/key/'source'
     scratch.mkdir(exist_ok=True,parents=True)
     jobs=[]
-    import scripts_classic,scripts_sa
-    for path in (source/'src').rglob('*.cpp'):
-        if path.name.lower().startswith(('script','ped','ctask','task')) or path.parent.name.lower() in ('control','peds','tasks','task'):
-            dest=scratch/path.relative_to(source)
-            dest.parent.mkdir(exist_ok=True,parents=True)
-            shutil.copyfile(path,dest)
-    (scripts_sa if key=='sa' else scripts_classic).patch(scratch)
+    changes=shared.prepare(key,source,scratch)
     for i,s in enumerate(lines):
         if not s.startswith('build ') or '.obj: CXX_' not in s: continue
         fields=s.split()
@@ -83,7 +79,8 @@ def generate(key, folder, lines, objs):
         old=Path(fields[3].replace('$:',':'))
         if not old.is_relative_to(source):continue
         new=scratch/old.relative_to(source)
-        changed = new.is_file() and old.read_bytes()!=new.read_bytes()
+        changed = old in changes
+        if changed: changes.pop(old)
         if not changed:
             if key!='openlcs':continue
             new=old
@@ -98,9 +95,10 @@ def generate(key, folder, lines, objs):
             rw=next((build/'unified-vc').glob('librw-vulkan-*'))
             flags=['-I'+rw.as_posix() if f=='-I'+(source/'vendor/librw').as_posix() else f for f in flags]
         path=work/key/('changed'+str(i)+'.obj')
-        jobs.append((args.llvm/'bin/clang++.exe',*flags,'-Wno-unknown-pragmas','-iquote',old.parent,'-c',new,'-o',path))
+        jobs.append((args.llvm/'bin/clang++.exe',*flags,'-Wno-unknown-pragmas','-iquote',old.parent,'-I',shared.core,'-c',new,'-o',path))
         objs[objs.index(obj)]=path
         print('Source',key,old.name,flush=True)
+    if changes: raise RuntimeError(f"Uncompiled bindings {list(changes)}")
     if not jobs:raise RuntimeError('Missing story source edits')
     with ThreadPoolExecutor(max_workers=5) as pool:
         list(pool.map(lambda job:run(*job,cwd=folder),jobs))
@@ -164,10 +162,13 @@ def link():
         additions[index]=work/lib
     for path in additions:
         if not path.is_file():raise RuntimeError(path)
+    inputs=shared.build_msvc(args.base,work,cmds[1:])
+    additions.extend(shared.compile_core(work))
     rsp=work/'native.rsp'
     rsp.write_text('/errorlimit:0 /subsystem:windows /machine:x64 /opt:ref /opt:icf /manifest:embed /nologo /out:"'+str(work/'reGTA.exe')+'"\n'+
-       '\n'.join(cmds[1:])+'\nbcrypt.lib LIBCMT.LIB LIBCPMT.LIB /nodefaultlib:libvcruntime.lib VCRUNTIME.LIB /nodefaultlib:libucrt.lib UCRT.LIB OLDNAMES.LIB legacy_stdio_definitions.lib /alternatename:__imp__setjmp=__imp___intrinsic_setjmp /alternatename:strcasecmp=_stricmp /alternatename:strncasecmp=_strnicmp /alternatename:stat64i32=_stat64i32 /alternatename:stat64=_stat64 /alternatename:fstat64=_fstat64 /alternatename:lseek64=_lseeki64 /alternatename:__ms_fwprintf=fwprintf\nRE3.DIR\\RELEASE\\WIN.RES\n'+libs+'\n'+
+       '\n'.join(inputs)+'\nbcrypt.lib LIBCMT.LIB LIBCPMT.LIB /nodefaultlib:libvcruntime.lib VCRUNTIME.LIB /nodefaultlib:libucrt.lib UCRT.LIB OLDNAMES.LIB legacy_stdio_definitions.lib /alternatename:__imp__setjmp=__imp___intrinsic_setjmp /alternatename:strcasecmp=_stricmp /alternatename:strncasecmp=_strnicmp /alternatename:stat64i32=_stat64i32 /alternatename:stat64=_stat64 /alternatename:fstat64=_fstat64 /alternatename:lseek64=_lseeki64 /alternatename:__ms_fwprintf=fwprintf\nRE3.DIR\\RELEASE\\WIN.RES\n'+libs+'\n'+
        '\n'.join(f'"{p}"' for p in additions)+'\n')
+    verify_inputs(work, ('iii', *games), symbols)
     run(args.llvm/'bin/ld.lld.exe','-flavor','link','@'+str(rsp),'@'+str(work/'inputs.rsp'),cwd=src)
 
 if __name__=='__main__':
