@@ -27,10 +27,8 @@ namespace GtaCollection
 #if INTEGRATED_BETA
         // Retired only from the linked Open Beta editions. Shared Collection
         // installs still need the native character files for other campaigns.
-        static readonly HashSet<string> Retired = new HashSet<string> {
-            "beta-twin-towers", "e3-bare-staunton", "beta-no-vegetation", PixelGfx.ModId,
-            "valkyrie-beta-character-pack", "g2k-beta-catalina", "valkyrie-sa-characters", "g2k-sa-catalina"
-        };
+        static readonly HashSet<string> Retired = new HashSet<string>(Collection.ModTable("launcher")
+            .Where(r => r.Length == 2 && r[0] == "retired" && Collection.ValidId(r[1])).Select(r => r[1]));
 
         internal static bool RetiredPart(string id) { return Retired.Contains(id); }
 #endif
@@ -100,9 +98,9 @@ namespace GtaCollection
                 throw new InvalidDataException("Missing Beta parent for " + Child(edition) + " in " + Ini);
         }
 
-        static bool TrackFolder(Mod mod)
+        static bool TrackFolder(Edition edition, Mod mod)
         {
-            return mod.RootFolder || (mod.AutoEnableDropIn && mod.Scope == "GTA III Beta");
+            return mod.RootFolder || (mod.AutoEnableDropIn && mod.Scope == edition.ContentPreset);
         }
 
         internal static LaunchProfile Selection(Edition edition, List<Mod> available, bool configure)
@@ -151,7 +149,7 @@ namespace GtaCollection
                 ids.Add(Collection.ResourceBindings.Owner("loading-hold"));
                 selected.HasNewDropIns = true;
             }
-            foreach (var mod in available.Where(m => TrackFolder(m) && !seen.Contains(m.Id)))
+            foreach (var mod in available.Where(m => TrackFolder(edition, m) && !seen.Contains(m.Id)))
             {
 #if INTEGRATED_BETA
                 // Keep the stock menu on first discovery, even without KnownFolders.

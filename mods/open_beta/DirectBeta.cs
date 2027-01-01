@@ -44,10 +44,10 @@ namespace GtaCollection
                         case "water.dat": case "waterpro.dat": case "particle.cfg": readers.Add("world"); break;
                         case "ped.ifp": readers.Add("animations"); break;
                         case "sfx.sdt": case "sfx.raw": readers.Add("sounds"); break;
-                        case "head.wav": case "lips.wav": case "police.wav":
-                        case "a3_ss.wav": case "c1_tex.mp3": readers.Add("audio"); break;
+
                         case "main.scm": readers.Add("script"); break;
                         default:
+                            if (ResourceBindings.LiveAudio.Any(r => r[2] == name)) readers.Add("audio");
                             if (name.StartsWith("radar") && name.EndsWith(".txd")) readers.Add("radar");
                             if (name.StartsWith("loadsc") && name.EndsWith(".txd")) readers.Add("loading");
                             if (name.EndsWith(".ipl") || name.EndsWith(".ide") ||
@@ -69,10 +69,8 @@ namespace GtaCollection
                 key.StartsWith(@"txd\loadsc")) return true;
             switch (key)
             {
-                case @"anim\ped.ifp": case @"audio\sfx.sdt": case @"audio\sfx.raw":
-                case @"audio\head.wav": case @"audio\lips.wav": case @"audio\police.wav":
-                case @"audio\a3_ss.wav": case @"audio\c1_tex.mp3": return true;
-                default: return false;
+                case @"anim\ped.ifp": case @"audio\sfx.sdt": case @"audio\sfx.raw": return true;
+                default: return ResourceBindings.LiveAudio.Any(r => key == @"audio\" + r[2]);
             }
         }
 
@@ -120,7 +118,7 @@ namespace GtaCollection
                 var readers = LiveReaders(available.Where(m => members != null && members.Contains(m.Id)));
                 var files = new Dictionary<string, string>(originals, Paths);
                 var owners = new Dictionary<string, Mod>(Paths);
-                foreach (Mod mod in ModPriorities.Ordered(enabled.Where(m => m.DropInAssets == null && m.Id != "e3-fonts")))
+                foreach (Mod mod in ModPriorities.Ordered(enabled.Where(m => m.DropInAssets == null && m.Id != ResourceBindings.Binding("BasicMoneyFont"))))
                 {
                     var overlay = new Dictionary<string, string>(Paths);
                     AddTree(overlay, mod.AssetRoot, mod.AssetRoot, LayerFile);
@@ -252,7 +250,9 @@ namespace GtaCollection
         {
             byte[] data = File.ReadAllBytes(sheet);
             const int palette = 140, pixels = palette + 256 * 4 + 4;
-            string folder = Path.Combine(scratch, @"collection-live\e3-fonts");
+            string owner = Collection.ResourceBindings.Binding("BasicMoneyFont");
+            if (owner.Length == 0) return;
+            string folder = Path.Combine(scratch, "collection-live", owner);
             Directory.CreateDirectory(folder);
             using (var file = File.Create(Path.Combine(folder, "symbols.bin")))
                 foreach (char c in new[] { '{', '[' })
@@ -352,8 +352,8 @@ namespace GtaCollection
                 case "animations": files.Add(@"anim\ped.ifp"); break;
                 case "sounds": files.AddRange(new[] { @"audio\sfx.SDT", @"audio\sfx.RAW" }); break;
                 case "audio":
-                    files.AddRange(new[] { @"audio\head.wav", @"audio\lips.wav", @"audio\police.wav" });
-                    if (story) files.AddRange(new[] { @"audio\a3_ss.wav", @"audio\c1_tex.mp3" });
+                    files.AddRange(Collection.ResourceBindings.LiveAudio.Where(r => story || r[1] == "all")
+                        .Select(r => @"audio\" + r[2]));
                     break;
                 case "jobs": return session;
                 case "loading":
@@ -447,14 +447,18 @@ namespace GtaCollection
                 active.Add(CollectionModProfile.MenuColours);
             Environment.SetEnvironmentVariable("GTA_COLLECTION_ACTIVE", "|" + String.Join("|", active) + "|");
             Environment.SetEnvironmentVariable("GTA_COLLECTION_III_BETA", active.Contains(Collection.ResourceBindings.Owner("mode")) ? "1" : "0");
-            Environment.SetEnvironmentVariable("GTA_COLLECTION_BETA_VEGETATION", active.Contains("beta-no-vegetation") ? "1" : "0");
-            Environment.SetEnvironmentVariable("GTA_COLLECTION_VEHICLE_ANTENNAS", active.Contains("rc-vehicle-antennas") ? "1" : "0");
+            Environment.SetEnvironmentVariable("GTA_COLLECTION_BETA_VEGETATION", active.Contains(Collection.ResourceBindings.Binding("vegetation")) ? "1" : "0");
+            Environment.SetEnvironmentVariable("GTA_COLLECTION_VEHICLE_ANTENNAS", active.Contains(Collection.ResourceBindings.Binding("antenna")) ? "1" : "0");
         }
 
         internal static int EnterGame(ProcessStartInfo settings, Func<string, string> resolve)
         {
             var play = (PlayGame)HostExport("CollectionPlay", typeof(PlayGame));
+#if RNC_DESKTOP
+            var register = (RegisterLive)HostExport("CollectionRegisterLiveById", typeof(RegisterLive));
+#else
             var register = (RegisterLive)HostExport("CollectionRegisterLive", typeof(RegisterLive));
+#endif
             string cwd = Environment.CurrentDirectory;
             string session = settings.WorkingDirectory;
             int busy = 0;

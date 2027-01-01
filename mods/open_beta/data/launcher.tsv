@@ -133,3 +133,14 @@ reserved-folder	Oicho-Kabu Casino
 route	--demo	GTA III Beta	Demo.lnk	1
 route	--story	GTA III Beta Story	GTA III Beta.lnk	1
 route	--stock	Clean re3	-	0
+# Linked profiles ignore these retired bundled parts during profile import.
+retired	beta-twin-towers
+retired	e3-bare-staunton
+retired	beta-no-vegetation
+retired	pixelgfx
+retired	valkyrie-beta-character-pack
+retired	g2k-beta-catalina
+retired	valkyrie-sa-characters
+retired	g2k-sa-catalina
+priority-label	GTA III Beta Story	GTA III Beta (Story)
+priority-label	GTA III Beta	Demo

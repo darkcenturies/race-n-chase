@@ -194,3 +194,67 @@ native-models	valkyrie-buskers
 native-models	romaniandavid-alpha-assets
 native-reserved	valkyrie-pixelgfx
 native-reserved	valkyrie-buskers
+# Module ABI to active provider. Paths remain restricted by the native loader.
+native-module	SceneryLODs	scenery-lods
+native-module	SkipStartupVideos	skip-startup-videos
+native-module	DarkelMissions	beta-darkel
+native-module	LuigisGirls	beta-luigis-girls
+native-module	Butler	beta-love-butler
+native-module	Appearance	e3-player
+native-module	BetaHud	e3-hud
+native-module	BasicMoneyFont	e3-fonts
+native-module	ManualReload	extended-manual-reload
+native-module	PoliceDoorCover	beta-door-cover
+native-module	PlayerWalk	beta-player-walk
+native-module	WeaponRecoil	beta-shot-kick
+native-module	BlastLight	beta-blast-light
+native-module	MananaHorn	beta-manana-horn
+native-module	DetachedHeads	beta-detached-heads
+native-module	BloodSplatter	beta-impact-blood
+native-module	AmbientOcclusion	e3-ambient-occlusion
+native-module	ColorFilter	e3-colour-filter
+native-module	LitTiles	e3-lit-tiles
+native-module	GoldBullion	beta-gold-bullion
+native-module	Bagels	beta-bagels
+native-module	Magazine	beta-donkey-magazine
+native-module	YakuzaTrim	beta-yakuza-trim
+native-module	LibertyPlates	beta-lc-plates
+native-module	SpacePaint	beta-space-paint
+native-module	BlinkingBlips	beta-blips
+native-module	NoCameraShake	beta-no-camera-shake
+native-module	NoLightStreaks	beta-no-light-streaks
+native-module	HeadlightFlares	beta-headlight-flares
+native-module	LightGlows	e3-light-glows
+native-module	FusionFix	fusionfix-re3
+native-module	SceneSkip	beta-scene-skip
+native-module	StreetMusicians	valkyrie-buskers
+native-module	KeepOutfit	beta-keep-outfit
+native-module	GrayRim	e3-gray-radar-rim
+native-module	GangSprint	beta-gang-sprint
+native-module	DarkGlass	beta-dark-glass
+native-module	VehicleLighting	beta-vehicle-lighting
+native-module	VehicleDynamics	vehicle-dynamics
+native-module	ProjectedShadows	pixelgfx
+# Provider roles used by the launcher before the engine receives its active selection.
+binding	vegetation	beta-no-vegetation
+binding	clear-island	e3-bare-staunton
+binding	session-radar	e3-orange-radar
+binding	credits	beta-credits
+binding	weapons-archive	alpha-weapons
+binding	wheels-archive	vc-beta-wheels
+binding	pixel-folder	valkyrie-pixelgfx
+binding	antenna	rc-vehicle-antennas
+binding	manual	manual-reload
+standby	travel	forever-travel
+standby	travel	forever-cabin
+standby	skins	forever-skins
+standby	skins	vc-beta-skins
+# Audio filenames are bounded to their existing roots and each file must match its digest.
+credit-cue	voice	Maria.wav	29F36C11766FD2CBDC131A88F270F9C5F2B27DED4BA697269E978844C8B9699C
+credit-cue	ending	END.mp3	730DBB34196265B1DBFD391F0C890321744CE98A0A27B480211F0BAF2A4914A4
+credit-cue	join	Dollars.wav	367319B4DE1E9B15B50EED69C104C28A5DD1E2E4D3D0EDC5FB93556C701AB243
+live-audio	all	head.wav
+live-audio	all	lips.wav
+live-audio	all	police.wav
+live-audio	story	a3_ss.wav
+live-audio	story	c1_tex.mp3

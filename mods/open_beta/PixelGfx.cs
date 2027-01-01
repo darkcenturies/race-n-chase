@@ -133,11 +133,13 @@ namespace GtaCollection
             if ((File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0 ||
                 (File.GetAttributes(Path.GetDirectoryName(source)) & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException("PixelGFX must use a regular module file inside its shared folder.");
-            string destination = nativeGta2000 ? Path.Combine(workingDirectory, "modloader", "valkyrie-pixelgfx") :
+            string provider = Collection.ResourceBindings.Binding("pixel-folder");
+            if (nativeGta2000 && provider.Length == 0) throw new InvalidDataException("Missing graphics provider.");
+            string destination = nativeGta2000 ? Path.Combine(workingDirectory, "modloader", provider) :
                 Path.Combine(workingDirectory, "native", "PixelGFX");
 #if RNC_STANDALONE
             var target = BetaAssets.CheckedPath(workingDirectory, nativeGta2000 ?
-                "modloader/valkyrie-pixelgfx/gta2k-pixelgfx.val" : "native/PixelGFX/PixelGFX.val");
+                "modloader/" + provider + "/gta2k-pixelgfx.val" : "native/PixelGFX/PixelGFX.val");
             if (Collection.MatchesStagedFile(source, target)) return;
 #endif
             Directory.CreateDirectory(destination);

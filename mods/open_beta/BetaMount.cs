@@ -87,11 +87,12 @@ namespace GtaCollection
 #if INTEGRATED_BETA
             Collection.ClearLiveLayers(root);
 #endif
-            foreach (string name in new[] { "beta-options", "priority", "beta-stream", "pack-beta-audio", "pack-beta-sounds" })
+            string audio = Collection.ResourceBindings.Owner("audio"), sounds = Collection.ResourceBindings.Owner("sounds");
+            foreach (string name in new[] { "beta-options", "priority", "beta-stream", audio, sounds }.Where(n => n.Length != 0))
             {
                 // Audio decoders can keep these banks open until process exit.
                 // Clear their links on the next launch, after checking ownership.
-                if (shuttingDown && (name == "pack-beta-audio" || name == "pack-beta-sounds")) continue;
+                if (shuttingDown && (name == audio || name == sounds)) continue;
                 string folder = Path.Combine(live, name);
                 if (Directory.Exists(folder)) Directory.Delete(folder, true);
             }

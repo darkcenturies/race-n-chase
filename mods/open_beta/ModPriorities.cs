@@ -127,13 +127,14 @@ namespace GtaCollection
 
         static string Title(Edition edition)
         {
-            if (edition.IsBetaStory) return "GTA III Beta (Story)";
-            return edition.Name == "GTA III Beta" ? "Demo" : edition.Name;
+            return Collection.ModTable("launcher").Where(r => r.Length == 3 && r[0] == "priority-label" &&
+                r[1] == edition.Name && r[2].Length > 0 && r[2].Length <= 128 && !r[2].Any(Char.IsControl))
+                .Select(r => r[2]).FirstOrDefault() ?? edition.Name;
         }
 
         internal static Form Editor(Edition initial)
         {
-            var form = new Form { Text = "GTA Forever Collection  вЂў  Mod Priorities", StartPosition = FormStartPosition.CenterScreen,
+            var form = new Form { Text = "GTA Forever Collection  РІР‚Сћ  Mod Priorities", StartPosition = FormStartPosition.CenterScreen,
                 Font = SystemFonts.MessageBoxFont, AutoScaleMode = AutoScaleMode.Dpi, ClientSize = new Size(850, 560),
                 MinimumSize = new Size(720, 440) };
             var edition = new ComboBox { Name = "Edition", DropDownStyle = ComboBoxStyle.DropDownList };
