@@ -20,6 +20,59 @@ using System.Linq;
 using System.Xml.Linq;
 using GtaCollection;
 class Probe {
+    static void CheckCityPreviews() {
+        const string city = "pack-beta-city", portland = "pack-portland-final";
+        const string club = "luigiclubout.dff", shutter = "franksclbase.dff";
+        const string col = @"data\maps\industne\industne.col";
+        Func<string,string,Mod> part = (id,pack) => new Mod {
+            Id=id, Name=id, RootFolder=pack==null, PackId=pack,
+            Scope="GTA III Beta", DropInAssets=new Dictionary<string,string>()
+        };
+        var tunnel = part("loose-vehicle-af634cd05c107dc24f46",null);
+        var garage = part("loose-vehicle-493c09d6b534f64d35cd",null);
+        var district = part("loose-vehicle-f29251e8cba31092c0cb",city);
+        var model = part("beta-fulger-portland",portland);
+        var collision = part("beta-st-marks-terraces",portland);
+        var mods = new List<Mod>{tunnel,garage,district,model,collision};
+        tunnel.Priority = 100;
+        model.Priority = 99;
+        var selected = new LaunchProfile(new HashSet<string>(mods.Select(m=>m.Id)));
+        var ini = RaceControl.FileName;
+        File.WriteAllText(ini,"[OpenBeta.Beta.PausedMods]\n");
+        var story = Collection.Editions.Single(e=>e.IsBetaStory);
+        Func<string[]> members = () => CollectionModProfile.LiveMembers(story,mods,selected,city);
+        File.WriteAllText("custom","custom user content");
+        tunnel.DropInAssets[club] = district.DropInAssets[club] = "custom";
+        garage.DropInAssets[shutter] = model.DropInAssets[shutter] = "custom";
+        garage.DropInAssets[@"collision-overlays\"+col] = collision.DropInAssets[col] = "custom";
+        if(members().Length!=3)throw new Exception("Absorbed custom files by folder name");
+        // Optional read-only check against an installed pair of original previews.
+        string lib = Environment.GetEnvironmentVariable("RNC_PREVIEW_LIBRARY");
+        if(String.IsNullOrEmpty(lib))return;
+        tunnel.DropInAssets[club] = district.DropInAssets[club] = Path.Combine(lib,"Luigi Tunnel Tiles",club);
+        garage.DropInAssets[shutter] = Path.Combine(lib,"Story Mansion Access",shutter);
+        garage.DropInAssets[@"collision-overlays\"+col] = Path.Combine(lib,@"Story Mansion Access\collision-overlays",col);
+        model.DropInAssets[shutter] = Path.Combine(lib,@"City & Roads\Portland\City",shutter);
+        collision.DropInAssets[col] = Path.Combine(lib,@"City & Roads\Portland\St Marks",col);
+        if(members().Length!=5)throw new Exception("Missing city previews");
+        district.DropInAssets[club] = "custom";
+        if(members().Contains(tunnel.Id))throw new Exception("Absorbed before upgrade");
+        district.DropInAssets[club] = tunnel.DropInAssets[club];
+        selected.Mods.Remove(model.Id);
+        if(members().Contains(garage.Id))throw new Exception("Absorbed independent choice");
+        selected.Mods.Add(model.Id);
+        tunnel.DropInAssets["extra.txd"]="custom";
+        if(members().Contains(tunnel.Id))throw new Exception("Absorbed extra file");
+        tunnel.DropInAssets.Remove("extra.txd");
+        File.AppendAllLines(ini,selected.Mods);
+        selected.Mods.Clear();
+        if(members().Length!=5 || tunnel.Priority!=100 || model.Priority!=99)
+            throw new Exception("Lost paused previews or priorities");
+        var retail = Collection.CleanEditions.Single(e=>e.Engine=="re3");
+        if(CollectionModProfile.LiveMembers(retail,mods,selected,city).Length!=1)
+            throw new Exception("Grouped Retail previews");
+    }
+
     static int Main(string[] args) {
         try {
             string root = Collection.Root;
@@ -94,6 +147,7 @@ class Probe {
                     Directory.Exists(Path.Combine(stage,@"modloader\GTA III Beta")))return 13;
             }
             if(File.ReadAllText(Path.Combine(baseline,"timecyc.dat"))!="original")return 14;
+            CheckCityPreviews();
             return 0;
         } catch(Exception e) { Console.Error.WriteLine(e); return 8; }
     }

@@ -148,6 +148,57 @@ namespace GtaCollection
                 m.PackId ?? (m.Scope == edition.ContentPreset && CityParts.Contains(m.Id) ? City : null);
         }
 
+#if RNC_STANDALONE
+        // Two early drop-ins now ship inside the district files. Keep the original
+        // folders and priorities for Retail, downgrades and user-edited libraries.
+        // Only absorb a preview if all its owners are selected (or paused) with it.
+        static IEnumerable<string> CityPreviews(Edition edition, List<Mod> mods, HashSet<string> selected)
+        {
+            const string tunnel = "loose-vehicle-af634cd05c107dc24f46";
+            const string garage = "loose-vehicle-493c09d6b534f64d35cd";
+            const string tiles = "e10a53a8bd1e5161d6141f3e8ad21757c201518497e6d9c23e97aa141159aaa5";
+            const string shutter = "e72974ea7c4cd53502568ac3b3c0d4902a8f9f27b29ea8705adcc35dbf606676";
+            const string collision = @"data\maps\industne\industne.col";
+            HashSet<string> paused = null;
+            foreach (var preview in mods.Where(m => m.RootFolder && (m.Id == tunnel || m.Id == garage)))
+            {
+                if (preview.Priority == 0 || preview.DropInAssets == null) continue;
+                bool enabled = selected.Contains(preview.Id);
+                if (!enabled)
+                {
+                    if (paused == null) paused = PortableBeta.PausedParts(edition);
+                    if (!paused.Contains(preview.Id)) continue;
+                }
+                Func<string, Mod> owner = id => mods.FirstOrDefault(m => m.Id == id && m.Priority != 0 &&
+                    m.Scope == edition.ContentPreset && (m.PackId == City || m.PackId == "pack-portland-final") &&
+                    enabled == selected.Contains(id) && (enabled || paused.Contains(id)));
+                if (preview.Id == tunnel && preview.DropInAssets.Count == 1 &&
+                    MatchesAsset(preview, "luigiclubout.dff", tiles) &&
+                    MatchesAsset(owner("loose-vehicle-f29251e8cba31092c0cb"), "luigiclubout.dff", tiles))
+                    yield return tunnel;
+                // Verify both the separate preview record and the merged district
+                // archive containing it. A modified archive keeps its own switch.
+                if (preview.Id == garage && preview.DropInAssets.Count == 2 &&
+                    MatchesAsset(preview, "franksclbase.dff", shutter) &&
+                    MatchesAsset(owner("beta-fulger-portland"), "franksclbase.dff", shutter) &&
+                    MatchesAsset(preview, @"collision-overlays\" + collision,
+                        "6f7f374c8a58d8569081aebd4eed7447a51bf35b231219e8560c25f1436783b3") &&
+                    MatchesAsset(owner("beta-st-marks-terraces"), collision,
+                        "9a569bc95e5c16059be169883d8ce59982e3d0aad73f2935efac322c8b21e5bf"))
+                    yield return garage;
+            }
+        }
+
+        static bool MatchesAsset(Mod mod, string relative, string hash)
+        {
+            string path;
+            if (mod == null || mod.DropInAssets == null || !mod.DropInAssets.TryGetValue(relative, out path)) return false;
+            try { return FirstLaunch.Hash(path) == hash; }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+#endif
+
         // A linked preset exposes features. Keep the actual IDs in IncludeMods so
         // installers, priorities and the engine all see the same selected variants.
         static List<BetaPack> LinkedPacks(Edition edition, List<Mod> mods,
@@ -172,11 +223,16 @@ namespace GtaCollection
             // Merge menu ownership only. Keep the individual file priorities,
             // prerequisites and paused subset for both profiles. Mixed Lighting
             // contains City geometry, including the Oicho-Kabu replacement.
+#if RNC_STANDALONE
+            var previews = String.Join(" ", CityPreviews(edition, mods, selected));
+#else
+            const string previews = "";
+#endif
             add(City, "City & Roads", City + " pack-portland-final " + String.Join(" ", CityParts) +
                 " beta-hepburn-corner beta-portland-finishes beta-chinatown-square beta-st-marks-terraces" +
                 " beta-portland-v2-props beta-terrace-market beta-bedford-avenue-e3 beta-bedford-avenue-trees" +
                 " beta-campus-courtyard beta-cs12 beta-campus-ground beta-campus-materials beta-campus-roofs" +
-                " beta-campus-south beta-campus-tower-roof beta-mixed-lighting loose-vehicle-234eb051e35f5d47fbd7");
+                " beta-campus-south beta-campus-tower-roof beta-mixed-lighting loose-vehicle-234eb051e35f5d47fbd7 " + previews);
             add(MenuColours, "Beta Menu Colours", Collection.BetaMenuColours);
             // The integrated player can change the timecycle and each visual
             // effect independently. Leave them unclaimed for the individual
