@@ -34,33 +34,33 @@ static unsigned betaGradeFrames;
 
 bool BetaColourFilterMatches(bool enabled)
 {
-    return CollectionFeatures::Component("e3-colour-filter", false) == enabled &&
+    return CollectionFeatures::FeatureEnabled("ColourFilter") == enabled &&
         betaFilterEnabled == enabled && (!enabled || (betaGrade && betaCloud));
 }
 
 bool BetaVisualMatches(const char* id, bool enabled)
 {
-    if (!id || CollectionFeatures::Component(id, false) != enabled) return false;
-    if (!strcmp(id, "e3-colour-filter")) return BetaColourFilterMatches(enabled);
-    if (!strcmp(id, "e3-lit-tiles"))
+    if (!id || !*id || CollectionFeatures::Component(id, false) != enabled) return false;
+    if (!strcmp(id, CollectionFeatures::FeatureOwner("ColourFilter"))) return BetaColourFilterMatches(enabled);
+    if (!strcmp(id, CollectionFeatures::FeatureOwner("TileLighting")))
         return enabled ? betaTileShader && rw::d3d9::betaTiles == betaTileShader : !rw::d3d9::betaTiles;
-    if (!strcmp(id, "beta-door-cover")) return BetaPress::Doors() == enabled;
-    if (!strcmp(id, "beta-blast-light")) return BetaPress::Blast() == enabled;
-    if (!strcmp(id, "beta-detached-heads")) return BetaPress::Heads() == enabled;
-    if (!strcmp(id, "beta-impact-blood")) return BetaPress::Blood() == enabled;
-    if (!strcmp(id, "beta-player-walk")) return BetaPress::Walk() == enabled;
-    if (!strcmp(id, "beta-manana-horn")) return BetaPress::Enabled(id) == enabled;
-    if (!strcmp(id, "beta-shot-kick")) return BetaPress::Recoil() == enabled;
-    if (!strcmp(id, "beta-headlight-flares")) return BetaHeadlightFlaresEnabled() == enabled;
-    if (!strcmp(id, "e3-light-glows")) return BetaLightGlowsEnabled() == enabled;
-    if (!strcmp(id, "beta-no-light-streaks")) return BetaNoLightStreaks() == enabled;
+    if (!strcmp(id, CollectionFeatures::FeatureOwner("Doors"))) return BetaPress::Doors() == enabled;
+    if (!strcmp(id, CollectionFeatures::FeatureOwner("Blast"))) return BetaPress::Blast() == enabled;
+    if (!strcmp(id, CollectionFeatures::FeatureOwner("Heads"))) return BetaPress::Heads() == enabled;
+    if (!strcmp(id, CollectionFeatures::FeatureOwner("Blood"))) return BetaPress::Blood() == enabled;
+    if (!strcmp(id, CollectionFeatures::FeatureOwner("Walk"))) return BetaPress::Walk() == enabled;
+    if (!strcmp(id, CollectionFeatures::FeatureOwner("VehicleHorn"))) return BetaPress::Enabled(id) == enabled;
+    if (!strcmp(id, CollectionFeatures::FeatureOwner("Recoil"))) return BetaPress::Recoil() == enabled;
+    if (!strcmp(id, CollectionFeatures::FeatureOwner("HeadlightFlares"))) return BetaHeadlightFlaresEnabled() == enabled;
+    if (!strcmp(id, CollectionFeatures::FeatureOwner("FixtureGlows"))) return BetaLightGlowsEnabled() == enabled;
+    if (!strcmp(id, CollectionFeatures::FeatureOwner("LightStreakSuppression"))) return BetaNoLightStreaks() == enabled;
     return false;
 }
 
 bool BetaApplyVisual(const char* id, bool enabled)
 {
-    if (!id || CollectionFeatures::Component(id, false) != enabled) return false;
-    if (!strcmp(id, "e3-colour-filter")) {
+    if (!id || !*id || CollectionFeatures::Component(id, false) != enabled) return false;
+    if (!strcmp(id, CollectionFeatures::FeatureOwner("ColourFilter"))) {
         if (enabled) {
             static auto grade=RncPlugin::resolve<const BYTE*(*)(bool)>("ColorFilter","Shader");
             if(!grade) return false;
@@ -69,7 +69,7 @@ bool BetaApplyVisual(const char* id, bool enabled)
             if (!betaGrade || !betaCloud) return false;
         }
         betaFilterEnabled = enabled;
-    } else if (!strcmp(id, "e3-lit-tiles")) {
+    } else if (!strcmp(id, CollectionFeatures::FeatureOwner("TileLighting"))) {
         static auto tiles=RncPlugin::resolve<const BYTE*(*)()>("LitTiles","Shader");
         if(enabled && !tiles)return false;
         if (enabled && !betaTileShader)
@@ -85,8 +85,8 @@ static void BetaVisualsOpen()
         presetShader = rw::d3d::createPixelShader(const_cast<BYTE*>(presetCode));
         if (!presetShader) debug("Could not initialise colour filter preset\n");
     }
-    for (const char* id : {"e3-colour-filter", "e3-lit-tiles"})
-        if (!BetaApplyVisual(id, CollectionFeatures::Component(id, false)))
+    for (const char* id : {CollectionFeatures::FeatureOwner("ColourFilter"), CollectionFeatures::FeatureOwner("TileLighting")})
+        if (*id && !BetaApplyVisual(id, CollectionFeatures::Component(id, false)))
             debug("Could not initialise %s pixel shader\n", id);
 }
 

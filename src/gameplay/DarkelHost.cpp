@@ -29,7 +29,7 @@ extern bool BetaShotActive();
 extern bool BetaHoldShot(uint32_t);
 extern void BetaStartShot(int,Re3DarkelPoint,uint32_t);
 bool BetaDarkelInstalled(){
-    if (!CollectionFeatures::BetaStory() || !RncPlugin::available("beta-darkel")) return false;
+    if (!CollectionFeatures::BetaStory() || !RncPlugin::available(CollectionFeatures::FeatureOwner("StoryDarkel"))) return false;
     static const bool installed = []{
         std::error_code ec;
         const auto* base = std::getenv("GTA_COLLECTION_MOD_MENU");

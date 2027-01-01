@@ -165,20 +165,6 @@ fixture	1720	51	54	-0.884	-1.393	10.613
 fixture	1720	54	63	0.885	1.395	10.614
 fixture	1720	63	69	-1.642	0.17	10.614
 
-# Dependencies for loose installs without a resolved profile
-required	valkyrie-base
-required	gta2k-campaign
-required	restoredguy-restored-mapping
-required	romaniandavid-alpha-assets
-required	upstate-liberty
-required	valkyrie-alpha-bank
-required	valkyrie-cut-radio
-required	valkyrie-development-claude
-required	valkyrie-menu-logos
-required	valkyrie-opening-masks
-required	valkyrie-radar-symbols
-required	valkyrie-resources
-required	valkyrie-talking-heads
 
 # Solar direction, reference latitude in degrees.
 latitude	40.7

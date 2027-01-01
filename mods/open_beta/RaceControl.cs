@@ -103,11 +103,14 @@ namespace GtaCollection
         {
             string packaged = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, FileName);
             if (File.Exists(packaged)) return File.ReadAllText(packaged);
-            return
-                "; Race'n'Chase\r\n" +
-                "\r\n[Game]\r\nDataPath=\r\nSkipStartupVideos=1\r\n\r\n[Features]\r\n" +
-                "HealthRegenerationUpToHalf=1\r\nEnableDistantLights=1\r\n\r\n" +
-                "[Cutscenes]\r\nBlur=1\r\nStopMotion=0\r\n";
+            const string game = "[Game]\r\nDataPath=\r\n";
+#if RNC_STANDALONE
+            return game + Collection.Launcher.SettingLines("Game") +
+                "\r\n[Features]\r\n" + Collection.Launcher.SettingLines("Features") +
+                "\r\n[Cutscenes]\r\n" + Collection.Launcher.SettingLines("Cutscenes");
+#else
+            return game;
+#endif
         }
 
         static string ReadLegacyPath(string legacy)

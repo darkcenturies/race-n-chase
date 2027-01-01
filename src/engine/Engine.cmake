@@ -36,7 +36,7 @@ function(rnc_add_engine)
     set(profile_sources "${PROJECT_SOURCE_DIR}/mods/open_beta")
     set(sources
         Collection.cs BetaMount.cs BetaSession.cs ModPriorities.cs FocusAudio.cs
-        RecordingMode.cs OriginalPayloads.cs WorldParts.cs WorldModelVariants.cs
+        RecordingMode.cs OriginalPayloads.cs WorldParts.cs RadioPolicy.cs WorldModelVariants.cs
         ArchiveReuse.cs FrontendText.cs PixelGfx.cs CollectionModProfile.cs
         NativeGta2000.cs DropInMods.cs BetaWeaponIcons.cs BetaOriginal.cs
         DirectBeta.cs FirstLaunch.cs SetupGuard.cs RaceControl.cs ModPresets.cs

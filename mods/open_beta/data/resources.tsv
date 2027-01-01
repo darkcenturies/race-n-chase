@@ -1,0 +1,155 @@
+# Tables exposed to a player session. Scopes are content presets, @clean or *.
+table	world	*
+table	radio	*
+table	rewards	*
+table	glass	*
+table	features	*
+table	resources	*
+table	vehicles	GTA III Beta
+table	missions	GTA III Beta
+table	interface	GTA III Beta
+table	room	@clean
+table	room	GTA III Alpha
+# Model families and media staged for live switches. A star selects the complete native set.
+models	romaniandavid-alpha-assets
+models	valkyrie-beta-character-pack
+models	valkyrie-development-claude
+models	valkyrie-catalina-outfits
+models	valkyrie-classic-skins
+models	valkyrie-gta1-protagonists
+models	valkyrie-opening-masks
+media	valkyrie-resources	models/radio.txd
+media	valkyrie-early-radio	early-radio.txd
+media	valkyrie-profile-menu	profile-menu.txd
+media	valkyrie-menu-logos	menu-logos.txd
+media	valkyrie-radar-symbols	models/radar-symbols.txd
+media	g2k-newspaper	screens/news.txd
+media	valkyrie-menu-music	audio/novy.mp3
+media	valkyrie-portland-industry	*
+media	valkyrie-buskers	*
+media	valkyrie-talking-heads	*
+media	valkyrie-reclined-occupants	*
+media	g2k-weapon-effects	*
+media	valkyrie-darkel-missions	*
+media	valkyrie-modern-catalina	*
+media	g2k-sa-catalina	*
+media	valkyrie-sa-characters	*
+media	valkyrie-particle-styles	*
+media	valkyrie-alpha-bank	*
+media	valkyrie-gta2-effects	fireballs.txd
+media	valkyrie-first-person	gta2k-first-person.val
+media	valkyrie-vehicle-deformation	gta2k-vehicle-deformation.val
+media	alpha-edition-assets	effects.txd
+media	g2k-exhaust	exhaust.txd
+media	valkyrie-iron-radio	*
+media	valkyrie-timecycles	beta.dat
+# Resources pinned at startup and mandatory dependencies for loose profiles.
+restart	alpha-edition-assets
+restart	valkyrie-beta-character-pack
+restart	valkyrie-buskers
+restart	valkyrie-catalina-outfits
+restart	valkyrie-classic-skins
+restart	valkyrie-darkel-missions
+restart	valkyrie-early-radio
+restart	valkyrie-gta1-protagonists
+restart	valkyrie-gta2-effects
+restart	valkyrie-iron-radio
+restart	valkyrie-menu-music
+restart	valkyrie-modern-catalina
+restart	valkyrie-particle-styles
+restart	valkyrie-plain-loading
+restart	valkyrie-poster-loading
+restart	valkyrie-profile-menu
+restart	valkyrie-reclined-occupants
+restart	valkyrie-sa-characters
+restart	valkyrie-timecycles
+restart	valkyrie-trainer-settings
+required	valkyrie-base
+required	gta2k-campaign
+required	restoredguy-restored-mapping
+required	romaniandavid-alpha-assets
+required	upstate-liberty
+required	valkyrie-alpha-bank
+required	valkyrie-cut-radio
+required	valkyrie-development-claude
+required	valkyrie-menu-logos
+required	valkyrie-opening-masks
+required	valkyrie-radar-symbols
+required	valkyrie-resources
+required	valkyrie-talking-heads
+
+# Menu atlas, supplemental readers and direct reload operations
+paint-provider	loose-vehicle-571f18525be589544f1a
+menu-provider	loose-vehicle-feb628078d9fbd6a89db	beta-menu-colours
+menu-art	findgame24	mainmenu24	Playersetup24	singleplayer24
+hint	beta-gang-sprint	animations
+hint	beta-marty	script
+hint	beta-marty	interface
+hint	beta-pager	interface
+hint	e3-mission-portraits	interface
+hint	e3-weapon-icons	interface
+hint	e3-gray-radar-rim	radar
+hint	e3-loading-hold	loading
+hint	e3-logo	loading
+hint	e3-startup	loading
+hint	beta-joey	cast
+hint	beta-keep-outfit	cast
+reader	e3-handling	handling
+reader	beta-sideways-hand	animations
+reader	beta-gang-sprint	animations
+reader	beta-teaser-sounds	sounds
+reader	e3-effects	sounds
+reader	beta-radios-lite	audio
+reader	beta-police-radio	audio
+reader	alpha-weather	weather
+reader	e3-water	world
+reader	e3-particles	world
+simple	e3-weather
+simple	pack-beta-world
+simple	beta-alpha-sidearms
+simple	pack-beta-animations
+simple	pack-beta-sounds
+simple	pack-beta-audio
+simple	beta-darkel
+simple	pack-beta-loading
+simple	iii-beta-demo
+simple	beta-paramedic
+
+# Native reload operations and optional service visibility
+live-file	alpha-weather	weather
+live-file	vc-beta-weather	weather
+live-file	g2k-hud	hud-bank
+live-file	e3-weapon-icons	hud-weapons
+live-file	alpha-hud	hud
+live-file	vc-beta-hud	hud-alt
+live-file	forever-hud	hud-wide
+live-file	alpha-fonts	fonts-alt
+live-file	g2k-fonts	fonts-bank
+live-file	forever-fonts	fonts
+live-file	vc-beta-menu	menu-alt
+live-file	alpha-car-colors	car-colours
+live-file	alpha-handling	handling
+live-file	e3-loading	loading
+live-file	vc-beta-loading	intro
+service	valkyrie-classic-skins	state
+service	valkyrie-gta1-protagonists	state
+service	g2k-beta-catalina	state
+service	valkyrie-alpha-bank	state
+service	valkyrie-modern-catalina	state
+service	g2k-sa-catalina	state
+service	valkyrie-sa-characters	state
+service	valkyrie-resources	radio
+service	valkyrie-early-radio	radio
+service	valkyrie-menu-logos	menu-hud
+service	valkyrie-profile-menu	menu
+service	valkyrie-radar-symbols	hud
+service	g2k-newspaper	state
+service	valkyrie-menu-music	state
+service	valkyrie-timecycles	timecycle
+service	valkyrie-buskers	state
+service	valkyrie-trainer-settings	state
+service	valkyrie-particle-styles	particles
+service	valkyrie-gta2-effects	particles
+service	g2k-exhaust	particles
+service	valkyrie-iron-radio	state
+service	alpha-edition-assets	effects

@@ -12,6 +12,8 @@
 #include "main.h"
 #include "CampaignRadioDial.h"
 #include "FileMgr.h"
+#include "GameDataPath.h"
+#include <cstdio>
 #include "ModelIndices.h"
 #include "Stats.h"
 #include <cstring>
@@ -82,22 +84,24 @@ gta2k::AvailableRadioStations Stations() {
 
 bool DrawDial(CMenuManager& menu,float y) {
  const auto* canvas=Re3MenuCanvas();
- if(!canvas || !canvas->native_text)return false;
+ const auto& layout=gta2k::Dial().layout;
+ if(!canvas || !canvas->native_text || !layout.columns)return false;
  const auto stations=Stations();
  menu.m_PrefsRadioStation=Re3CampaignValidRadioStation(menu.m_PrefsRadioStation,stations.order[0]);
- const float width=SCREEN_WIDTH*.47f/3.f;
+ const float width=SCREEN_WIDTH*(layout.width*.01f)/layout.columns;
  const float top=SCREEN_HEIGHT*y/480.f;
- const float height=SCREEN_HEIGHT*19.f/480.f;
+ const float height=SCREEN_HEIGHT*float(layout.height)/480.f;
  for(int i=0;i<stations.count;++i) {
   const int station=stations.order[i];
-  const float left=SCREEN_WIDTH*.50f+width*(i%3), rowY=top+height*(i/3);
+  const float left=SCREEN_WIDTH*(layout.left*.01f)+width*(i%layout.columns), rowY=top+height*(i/layout.columns);
   const bool hot=menu.m_nMousePosX>=left && menu.m_nMousePosX<left+width &&
                  menu.m_nMousePosY>=rowY && menu.m_nMousePosY<rowY+height;
   const auto* name=station==RADIO_OFF ? gta2k::Dial().off.c_str() : gta2k::Dial().stations[station].name.c_str();
   const bool selected=station==menu.m_PrefsRadioStation;
+  const auto& color=selected || hot ? layout.selected : layout.normal;
   const Re3MenuText label{sizeof(label),reinterpret_cast<const uint16_t*>(name),
-     left+width*.5f,rowY,width*.92f,SCREEN_WIDTH*.68f/640.f,SCREEN_HEIGHT*.85f/480.f,
-     1,{255,uint8_t(selected||hot?255:210),uint8_t(selected||hot?80:210),255}};
+     left+width*.5f,rowY,width*layout.textWidth*.01f,SCREEN_WIDTH*(layout.scaleX*.01f)/640.f,SCREEN_HEIGHT*(layout.scaleY*.01f)/480.f,
+     1,{uint8_t(color[0]),uint8_t(color[1]),uint8_t(color[2]),255}};
   canvas->native_text(canvas->user,&label);
   if(hot)menu.m_nHoverOption=station==RADIO_OFF ? HOVEROPTION_MOD_RADIO0 : HOVEROPTION_RADIO_0+station;
  }
@@ -176,12 +180,27 @@ int Re3CampaignVehicleRadioPreset(int model){
 bool Re3CampaignRadioAvailable(){const auto* s=Service();return s && s->campaign_file && s->campaign_file(s->user) && SampleManager.GetStreamedFileLength(STREAMED_SOUND_MOD_RADIO0)>0;}
 int Re3CampaignNextRadioStation(int station,int delta,bool users){if(Re3CampaignRadioDialActive())return Stations().Cycle(station,delta);
  const auto* s=Service();if(s && s->next_station)return s->next_station(s->user,station,delta,users,Re3CampaignRadioAvailable());
- const int count=users?11:10;int index=station==RADIO_OFF?count-1:station;index=(index+delta%count+count)%count;return index==count-1?RADIO_OFF:index;}
+ const int count=USERTRACK+(users?2:1);int index=station==RADIO_OFF?count-1:station;index=(index+delta%count+count)%count;return index==count-1?RADIO_OFF:index;}
 int Re3CampaignRadioStream(int station){return station==MOD_RADIO0?STREAMED_SOUND_MOD_RADIO0:station;}
 int Re3CampaignRadioStation(int stream){if(stream==STREAMED_SOUND_MOD_RADIO0)return MOD_RADIO0;if(stream==STREAMED_SOUND_CITY_AMBIENT || stream==STREAMED_SOUND_WATER_AMBIENT)return RADIO_OFF;return stream;}
 bool Re3CampaignIsRadioStream(int stream){return (stream>=HEAD_RADIO && stream<NUM_RADIOS) || (Service() && stream==STREAMED_SOUND_MOD_RADIO0);}
 const unsigned short* Re3CampaignRadioName(){const auto* s=Service();const auto* name=s && s->station_name?s->station_name(s->user,MOD_RADIO0):nullptr;static const unsigned short empty[]={0};return name?name:empty;}
 const char* Re3CampaignRadioFile(){const auto* s=Service();return s && s->campaign_file?s->campaign_file(s->user):nullptr;}
+int Re3CampaignRadioArt(int station){
+ const auto& art=gta2k::Dial().art;
+ return station>=0 && size_t(station)<art.size() ? art[station] : -1;
+}
+const char* Re3CampaignProbeRadioFile(){
+ if(const auto* primary=Re3CampaignRadioFile())return primary;
+ if(!std::getenv("GTA_COLLECTION_COMPONENTS"))return nullptr;
+ for(const auto& candidate:gta2k::Dial().probes){
+  if(auto* file=Re3Fopen(candidate.c_str(),"rb")){
+   std::fclose(file);
+   return candidate.c_str();
+  }
+ }
+ return nullptr;
+}
 bool Re3CampaignRadioRow(CMenuManager& menu,float y){
  if(Re3CampaignRadioDialActive())return DrawDial(menu,y);
  const auto* s=Service();if(!s || !s->draw_row || !Re3CampaignMenuLayoutActive())return false;
@@ -191,6 +210,6 @@ bool Re3CampaignRadioRow(CMenuManager& menu,float y){
  RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE,(void*)TRUE);RwRenderStateSet(rwRENDERSTATESRCBLEND,(void*)rwBLENDSRCALPHA);RwRenderStateSet(rwRENDERSTATEDESTBLEND,(void*)rwBLENDINVSRCALPHA);
  int32_t hovered=-1;const bool drawn=s->draw_row(s->user,Re3MenuCanvas(),&row,&hovered)!=0;
  RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE,(void*)uintptr_t(alpha));RwRenderStateSet(rwRENDERSTATESRCBLEND,(void*)uintptr_t(src));RwRenderStateSet(rwRENDERSTATEDESTBLEND,(void*)uintptr_t(dst));RwRenderStateSet(rwRENDERSTATETEXTUREFILTER,(void*)uintptr_t(filter));RwRenderStateSet(rwRENDERSTATETEXTUREADDRESS,(void*)uintptr_t(address));RwRenderStateSet(rwRENDERSTATETEXTURERASTER,raster);
- if(drawn && hovered>=0){if(hovered<=9)menu.m_nHoverOption=HOVEROPTION_RADIO_0+hovered;else if(hovered==MOD_RADIO0)menu.m_nHoverOption=HOVEROPTION_MOD_RADIO0;}return drawn;
+ if(drawn && hovered>=0){if(hovered<=USERTRACK)menu.m_nHoverOption=HOVEROPTION_RADIO_0+hovered;else if(hovered==MOD_RADIO0)menu.m_nHoverOption=HOVEROPTION_MOD_RADIO0;}return drawn;
 }
 void Re3CampaignRadioRelease(){const auto* s=Service();if(s && s->renderer_release)s->renderer_release(s->user);}

@@ -17,14 +17,28 @@ and resource checks still apply. The files are read once per process.
 | missions | Stream routing, finale staging, motion and dialogue |
 | world | Placement provider, vegetation, signs, windows and lighting |
 | interface | Corner logo layout and driving prompt keys |
-| radio | Station metadata, unlocks, vehicle presets and dial order |
+| launcher | First-run providers, selection rules, linked model sets, catalog labels and recovery settings |
+| features | Component owners, defaults for legacy hosts, session choices and follow camera tuning |
+| resources | Table scopes, reload operations, menu textures, appearance assets, dependencies and restart rules |
+| radio | Station metadata, unlocks, vehicle presets, artwork, layout, cut broadcasts and optional audio probes |
 | room | Optional interior location, performers, guests, voice cues, lights and beat grid |
 
 Street performance, cart and HUD art sources live under
 `mods/open_beta/native`. Their native plugins still require recompilation
 for source edits. Old duplicate includes have been removed. The historical
-review below includes work that remains, including some radio fallback handling,
-procedural scene tuning and launcher defaults.
+review below describes an earlier revision.
+
+The launcher reads its own defaults before starting the player. A missing
+launcher table leaves the registered owner and saved choices available but
+omits optional selections. A missing resource policy disables loose live
+changes. Deploy the tables and their readers together. A mod can select a
+reload operation, but the adapter controls writable paths. Native stream
+limits, save layouts, path checks and resource lifetime remain code.
+
+The separation is incomplete. Some menu groups, outfit and weapon bindings,
+scene rules and provider checks still use title-specific identifiers. Moving
+a binding requires following both the startup reader and the live switch.
+These source changes have not been tested or deployed.
 
 ## What was checked
 

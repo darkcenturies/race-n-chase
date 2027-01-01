@@ -1,5 +1,11 @@
 # config station folder, vehicle default slot, off label, cut component
 config	valkyrie-campaign-radio	0	Radio Off	valkyrie-cut-radio
+# Optional duration probe: component, shared resource folder, filename
+fallback	valkyrie-iron-radio	valkyrie-resources	IRON.mp3
+# Frontend texture number per native station slot, 0 uses the user-track logo
+art	1	2	5	7	8	3	4	6	9	0
+# Columns, left %, width %, row height, text width %, scale x/y %, normal and selected RGB
+layout	3	50	47	19	92	68	85	255	210	210	255	255	80
 # Stations in dial order. Native slot, unlock stage (0-2), component, file, label, original stream stem
 station	4	0	g2k-station-lips	lips-106.wav	Lips 106	lips
 station	5	0	g2k-station-game	game-radio.wav	Game Radio	game

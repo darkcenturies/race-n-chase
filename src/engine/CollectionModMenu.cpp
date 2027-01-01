@@ -573,25 +573,55 @@ bool ApplyWorldTable(const re3mod::CollectionMod& mod)
 #endif
 
 #ifndef COLLECTION_MENU_VICE
-constexpr const char* betaMenuColours = "loose-vehicle-feb628078d9fbd6a89db";
-#ifdef INTEGRATED_BETA
-constexpr const char* betaColourRow = "beta-menu-colours";
-#else
-constexpr const char* betaColourRow = betaMenuColours;
-#endif
-constexpr struct { int sprite; const char* texture; } betaMenuArt[] = {
-    {MENUSPRITE_FINDGAME, "findgame24"}, {MENUSPRITE_MAINMENU, "mainmenu24"},
-    {MENUSPRITE_PLAYERSET, "Playersetup24"}, {MENUSPRITE_SINGLEPLAYER, "singleplayer24"}
+struct MenuResources {
+    std::string provider, row, on, off;
+    struct Sprite { int sprite; const char* texture; };
+    Sprite art[4]{};
+    bool valid = false;
 };
+
+const MenuResources& MenuData()
+{
+    static const auto data = [] {
+        MenuResources out;
+        const int slots[] = {MENUSPRITE_FINDGAME, MENUSPRITE_MAINMENU, MENUSPRITE_PLAYERSET, MENUSPRITE_SINGLEPLAYER};
+        const auto token = [](const std::string& value) {
+            return !value.empty() && value.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == std::string::npos;
+        };
+        for (const auto& r : ModData::Rows("resources")) {
+            if (r.size() == 3 && r[0] == "menu-provider" && token(r[1]) && token(r[2]) && out.provider.empty()) {
+                out.provider = r[1];
+#ifdef INTEGRATED_BETA
+                out.row = r[2];
+#else
+                out.row = out.provider;
+#endif
+                const auto folder = "collection-live/" + out.provider;
+                out.on = folder + "/on";
+                out.off = folder + "/off";
+            }
+            if (r.size() == 5 && r[0] == "menu-art") {
+                for (int i = 0; i < 4; ++i) {
+                    if (!token(r[i+1]) || r[i+1].size() >= 32) return MenuResources{};
+                    out.art[i] = {slots[i], r[i+1].c_str()};
+                }
+            }
+        }
+        out.valid = !out.provider.empty() && out.art[0].texture;
+        return out;
+    }();
+    return data;
+}
 
 const char* BetaMenuVariant(bool on)
 {
-    return on ? "collection-live/loose-vehicle-feb628078d9fbd6a89db/on"
-              : "collection-live/loose-vehicle-feb628078d9fbd6a89db/off";
+    return (on ? MenuData().on : MenuData().off).c_str();
 }
 
 bool ReloadBetaMenu(bool enabled)
 {
+    if (!MenuData().valid) return false;
+    const auto& betaMenuArt = MenuData().art;
     const char* file = BetaMenuVariant(enabled);
     auto* stream = RwStreamOpen(rwSTREAMFILENAME, rwSTREAMREAD, file);
     if (!stream) return false;
@@ -677,23 +707,32 @@ bool ApplyBetaInterface(const re3mod::CollectionMod& mod)
 }
 #endif
 
+// The profile selects a reader. Only the adapter chooses writable destinations.
+std::string ResourceAction(const char* type, const std::string& id)
+{
+    for (const auto& row : ModData::Rows("resources"))
+        if (row.size() == 3 && row[0] == type && row[1] == id) return row[2];
+    return {};
+}
+
 bool ApplyLiveFile(const re3mod::CollectionMod& mod)
 {
 #ifdef _WIN32
+    const auto action = ResourceAction("live-file", mod.id);
     const char* target = nullptr;
-    if (mod.id == "alpha-weather" || mod.id == "vc-beta-weather") target = "data/timecyc.dat";
-    else if (mod.id == "g2k-hud" || mod.id == "e3-weapon-icons" || mod.id == "alpha-hud" || mod.id == "vc-beta-hud" || mod.id == "forever-hud") target = "models/hud.txd";
-    else if (mod.id == "alpha-fonts" || mod.id == "g2k-fonts" || mod.id == "forever-fonts") target = "models/fonts.txd";
-    else if (mod.id == "vc-beta-menu") target = "models/fronten2.txd";
-    else if (mod.id == "alpha-car-colors") target = "data/carcols.dat";
-    else if (mod.id == "alpha-handling") target = "data/handling.cfg";
-    else if (mod.id == "e3-loading") target = "txd/loadsc0.txd";
-    else if (mod.id == "vc-beta-loading") target = "txd/intro4.txd";
+    if (action == "weather") target = "data/timecyc.dat";
+    else if (action == "hud-bank" || action == "hud-weapons" || action == "hud" || action == "hud-alt" || action == "hud-wide") target = "models/hud.txd";
+    else if (action == "fonts-alt" || action == "fonts-bank" || action == "fonts") target = "models/fonts.txd";
+    else if (action == "menu-alt") target = "models/fronten2.txd";
+    else if (action == "car-colours") target = "data/carcols.dat";
+    else if (action == "handling") target = "data/handling.cfg";
+    else if (action == "loading") target = "txd/loadsc0.txd";
+    else if (action == "intro") target = "txd/intro4.txd";
     else return false;
     const auto root = std::filesystem::path(profile.root);
     const auto source = root / "collection-live" / mod.id / (mod.enabled ? "on" : "off");
     if (std::strcmp(target, "models/fonts.txd") == 0) {
-        if (!CollectionReloadFonts(source.u8string().c_str(), mod.id == "g2k-fonts", mod.enabled, mod.id == "alpha-fonts")) return false;
+        if (!CollectionReloadFonts(source.u8string().c_str(), action == "fonts-bank", mod.enabled, action == "fonts-alt")) return false;
         return true;
     }
     const auto destination = root / target;
@@ -706,11 +745,11 @@ bool ApplyLiveFile(const re3mod::CollectionMod& mod)
         return false;
     }
     if (std::strcmp(target, "models/hud.txd") == 0) {
-        if (!CollectionReloadHud(destination.u8string().c_str(), mod.id == "forever-hud" && mod.enabled)) return false;
-        if (mod.id == "vc-beta-hud") CollectionFeatures::ViceBetaHud() = mod.enabled;
-        if (mod.id == "e3-weapon-icons") CollectionFeatures::BetaWeaponHud() = mod.enabled;
+        if (!CollectionReloadHud(destination.u8string().c_str(), action == "hud-wide" && mod.enabled)) return false;
+        if (action == "hud-alt") CollectionFeatures::ViceBetaHud() = mod.enabled;
+        if (action == "hud-weapons") CollectionFeatures::BetaWeaponHud() = mod.enabled;
 #ifdef COLLECTION_RADIO_SWITCHES
-        if (mod.id == "g2k-hud") {
+        if (action == "hud-bank") {
             if (!mod.enabled) Re3HudRendererRelease();
             CollectionFeatures::GtaHud() = mod.enabled;
         }
@@ -718,13 +757,13 @@ bool ApplyLiveFile(const re3mod::CollectionMod& mod)
         return true;
     }
 #ifndef COLLECTION_MENU_VICE
-    if (mod.id == "alpha-car-colors") {
+    if (action == "car-colours") {
         if (FrontEndMenuManager.m_bGameNotLoaded) return true;
         ReloadCarColours();
         return true;
     }
 #else
-    if (mod.id == "vc-beta-menu") {
+    if (action == "menu-alt") {
         if (FrontEndMenuManager.m_bSpritesLoaded) {
             FrontEndMenuManager.UnloadTextures();
             FrontEndMenuManager.LoadAllTextures();
@@ -732,10 +771,10 @@ bool ApplyLiveFile(const re3mod::CollectionMod& mod)
         return true;
     }
 #endif
-    if (mod.id == "alpha-handling") mod_HandlingManager.LoadHandlingData();
-    else if (mod.id == "alpha-weather" || mod.id == "vc-beta-weather") CTimeCycle::Initialise();
+    if (action == "handling") mod_HandlingManager.LoadHandlingData();
+    else if (action == "weather") CTimeCycle::Initialise();
     else {
-        if (mod.id == "e3-loading") CollectionFeatures::BetaLoading() = mod.enabled;
+        if (action == "loading") CollectionFeatures::BetaLoading() = mod.enabled;
         DestroySplashScreen();
     }
     return true;
@@ -850,7 +889,7 @@ void ApplySwitch(re3mod::CollectionMod& mod)
             CFont::ModMetrics(table[0], true);
         }
     }
-    else if (mod.id == "world-behaviour") {
+    else if (mod.id == CollectionFeatures::FeatureOwner("WorldPedBehaviour")) {
         const auto dir = std::filesystem::path(profile.root) / "collection-live/world-behaviour";
         const std::string variant = mod.enabled ? "on-" : "off-";
         for (const char* name : {"ped.dat", "pedstats.dat", "pedgrp.dat", "fistfite.dat"})
@@ -882,7 +921,7 @@ void ApplySwitch(re3mod::CollectionMod& mod)
     else if (mod.id == "world-vehicles") {
         if (!CollectionSetVehicleModels(mod.enabled)) return;
     }
-    else if (mod.id == "world-materials") {
+    else if (mod.id == CollectionFeatures::FeatureOwner("WorldMaterials")) {
         if (!CollectionFeatures::Enabled("GTA_COLLECTION_WORLD_MATERIALS")) return;
         CollectionFeatures::WorldMaterials() = mod.enabled;
     }
@@ -905,7 +944,7 @@ void ApplySwitch(re3mod::CollectionMod& mod)
              (mod.id == "alpha-weather" && CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000"))) {
         if (!ApplyWorldTable(mod)) return;
     }
-    else if (mod.id == "valkyrie-poster-loading" && CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")) {
+    else if (mod.id == CollectionFeatures::FeatureOwner("PosterLoading") && CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")) {
         CollectionFeatures::PosterLoading() = mod.enabled;
         DestroySplashScreen();
     }
@@ -916,12 +955,12 @@ void ApplySwitch(re3mod::CollectionMod& mod)
 #endif
 #ifndef COLLECTION_MENU_VICE
     else if (auto pack=StreamedModels().enabled.find(mod.id);pack!=StreamedModels().enabled.end()) pack->second=mod.enabled;
-    else if (mod.id == "e3-logo") {
-        if (!std::filesystem::is_regular_file(std::filesystem::path(profile.root)/"collection-live/e3-logo/logo.txd")) return;
+    else if (mod.id == CollectionFeatures::FeatureOwner("BetaLogo")) {
+        if (!std::filesystem::is_regular_file(std::filesystem::path(profile.root)/"collection-live" / mod.id / "logo.txd")) return;
         CollectionFeatures::BetaLogo() = mod.enabled;
     }
-    else if (mod.id == "e3-player") {
-        if (!std::filesystem::is_regular_file(std::filesystem::path(profile.root)/"collection-live/e3-player/player.dff")) return;
+    else if (mod.id == CollectionFeatures::FeatureOwner("BetaPlayer")) {
+        if (!std::filesystem::is_regular_file(std::filesystem::path(profile.root)/"collection-live" / mod.id / "player.dff")) return;
         CollectionFeatures::BetaPlayer()=mod.enabled;
 #ifdef COLLECTION_RADIO_SWITCHES
         RefreshCharacterSelection(true);
@@ -938,9 +977,9 @@ void ApplySwitch(re3mod::CollectionMod& mod)
             CPopulation::LoadPedGroups();
         }
     }
-    else if(mod.id=="g2k-radar"){
+    else if(mod.id == CollectionFeatures::FeatureOwner("GtaRadar")){
 #ifdef COLLECTION_RADIO_SWITCHES
-        if(!std::filesystem::is_regular_file(std::filesystem::path(profile.root)/"collection-live/g2k-radar/on"))return;
+        if(!std::filesystem::is_regular_file(std::filesystem::path(profile.root)/"collection-live" / mod.id / "on"))return;
         CollectionFeatures::GtaRadar()=mod.enabled;
         Re3ReloadCollectionRadar();
         if(FrontEndMenuManager.m_bSpritesLoaded){FrontEndMenuManager.UnloadTextures();FrontEndMenuManager.LoadAllTextures();}
@@ -948,33 +987,33 @@ void ApplySwitch(re3mod::CollectionMod& mod)
         return;
 #endif
     }
-    else if(mod.id=="alpha-radar"){
-        if(!std::filesystem::is_regular_file(std::filesystem::path(profile.root)/"collection-live/alpha-radar/on"))return;
+    else if(mod.id == CollectionFeatures::FeatureOwner("AlphaMap")){
+        if(!std::filesystem::is_regular_file(std::filesystem::path(profile.root)/"collection-live" / mod.id / "on"))return;
         CollectionFeatures::AlphaMap()=mod.enabled;
         if(FrontEndMenuManager.m_bSpritesLoaded){
             FrontEndMenuManager.UnloadTextures();
             FrontEndMenuManager.LoadAllTextures();
         }
     }
-    else if (mod.id == "e3-fonts") CollectionFeatures::BetaFonts() = mod.enabled;
-    else if (mod.id == "beta-blips") CollectionFeatures::BetaBlips() = mod.enabled;
-    else if (mod.id == "e3-hud") CollectionFeatures::BetaHud() = mod.enabled;
-    else if (mod.id == betaMenuColours || mod.id == betaColourRow) {
+    else if (mod.id == CollectionFeatures::FeatureOwner("BetaFonts")) CollectionFeatures::BetaFonts() = mod.enabled;
+    else if (mod.id == CollectionFeatures::FeatureOwner("BetaBlips")) CollectionFeatures::BetaBlips() = mod.enabled;
+    else if (mod.id == CollectionFeatures::FeatureOwner("BetaHud")) CollectionFeatures::BetaHud() = mod.enabled;
+    else if (MenuData().valid && (mod.id == MenuData().provider || mod.id == MenuData().row)) {
         if (!ReloadBetaMenu(mod.enabled)) return;
     }
     else if (mod.id == "e3-handling") {
         if (!ReloadBetaHandling(mod.enabled)) return;
     }
-    else if (mod.id == "beta-no-camera-shake") CollectionFeatures::BetaNoCameraShake() = mod.enabled;
-    else if (mod.id == "beta-pager-help") {
+    else if (mod.id == CollectionFeatures::FeatureOwner("BetaNoCameraShake")) CollectionFeatures::BetaNoCameraShake() = mod.enabled;
+    else if (mod.id == CollectionFeatures::FeatureOwner("BetaPagerHelpEnabled")) {
         const auto root = std::filesystem::path(profile.root);
-        if (mod.enabled && !std::filesystem::is_regular_file(root / "collection-live/beta-pager-help/on") &&
+        if (mod.enabled && !std::filesystem::is_regular_file(root / "collection-live" / mod.id / "on") &&
             !std::filesystem::is_regular_file(root / "data/pagerhelp.dat")) return;
         CollectionFeatures::BetaPagerHelpEnabled() = mod.enabled;
     }
-    else if (mod.id == "beta-credits")
+    else if (mod.id == CollectionFeatures::FeatureOwner("BetaCredits"))
         CollectionFeatures::BetaCredits() = mod.enabled;
-    else if (mod.id == "beta-scene-skip")
+    else if (mod.id == CollectionFeatures::FeatureOwner("BetaSceneSkip"))
         CollectionFeatures::BetaSceneSkip() = mod.enabled;
     else if (mod.id == "pack-beta-loading") {
         if (!StoryLoadingSwitch::Select(profile.root, mod.enabled)) return;
@@ -983,18 +1022,18 @@ void ApplySwitch(re3mod::CollectionMod& mod)
         if (!ApplyBetaInterface(mod)) return;
     }
 #ifdef COLLECTION_PIXEL_SWITCH
-    else if (mod.id == "e3-ambient-occlusion") {
+    else if (mod.id == CollectionFeatures::FeatureOwner("BetaAmbientOcclusion")) {
         if (mod.enabled && (FrontEndMenuManager.m_nPrefsMSAALevel || !CollectionBetaAoSupported())) return;
         CollectionFeatures::BetaAmbientOcclusion() = mod.enabled;
     }
 #endif
-    else if (mod.id == "e3-loading-hold") CollectionFeatures::LongerLoadingScreens() = mod.enabled;
-    else if (mod.id == "e3-startup") CollectionFeatures::BetaPause() = mod.enabled;
+    else if (mod.id == CollectionFeatures::FeatureOwner("LongerLoadingScreens")) CollectionFeatures::LongerLoadingScreens() = mod.enabled;
+    else if (mod.id == CollectionFeatures::FeatureOwner("BetaPause")) CollectionFeatures::BetaPause() = mod.enabled;
 #endif
 #ifdef COLLECTION_FOREVER_SWITCHES
     else if (auto pack=SkinBitmaps().enabled.find(mod.id);pack!=SkinBitmaps().enabled.end()) {
         pack->second=mod.enabled;
-        if (mod.id == "vc-beta-skins") CollectionFeatures::ViceBetaSkins() = mod.enabled;
+        if (mod.id == CollectionFeatures::FeatureOwner("ViceBetaSkins")) CollectionFeatures::ViceBetaSkins() = mod.enabled;
         if(!FrontEndMenuManager.m_bGameNotLoaded) CWorld::Players[0].LoadPlayerSkin();
     }
     else if (mod.id == "vc-beta-flash") {
@@ -1002,19 +1041,19 @@ void ApplySwitch(re3mod::CollectionMod& mod)
         if (!std::filesystem::is_regular_file(std::filesystem::path(profile.root) / "collection-live/vc-beta-flash" / variant)) return;
         CollectionFeatures::FlashVariant() = int(mod.enabled);
     }
-    else if(mod.id=="forever-travel" || mod.id=="forever-cabin"){
+    else if(mod.id == CollectionFeatures::FeatureOwner("Travel") || mod.id == CollectionFeatures::FeatureOwner("Cabin")){
         if(!CollectionFeatures::ForeverCampaign() || !std::filesystem::is_directory(std::filesystem::path(profile.root)/"collection-live"/mod.id))return;
-        (mod.id=="forever-travel" ? CollectionFeatures::Travel() : CollectionFeatures::Cabin())=mod.enabled;
+        (mod.id == CollectionFeatures::FeatureOwner("Travel") ? CollectionFeatures::Travel() : CollectionFeatures::Cabin())=mod.enabled;
     }
-    else if (mod.id == "forever-traffic" || mod.id == "forever-pedestrians") {
+    else if (mod.id == CollectionFeatures::FeatureOwner("LibertyTraffic") || mod.id == CollectionFeatures::FeatureOwner("LibertyPedestrians")) {
         if (!CollectionFeatures::ForeverCampaign()) return;
-        auto& state = mod.id == "forever-traffic" ? CollectionFeatures::LibertyTraffic() : CollectionFeatures::LibertyPedestrians();
+        auto& state = mod.id == CollectionFeatures::FeatureOwner("LibertyTraffic") ? CollectionFeatures::LibertyTraffic() : CollectionFeatures::LibertyPedestrians();
         state = mod.enabled;
     }
-    else if (mod.id == "forever-menu" || mod.id == "forever-radar") {
+    else if (mod.id == CollectionFeatures::FeatureOwner("ForeverMenu") || mod.id == CollectionFeatures::FeatureOwner("ForeverRadar")) {
         const auto source = std::filesystem::path(profile.root) / "collection-live" / mod.id / "on";
         if (!std::filesystem::is_regular_file(source)) return;
-        const bool menu = mod.id == "forever-menu";
+        const bool menu = mod.id == CollectionFeatures::FeatureOwner("ForeverMenu");
         if (mod.enabled) {
             const auto file = source.u8string();
             if (!(menu ? WorldUi::Load(file.c_str()) : WorldRadar::Load(file.c_str()))) return;
@@ -1023,8 +1062,8 @@ void ApplySwitch(re3mod::CollectionMod& mod)
         (menu ? CollectionFeatures::ForeverMenu() : CollectionFeatures::ForeverRadar()) = mod.enabled;
     }
 #endif
-    else if (mod.id == "alpha-weapons" || mod.id == "vc-beta-wheels") {
-        const bool wheels=mod.id=="vc-beta-wheels";
+    else if (mod.id == CollectionFeatures::FeatureOwner("ExtraWeapons") || mod.id == CollectionFeatures::FeatureOwner("ExtraWheels")) {
+        const bool wheels=mod.id == CollectionFeatures::FeatureOwner("ExtraWheels");
         const auto dir=std::filesystem::path(profile.root)/"collection-live"/mod.id/(mod.enabled?"on":"off");
         const auto mesh=(dir/(wheels?"wheels.dff":"weapons.dff")).string();
         const auto txd=(dir/"wheels.txd").string();
@@ -1041,7 +1080,7 @@ void ApplySwitch(re3mod::CollectionMod& mod)
         }
     }
 #ifdef COLLECTION_RADIO_SWITCHES
-    else if (mod.id == "g2k-menu") {
+    else if (mod.id == CollectionFeatures::FeatureOwner("GtaMenu")) {
         if (!CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")) return;
         CollectionFeatures::GtaMenuRequested()=mod.enabled;
     }
@@ -1054,22 +1093,22 @@ void ApplySwitch(re3mod::CollectionMod& mod)
     {
 #ifdef COLLECTION_RADIO_SWITCHES
         // Release live entities and renderer/audio leases while the old service is accessible.
-        if (!mod.enabled && mod.id == "valkyrie-portland-industry") Re3IndustryReset();
-        if (!mod.enabled && mod.id == "valkyrie-talking-heads") Re3DialogueRelease();
-        if (!mod.enabled && mod.id == "valkyrie-buskers") Re3BuskersReset();
+        if (!mod.enabled && mod.id == CollectionFeatures::FeatureOwner("Industry")) Re3IndustryReset();
+        if (!mod.enabled && mod.id == CollectionFeatures::FeatureOwner("Portraits")) Re3DialogueRelease();
+        if (!mod.enabled && mod.id == CollectionFeatures::FeatureOwner("StreetMusic")) Re3BuskersReset();
 
 #endif
         owner->second = mod.enabled;
 #ifdef COLLECTION_RADIO_SWITCHES
         if(!mod.enabled)RefreshCharacterSelection(false);
-        if (mod.id == "valkyrie-darkel-missions") CollectionFeatures::DarkelRequested()=mod.enabled;
-        if (mod.id == "valkyrie-reclined-occupants") CollectionFeatures::ReclinedPoses()=mod.enabled;
-        if (mod.id == "g2k-weapon-effects") {
+        if (mod.id == CollectionFeatures::FeatureOwner("DarkelActive")) CollectionFeatures::DarkelRequested()=mod.enabled;
+        if (mod.id == CollectionFeatures::FeatureOwner("ReclinedPoses")) CollectionFeatures::ReclinedPoses()=mod.enabled;
+        if (mod.id == CollectionFeatures::FeatureOwner("WeaponEffects")) {
             CollectionFeatures::WeaponEffects()=mod.enabled;
             Re3HudRendererRelease();
         }
-        if (mod.id == "valkyrie-first-person" || mod.id == "valkyrie-vehicle-deformation") {
-            const bool camera = mod.id == "valkyrie-first-person";
+        if (mod.id == CollectionFeatures::FeatureOwner("FirstPersonPack") || mod.id == CollectionFeatures::FeatureOwner("DeformationPack")) {
+            const bool camera = mod.id == CollectionFeatures::FeatureOwner("FirstPersonPack");
             const auto* api=Re3GetModApi(1);
             if(!api || !api->service || !api->service(camera ? "gta2k-first-person" : "gta2k-vehicle-deformation",1)){
                 owner->second=!mod.enabled;return;
@@ -1083,15 +1122,15 @@ void ApplySwitch(re3mod::CollectionMod& mod)
                 if(mod.enabled){Re3VehicleShapeSuspend(false);Re3VehicleShapeConfigure(true);}
             }
         }
-        if (mod.id == "valkyrie-portland-industry") CollectionFeatures::Industry() = mod.enabled;
-        if (mod.id == "valkyrie-talking-heads") CollectionFeatures::Portraits() = mod.enabled;
-        if (mod.id == "valkyrie-resources" || mod.id == "valkyrie-early-radio") Re3CampaignRadioRelease();
-        if (mod.id == "valkyrie-profile-menu" || mod.id == "valkyrie-menu-logos") Re3CampaignMenuArtRelease();
-        if (mod.id == "valkyrie-radar-symbols" || mod.id == "valkyrie-menu-logos") Re3HudRendererRelease();
-        if(mod.id == "alpha-edition-assets") Re3FireReloadCollectionBanks(CollectionReloadParticleTextures);
-        if (mod.id == "valkyrie-particle-styles" || mod.id == "valkyrie-gta2-effects" || mod.id == "g2k-exhaust")
-            Re3FireReloadCollectionBanks();
-        if (mod.id == "valkyrie-timecycles") {
+        if (mod.id == CollectionFeatures::FeatureOwner("Industry")) CollectionFeatures::Industry() = mod.enabled;
+        if (mod.id == CollectionFeatures::FeatureOwner("Portraits")) CollectionFeatures::Portraits() = mod.enabled;
+        const auto service = ResourceAction("service", mod.id);
+        if (service == "radio") Re3CampaignRadioRelease();
+        if (service == "menu" || service == "menu-hud") Re3CampaignMenuArtRelease();
+        if (service == "hud" || service == "menu-hud") Re3HudRendererRelease();
+        if (service == "effects") Re3FireReloadCollectionBanks(CollectionReloadParticleTextures);
+        if (service == "particles") Re3FireReloadCollectionBanks();
+        if (service == "timecycle") {
             static signed char preferred = 0;
             if (!mod.enabled) preferred = Gta2kTimecycle;
             const auto next = mod.enabled ? preferred : 0;
@@ -1599,12 +1638,14 @@ bool CollectionVerifyLiveSwitches(bool frontend)
     if (!liveVerificationPending) {
     if (!checkedMenu) {
         log << "pid=" << GetCurrentProcessId() << std::endl;
+        if (!MenuData().valid) return false;
+        const auto& betaMenuArt = MenuData().art;
         RwTexture* previous[ARRAY_SIZE(betaMenuArt)] = {};
         log << (frontend ? "frontend sprites=4\n" : "direct startup, staged menu atlas\n");
-        cycle(betaColourRow, [&](bool expected) {
+        cycle(MenuData().row.c_str(), [&](bool expected) {
             const char* file = BetaMenuFile();
             if (file ? std::strcmp(file, BetaMenuVariant(expected)) != 0 :
-                       Component(betaMenuColours, false) != expected) return false;
+                       Component(MenuData().provider.c_str(), false) != expected) return false;
             if (!frontend) return true;
             if (!FrontEndMenuManager.m_bSpritesLoaded) return false;
             for (int i = 0; i < ARRAY_SIZE(betaMenuArt); ++i) {
@@ -1900,21 +1941,12 @@ extern "C" __declspec(dllexport) int Re3CollectionOptionalState(const char* id) 
     try {
         // Parent appearance folders can contain multiple independently switched
         // characters. Their existing per-file reader owns that decision.
-        if (id && !strcmp(id,"valkyrie-darkel-missions") && SkinSwitches().enabled.count(id)) return int(CollectionFeatures::DarkelActive());
+        if (id && !strcmp(id,CollectionFeatures::FeatureOwner("DarkelActive")) && SkinSwitches().enabled.count(id)) return int(CollectionFeatures::DarkelActive());
         if (id) {
             const auto scene = sceneOwners.find(id);
             if (scene != sceneOwners.end()) return int(scene->second);
         }
-        static const char* const services[] = {
-            "valkyrie-classic-skins", "valkyrie-gta1-protagonists",
-            "g2k-beta-catalina", "valkyrie-alpha-bank", "valkyrie-modern-catalina", "g2k-sa-catalina", "valkyrie-sa-characters",
-            "valkyrie-resources", "valkyrie-early-radio", "valkyrie-menu-logos", "valkyrie-profile-menu",
-            "valkyrie-radar-symbols", "g2k-newspaper", "valkyrie-menu-music", "valkyrie-timecycles",
-            "valkyrie-buskers", "valkyrie-trainer-settings", "valkyrie-particle-styles",
-            "valkyrie-gta2-effects", "g2k-exhaust", "valkyrie-iron-radio", "alpha-edition-assets"
-        };
-        if (!id || std::none_of(std::begin(services), std::end(services),
-                                [id](const char* item){ return std::strcmp(id,item)==0; })) return -1;
+        if (!id || ResourceAction("service", id).empty()) return -1;
         const auto& states = SkinSwitches().enabled;
         const auto match = id ? states.find(id) : states.end();
         return match == states.end() ? -1 : int(match->second);

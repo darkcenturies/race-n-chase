@@ -22,18 +22,42 @@ re3mod::CollectionProfile* CollectionProfile()
     return configured ? &profile : nullptr;
 }
 
-struct RestartResource { const char* name; int startupPriority=-1; };
-RestartResource resources[]={
-    {"alpha-edition-assets"},{"valkyrie-beta-character-pack"},{"valkyrie-buskers"},
-    {"valkyrie-catalina-outfits"},{"valkyrie-classic-skins"},{"valkyrie-darkel-missions"},
-    {"valkyrie-early-radio"},{"valkyrie-gta1-protagonists"},{"valkyrie-gta2-effects"},
-    {"valkyrie-iron-radio"},{"valkyrie-menu-music"},{"valkyrie-modern-catalina"},
-    {"valkyrie-particle-styles"},{"valkyrie-plain-loading"},{"valkyrie-poster-loading"},
-    {"valkyrie-profile-menu"},{"valkyrie-reclined-occupants"},{"valkyrie-sa-characters"},
-    {"valkyrie-timecycles"},{"valkyrie-trainer-settings"}
+struct RestartResource { std::string name; int startupPriority; };
+struct ResourcePolicy {
+    std::vector<RestartResource> restart;
+    std::vector<std::string> required;
+    bool available=false;
+    ResourcePolicy(){
+        wchar_t path[32768];
+        const auto n=GetEnvironmentVariableW(L"GTA_COLLECTION_TABLE_resources",path,32768);
+        if(!n || n>=32768)return;
+        std::ifstream input(path,std::ios::binary|std::ios::ate);
+        if(!input || input.tellg()<=0 || input.tellg()>2097152)return;
+        input.seekg(0);
+        std::string line;
+        while(std::getline(input,line)){
+            if(!line.empty() && line.back()=='\r')line.pop_back();
+            if(line.find('\0')!=std::string::npos)return;
+            const auto tab=line.find('\t');
+            if(tab==std::string::npos)continue;
+            const auto key=line.substr(0,tab);
+            if(key!="restart" && key!="required")continue;
+            const auto id=line.substr(tab+1);
+            if(id.empty() || id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.")!=std::string::npos)return;
+            if(key=="restart")restart.push_back({id,-1});
+            else required.push_back(id);
+        }
+        available=input.eof() && !restart.empty() && !required.empty();
+    }
 };
+ResourcePolicy& Policy(){
+    static ResourcePolicy policy;
+    return policy;
+}
 RestartResource* Resource(const char* name){
-    for(auto& item:resources)if(!_stricmp(name,item.name))return &item;
+    auto& policy=Policy();
+    if(!name || !policy.available)return nullptr;
+    for(auto& item:policy.restart)if(!_stricmp(name,item.name.c_str()))return &item;
     return nullptr;
 }
 }
@@ -73,27 +97,13 @@ class Re3ModMenuBridge {
         return GetLastError()!=ERROR_NO_MORE_FILES;
     }
     static bool RequiresRestart(const Loader::ModInformation& mod){
-        return Resource(mod.GetName().c_str()) || RequiresRestart(loader.gamePath+mod.GetPath(),0);
+        return !Policy().available || Resource(mod.GetName().c_str()) || RequiresRestart(loader.gamePath+mod.GetPath(),0);
     }
     static bool Required(const Loader::ModInformation& mod){
         const auto& name=mod.GetName();
-        static const auto bundled=[] {
-            std::vector<std::string> ids;
-            wchar_t path[32768];
-            const auto n=GetEnvironmentVariableW(L"GTA_COLLECTION_TABLE_world",path,32768);
-            if(!n || n>=32768)return ids;
-            std::ifstream input(path,std::ios::binary|std::ios::ate);
-            if(!input || input.tellg()>2097152)return ids;
-            input.seekg(0);
-            std::string line;
-            while(std::getline(input,line)){
-                if(!line.empty() && line.back()=='\r')line.pop_back();
-                if(line.compare(0,9,"required\t")==0 && line.find('\0')==std::string::npos)
-                    ids.push_back(line.substr(9));
-            }
-            return ids;
-        }();
-        return std::any_of(bundled.begin(),bundled.end(),[&](const std::string& item){return !_stricmp(name.c_str(),item.c_str());});
+        const auto& policy=Policy();
+        if(!policy.available)return false;
+        return std::any_of(policy.required.begin(),policy.required.end(),[&](const std::string& item){return !_stricmp(name.c_str(),item.c_str());});
     }
 public:
     static unsigned Count(){
@@ -138,7 +148,7 @@ public:
         }
         auto* mod=Find(name);if(!mod)return false;
         // A missing campaign cannot boot; prevent accidentally disabling it.
-        if(Required(*mod))return false;
+        if(!Policy().available || Required(*mod))return false;
         auto& profile=mod->Parent().Profile();if(enabled)profile.UnignoreMod(name);else profile.IgnoreMod(name);
         profile.SetPriority(name,priority);loader.SaveFolderConfig();
         // Code modules cannot be safely hot-swapped by the re3 backend.

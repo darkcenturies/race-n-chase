@@ -15,5 +15,7 @@ int Re3CampaignRadioStation(int);
 bool Re3CampaignIsRadioStream(int);
 const unsigned short* Re3CampaignRadioName();
 const char* Re3CampaignRadioFile();
+const char* Re3CampaignProbeRadioFile();
+int Re3CampaignRadioArt(int station);
 bool Re3CampaignRadioRow(CMenuManager&,float y);
 void Re3CampaignRadioRelease();

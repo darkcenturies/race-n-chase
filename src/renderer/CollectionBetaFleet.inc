@@ -67,7 +67,7 @@ void ApplyBetaFinish(CVehicleModelInfo *model)
     const bool car=model->m_vehicleType==VEHICLE_TYPE_CAR;
     const bool aircraft=model->m_vehicleType==VEHICLE_TYPE_HELI || model->m_vehicleType==VEHICLE_TYPE_PLANE ||
                         (car && model->m_handlingId==HANDLING_DODO);
-    BetaFinish finish={CollectionFeatures::Component("beta-dark-glass",false),CollectionFeatures::BetaVehicleLighting(),
+    BetaFinish finish={CollectionFeatures::FeatureEnabled("DarkGlass"),CollectionFeatures::BetaVehicleLighting(),
                        car,aircraft,model->GetModelName()};
     if(!finish.tint && !finish.lighting && !VehicleRules::PaintEnabled())return;
     RpClumpForAllAtomics(model->m_clump, BetaAtomic, &finish);

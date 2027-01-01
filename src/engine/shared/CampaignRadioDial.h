@@ -19,7 +19,12 @@ struct RadioPlan {
     std::map<int,int> presets;
     std::u16string off;
     std::string folder, cutComponent;
-    std::vector<std::string> cuts;
+    std::vector<std::string> cuts, probes;
+    std::vector<int> art;
+    struct Layout {
+        int columns, left, width, height, textWidth, scaleX, scaleY;
+        std::array<int,3> normal, selected;
+    } layout{};
 
     int Preset(int model) const {
         auto it=presets.find(model);
@@ -50,6 +55,29 @@ inline const RadioPlan& Dial() {
                 p.folder=row[1];
                 p.off.assign(row[3].begin(),row[3].end());
                 p.cutComponent=row[4];
+            } else if (row[0]=="fallback") {
+                if (row.size()!=4 || !p.probes.empty() || !token(row[1]) || !token(row[2])) return {};
+                const auto dot=row[3].find('.');
+                if (dot==std::string::npos || !dot || dot>64 ||
+                    row[3].find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")!=dot ||
+                    (row[3].substr(dot)!=".mp3" && row[3].substr(dot)!=".wav")) return {};
+                for (const char* dir : {"/audio/", "/fallback/"})
+                    p.probes.push_back("modloader/"+row[1]+dir+row[3]);
+            } else if (row[0]=="art") {
+                if (row.size()!=11 || !p.art.empty()) return {};
+                for (size_t i=1;i<row.size();++i) {
+                    int logo;
+                    if (!ModData::Integer(row[i],logo) || logo<0 || logo>9) return {};
+                    p.art.push_back(logo);
+                }
+            } else if (row[0]=="layout") {
+                if (row.size()!=14 || p.layout.columns) return {};
+                int v[13];
+                for (size_t i=0;i<13;++i)
+                    if (!ModData::Integer(row[i+1],v[i]) || v[i]<0 || v[i]>255) return {};
+                if (!v[0] || v[0]>9 || !v[2] || v[1]+v[2]>100 || !v[3] ||
+                    !v[4] || v[4]>100 || !v[5] || !v[6]) return {};
+                p.layout={v[0],v[1],v[2],v[3],v[4],v[5],v[6],{v[7],v[8],v[9]},{v[10],v[11],v[12]}};
             } else if (row[0]=="station") {
                 int id, stage;
                 if (row.size()!=7 || !token(row[6]) || !slot(row[1],id) || !p.stations[id].file.empty() ||

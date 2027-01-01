@@ -112,21 +112,30 @@ namespace GtaCollection
 
     public static partial class Collection
     {
-        // Bundled below the loose car slots, so AutoEnableDropIn is false.
-        internal const string E3Paint = "loose-vehicle-571f18525be589544f1a";
-        internal const string BetaMenuColours = "loose-vehicle-feb628078d9fbd6a89db";
-        // Both Beta shortcuts share these inputs. Never expose them as foreign mods.
-        static readonly HashSet<string> BetaEffects = new HashSet<string> {
-            "e3-weather", "e3-effects", "e3-water", "e3-handling", "e3-particles",
-            "beta-dark-glass", "beta-vehicle-lighting", "beta-gang-sprint", "beta-no-light-streaks",
-            "beta-manana-horn", "beta-gold-bullion", "beta-yakuza-trim", "beta-bagels",
-            "beta-space-paint", "beta-lc-plates", "beta-donkey-magazine",
-            "beta-no-camera-shake", "beta-door-cover", "beta-blast-light", "beta-impact-blood", "beta-detached-heads", "beta-shot-kick", "beta-player-walk", "beta-alpha-sidearms",
-            "beta-headlight-flares", "e3-hud", "beta-blips",
-            "e3-light-glows", "e3-colour-filter", "e3-lit-tiles", "e3-mission-portraits",
-            "e3-orange-radar", "e3-gray-radar-rim", "e3-ambient-occlusion",
-            "beta-mafia", "beta-zaibatsu", "beta-diablos", "beta-colombians"
-        };
+        internal static string E3Paint { get { return ResourceBindings.Paint; } }
+        internal static class ResourceBindings
+        {
+            static readonly string[][] Rows = ModTable("resources").ToArray();
+            static bool Token(string value)
+            {
+                return value.Length > 0 && value.All(c => c == '-' || c == '_' || (c >= '0' && c <= '9') ||
+                    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'));
+            }
+            static readonly string[] Atlas = Rows.FirstOrDefault(r => r.Length == 3 && r[0] == "menu-provider" &&
+                Token(r[1]) && Token(r[2])) ?? new[] { "", "", "" };
+            internal static readonly string Menu = Atlas[1], MenuRow = Atlas[2];
+            internal static readonly string Paint = Rows.Where(r => r.Length == 2 && r[0] == "paint-provider" &&
+                Token(r[1])).Select(r => r[1]).FirstOrDefault() ?? "";
+            internal static readonly ILookup<string, string> Hints = Rows.Where(r => r.Length == 3 && r[0] == "hint")
+                .ToLookup(r => r[1], r => r[2]);
+            internal static readonly ILookup<string, string> Readers = Rows.Where(r => r.Length == 3 && r[0] == "reader")
+                .ToLookup(r => r[1], r => r[2]);
+            internal static readonly HashSet<string> Simple = new HashSet<string>(
+                Rows.Where(r => r.Length == 2 && r[0] == "simple").Select(r => r[1]));
+        }
+        internal static string BetaMenuColours { get { return ResourceBindings.Menu; } }
+        // Stable profile order and owner IDs are part of saved profiles and
+        // native manifest validation. First-run choices live in launcher.tsv.
         internal static readonly Edition[] Editions = {
             new Edition("GTA Forever", "reVC", "forever-campaign"),
             new Edition("GTA 2000", "re3", "masks-campaign"),
@@ -653,11 +662,11 @@ namespace GtaCollection
                 AddTree(files, root, child, include);
         }
 
-        static readonly string[] TableNames = { "world", "vehicles", "missions", "interface", "room", "radio", "rewards", "glass" };
+        static readonly string[] TableNames = { "world", "vehicles", "missions", "interface", "room", "radio", "rewards", "glass", "features", "resources" };
 
         static string TablePath(string name)
         {
-            if (Array.IndexOf(TableNames, name) >= 0)
+            if (name == "launcher" || Array.IndexOf(TableNames, name) >= 0)
             {
                 string relative = "engine/profiles/" + name + ".tsv";
 #if RNC_STANDALONE
@@ -684,6 +693,17 @@ namespace GtaCollection
             }
         }
 
+        static HashSet<string> EnabledTables(Edition edition, bool stock, bool configure)
+        {
+            var enabledTables = new HashSet<string>(StringComparer.Ordinal);
+            if (!stock && !configure)
+                foreach (var row in ModTable("resources"))
+                    if (row.Length == 3 && row[0] == "table" &&
+                        (row[2] == "*" || (row[2] == "@clean" && edition.IsClean) || row[2] == edition.ContentPreset))
+                        enabledTables.Add(row[1]);
+            return enabledTables;
+        }
+
         internal static void SetStoryEnvironment(ProcessStartInfo start, Edition edition, bool stock, bool configure)
         {
             bool story = edition.IsBetaStory && !stock && !configure;
@@ -693,13 +713,11 @@ namespace GtaCollection
             string rules = "";
             string team = "";
             string groups = "";
+            var enabledTables = EnabledTables(edition, stock, configure);
+            // Only known readers receive paths. Never forward a user-supplied path.
             foreach (string name in TableNames)
-            {
-                bool active = name == "room" ? edition.IsClean || edition.ContentPreset == "GTA III Alpha" :
-                    name == "world" || name == "radio" || name == "rewards" || name == "glass" || edition.ContentPreset == "GTA III Beta";
                 start.EnvironmentVariables["GTA_COLLECTION_TABLE_" + name] =
-                    active && !stock && !configure ? TablePath(name) : "";
-            }
+                    enabledTables.Contains(name) ? TablePath(name) : "";
 #if RNC_STANDALONE
             if (!stock && !configure && edition.ContentPreset == "GTA III Beta")
             {
@@ -724,6 +742,141 @@ namespace GtaCollection
             start.EnvironmentVariables["GTA_COLLECTION_MOD_GROUPS"] = groups;
         }
 
+        // Defer reading until after Collection initializes its root and path checks.
+        // Rules can select discovered providers, never add executable paths or
+        // grant native feature permissions.
+        internal static class Launcher
+        {
+            static readonly string[][] Rows = ModTable("launcher").ToArray();
+            static readonly string[][] Rules = Rows.Where(r => r.Length == 3 && ValidId(r[2])).ToArray();
+
+            // A cross-profile model can be opted in only as a complete, passive
+            // loose set. Never let a rule introduce code or mount a whole pack.
+            internal sealed class ModelSet
+            {
+                internal string Scope, Id, Required;
+                internal string[] Files;
+
+                internal bool Matches(Mod mod)
+                {
+                    return mod.Scope == Scope && mod.Id == Id && mod.PackId == null && mod.DefaultEnabled &&
+                        String.IsNullOrEmpty(mod.Needs) && String.IsNullOrEmpty(mod.ComponentOf) &&
+                        String.IsNullOrEmpty(mod.NativeFeature) && String.IsNullOrEmpty(mod.GameVariant) &&
+                        mod.Dependencies.Length == 0 && mod.DropInAssets != null &&
+                        mod.DropInAssets.Count == Files.Length && Files.All(mod.DropInAssets.ContainsKey);
+                }
+            }
+
+            internal static IEnumerable<ModelSet> Models(Edition edition)
+            {
+                if (edition.IsClean) yield break;
+                foreach (var r in Rows)
+                {
+                    if (r.Length != 6 || r[0] != "model-set" || r[1] != edition.Name ||
+                        !ValidId(r[3]) || !ValidId(r[4])) continue;
+                    var files = r[5].Split(' ');
+                    if (files.Length > 64 || files.Distinct(Paths).Count() != files.Length ||
+                        files.Any(file => !Regex.IsMatch(file, @"\A[A-Za-z0-9_-]{1,63}\.(dff|txd)\z"))) continue;
+                    yield return new ModelSet { Scope = r[2], Id = r[3], Required = r[4], Files = files };
+                }
+            }
+
+            internal static void CompleteGroups(Edition edition, List<Mod> home, LaunchProfile profile)
+            {
+                if (edition.IsClean) return;
+                foreach (var r in Rows.Where(row => row.Length == 4 && row[0] == "pair" &&
+                    row[1] == edition.ContentPreset && ValidId(row[2]) && ValidId(row[3])))
+                {
+                    if (!profile.Mods.Contains(r[2]) && !profile.Mods.Contains(r[3])) continue;
+                    foreach (var item in home.Where(m => m.PackId == null && (m.Id == r[2] || m.Id == r[3])))
+                        if (profile.Mods.Add(item.Id)) profile.HasNewDropIns = true;
+                }
+            }
+
+            internal static bool Restricted(Edition edition, string id)
+            {
+                return Rules.Any(r => (r[0] == "exclusive" || r[0] == "exclusive-default") &&
+                    r[2] == id && r[1] != edition.ContentPreset);
+            }
+
+            internal static bool Tracks(Edition edition, string id)
+            {
+                return Rules.Any(r => r[0] == "track" && r[1] == edition.Name && r[2] == id);
+            }
+
+            internal static bool Optional(string id)
+            {
+                return Rules.Any(r => r[0] == "optional" && r[1] == "*" && r[2] == id);
+            }
+
+            internal static string Display(Edition edition, string id, string name)
+            {
+                return Rows.Where(r => r.Length == 4 && r[0] == "label" && r[2] == id &&
+                    (r[1] == "*" || r[1] == edition.Name) && r[3].Length > 0 && r[3].Length <= 128 &&
+                    !r[3].Any(Char.IsControl)).Select(r => r[3]).FirstOrDefault() ?? name;
+            }
+
+            internal static string Primary(Edition edition)
+            {
+                // Older packages only know the registered campaign owner.
+                return Rules.Where(r => r[0] == "primary" && r[1] == edition.Name)
+                    .Select(r => r[2]).FirstOrDefault() ?? edition.DefaultMod;
+            }
+
+            internal static bool Inherit(Edition edition, string id)
+            {
+                return Rules.Any(r => r[0] == "inherit" && r[1] == edition.Name && r[2] == id);
+            }
+
+            internal static void AddDefaults(Edition edition, List<Mod> home, List<Mod> available,
+                                             HashSet<string> defaults)
+            {
+                foreach (var r in Rules)
+                {
+                    if (edition.IsClean && r[0] != "local-set" && r[0] != "shared-mod") continue;
+                    if (r[0] == "exclusive-default" || r[0] == "local-default")
+                    {
+                        if (r[1] == edition.ContentPreset)
+                            defaults.UnionWith(home.Where(m => m.DefaultEnabled && m.Id == r[2] &&
+                                (r[0] != "local-default" || m.Scope == edition.ContentPreset)).Select(m => m.Id));
+                        continue;
+                    }
+                    if (r[1] != "*" && r[1] != edition.Name && r[1] != edition.Engine) continue;
+                    if (r[0] == "shared-feature")
+                        defaults.UnionWith(available.Where(m => m.Scope == "shared" && m.NativeFeature == r[2]).Select(m => m.Id));
+                    else if (r[0] == "feature" || r[0] == "default-feature")
+                        defaults.UnionWith(home.Where(m => m.NativeFeature == r[2] &&
+                            (r[0] == "feature" || m.DefaultEnabled)).Select(m => m.Id));
+                    else if (r[0] == "local-set" && r[2] == "enabled")
+                        defaults.UnionWith(home.Where(m => m.Scope == edition.Name && m.DefaultEnabled).Select(m => m.Id));
+                    else if (r[0] == "shared-mod")
+                        defaults.UnionWith(home.Where(m => m.Scope == "shared" && m.Id == r[2]).Select(m => m.Id));
+                    else if (r[0] == "default-mod")
+                        defaults.UnionWith(home.Where(m => m.DefaultEnabled && m.Id == r[2]).Select(m => m.Id));
+                }
+            }
+
+            // The profile can supply switches, never paths or arbitrary INI lines.
+            static IEnumerable<string[]> Settings(string section)
+            {
+                return Rows.Where(r => r.Length == 4 && r[0] == "setting" && r[1] == section &&
+                    Regex.IsMatch(r[2], @"\A[A-Za-z0-9_]{1,64}\z") &&
+                    !String.Equals(r[2], "DataPath", StringComparison.OrdinalIgnoreCase) &&
+                    (r[3] == "0" || r[3] == "1"));
+            }
+
+            internal static string SettingLines(string section)
+            {
+                return String.Concat(Settings(section).Select(r => r[2] + "=" + r[3] + "\r\n"));
+            }
+
+            internal static string FeatureDefault(string key)
+            {
+                return Settings("Features").Where(r => String.Equals(r[2], key, StringComparison.OrdinalIgnoreCase))
+                    .Select(r => r[3]).FirstOrDefault();
+            }
+        }
+
         // Extended reads features.ini from the child process working directory
         // during startup, before it reads re3.ini. Never replace a mod-owned file.
         internal static void StageCleanFeatures(Edition edition, bool stock, string editionProfile, string scratch)
@@ -742,7 +895,7 @@ namespace GtaCollection
                     if (split <= 0 || line.StartsWith("[")) continue;
                     string key = line.Substring(0, split).Trim();
                     string current = RaceControl.Read(package, "Features", key);
-                    string fallback = key == "HealthRegenerationUpToHalf" || key == "EnableDistantLights" ? "1" : "0";
+                    string fallback = Launcher.FeatureDefault(key) ?? "0";
                     if (String.IsNullOrEmpty(current) || current == fallback)
                         RaceControl.Write(package, "Features", key, line.Substring(split + 1).Trim());
                 }
@@ -750,7 +903,7 @@ namespace GtaCollection
 #else
             string target = Path.Combine(scratch, "features.ini");
             if (File.Exists(target)) return;
-            const string defaults = "[Features]\r\nHealthRegenerationUpToHalf=1\r\nEnableDistantLights=1\r\n";
+            string defaults = "[Features]\r\n" + Launcher.SettingLines("Features");
             string settings = Path.Combine(editionProfile, "features.ini");
             if (!File.Exists(settings))
                 File.WriteAllText(settings, defaults, new UTF8Encoding(false));
@@ -865,13 +1018,8 @@ namespace GtaCollection
                         (id == "e3-loading" && edition.IsBetaStory))) continue;
 #endif
                     if (!edition.IsClean && BetaJobs.StoryOnly(id) && !edition.IsBetaStory) continue;
-                    if (!edition.IsClean && id == "beta-pager" && edition.ContentPreset != "GTA III Beta") continue;
-                    // The placement filter only targets the two Beta profiles' Liberty City.
-                    if (!edition.IsClean && (id == "beta-no-vegetation" || BetaEffects.Contains(id)) &&
-                        edition.ContentPreset != "GTA III Beta") continue;
-                    if (edition.IsBetaStory && id == "e3-player") name = "Default Beta Claude";
-                    // Locked packages still carry the previous display name.
-                    if (id == "e3-fonts") name = "Basic Money Font";
+                    if (!edition.IsClean && Launcher.Restricted(edition, id)) continue;
+                    name = Launcher.Display(edition, id, name);
                     string category = (string)xml.Attribute("category");
                     if (!String.IsNullOrEmpty(category)) name = category + " / " + name;
                     string variant = (string)xml.Attribute("saveVariant") ?? "";
@@ -890,7 +1038,7 @@ namespace GtaCollection
                         throw new InvalidDataException("Invalid component in " + manifest);
                     bool looseNative = (string)xml.Attribute("layout") == "loose";
                     // Older bundles opted the two interface replacements in automatically.
-                    bool optionalUi = id == "e3-hud" || id == "e3-fonts";
+                    bool optionalUi = Launcher.Optional(id);
                     bool defaultEnabled = !optionalUi && ((bool?)xml.Attribute("defaultEnabled") ?? false);
                     bool sharedMusicians = scope == "shared" && id == "valkyrie-buskers" && nativeFolder == id;
                     if (nativeFolder.Length != 0 && ((scope != "GTA 2000" && !sharedMusicians) ||
@@ -1087,36 +1235,18 @@ namespace GtaCollection
         internal const string BetaCast = "beta-luigi-maria";
         internal const string DonaldLove = "beta-donald-love";
 
-        // Use the existing standalone replacement, never the whole Beta cast.
-        // Alpha can also be installed alone. Do not select partial or repacked sets.
-        static readonly string[] DonaldFiles = { "love.dff", "love.txd", "love2.dff", "love2.txd", "loveh.dff", "loveh.txd" };
-        static bool IsAlphaDonald(Edition edition, Mod mod)
-        {
-            return edition.Name == "GTA III Alpha" && mod.Scope == "GTA III Beta" &&
-                mod.Id == DonaldLove && mod.PackId == null && mod.DefaultEnabled &&
-                String.IsNullOrEmpty(mod.Needs) && String.IsNullOrEmpty(mod.ComponentOf) &&
-                String.IsNullOrEmpty(mod.GameVariant) && mod.Dependencies.Length == 0 &&
-                mod.DropInAssets != null && mod.DropInAssets.Count == DonaldFiles.Length &&
-                DonaldFiles.All(name => mod.DropInAssets.ContainsKey(name));
-        }
-
-        static void SelectAlphaDonald(Edition edition, List<Mod> available, LaunchProfile profile, string[] rows)
+        static void SelectModels(Edition edition, List<Mod> available, LaunchProfile profile, string[] rows)
         {
             // Component-aware profiles may already contain an intentional opt-out.
-            if (edition.Name != "GTA III Alpha" || !profile.Mods.Contains("iii-alpha-demo") ||
-                rows.Any(line => line.Trim() == "# components-v1" || line.Trim() == SharedSeen + DonaldLove) ||
-                !available.Any(m => IsAlphaDonald(edition, m))) return;
-            if (available.Any(m => m.Id != DonaldLove && profile.Mods.Contains(m.Id) && m.DropInAssets != null &&
-                m.DropInAssets.Keys.Any(path => DonaldFiles.Contains(Path.GetFileName(path), Paths)))) return;
-            if (profile.Mods.Add(DonaldLove)) profile.HasNewDropIns = true;
-        }
-
-        static void CompleteBetaCast(Edition edition, List<Mod> home, LaunchProfile profile)
-        {
-            if (edition.ContentPreset != "GTA III Beta" ||
-                (!profile.Mods.Contains(BetaCast) && !profile.Mods.Contains(DonaldLove))) return;
-            foreach (var actor in home.Where(m => m.PackId == null && (m.Id == BetaCast || m.Id == DonaldLove)))
-                if (profile.Mods.Add(actor.Id)) profile.HasNewDropIns = true;
+            foreach (var set in Launcher.Models(edition))
+            {
+                if (!profile.Mods.Contains(set.Required) ||
+                    rows.Any(line => line.Trim() == "# components-v1" || line.Trim() == SharedSeen + set.Id) ||
+                    !available.Any(set.Matches)) continue;
+                if (available.Any(m => m.Id != set.Id && profile.Mods.Contains(m.Id) && m.DropInAssets != null &&
+                    m.DropInAssets.Keys.Any(path => set.Files.Contains(Path.GetFileName(path), Paths)))) continue;
+                if (profile.Mods.Add(set.Id)) profile.HasNewDropIns = true;
+            }
         }
 
         // Only the opt-in single-edition export has a reviewed starting selection.
@@ -1294,8 +1424,8 @@ namespace GtaCollection
                     !available.Any(mod => mod.Id == "valkyrie-plain-loading"))
                     saved.Mods.Remove("valkyrie-plain-loading");
                 if (configure) saved.Mods.IntersectWith(available.Select(mod => mod.Id));
-                CompleteBetaCast(edition, home, saved);
-                SelectAlphaDonald(edition, available, saved, rows);
+                Launcher.CompleteGroups(edition, home, saved);
+                SelectModels(edition, available, saved, rows);
                 return saved;
             }
             var firstLaunch = new LaunchProfile(new HashSet<string>());
@@ -1305,11 +1435,12 @@ namespace GtaCollection
                 return firstLaunch;
             }
             EnableNewDropIns(firstLaunch, home.Where(m => m.Scope == edition.Name), new string[0]);
-            var defaultMod = available.SingleOrDefault(item => item.Id == edition.DefaultMod);
+            string primary = Launcher.Primary(edition);
+            var defaultMod = home.SingleOrDefault(item => item.Id == primary);
             if (defaultMod != null)
             {
                 var defaults = firstLaunch.Mods;
-                defaults.Add(edition.DefaultMod);
+                defaults.Add(defaultMod.Id);
                 if (edition.IsBetaStory)
                 {
                     var demo = Editions.Single(preset => preset.Name == edition.ContentPreset);
@@ -1317,28 +1448,16 @@ namespace GtaCollection
                     var localNames = new HashSet<string>(home.Where(mod => mod.Scope == edition.Name)
                         .Select(mod => mod.Name), Paths);
                     defaults.UnionWith(home.Where(mod => mod.Scope == edition.ContentPreset &&
-                        !localNames.Contains(mod.Name) && (mod.AutoEnableDropIn || mod.Id == E3Paint) &&
+                        !localNames.Contains(mod.Name) && (mod.AutoEnableDropIn || Launcher.Inherit(edition, mod.Id)) &&
                         demoSelection.Contains(mod.Id)).Select(mod => mod.Id));
-                    defaults.UnionWith(home.Where(mod => mod.NativeFeature == "manual-reload").Select(mod => mod.Id));
                 }
-                if (available.Any(mod => mod.NativeFeature == "trainer")) defaults.Add(TrainerId);
-                if ((defaultMod.Id == "masks-campaign" || defaultMod.Id == "forever-campaign") &&
-                    available.Any(item => item.NativeFeature == PixelGfx.ModId))
-                    defaults.Add(PixelGfx.ModId);
-                defaults.UnionWith(home.Where(mod => mod.DefaultEnabled &&
-                    ((mod.NativeFeature == "manual-reload" && edition.DefaultMod != "iii-beta-demo") ||
-                     (mod.Id == "valkyrie-buskers" && edition.Engine == "re3")))
-                    .Select(mod => mod.Id));
-                if (edition.ContentPreset == "GTA III Beta")
-                    defaults.UnionWith(home.Where(m => m.DefaultEnabled && (BetaEffects.Contains(m.Id) ||
-                        (m.Scope == edition.ContentPreset && (m.Id == "e3-elevated-railway" || m.Id == "e3-silver-train"))))
-                        .Select(m => m.Id));
+                Launcher.AddDefaults(edition, home, available, defaults);
                 NativeGta2000.AddDefaults(defaults, home);
                 defaults.UnionWith(home.Where(mod => !string.IsNullOrEmpty(mod.ComponentOf) && mod.DefaultEnabled && defaults.Contains(mod.ComponentOf)).Select(mod => mod.Id));
             }
             SelectShared(edition, home, firstLaunch, new string[0]);
-            CompleteBetaCast(edition, home, firstLaunch);
-            SelectAlphaDonald(edition, available, firstLaunch, new string[0]);
+            Launcher.CompleteGroups(edition, home, firstLaunch);
+            SelectModels(edition, available, firstLaunch, new string[0]);
             return firstLaunch;
         }
 
@@ -1392,7 +1511,8 @@ namespace GtaCollection
                 if (mods.Any(mod => mod.Id == "e3-logo")) lines.Add(E3LogoMarker);
                 if (mods.Any(mod => mod.Id == "e3-weapon-icons")) lines.Add(E3WeaponIconsMarker);
                 if (mods.Any(mod => mod.NativeFeature == "trainer")) lines.Add(TrainerMarker);
-                if (mods.Any(mod => IsAlphaDonald(edition, mod))) lines.Add(SharedSeen + DonaldLove);
+                foreach (var set in Launcher.Models(edition))
+                    if (mods.Any(set.Matches)) lines.Add(SharedSeen + set.Id);
                 lines.AddRange(mods.Where(m => m.Previous.Length != 0 || !string.IsNullOrEmpty(m.DefaultIn)).Select(m => SharedSeen + m.Id));
                 if (NativeGta2000.IsEdition(edition) && mods.Any(NativeGta2000.IsContent)) lines.Add(NativeGta2000.ProfileMarker);
                 var seen = File.Exists(destination) ? File.ReadLines(destination).Select(line => line.Trim()).Where(IsSeenDropIn)
@@ -1437,11 +1557,12 @@ namespace GtaCollection
             }
             // The portable collection omits the private musician assets.
             if (!byId.ContainsKey("valkyrie-buskers")) requested.Remove("valkyrie-buskers");
-            // Removing the optional Beta folder must not break an existing Alpha save.
-            if (edition.Name == "GTA III Alpha" && requested.Contains(DonaldLove) &&
-                (!byId.ContainsKey(DonaldLove) || (byId[DonaldLove].Scope == "GTA III Beta" &&
-                 byId[DonaldLove].DropInAssets != null && !DonaldFiles.All(byId[DonaldLove].DropInAssets.ContainsKey))))
-                requested.Remove(DonaldLove);
+            // Profiles remain usable if an optional model's source is removed.
+            foreach (var set in Launcher.Models(edition))
+                if (requested.Contains(set.Id) && (!byId.ContainsKey(set.Id) ||
+                    (byId[set.Id].Scope == set.Scope && byId[set.Id].DropInAssets != null &&
+                     !set.Files.All(byId[set.Id].DropInAssets.ContainsKey))))
+                    requested.Remove(set.Id);
             var pending = new HashSet<string>(requested);
             NativeGta2000.SuspendIncompleteCampaign(available, pending);
             // Older presentation packs also saved the booth startup in Story.
@@ -1526,6 +1647,7 @@ namespace GtaCollection
             var active = new HashSet<string>(enabled.Select(mod => mod.Id));
             Mod gta2000Campaign = enabled.SingleOrDefault(mod => mod.Id == NativeGta2000.Campaign && NativeGta2000.IsContent(mod));
             bool nativeGta2000 = gta2000Campaign != null;
+            var radioPlan = EnabledTables(edition, stock, configure).Contains("radio") ? RadioPolicy.Read() : new RadioPolicy();
             bool retailGta2000Story = nativeGta2000 && available.Any(mod => mod.Id == NativeGta2000.Story) &&
                 !active.Contains(NativeGta2000.Story);
             if (retailGta2000Story) variant += "-retail-story";
@@ -1775,8 +1897,8 @@ namespace GtaCollection
                         foreach (var file in mounted)
                             overlay.Add(NativeAssetPath(mod.NativeFolder, file.Key), file.Value);
                         // Without the GTA 2000 world, the stock dial opens the ordinary station paths.
-                        if (mod.Id == "valkyrie-cut-radio" && !nativeGta2000)
-                            foreach (string station in new[] { @"audio\head.wav", @"audio\class.wav", @"audio\lips.wav" })
+                        if (mod.Id == radioPlan.CutComponent && !nativeGta2000)
+                            foreach (string station in radioPlan.Cuts.Select(name => Path.Combine("audio", name)))
                             {
                                 string recording;
                                 if (mounted.TryGetValue(station, out recording)) overlay[station] = recording;
@@ -1790,14 +1912,14 @@ namespace GtaCollection
                         foreach (var file in mounted)
                             overlay.Add(NativeAssetPath(mod.MountAs, file.Key), file.Value);
                     }
-                    if (mod.Id == "valkyrie-iron-radio")
+                    if (mod.Id == radioPlan.Provider)
                     {
-                        string fallback = @"modloader\valkyrie-iron-radio\fallback\IRON.mp3";
+                        string fallback = Path.Combine("modloader", radioPlan.Provider, "fallback", radioPlan.Filename);
                         string source;
                         if (overlay.TryGetValue(fallback, out source))
                         {
                             overlay.Remove(fallback);
-                            overlay.Add(@"modloader\valkyrie-resources\audio\IRON.mp3", source);
+                            overlay.Add(Path.Combine("modloader", radioPlan.Resources, "audio", radioPlan.Filename), source);
                         }
                     }
                     if (overlay.Count == 0 && mod.NativeFeature.Length == 0 && String.IsNullOrEmpty(mod.ComponentOf)
@@ -2104,12 +2226,12 @@ namespace GtaCollection
                         }
                         if (nativeGta2000 && !configure)
                         {
-                            var cut = available.FirstOrDefault(m => m.Id == "valkyrie-cut-radio");
+                            var cut = available.FirstOrDefault(m => m.Id == radioPlan.CutComponent);
                             if (cut != null)
                             {
                                 string folder = Path.GetDirectoryName(cut.AssetRoot);
                                 if (!cut.LooseNative) folder = Path.Combine(folder, "native");
-                                foreach (string name in new[] { "head.wav", "class.wav", "lips.wav" })
+                                foreach (string name in radioPlan.Cuts)
                                 {
                                     string original, relative = Path.Combine("audio", name);
                                     string replacement = Path.Combine(folder, relative);
@@ -2127,13 +2249,13 @@ namespace GtaCollection
                         }
                         // The dial opens each station on demand. Make installed broadcasts that
                         // started off available without exposing them to the native startup scan.
-                        if (nativeGta2000 && useModMenu && !configure)
+                        if (nativeGta2000 && useModMenu && !configure && radioPlan.Folder != null)
                         {
                             foreach (var station in available.Where(m => !active.Contains(m.Id) &&
-                                (m.NativeFolder == "valkyrie-campaign-radio" || m.MountAs == "valkyrie-campaign-radio")))
+                                (m.NativeFolder == radioPlan.Folder || m.MountAs == radioPlan.Folder)))
                             {
                                 string folder = Path.GetDirectoryName(station.AssetRoot);
-                                if (!station.LooseNative && station.NativeFolder == "valkyrie-campaign-radio")
+                                if (!station.LooseNative && station.NativeFolder == radioPlan.Folder)
                                     folder = Path.Combine(folder, "native");
                                 string audio = Path.Combine(folder, "audio");
                                 if (!Directory.Exists(audio)) continue;
@@ -2637,10 +2759,18 @@ namespace GtaCollection
                                             Dictionary<string, string> mounted, List<FileStream> handles)
         {
             // These folders are read by the appearance service for player setup and scene actors.
-            var families = new HashSet<string> {
-                "romaniandavid-alpha-assets", "valkyrie-beta-character-pack", "valkyrie-development-claude",
-                "valkyrie-catalina-outfits", "valkyrie-classic-skins", "valkyrie-gta1-protagonists", "valkyrie-opening-masks"
-            };
+            var families = new HashSet<string>(StringComparer.Ordinal);
+            var assets = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var row in ModTable("resources"))
+            {
+                if (row.Length == 2 && row[0] == "models") families.Add(row[1]);
+                if (row.Length != 3 || row[0] != "media") continue;
+                if (assets.ContainsKey(row[1]) || (row[2] != "*" && row[2].Split('/').Any(part =>
+                    part.Length == 0 || part.StartsWith(".") || part.EndsWith(".") ||
+                    part.Any(ch => !"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.".Contains(ch)))))
+                    throw new InvalidDataException("Invalid media rule in resources.tsv.");
+                assets.Add(row[1], row[2].Replace('/', Path.DirectorySeparatorChar));
+            }
             var entries = new List<string>();
             var owners = new HashSet<string>(Paths);
             var placement = WorldParts.Placements();
@@ -2648,29 +2778,7 @@ namespace GtaCollection
             {
                 string family = String.IsNullOrEmpty(mod.MountAs) ? mod.NativeFolder : mod.MountAs;
                 string media;
-                switch (mod.Id)
-                {
-                    case "valkyrie-resources": media = @"models\radio.txd"; break;
-                    case "valkyrie-early-radio": media = "early-radio.txd"; break;
-                    case "valkyrie-profile-menu": media = "profile-menu.txd"; break;
-                    case "valkyrie-menu-logos": media = "menu-logos.txd"; break;
-                    case "valkyrie-radar-symbols": media = @"models\radar-symbols.txd"; break;
-                    case "g2k-newspaper": media = @"screens\news.txd"; break;
-                    case "valkyrie-menu-music": media = @"audio\novy.mp3"; break;
-                    case "valkyrie-portland-industry": case "valkyrie-buskers": case "valkyrie-talking-heads": media = "*"; break;
-                    case "valkyrie-reclined-occupants": case "g2k-weapon-effects":
-                    case "valkyrie-darkel-missions":
-                    case "valkyrie-modern-catalina": case "g2k-sa-catalina": case "valkyrie-sa-characters":
-                    case "valkyrie-particle-styles": case "valkyrie-alpha-bank": media = "*"; break;
-                    case "valkyrie-gta2-effects": media = "fireballs.txd"; break;
-                    case "valkyrie-first-person": media = "gta2k-first-person.val"; break;
-                    case "valkyrie-vehicle-deformation": media = "gta2k-vehicle-deformation.val"; break;
-                    case "alpha-edition-assets": media = "effects.txd"; break;
-                    case "g2k-exhaust": media = "exhaust.txd"; break;
-                    case "valkyrie-iron-radio": media = "*"; break;
-                    case "valkyrie-timecycles": media = "beta.dat"; break;
-                    default: media = null; break;
-                }
+                assets.TryGetValue(mod.Id, out media);
                 if (placement != null && mod.Id == placement.Provider) media = "*";
                 if (media == null && !families.Contains(family)) continue;
                 string folder = Path.GetDirectoryName(mod.AssetRoot);

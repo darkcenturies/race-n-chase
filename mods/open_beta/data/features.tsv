@@ -1,0 +1,85 @@
+# kind	role	component id	default for legacy hosts without an active component list
+# Legacy defaults: off, on, alpha, demo or campaign. Explicit component selections always win.
+component	AlphaMap	alpha-radar	off
+component	AlternateFonts	alpha-fonts	off
+component	Bagels	beta-bagels	off
+component	BedfordAvenue	beta-bedford-avenue-e3	off
+component	BetaAmbientOcclusion	e3-ambient-occlusion	off
+component	BetaBlips	beta-blips	off
+component	BetaCredits	beta-credits	off
+component	BetaFonts	e3-fonts	off
+component	BetaHud	e3-hud	off
+component	BetaLoading	e3-loading	demo
+component	BetaLogo	e3-logo	off
+component	BetaNoCameraShake	beta-no-camera-shake	off
+component	BetaPager	beta-pager	off
+component	BetaPagerHelpEnabled	beta-pager-help	off
+component	BetaPause	e3-startup	demo
+component	BetaPlayer	e3-player	demo
+component	BetaSceneSkip	beta-scene-skip	off
+component	BetaVehicleLighting	beta-vehicle-lighting	off
+component	BetaWeaponHud	e3-weapon-icons	off
+component	Blast	beta-blast-light	off
+component	Blood	beta-impact-blood	off
+component	Cabin	forever-cabin	campaign
+component	ColourFilter	e3-colour-filter	off
+component	CutsceneGuest	beta-love-butler	off
+component	DarkGlass	beta-dark-glass	off
+component	DarkelActive	valkyrie-darkel-missions	on
+component	DeformationPack	valkyrie-vehicle-deformation	on
+component	Doors	beta-door-cover	off
+component	EveningCinema	beta-cinema-evening	off
+component	ExtraWeapons	alpha-weapons	off
+component	ExtraWheels	vc-beta-wheels	off
+component	FirstPersonPack	valkyrie-first-person	on
+component	FixtureGlows	e3-light-glows	off
+component	ForeverMenu	forever-menu	campaign
+component	ForeverRadar	forever-radar	campaign
+component	FreeRoam	alpha-free-roam	alpha
+component	GangSprint	beta-gang-sprint	off
+component	GoldBullion	beta-gold-bullion	off
+component	GtaFonts	g2k-fonts	on
+component	GtaHud	g2k-hud	on
+component	GtaMenu	g2k-menu	on
+component	GtaRadar	g2k-radar	off
+component	HeadlightFlares	beta-headlight-flares	off
+component	Heads	beta-detached-heads	off
+component	Industry	valkyrie-portland-industry	on
+component	KeepPlayerOutfit	beta-keep-outfit	off
+component	LibertyPedestrians	forever-pedestrians	campaign
+component	LibertyPlates	beta-lc-plates	off
+component	LibertyTraffic	forever-traffic	campaign
+component	LightStreakSuppression	beta-no-light-streaks	off
+component	LongerLoadingScreens	e3-loading-hold	off
+component	Magazine	beta-donkey-magazine	off
+component	NeoGraphics	beta-neo-graphics	off
+component	NightRoads	beta-night-roads	off
+component	Portraits	valkyrie-talking-heads	on
+component	PosterLoading	valkyrie-poster-loading	on
+component	RadarRim	e3-gray-radar-rim	off
+component	ReclinedPoses	valkyrie-reclined-occupants	on
+component	Recoil	beta-shot-kick	off
+component	SpacePaint	beta-space-paint	off
+component	StoryDarkel	beta-darkel	off
+component	TileLighting	e3-lit-tiles	off
+component	Travel	forever-travel	campaign
+component	VehicleHorn	beta-manana-horn	off
+component	ViceBetaHud	vc-beta-hud	off
+component	ViceBetaSkins	vc-beta-skins	off
+component	Walk	beta-player-walk	off
+component	WeaponEffects	g2k-weapon-effects	on
+component	Wind	sa-wind	off
+component	WorldMaterials	world-materials	off
+component	WorldPedBehaviour	world-behaviour	off
+component	YakuzaTrim	beta-yakuza-trim	off
+component	StreetMusic	valkyrie-buskers	off
+# Session policies follow the running script while a change is pending.
+session	SuppressPhotoMode	demo
+session	SuppressVehicleMelee	demo
+session	SuppressWindshieldShots	demo
+session	LegacyAiming	demo
+session	RequireExplicitReload	demo
+session	MissingFixtureLights	story
+session	ResetFollowCamera	demo
+# Follow camera reset: distance, vertical offset, pitch in degrees, zoom
+camera	2.86	0.50	1.3	1.7

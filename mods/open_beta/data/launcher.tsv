@@ -1,0 +1,79 @@
+# Initial selections only. Existing profiles, user choices and native validation take precedence.
+# primary: exact edition and installed home provider. Older layouts use the registered owner.
+primary	GTA Forever	forever-campaign
+primary	GTA 2000	masks-campaign
+primary	GTA III Alpha	iii-alpha-demo
+primary	GTA III Beta	iii-beta-demo
+primary	GTA Vice City Beta	vc-beta-demo
+primary	GTA III Beta Story	e3-player
+# Select by exact edition, engine or *. default-* requires the mod's defaultEnabled flag.
+shared-feature	*	trainer
+shared-feature	GTA 2000	pixelgfx
+shared-feature	GTA Forever	pixelgfx
+feature	GTA III Beta Story	manual-reload
+default-feature	GTA Forever	manual-reload
+default-feature	GTA 2000	manual-reload
+default-feature	GTA III Alpha	manual-reload
+default-feature	GTA Vice City Beta	manual-reload
+default-mod	re3	valkyrie-buskers
+# Import only selected, non-shadowed providers from the linked profile.
+inherit	GTA III Beta Story	loose-vehicle-571f18525be589544f1a
+# Old catalog corrections apply before profile selection.
+optional	*	e3-hud
+optional	*	e3-fonts
+label	GTA III Beta Story	e3-player	Default Beta Claude
+label	*	e3-fonts	Basic Money Font
+# By content preset. local-default requires an exact scope match.
+local-default	GTA III Beta	e3-elevated-railway
+local-default	GTA III Beta	e3-silver-train
+# Restrict catalog visibility outside the preset. -default also honors defaultEnabled.
+exclusive	GTA III Beta	beta-pager
+exclusive	GTA III Beta	beta-no-vegetation
+exclusive-default	GTA III Beta	e3-weather
+exclusive-default	GTA III Beta	e3-effects
+exclusive-default	GTA III Beta	e3-water
+exclusive-default	GTA III Beta	e3-handling
+exclusive-default	GTA III Beta	e3-particles
+exclusive-default	GTA III Beta	beta-dark-glass
+exclusive-default	GTA III Beta	beta-vehicle-lighting
+exclusive-default	GTA III Beta	beta-gang-sprint
+exclusive-default	GTA III Beta	beta-no-light-streaks
+exclusive-default	GTA III Beta	beta-manana-horn
+exclusive-default	GTA III Beta	beta-gold-bullion
+exclusive-default	GTA III Beta	beta-yakuza-trim
+exclusive-default	GTA III Beta	beta-bagels
+exclusive-default	GTA III Beta	beta-space-paint
+exclusive-default	GTA III Beta	beta-lc-plates
+exclusive-default	GTA III Beta	beta-donkey-magazine
+exclusive-default	GTA III Beta	beta-no-camera-shake
+exclusive-default	GTA III Beta	beta-door-cover
+exclusive-default	GTA III Beta	beta-blast-light
+exclusive-default	GTA III Beta	beta-impact-blood
+exclusive-default	GTA III Beta	beta-detached-heads
+exclusive-default	GTA III Beta	beta-shot-kick
+exclusive-default	GTA III Beta	beta-player-walk
+exclusive-default	GTA III Beta	beta-alpha-sidearms
+exclusive-default	GTA III Beta	beta-headlight-flares
+exclusive-default	GTA III Beta	e3-hud
+exclusive-default	GTA III Beta	beta-blips
+exclusive-default	GTA III Beta	e3-light-glows
+exclusive-default	GTA III Beta	e3-colour-filter
+exclusive-default	GTA III Beta	e3-lit-tiles
+exclusive-default	GTA III Beta	e3-mission-portraits
+exclusive-default	GTA III Beta	e3-orange-radar
+exclusive-default	GTA III Beta	e3-gray-radar-rim
+exclusive-default	GTA III Beta	e3-ambient-occlusion
+exclusive-default	GTA III Beta	beta-mafia
+exclusive-default	GTA III Beta	beta-zaibatsu
+exclusive-default	GTA III Beta	beta-diablos
+exclusive-default	GTA III Beta	beta-colombians
+# Recovery defaults for missing INIs. Packaged and existing settings take priority.
+setting	Game	SkipStartupVideos	1
+setting	Features	HealthRegenerationUpToHalf	1
+setting	Features	EnableDistantLights	1
+setting	Cutscenes	Blur	1
+setting	Cutscenes	StopMotion	0
+# Unpacked legacy selections. Pair by content preset, then offer complete model sets by exact edition.
+pair	GTA III Beta	beta-luigi-maria	beta-donald-love
+# model-set: destination, source, model mod, required active campaign, complete loose files
+model-set	GTA III Alpha	GTA III Beta	beta-donald-love	iii-alpha-demo	love.dff love.txd love2.dff love2.txd loveh.dff loveh.txd

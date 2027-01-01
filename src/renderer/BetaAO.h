@@ -75,7 +75,7 @@ bool Prepare(const D3DSURFACE_DESC& desc, IDirect3DSurface9* shared)
 
 bool Supported()
 {
-    if (!RncPlugin::available("e3-ambient-occlusion")) return false;
+    if (!RncPlugin::available(CollectionFeatures::FeatureOwner("BetaAmbientOcclusion"))) return false;
     // Pause menus can have no active depth surface. Check the actual colour
     // target sample count without mutating the saved switch or binding a camera.
     auto* device = rw::d3d::d3ddevice;

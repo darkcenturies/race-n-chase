@@ -20,16 +20,7 @@ namespace GtaCollection
             var readers = new HashSet<string>();
             foreach (var mod in changed)
             {
-                switch (mod.Id)
-                {
-                    case "beta-gang-sprint": readers.Add("animations"); break;
-                    case "beta-marty": readers.Add("script"); readers.Add("interface"); break;
-                    case "beta-pager": case "e3-mission-portraits": case "e3-weapon-icons":
-                        readers.Add("interface"); break;
-                    case "e3-gray-radar-rim": readers.Add("radar"); break;
-                    case "e3-loading-hold": case "e3-logo": case "e3-startup": readers.Add("loading"); break;
-                    case "beta-joey": case "beta-keep-outfit": readers.Add("cast"); break;
-                }
+                foreach (var hint in ResourceBindings.Hints[mod.Id]) readers.Add(hint);
                 IEnumerable<string> names;
                 if (mod.DropInAssets != null) names = mod.DropInAssets.Keys;
                 else
@@ -331,30 +322,14 @@ namespace GtaCollection
         // resolver. Tell native dispatch when no model stream can have changed.
         static string DirectReader(string id)
         {
-            switch (id)
-            {
-                case "e3-handling": return "handling";
-                case Collection.BetaMenuColours: return "menu";
-                case "beta-sideways-hand": case "beta-gang-sprint": return "animations";
-                case "beta-teaser-sounds": case "e3-effects": return "sounds";
-                case "beta-radios-lite": case "beta-police-radio": return "audio";
-                case "alpha-weather": return "weather";
-                case "e3-water": case "e3-particles": return "world";
-                default: return null;
-            }
+            if (id == Collection.BetaMenuColours && !String.IsNullOrEmpty(id)) return "menu";
+            var route = Collection.ResourceBindings.Readers[id].FirstOrDefault();
+            return route == "@optional" ? "" : route;
         }
 
         internal static bool SimpleReader(string id)
         {
-            if (DirectReader(id) != null) return true;
-            switch (id)
-            {
-                case "e3-weather": case "pack-beta-world": case "beta-alpha-sidearms":
-                case "pack-beta-animations": case "pack-beta-sounds": case "pack-beta-audio":
-                case "beta-darkel": case "pack-beta-loading": case "iii-beta-demo": case "beta-paramedic":
-                    return true;
-                default: return false;
-            }
+            return DirectReader(id) != null || Collection.ResourceBindings.Simple.Contains(id);
         }
 
         // A live reader asks only for the data it consumes. Never launch another

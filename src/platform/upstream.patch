@@ -1580,16 +1580,16 @@ index 0362739..b365400 100644
  #endif
  
  	{
-+        const char* iron=Re3CampaignRadioFile();
-+        if(!iron && std::getenv("GTA_COLLECTION_COMPONENTS")){
-+            for(const char* candidate:{"modloader/valkyrie-iron-radio/audio/IRON.mp3","modloader/valkyrie-iron-radio/fallback/IRON.mp3"})
-+                if(FILE* available=Re3Fopen(candidate,"rb")){fclose(available);iron=candidate;break;}
-+        }
-+        if(const auto* path=iron){
++        // Measure the optional stream at startup so it can be enabled live.
++        // A standby file supplies duration only. Playback still asks the
++        // active service for the currently enabled station.
++        if(const auto* path=Re3CampaignProbeRadioFile()){
 +            if(aStream[0] && aStream[0]->Open(path)){
-+                nStreamLength[STREAMED_SOUND_MOD_RADIO0]=aStream[0]->GetLengthMS();aStream[0]->Close();
++                nStreamLength[STREAMED_SOUND_MOD_RADIO0]=aStream[0]->GetLengthMS();
++                aStream[0]->Close();
 +            }
 +        }
++
 +        // The stock position cache has the original broadcasts' durations.
 +        for(int station=0;station<8;++station){
 +            const auto* path=Re3CampaignDialAudioFileForStation(station);

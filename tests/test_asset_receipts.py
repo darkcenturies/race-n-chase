@@ -211,12 +211,15 @@ class Probe {
         Directory.CreateDirectory(Path.GetDirectoryName(menu));
         File.WriteAllText(menu, "# fixture");
         const string prefix = "GTA_COLLECTION_TABLE_";
-        string[] tables = { "world", "vehicles", "missions", "interface", "room", "radio", "rewards", "glass" };
+        string[] tables = { "world", "vehicles", "missions", "interface", "room", "radio", "rewards", "glass", "features", "resources" };
         foreach (var name in tables) File.WriteAllText("engine/profiles/" + name + ".tsv", "# fixture");
+        File.WriteAllText("engine/profiles/resources.tsv", String.Join("\n", tables.Select(name =>
+            "table\t" + name + "\t" + (name == "room" ? "@clean" :
+            name == "vehicles" || name == "missions" || name == "interface" ? "GTA III Beta" : "*"))));
         foreach (var mode in new[] { story, new Edition("GTA III Beta","re3","beta"), new Edition("Clean re3","re3",null) }) {
             Collection.SetStoryEnvironment(start, mode, false, false);
             foreach (var name in tables) {
-                bool enabled = name == "room" ? mode.IsClean : !mode.IsClean || name == "world" || name == "radio" || name == "rewards" || name == "glass";
+                bool enabled = name == "room" ? mode.IsClean : !mode.IsClean || name == "world" || name == "radio" || name == "rewards" || name == "glass" || name == "features" || name == "resources";
                 Check(start.EnvironmentVariables[prefix + name] ==
                       (enabled ? Path.GetFullPath("engine/profiles/" + name + ".tsv") : ""), "profile table " + name);
             }

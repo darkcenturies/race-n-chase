@@ -244,6 +244,11 @@ class LiveLayersTest(unittest.TestCase):
             binary = Path(temp).resolve() / "runtime/re3"
             binary.mkdir(parents=True)
             build_profile_library(binary, integrated=True)
+            data = Path(__file__).resolve().parents[1] / "mods/open_beta/data"
+            profiles = binary / "engine/profiles"
+            profiles.mkdir(parents=True, exist_ok=True)
+            for name in ("launcher.tsv", "resources.tsv"):
+                (profiles / name).write_bytes((data / name).read_bytes())
             csc = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
             source = binary / "Probe.cs"
             source.write_text(PROBE, encoding="ascii")

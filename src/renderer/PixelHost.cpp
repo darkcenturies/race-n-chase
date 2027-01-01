@@ -541,7 +541,7 @@ Re3PixelFrame Frame(){
     out.hour=CClock::GetHours();out.minute=CClock::GetMinutes();out.second=CClock::GetSeconds();
     out.simulation_ms=CTimer::GetTimeInMilliseconds();
 #ifdef INTEGRATED_BETA
-    static const bool useWind = CollectionFeatures::Component("sa-wind", false);
+    static const bool useWind = CollectionFeatures::FeatureEnabled("Wind");
     if (useWind) {
         const auto v = sa_wind::Sample(out.wind, uint32_t(out.simulation_ms));
         out.wind_enabled = 1;

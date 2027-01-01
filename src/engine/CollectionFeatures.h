@@ -1,110 +1,38 @@
-extern bool BetaSessionDemo(bool);
 #pragma once
 #include "RncPlugin.h"
+#include "TitleFeatures.h"
 
-#include <cstdlib>
-#include <cstring>
-
-
-#ifdef INTEGRATED_BETA
-#include <atomic>
-#include <map>
-#include <string>
-#include <string_view>
-#include <unordered_set>
-#endif
-
+extern bool BetaSessionDemo(bool);
 namespace CollectionFeatures {
-inline bool ReadFlag(const char* key)
-{
-    const char* value = std::getenv(key);
-    return value && value[0] == '1' && value[1] == '\0';
-}
-
-#ifdef INTEGRATED_BETA
-// The profile composer and live menu publish to the CRT on the game
-// thread. Never retain getenv pointers or cache the running script state.
-inline std::atomic<unsigned> profileRevision{1};
-inline void InvalidateProfile() { ++profileRevision; }
-
-struct ProfileSnapshot {
-    unsigned revision = 0;
-    bool configured = false;
-    std::string active;
-    std::unordered_set<std::string_view> components;
-    std::map<std::string, bool, std::less<>> flags;
-};
-
-inline ProfileSnapshot& CurrentProfile()
-{
-    static thread_local ProfileSnapshot state;
-    const unsigned revision = profileRevision.load();
-    if (state.revision != revision) {
-        const char* active = std::getenv("GTA_COLLECTION_ACTIVE");
-        // Index complete |id| tokens once per publication. Views are owned
-        // by this thread's stable snapshot, never by the CRT.
-        state.components.clear();
-        state.active = active ? active : "";
-        const std::string_view list(state.active);
-        for (auto start = list.find('|'); start != list.npos; ) {
-            const auto end = list.find('|', start + 1);
-            if (end == list.npos) break;
-            if (end > start + 1) state.components.emplace(list.substr(start + 1, end - start - 1));
-            start = end;
-        }
-        state.configured = ReadFlag("GTA_COLLECTION_COMPONENTS");
-        state.flags.clear();
-        state.revision = revision;
-    }
-    return state;
-}
-#endif
-
-inline bool Enabled(const char* key)
-{
-#ifdef INTEGRATED_BETA
-    if (!std::strncmp(key, "GTA_COLLECTION_", 15)) {
-        auto& flags = CurrentProfile().flags;
-        const auto found = flags.find(key);
-        if (found != flags.end()) return found->second;
-        return flags.emplace(key, ReadFlag(key)).first->second;
-    }
-#endif
-    return ReadFlag(key);
-}
-
 inline bool ForeverCampaign()
 {
     static const bool enabled = Enabled("GTA_COLLECTION_FOREVER");
     return enabled;
 }
 
-inline bool Component(const char* id, bool legacy)
+inline bool IiiAlpha();
+inline bool IiiBeta();
+
+inline bool FeatureEnabled(const char* role)
 {
-#ifdef INTEGRATED_BETA
-    const auto& state = CurrentProfile();
-    if (!state.configured) return legacy;
-    return !state.components.empty() && state.components.count(id) != 0;
-#else
-    static const bool configured = Enabled("GTA_COLLECTION_COMPONENTS");
-    if (!configured) return legacy;
-    const char* active = std::getenv("GTA_COLLECTION_ACTIVE");
-    if (!active) return false;
-    const size_t size = std::strlen(id);
-    for (const char* p = active; (p = std::strstr(p, id)) != nullptr; ++p)
-        if (p > active && p[-1] == '|' && p[size] == '|') return true;
-    return false;
-#endif
+    auto binding = BindingFor(role);
+    if (!binding) return false;
+    if (Enabled("GTA_COLLECTION_COMPONENTS"))
+        return Component(binding->owner.c_str(), false);
+    // Standalone hosts without a component list use their table's defaults.
+    const auto& mode = binding->legacy;
+    return mode == "on" || (mode == "demo" && IiiBeta()) ||
+        (mode == "alpha" && IiiAlpha()) || (mode == "campaign" && ForeverCampaign());
 }
 
 inline bool& WorldMaterials()
 {
 #ifdef PORTABLE_BETA
     // Do not let saved Neo options activate shaders without their resource mod.
-    static bool enabled = Component("beta-neo-graphics", false);
+    static bool enabled = FeatureEnabled("NeoGraphics");
 #else
     static bool enabled = !Enabled("GTA_COLLECTION_NATIVE_GTA2000") ||
-        !Enabled("GTA_COLLECTION_WORLD_MATERIALS") || Component("world-materials", false);
+        !Enabled("GTA_COLLECTION_WORLD_MATERIALS") || FeatureEnabled("WorldMaterials");
 #endif
     return enabled;
 }
@@ -159,7 +87,7 @@ inline bool BetaStory()
 
 inline bool StoryDarkel()
 {
-    const bool enabled = BetaStory() && Component("beta-darkel", false);
+    const bool enabled = BetaStory() && FeatureEnabled("StoryDarkel");
     return enabled;
 }
 
@@ -175,41 +103,79 @@ inline bool IiiBeta()
     return ::BetaSessionDemo(enabled);
 }
 
+inline bool SessionPolicy(const char* role)
+{
+    using Rules = std::map<std::string,std::string,std::less<>>;
+    static const Rules rules = [] {
+        Rules result;
+        for (const auto& row : ModData::Rows("features")) {
+            if (row[0] != "session") continue;
+            if (row.size() != 3 || !result.emplace(row[1],row[2]).second) return Rules{};
+        }
+        return result;
+    }();
+    const auto it = rules.find(role);
+    if (it == rules.end()) return false;
+    return (it->second == "demo" && IiiBeta()) || (it->second == "story" && BetaStory());
+}
+
+struct FollowCamera {
+    float distance, offset, pitch, zoom;
+};
+
+inline const FollowCamera* FollowCameraReset()
+{
+    if (!SessionPolicy("ResetFollowCamera")) return nullptr;
+    static const auto camera = [] {
+        FollowCamera value{};
+        for (const auto& row : ModData::Rows("features")) {
+            if (row[0] != "camera") continue;
+            if (row.size()!=5 || value.distance || !ModData::Number(row[1],value.distance) ||
+                !ModData::Number(row[2],value.offset) || !ModData::Number(row[3],value.pitch) ||
+                !ModData::Number(row[4],value.zoom) || value.distance<=0 || value.distance>100 ||
+                std::abs(value.offset)>100 || std::abs(value.pitch)>90 || value.zoom<=0 || value.zoom>100)
+                return FollowCamera{};
+        }
+        return value;
+    }();
+    return camera.distance ? &camera : nullptr;
+}
+
 // The launcher supplies the initial choices. The two linked profiles share
 // these switches across the camera, game loop and HUD translation units.
 inline bool& BetaNoCameraShake()
 {
-    static bool enabled = Component("beta-no-camera-shake", false);
+    static bool enabled = FeatureEnabled("BetaNoCameraShake");
     return enabled;
 }
 
 inline bool& BetaPagerHelpEnabled()
 {
-    static bool enabled = LinkedBeta() && Component("beta-pager-help", false);
+    static bool enabled = LinkedBeta() && FeatureEnabled("BetaPagerHelpEnabled");
     return enabled;
 }
 
 inline bool& BetaPager()
 {
-    static bool enabled = LinkedBeta() && Component("beta-pager", false);
+    static bool enabled = LinkedBeta() && FeatureEnabled("BetaPager");
     return enabled;
 }
 
 inline bool& BetaCredits()
 {
-    static bool enabled = Component("beta-credits", false);
+    static bool enabled = FeatureEnabled("BetaCredits");
     return enabled;
 }
 
 inline bool& BetaSceneSkip()
 {
-    static bool enabled = Component("beta-scene-skip", false);
+    static bool enabled = FeatureEnabled("BetaSceneSkip");
     return enabled;
 }
 
 inline bool& BetaAmbientOcclusion()
 {
-    static bool enabled = Component("e3-ambient-occlusion", false);
+    static bool enabled = FeatureEnabled("BetaAmbientOcclusion");
     return enabled;
 }
 
@@ -230,13 +196,13 @@ inline const char*& BetaMenuFile()
 inline bool BedfordAvenue()
 {
     const bool enabled = LinkedBeta() &&
-        Component("beta-bedford-avenue-e3", false);
+        FeatureEnabled("BedfordAvenue");
     return enabled;
 }
 
 inline bool KeepPlayerOutfit()
 {
-    const bool enabled = LinkedBeta() && Component("beta-keep-outfit", false);
+    const bool enabled = LinkedBeta() && FeatureEnabled("KeepPlayerOutfit");
     return enabled;
 }
 
@@ -254,7 +220,7 @@ inline const char* PlayerOutfit(const char* name)
 
 inline bool BetaVehicleLighting()
 {
-    const bool enabled = Component("beta-vehicle-lighting", false);
+    const bool enabled = FeatureEnabled("BetaVehicleLighting");
     return enabled;
 }
 
@@ -266,55 +232,55 @@ inline bool IiiAlpha()
 
 inline bool& LibertyTraffic()
 {
-    static bool enabled = Component("forever-traffic", ForeverCampaign());
+    static bool enabled = FeatureEnabled("LibertyTraffic");
     return enabled;
 }
 
 inline bool& LibertyPedestrians()
 {
-    static bool enabled = Component("forever-pedestrians", ForeverCampaign());
+    static bool enabled = FeatureEnabled("LibertyPedestrians");
     return enabled;
 }
 
 inline bool& Travel()
 {
-    static bool enabled=Component("forever-travel",ForeverCampaign());
+    static bool enabled=FeatureEnabled("Travel");
     return enabled;
 }
 
 inline bool& Cabin()
 {
-    static bool enabled=Component("forever-cabin",ForeverCampaign());
+    static bool enabled=FeatureEnabled("Cabin");
     return enabled;
 }
 
 inline bool& ViceBetaHud()
 {
-    static bool enabled = Component("vc-beta-hud", false);
+    static bool enabled = FeatureEnabled("ViceBetaHud");
     return enabled;
 }
 
 inline bool& ViceBetaSkins()
 {
-    static bool enabled = Component("vc-beta-skins", false);
+    static bool enabled = FeatureEnabled("ViceBetaSkins");
     return enabled;
 }
 
 inline bool& ForeverMenu()
 {
-    static bool enabled = Component("forever-menu", ForeverCampaign());
+    static bool enabled = FeatureEnabled("ForeverMenu");
     return enabled;
 }
 
 inline bool& ForeverRadar()
 {
-    static bool enabled = Component("forever-radar", ForeverCampaign());
+    static bool enabled = FeatureEnabled("ForeverRadar");
     return enabled;
 }
 
 inline bool& WorldPedBehaviour()
 {
-    static bool enabled = Component("world-behaviour", false);
+    static bool enabled = FeatureEnabled("WorldPedBehaviour");
     return enabled;
 }
 
@@ -356,31 +322,31 @@ inline int& FlashVariant()
 
 inline bool& Industry()
 {
-    static bool enabled = Component("valkyrie-portland-industry", true);
+    static bool enabled = FeatureEnabled("Industry");
     return enabled;
 }
 
 inline bool& FirstPersonPack()
 {
-    static bool enabled=Component("valkyrie-first-person",true);
+    static bool enabled=FeatureEnabled("FirstPersonPack");
     return enabled;
 }
 
 inline bool& DeformationPack()
 {
-    static bool enabled=Component("valkyrie-vehicle-deformation",true);
+    static bool enabled=FeatureEnabled("DeformationPack");
     return enabled;
 }
 
 inline bool& Portraits()
 {
-    static bool enabled = Component("valkyrie-talking-heads", true);
+    static bool enabled = FeatureEnabled("Portraits");
     return enabled;
 }
 
 inline bool& GtaRadar()
 {
-    static bool enabled=Component("g2k-radar",false);
+    static bool enabled=FeatureEnabled("GtaRadar");
     return enabled;
 }
 
@@ -388,7 +354,7 @@ inline bool& GtaRadar()
 // may request a different choice while a Darkel job is finishing.
 inline bool& DarkelActive()
 {
-    static bool active = BetaStory() ? StoryDarkel() : Component("valkyrie-darkel-missions", true);
+    static bool active = BetaStory() ? StoryDarkel() : FeatureEnabled("DarkelActive");
     return active;
 }
 inline bool& DarkelRequested()
@@ -399,14 +365,14 @@ inline bool& DarkelRequested()
 
 inline bool& GenericPack(bool wheels)
 {
-    static bool wheelPack=Component("vc-beta-wheels",false);
-    static bool weaponPack=Component("alpha-weapons",false);
+    static bool wheelPack=FeatureEnabled("ExtraWheels");
+    static bool weaponPack=FeatureEnabled("ExtraWeapons");
     return wheels ? wheelPack : weaponPack;
 }
 
 inline bool& GtaMenu()
 {
-    static bool active=Component("g2k-menu",true);
+    static bool active=FeatureEnabled("GtaMenu");
     return active;
 }
 inline bool& GtaMenuRequested()
@@ -417,18 +383,18 @@ inline bool& GtaMenuRequested()
 
 inline bool& BetaPlayer()
 {
-    static bool enabled=Component("e3-player",IiiBeta());
+    static bool enabled=FeatureEnabled("BetaPlayer");
     return enabled;
 }
 
 inline bool& ReclinedPoses()
 {
-    static bool enabled=Component("valkyrie-reclined-occupants",true);
+    static bool enabled=FeatureEnabled("ReclinedPoses");
     return enabled;
 }
 inline bool& WeaponEffects()
 {
-    static bool enabled=Component("g2k-weapon-effects",true);
+    static bool enabled=FeatureEnabled("WeaponEffects");
     return enabled;
 }
 
@@ -446,19 +412,19 @@ inline const char*& ParticleConfig()
 
 inline bool& AlphaMap()
 {
-    static bool enabled=Component("alpha-radar",false);
+    static bool enabled=FeatureEnabled("AlphaMap");
     return enabled;
 }
 
 inline bool& LongerLoadingScreens()
 {
-    static bool enabled = Component("e3-loading-hold", false);
+    static bool enabled = FeatureEnabled("LongerLoadingScreens");
     return enabled;
 }
 
 inline bool& BetaPause()
 {
-    static bool enabled = Component("e3-startup", IiiBeta());
+    static bool enabled = FeatureEnabled("BetaPause");
     return enabled;
 }
 
@@ -477,62 +443,62 @@ inline bool UseBetaPauseOverlay()
 
 inline bool& GtaHud()
 {
-    static bool enabled = Component("g2k-hud", true);
+    static bool enabled = FeatureEnabled("GtaHud");
     return enabled;
 }
 
 inline bool& GtaFonts()
 {
-    static bool enabled = Component("g2k-fonts", true);
+    static bool enabled = FeatureEnabled("GtaFonts");
     return enabled;
 }
 
 inline bool& BetaWeaponHud()
 {
     static bool enabled = Enabled("GTA_COLLECTION_BETA_WEAPON_HUD") &&
-        Component("e3-weapon-icons", false);
+        FeatureEnabled("BetaWeaponHud");
     return enabled;
 }
 
 inline bool& BetaHud()
 {
-    static bool enabled = Component("e3-hud", false);
+    static bool enabled = FeatureEnabled("BetaHud");
     return enabled;
 }
 
 inline bool& BetaBlips()
 {
-    static bool enabled = Component("beta-blips", false);
+    static bool enabled = FeatureEnabled("BetaBlips");
     return enabled;
 }
 
 inline bool& BetaFonts()
 {
-    static bool enabled = Component("e3-fonts", false);
+    static bool enabled = FeatureEnabled("BetaFonts");
     return enabled;
 }
 
 inline bool& PosterLoading()
 {
-    static bool enabled = Component("valkyrie-poster-loading", true);
+    static bool enabled = FeatureEnabled("PosterLoading");
     return enabled;
 }
 
 inline bool& BetaLogo()
 {
-    static bool enabled = Component("e3-logo", false);
+    static bool enabled = FeatureEnabled("BetaLogo");
     return enabled;
 }
 
 inline bool& BetaLoading()
 {
-    static bool enabled = Component("e3-loading", IiiBeta());
+    static bool enabled = FeatureEnabled("BetaLoading");
     return enabled;
 }
 
 inline bool IiiDemo()
 {
-    return Component("alpha-free-roam", IiiAlpha()) || Component("e3-startup", IiiBeta());
+    return FeatureEnabled("FreeRoam") || FeatureEnabled("BetaPause");
 }
 
 // The Demo shortcut stages the delivery mission with Story's mod selections.

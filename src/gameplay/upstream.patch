@@ -494,7 +494,7 @@ index 4341913..8d0cb3d 100644
  
  	CTimer::Update();
  	CTimer::Update();
-+	    if (CollectionFeatures::BetaStory() && CollectionFeatures::Component("beta-love-butler",false) &&
++	    if (CollectionFeatures::BetaStory() && CollectionFeatures::FeatureEnabled("CutsceneGuest") &&
 +        ms_numCutsceneObjs < NUMCUTSCENEOBJECTS) {
 +        using Extra=const char*(*)(const char*,int&,float&,float&,float&,float&);
 +        static auto extra=RncPlugin::resolve<Extra>("Butler","Extra");
@@ -2402,12 +2402,12 @@ index c6a180b..3fc7275 100644
  	}
  	case COMMAND_SET_CAMERA_BEHIND_PLAYER:
  		TheCamera.SetCameraDirectlyBehindForFollowPed_CamOnAString();
-+        if (CollectionFeatures::IiiBeta()) {
++        if (const auto* reset = CollectionFeatures::FollowCameraReset()) {
 +            extern float fAngleDist, fTranslateCamUp, fDefaultAlphaOrient;
-+            fAngleDist = 2.86f;
-+            fTranslateCamUp = 0.50f;
-+            fDefaultAlphaOrient = DEGTORAD(1.3f);
-+            TheCamera.m_fPedZoomValueSmooth = 1.7f;
++            fAngleDist = reset->distance;
++            fTranslateCamUp = reset->offset;
++            fDefaultAlphaOrient = DEGTORAD(reset->pitch);
++            TheCamera.m_fPedZoomValueSmooth = reset->zoom;
 +            TheCamera.Cams[TheCamera.ActiveCam].Alpha = fDefaultAlphaOrient;
 +        }
  		return 0;
@@ -4647,7 +4647,7 @@ index 769d080..f1d08b8 100644
 -				if (GetWeapon()->m_eWeaponType == WEAPONTYPE_BASEBALLBAT &&
 -					(pedOnGround > PED_IN_FRONT_OF_ATTACKER || pedOnGround == NO_PED && bIsStanding && m_pCurSurface && m_pCurSurface->IsVehicle())) {
 +				if ((GetWeapon()->IsTypeMelee() && GetWeapon()->m_eWeaponType != WEAPONTYPE_UNARMED) &&
-+					(pedOnGround > PED_IN_FRONT_OF_ATTACKER || !CollectionFeatures::IiiBeta() && pedOnGround == NO_PED && bIsStanding && m_pCurSurface && m_pCurSurface->IsVehicle())) {
++					(pedOnGround > PED_IN_FRONT_OF_ATTACKER || !CollectionFeatures::SessionPolicy("SuppressVehicleMelee") && pedOnGround == NO_PED && bIsStanding && m_pCurSurface && m_pCurSurface->IsVehicle())) {
  
  					animAssoc = CAnimManager::BlendAnimation(GetClump(), ASSOCGRP_STD, curWeapon->m_Anim2ToPlay, animDelta);
  				} else {
@@ -5165,7 +5165,7 @@ index 328275e..1fa95f2 100644
  {
  #ifdef EX_AIMING // DoWeaponSmoothSpray: It's need for right movement during shooting
 -	return false;
-+	if (!CollectionFeatures::IiiBeta()) return false;
++	if (!CollectionFeatures::SessionPolicy("LegacyAiming")) return false;
  #endif
  	if (m_nPedState == PED_ATTACK && !m_pPointGunAt) {
 -		eWeaponType weapon = GetWeapon()->m_eWeaponType;
@@ -5273,7 +5273,7 @@ index 328275e..1fa95f2 100644
 -					m_fRotationCur = CGeneral::LimitRadianAngle(-TheCamera.Orientation);
 -					SetHeading(m_fRotationCur);
 -				}
-+		if (!CollectionFeatures::IiiBeta()) {
++		if (!CollectionFeatures::SessionPolicy("LegacyAiming")) {
 +			if (GetWeapon()->m_eWeaponType == WEAPONTYPE_ROCKETLAUNCHER ||
 +				GetWeapon()->m_eWeaponType == WEAPONTYPE_SNIPERRIFLE) {
 +				if (padUsed->TargetJustDown()) {
@@ -5370,7 +5370,7 @@ index 328275e..1fa95f2 100644
  	}
  
  #ifdef EX_RELOAD // Implementation
-+	if (!CollectionFeatures::IiiBeta() || CollectionFeatures::ManualReload()) {
++	if (!CollectionFeatures::SessionPolicy("RequireExplicitReload") || CollectionFeatures::ManualReload()) {
  	// Changing the attack logic
 -	if (padUsed->GetMeleeWeapon() && m_currentWeapon <= WEAPONTYPE_BASEBALLBAT && m_nMoveState != PEDMOVE_SPRINT) {
 +	if (padUsed->GetMeleeWeapon() && GetWeapon()->IsTypeMelee() && m_nMoveState != PEDMOVE_SPRINT) {
@@ -5434,7 +5434,7 @@ index 328275e..1fa95f2 100644
  			}
  #ifdef EX_AIMING // We turn the camera to the target during autoaim
 -			CCam& camera = TheCamera.Cams[0];
-+		if (!CollectionFeatures::IiiBeta()) {
++		if (!CollectionFeatures::SessionPolicy("LegacyAiming")) {
 +				CCam& camera = TheCamera.Cams[0];
  
 -			CVector distForBeta = m_pPointGunAt->GetPosition() - GetPosition();
@@ -5475,7 +5475,7 @@ index 328275e..1fa95f2 100644
  #endif
  #if defined EX_CONTROL && defined EX_AIMING // Aiming and autoaim
 -			if (!m_pPointGunAt)
-+			if (CollectionFeatures::IiiBeta() ? padUsed->TargetJustDown() : !m_pPointGunAt)
++			if (CollectionFeatures::SessionPolicy("LegacyAiming") ? padUsed->TargetJustDown() : !m_pPointGunAt)
  #else
  			if (padUsed->TargetJustDown())
  #endif
@@ -8933,7 +8933,7 @@ index 21166c2..47fdb8f 100644
  #ifdef EX_MELEE_ATTACK_ON_VEHICLES // FireMelee
  	CVehicle *nearVeh = (CVehicle*)CWorld::TestSphereAgainstWorld(fireSource, info->m_fRadius, nil, false, true, false, false, false, false);
 -	if (nearVeh && nearVeh->IsCar())
-+	if (!CollectionFeatures::IiiBeta() && nearVeh && nearVeh->IsCar())
++	if (!CollectionFeatures::SessionPolicy("SuppressVehicleMelee") && nearVeh && nearVeh->IsCar())
  	{
  		CAutomobile *nearCar = (CAutomobile*)nearVeh;
  		m_eWeaponState = WEAPONSTATE_MELEE_MADECONTACT;
@@ -9229,7 +9229,7 @@ index 21166c2..47fdb8f 100644
  void CWeapon::CheckForShootingVehicleOccupant(CEntity** victim, CColPoint* point, eWeaponType weapon, CVector const& source, CVector const& target)
  {
 -	if (!(*victim)->IsVehicle())
-+	if (VehicleDynamics::HandlesGlass(*victim) || CollectionFeatures::IiiBeta() || !(*victim)->IsVehicle())
++	if (VehicleDynamics::HandlesGlass(*victim) || CollectionFeatures::SessionPolicy("SuppressWindshieldShots") || !(*victim)->IsVehicle())
  		return;
  
  	CColSphere headSphere;

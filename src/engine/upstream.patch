@@ -2772,14 +2772,14 @@ index 28c52af..1889e40 100644
  	CStreaming::IHaveUsedStreamingMemory();
 +    }
 +
-+    // Retail texture numbers follow the Audio menu, not the station enum.
-+    const int retail[] = { FE_RADIO1, FE_RADIO2, FE_RADIO5, FE_RADIO7, FE_RADIO8,
-+                           FE_RADIO3, FE_RADIO4, FE_RADIO6, FE_RADIO9 };
-+    for (int i = 0; i <= 9; ++i) {
++    // The active data maps native station slots to the frontend atlas.
++    for (int i = 0; i <= USERTRACK; ++i) {
++        const int logoId = Re3CampaignRadioArt(i);
++        if (logoId < 0 || logoId > FE_RADIO9 - FE_RADIO1 + 1) continue;
 +        auto& station = m_aFrontEndRadioSprites[i];
 +        if (station.m_pTexture && RwTextureGetRaster(station.m_pTexture)) continue;
-+        auto* logo = i == 9 ? m_aMenuSprites[MENUSPRITE_MP3LOGO].m_pTexture
-+                            : m_aFrontEndSprites[retail[i]].m_pTexture;
++        auto* logo = logoId == 0 ? m_aMenuSprites[MENUSPRITE_MP3LOGO].m_pTexture
++                            : m_aFrontEndSprites[FE_RADIO1 + logoId - 1].m_pTexture;
 +        if (logo && RwTextureGetRaster(logo)) {
 +            station.Delete();
 +            station.m_pTexture = RwTextureAddRef(logo);

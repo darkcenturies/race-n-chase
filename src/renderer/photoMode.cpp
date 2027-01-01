@@ -93,7 +93,7 @@ int CPhotoMode::storedBrighntess = 0;
 
 void CPhotoMode::EnablePhotoMode()
 {
-	if (CollectionFeatures::IiiBeta()) return;
+	if (CollectionFeatures::SessionPolicy("SuppressPhotoMode")) return;
 	DMAudio.SetEffectsFadeVol(0);
 	DMAudio.SetMusicFadeVol(0);
 

@@ -14,11 +14,11 @@ inline bool Enabled(const char *id)
         CollectionFeatures::Component(id, false);
 #endif
 }
-inline bool Doors() { return Enabled("beta-door-cover"); }
-inline bool Heads() { return Enabled("beta-detached-heads"); }
-inline bool Blood() { return Enabled("beta-impact-blood"); }
-inline bool Blast() { return Enabled("beta-blast-light"); }
-inline bool Walk() { return Enabled("beta-player-walk"); }
+inline bool Doors() { return Enabled(CollectionFeatures::FeatureOwner("Doors")); }
+inline bool Heads() { return Enabled(CollectionFeatures::FeatureOwner("Heads")); }
+inline bool Blood() { return Enabled(CollectionFeatures::FeatureOwner("Blood")); }
+inline bool Blast() { return Enabled(CollectionFeatures::FeatureOwner("Blast")); }
+inline bool Walk() { return Enabled(CollectionFeatures::FeatureOwner("Walk")); }
 // SetRealMoveAnim classifies exactly 1.0 as a run. Keep analogue
 // deflections below the walk threshold and the existing acceleration.
 inline float WalkTarget(float speed, bool held)
@@ -27,7 +27,7 @@ inline float WalkTarget(float speed, bool held)
     static auto walk=RncPlugin::resolve<float(*)(float,bool)>("PlayerWalk","WalkTarget");
     return walk ? walk(speed,held) : speed;
 }
-inline bool Recoil() { return Enabled("beta-shot-kick"); }
+inline bool Recoil() { return Enabled(CollectionFeatures::FeatureOwner("Recoil")); }
 
 inline bool Eligible(float speed2, float forward, float distance2)
 {

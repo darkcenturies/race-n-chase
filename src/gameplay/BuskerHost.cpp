@@ -43,7 +43,8 @@
 #include <cstdio>
 extern "C" const Re3ModApi* Re3GetModApi(uint32_t) noexcept;
 const Re3BuskerService* Re3BuskerApi(){const auto* host=Re3GetModApi(1);if(!host||!host->service)return nullptr;const auto* campaign=static_cast<const Re3CampaignService*>(host->service("gta2k-campaign",1));if(!campaign||campaign->size<RE3_CAMPAIGN_BYTES_THROUGH(buskers)||!campaign->buskers){
-    if (CampaignCollectionState("valkyrie-buskers") < 0) return nullptr;
+    const auto owner = CollectionFeatures::FeatureOwner("StreetMusic");
+    if (!*owner || CampaignCollectionState(owner) < 0) return nullptr;
     static const auto* shared = [] {
         using Start = const Re3BuskerService*(*)(const wchar_t*,bool);
         const auto start = RncPlugin::resolve<Start>("StreetMusicians","Start");

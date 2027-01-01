@@ -126,7 +126,7 @@ namespace GtaCollection
         }
 
         const string City = "pack-beta-city";
-        internal const string MenuColours = "beta-menu-colours";
+        internal static string MenuColours { get { return Collection.ResourceBindings.MenuRow; } }
         const string Heights = "beta-campus-heights";
         static readonly HashSet<string> CityParts = new HashSet<string> {
             "beta-fulger-portland", "beta-chinatown-green", "beta-chinatown-terraces",
@@ -233,7 +233,7 @@ namespace GtaCollection
                 " beta-portland-v2-props beta-terrace-market beta-bedford-avenue-e3 beta-bedford-avenue-trees" +
                 " beta-campus-courtyard beta-cs12 beta-campus-ground beta-campus-materials beta-campus-roofs" +
                 " beta-campus-south beta-campus-tower-roof beta-mixed-lighting loose-vehicle-234eb051e35f5d47fbd7 " + previews);
-            add(MenuColours, "Beta Menu Colours", Collection.BetaMenuColours);
+            if (MenuColours.Length != 0) add(MenuColours, "Beta Menu Colours", Collection.BetaMenuColours);
             // The integrated player can change the timecycle and each visual
             // effect independently. Leave them unclaimed for the individual
             // rows below. Keep older, optional Early Weather choices intact.

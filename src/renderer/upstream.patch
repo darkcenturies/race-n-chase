@@ -155,9 +155,9 @@ index 9fc0dd6..7e9187e 100644
 +            if (auto fn=RncPlugin::resolve<ModelHook>(stem,"Apply"))
 +                fn(modelServices(),GetModelName(),atomic,n);
 +    };
-+    applyModel("beta-bagels","Bagels");
-+    applyModel("beta-gold-bullion","GoldBullion");
-+    applyModel("beta-donkey-magazine","Magazine");
++    applyModel(CollectionFeatures::FeatureOwner("Bagels"),"Bagels");
++    applyModel(CollectionFeatures::FeatureOwner("GoldBullion"),"GoldBullion");
++    applyModel(CollectionFeatures::FeatureOwner("Magazine"),"Magazine");
  	m_atomics[n] = atomic;
  	if(m_ignoreLight){
  		RpGeometry *geo = RpAtomicGetGeometry(atomic);
@@ -293,9 +293,9 @@ index 46cc7f9..d8833ba 100644
 +            if (auto fn=RncPlugin::resolve<VehicleHook>(stem,"Apply"))
 +                fn(modelServices(),GetModelName(),clump,PlateSource::source);
 +    };
-+    applyVehicle("beta-yakuza-trim","YakuzaTrim");
-+    applyVehicle("beta-lc-plates","LibertyPlates");
-+    applyVehicle("beta-space-paint","SpacePaint");
++    applyVehicle(CollectionFeatures::FeatureOwner("YakuzaTrim"),"YakuzaTrim");
++    applyVehicle(CollectionFeatures::FeatureOwner("LibertyPlates"),"LibertyPlates");
++    applyVehicle(CollectionFeatures::FeatureOwner("SpacePaint"),"SpacePaint");
  	SetAtomicRenderCallbacks();
  	SetFrameIds(ms_vehicleDescs[m_vehicleType]);
  	PreprocessHierarchy();
@@ -679,7 +679,7 @@ index e0fe975..d9dca81 100644
 +
 +bool BetaNoLightStreaks()
 +{
-+    return CollectionFeatures::Component("beta-no-light-streaks", false);
++    return CollectionFeatures::FeatureEnabled("LightStreakSuppression");
 +}
 +
  static RwIm2DVertex vertexbufferX[2];
@@ -691,13 +691,13 @@ index e0fe975..d9dca81 100644
 +
 +bool BetaLightGlowsEnabled()
 +{
-+    return CollectionFeatures::Component("e3-light-glows", false);
++    return CollectionFeatures::FeatureEnabled("FixtureGlows");
 +}
 +
 +static bool CinemaEvening()
 +{
 +    const bool enabled = (CollectionFeatures::LinkedBeta()) &&
-+        CollectionFeatures::Component("beta-cinema-evening", false);
++        CollectionFeatures::FeatureEnabled("EveningCinema");
 +    return enabled;
 +}
 +
@@ -724,7 +724,7 @@ index e0fe975..d9dca81 100644
 +bool BetaHeadlightFlaresEnabled()
 +{
 +    return (CollectionFeatures::LinkedBeta()) &&
-+        CollectionFeatures::Component("beta-headlight-flares", false);
++        CollectionFeatures::FeatureEnabled("HeadlightFlares");
 +}
 +
 +#ifdef RW_D3D9
@@ -820,7 +820,7 @@ index e0fe975..d9dca81 100644
 +						                r / fogscale, g / fogscale, b / fogscale, Min(255, alpha), recipz, 20.f * recipz, 255);
 +						    };
 +						    const bool cinemaLights = (CollectionFeatures::LinkedBeta()) &&
-+						        CollectionFeatures::Component("beta-night-roads", false);
++						        CollectionFeatures::FeatureEnabled("NightRoads");
 +						    if (glow.blue && cinemaLights) {
 +						        // Keep the 2DFX colour in both layers of the double streetlight.
 +						        add(.64f, glow.intensity, cc.red, cc.green, cc.blue);
@@ -923,7 +923,7 @@ index e0fe975..d9dca81 100644
 +	const auto road=Gta2kRoadReflectionsFrame();
 +    static const bool betaLamps = CinemaEvening() ||
 +        ((CollectionFeatures::LinkedBeta()) &&
-+         CollectionFeatures::Component("beta-night-roads", false));
++         CollectionFeatures::FeatureEnabled("NightRoads"));
 +    const float nightGain = CinemaEvening() ?
 +        gta2k::NightWeight(CClock::GetHours() + CClock::GetMinutes() / 60.f) : 0.f;
 +	if(road.wetness > 0.0f){
@@ -1222,7 +1222,7 @@ index e0fe975..d9dca81 100644
 +		}
 +
 +        if (lightOn && effect->light.range == 0.f && !(effect->light.flags & LIGHTFLAG_FOG_ALWAYS) &&
-+            CollectionFeatures::BetaStory())
++            CollectionFeatures::SessionPolicy("MissingFixtureLights"))
 +            SubmitCollectionLamp(this, *effect, pos, i);
 +        if(lightOn && effect->light.range>0 && !(effect->light.flags & LIGHTFLAG_FOG_ALWAYS)){
 +            const float gain=Re3EffectsAlphaSpriteBrightness(CTimeCycle::GetSpriteBrightness())/255.f;
@@ -1450,7 +1450,7 @@ index b1eedeb..5d9edab 100644
 +#include <sstream>
 +static bool& CollectionAlphaFonts()
 +{
-+    static bool enabled = CollectionFeatures::Component("alpha-fonts", false);
++    static bool enabled = CollectionFeatures::FeatureEnabled("AlternateFonts");
 +    return enabled;
 +}
 +static bool collectionOwnsWidths;
@@ -2878,7 +2878,7 @@ index 536cab3..db511e6 100644
 +
 +}
 +			CRGBA rim=RADARDISC_COLOR;
-+            if(CollectionFeatures::Component("e3-gray-radar-rim",false)){
++            if(CollectionFeatures::FeatureEnabled("RadarRim")){
 +                static const auto colour=RncPlugin::resolve<unsigned(*)()>("GrayRim","Colour");
 +                if(colour){
 +                    const unsigned rgba=colour();

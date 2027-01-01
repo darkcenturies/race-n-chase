@@ -123,7 +123,7 @@ def build_profile_library(destination, *, integrated, standalone=False, player=F
          "/platform:anycpu", "/target:module", "/define:INTEGRATED_BETA",
          "/reference:System.Xml.Linq.dll", f"/out:{launch}",
          str(SOURCE / "Collection.cs"), str(SOURCE / "BetaMount.cs"), str(SOURCE / "BetaSession.cs"), str(SOURCE / "ModPriorities.cs"), str(SOURCE / "FocusAudio.cs"), str(SOURCE / "RecordingMode.cs"),
-         str(SOURCE / "OriginalPayloads.cs"), str(SOURCE / "WorldParts.cs"), str(SOURCE / "WorldModelVariants.cs"), str(SOURCE / "ArchiveReuse.cs"), str(SOURCE / "FrontendText.cs"),
+         str(SOURCE / "OriginalPayloads.cs"), str(SOURCE / "WorldParts.cs"), str(SOURCE / "RadioPolicy.cs"), str(SOURCE / "WorldModelVariants.cs"), str(SOURCE / "ArchiveReuse.cs"), str(SOURCE / "FrontendText.cs"),
          str(SOURCE / "PixelGfx.cs"), str(SOURCE / "CollectionModProfile.cs"),
          str(SOURCE / "NativeGta2000.cs"), str(SOURCE / "DropInMods.cs"), str(SOURCE / "BetaWeaponIcons.cs"),
          str(SOURCE / "BetaOriginal.cs"), str(SOURCE / "DirectBeta.cs"),

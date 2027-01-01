@@ -142,7 +142,7 @@ static void Loaded()
 
 bool BetaLiveSprint()
 {
-    static const bool initial = CollectionFeatures::Component("beta-gang-sprint", false);
+    static const bool initial = CollectionFeatures::FeatureEnabled("GangSprint");
     return BetaAnimation::changed ? BetaAnimation::selected.sprint : initial;
 }
 
@@ -151,7 +151,7 @@ bool BetaLiveAnimation(const char* root, bool enabled)
     using namespace BetaAnimation;
     if (!root || !*root || !CollectionFeatures::LinkedBeta()) return false;
     Choice pending;
-    pending.sprint = enabled && CollectionFeatures::Component("beta-gang-sprint", false);
+    pending.sprint = enabled && CollectionFeatures::FeatureEnabled("GangSprint");
     if (!ReadHand(root, pending) || (loaded && !Apply(pending))) return false;
     // At the title menu there may be no PED block yet. Retain the validated
     // 26 keys, not a path into the launcher's temporary staging directory.
@@ -179,7 +179,7 @@ void BetaLiveAssociation(CAnimBlendAssociation& association)
 bool BetaLiveAnimationMatches(bool enabled)
 {
     using namespace BetaAnimation;
-    const bool sprint = enabled && CollectionFeatures::Component("beta-gang-sprint", false);
+    const bool sprint = enabled && CollectionFeatures::FeatureEnabled("GangSprint");
     if (!loaded || !changed || !wrist || !wrist->keyFrames || BetaLiveSprint() != sprint) return false;
     auto* block = CAnimManager::GetAnimationBlock("ped");
     if (!block) return false;

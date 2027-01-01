@@ -566,6 +566,10 @@ class LiveProfileTest(unittest.TestCase):
             binary = root / "runtime/re3"
             binary.mkdir(parents=True)
             build_profile_library(binary, integrated=True)
+            tables = binary / "engine/profiles"
+            tables.mkdir(parents=True, exist_ok=True)
+            for name in ("launcher.tsv", "resources.tsv"):
+                (tables / name).write_bytes((SOURCE / "data" / name).read_bytes())
             probe = binary / "Probe.cs"
             probe.write_text(PROFILE_PROBE, encoding="ascii")
             exe = probe.with_suffix(".exe")
@@ -641,7 +645,7 @@ class LiveEngineTest(unittest.TestCase):
             self.skipTest("C++ tools unavailable")
         with TemporaryDirectory() as temp:
             root = Path(temp)
-            for header in ("CollectionFeatures.h", "RncPlugin.h"):
+            for header in ("CollectionFeatures.h", "RncPlugin.h", "TitleFeatures.h", "ModText.h", "ModData.h"):
                 (root / header).write_text(self.files["core/" + header], encoding="latin1")
             (root / "E3LogoFade.h").write_text(self.files["renderer/E3LogoFade.h"], encoding="latin1")
             (root / "publish.cpp").write_text(r'''
@@ -704,7 +708,8 @@ int main() {
             cmd = (f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /MT /DINTEGRATED_BETA '
                    'check.cpp publish.cpp /Fe:probe.exe')
             subprocess.run(cmd, check=True, cwd=root, shell=True, creationflags=flags)
-            subprocess.run([root / "probe.exe"], check=True, cwd=root, timeout=15, creationflags=flags)
+            subprocess.run([root / "probe.exe"], check=True, cwd=root, timeout=15, creationflags=flags,
+                           env=dict(os.environ, GTA_COLLECTION_TABLE_features=str(SOURCE / "data/features.tsv")))
 
     def test_refreshes_component_consumers_and_streams(self):
         features = self.files["core/CollectionFeatures.h"]

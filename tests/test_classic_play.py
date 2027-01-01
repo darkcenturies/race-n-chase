@@ -17,10 +17,10 @@ class ClassicPlayTests(unittest.TestCase):
 
     def test_classic_hud_and_fonts_follow_the_mod_switch(self):
         features = staged()["core/CollectionFeatures.h"]
-        self.assertIn('Component("e3-hud", false)', features)
-        self.assertIn('Component("e3-fonts", false)', features)
-        self.assertNotIn('(IiiBeta() || BetaStory()) && Component("e3-hud"', features)
-        self.assertNotIn('(IiiBeta() || BetaStory()) && Component("e3-fonts"', features)
+        table = (ROOT / "mods/open_beta/data/features.tsv").read_text().splitlines()
+        for role, owner in (("BetaHud", "e3-hud"), ("BetaFonts", "e3-fonts")):
+            self.assertIn(f'component\t{role}\t{owner}\toff', table)
+            self.assertIn(f'static bool enabled = FeatureEnabled("{role}");', features)
 
     def test_only_the_shared_beta_preset_enables_the_hud(self):
         preset = (ROOT / "mods/open_beta/profiles/Beta.ini").read_text()
@@ -31,7 +31,9 @@ class ClassicPlayTests(unittest.TestCase):
 
     def test_radio_fallback(self):
         frontend = staged()["core/Frontend.cpp"]
-        self.assertIn("FE_RADIO1, FE_RADIO2, FE_RADIO5, FE_RADIO7, FE_RADIO8", frontend)
+        self.assertIn("Re3CampaignRadioArt(i)", frontend)
+        radio = (ROOT / "mods/open_beta/data/radio.tsv").read_text(encoding="utf-8")
+        self.assertIn("art\t1\t2\t5\t7\t8\t3\t4\t6\t9\t0", radio.splitlines())
         self.assertIn("RwTextureAddRef(logo)", frontend)
 
     def test_missing_radio_art_falls_back_on_every_profile(self):
