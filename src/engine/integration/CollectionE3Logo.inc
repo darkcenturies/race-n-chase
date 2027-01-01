@@ -72,7 +72,10 @@ void DrawCollectionE3Logo()
         return;
     if (!e3LogoLoaded) {
         e3LogoLoaded = true;
-        auto* stream = RwStreamOpen(rwSTREAMFILENAME, rwSTREAMREAD, "collection-live/e3-logo/logo.txd");
+        const auto& owner = ModData::MenuOwner("logo");
+        if (owner.empty()) return;
+        const auto source = "collection-live/" + owner + "/logo.txd";
+        auto* stream = RwStreamOpen(rwSTREAMFILENAME, rwSTREAMREAD, source.c_str());
         if (!stream)
             return;
         auto* dictionary = RwStreamFindChunk(stream, rwID_TEXDICTIONARY, nullptr, nullptr)

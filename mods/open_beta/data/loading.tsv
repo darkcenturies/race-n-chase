@@ -1,0 +1,29 @@
+# Slot names are TXD stems. Story switches require the entire authored set.
+demo	loadsc0
+intro	intro4
+# Original PAL8 and converted BGRA dictionary sizes
+size	263336	1048744
+story	loadsc1
+story	loadsc2
+story	loadsc3
+story	loadsc4
+story	loadsc5
+story	loadsc6
+story	loadsc7
+story	loadsc8
+story	loadsc9
+story	loadsc10
+story	loadsc11
+story	loadsc12
+story	loadsc13
+story	loadsc14
+story	loadsc15
+story	loadsc16
+story	loadsc17
+story	loadsc18
+story	loadsc19
+story	loadsc20
+story	loadsc21
+story	loadsc22
+story	loadsc23
+story	loadsc25

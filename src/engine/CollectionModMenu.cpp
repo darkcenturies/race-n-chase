@@ -19,8 +19,8 @@ extern bool ScenerySetting(int);
 #ifndef COLLECTION_MENU_VICE
 #include "WeaponInfo.h"
 #include "PauseBackdrop.h"
-#include "StoryLoadingSwitch.h"
 #endif
+#include "StoryLoadingSwitch.h"
 extern bool CollectionSetGenericGeometry(const char* mesh,const char* textures);
 #include "TxdStore.h"
 #include "RwHelper.h"
@@ -172,19 +172,8 @@ namespace {
 const ModMenu::Api* LoadMenu()
 {
     // The integrated host keeps the menu tables inside the executable.
-#ifdef PORTABLE_BETA
-    HMODULE dll = LoadLibraryExW(L"modloader.asi", nullptr,
-                                 LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if (!dll) return nullptr;
-    auto get = reinterpret_cast<ModMenu::GetApi>(GetProcAddress(dll, "GetModLoaderMenu"));
-    const auto* api = get ? get(ModMenu::version) : nullptr;
-    if (api && api->size == sizeof(ModMenu::Api)) return api;
-    FreeLibrary(dll);
-    return nullptr;
-#else
     const auto* api = GetModLoaderMenu(ModMenu::version);
     return api && api->size == sizeof(ModMenu::Api) ? api : nullptr;
-#endif
 }
 const ModMenu::Api* menuApi;
 std::vector<ModMenu::Item> entries;
@@ -533,9 +522,10 @@ bool ApplyWorldTable(const re3mod::CollectionMod& mod)
 {
     const auto root = std::filesystem::path(profile.root);
     const auto dir = root / "collection-live" / mod.id;
-    const auto data = root / "modloader/valkyrie-base/shared/data";
+    if (ModData::MenuOwner("base-provider").empty()) return false;
+    const auto data = root / "modloader" / ModData::MenuOwner("base-provider") / "shared/data";
     const std::string variant = mod.enabled ? "on-" : "off-";
-    const bool weather = mod.id == "world-weather" || mod.id == "alpha-weather";
+    const bool weather = mod.id == ModData::MenuOwner("world-weather") || mod.id == ModData::MenuOwner("early-weather");
     const std::vector<std::string> names = weather ? std::vector<std::string>{"timecyc.dat"} :
         std::vector<std::string>{"handling.cfg", "carcols.dat"};
     // Keep both vehicle tables together if Windows refuses either replacement.
@@ -655,7 +645,8 @@ bool ReloadBetaMenu(bool enabled)
 
 bool ReloadBetaHandling(bool enabled)
 {
-    const char* chosen = enabled ? "collection-live/e3-handling/on" : "collection-live/e3-handling/off";
+    const char* chosen = ModData::LivePath("handling-hook", enabled ? "on" : "off");
+    if (!chosen) return false;
     if (!std::filesystem::is_regular_file(std::filesystem::path(profile.root) / chosen)) return false;
     auto& file = CollectionFeatures::BetaHandlingFile();
     const char* previous = file;
@@ -715,16 +706,16 @@ std::string ResourceAction(const char* type, const std::string& id)
 bool ApplyLiveFile(const re3mod::CollectionMod& mod)
 {
 #ifdef _WIN32
-    const auto action = ResourceAction("live-file", mod.id);
+    const auto& action = ModData::MenuOperation(mod.id);
     const char* target = nullptr;
-    if (action == "weather") target = "data/timecyc.dat";
-    else if (action == "hud-bank" || action == "hud-weapons" || action == "hud" || action == "hud-alt" || action == "hud-wide") target = "models/hud.txd";
+    if (action == "early-weather" || action == "alternate-weather") target = "data/timecyc.dat";
+    else if (action == "hud-bank" || action == "icons" || action == "hud" || action == "hud-alt" || action == "hud-wide") target = "models/hud.txd";
     else if (action == "fonts-alt" || action == "fonts-bank" || action == "fonts") target = "models/fonts.txd";
     else if (action == "menu-alt") target = "models/fronten2.txd";
     else if (action == "car-colours") target = "data/carcols.dat";
     else if (action == "handling") target = "data/handling.cfg";
-    else if (action == "loading") target = "txd/loadsc0.txd";
-    else if (action == "intro") target = "txd/intro4.txd";
+    else if (action == "demo-loading" && !StoryLoadingSwitch::Screens().demoFile.empty()) target = StoryLoadingSwitch::Screens().demoFile.c_str();
+    else if (action == "intro" && !StoryLoadingSwitch::Screens().introFile.empty()) target = StoryLoadingSwitch::Screens().introFile.c_str();
     else return false;
     const auto root = std::filesystem::path(profile.root);
     const auto source = root / "collection-live" / mod.id / (mod.enabled ? "on" : "off");
@@ -744,7 +735,7 @@ bool ApplyLiveFile(const re3mod::CollectionMod& mod)
     if (std::strcmp(target, "models/hud.txd") == 0) {
         if (!CollectionReloadHud(destination.u8string().c_str(), action == "hud-wide" && mod.enabled)) return false;
         if (action == "hud-alt") CollectionFeatures::ViceBetaHud() = mod.enabled;
-        if (action == "hud-weapons") CollectionFeatures::BetaWeaponHud() = mod.enabled;
+        if (action == "icons") CollectionFeatures::BetaWeaponHud() = mod.enabled;
 #ifdef COLLECTION_RADIO_SWITCHES
         if (action == "hud-bank") {
             if (!mod.enabled) Re3HudRendererRelease();
@@ -769,9 +760,9 @@ bool ApplyLiveFile(const re3mod::CollectionMod& mod)
     }
 #endif
     if (action == "handling") mod_HandlingManager.LoadHandlingData();
-    else if (action == "weather") CTimeCycle::Initialise();
+    else if (action == "early-weather" || action == "alternate-weather") CTimeCycle::Initialise();
     else {
-        if (action == "loading") CollectionFeatures::BetaLoading() = mod.enabled;
+        if (action == "demo-loading") CollectionFeatures::BetaLoading() = mod.enabled;
         DestroySplashScreen();
     }
     return true;
@@ -813,7 +804,7 @@ void ApplySwitch(re3mod::CollectionMod& mod)
     }
 #endif
 #ifdef COLLECTION_EXTERNAL_TRAINER
-    if (mod.id == "valkyrie-trainer-settings") {
+    if (mod.id == ModData::MenuOwner("trainer")) {
         if (!::CollectionTrainerToggle(mod.enabled)) return;
     } else
 #endif
@@ -839,12 +830,13 @@ void ApplySwitch(re3mod::CollectionMod& mod)
 #endif
 #ifdef COLLECTION_RADIO_SWITCHES
 #ifdef AUDIO_OAL
-    else if (mod.id == "world-sounds") {
+    else if (mod.id == ModData::MenuOwner("world-sounds")) {
         if (!SampleManager.ReloadCollectionSoundBanks(mod.enabled)) return;
     }
 #endif
-    else if (mod.id == "world-language") {
-        const auto resources = std::filesystem::path(profile.root) / "modloader/valkyrie-resources/models";
+    else if (mod.id == ModData::MenuOwner("world-language")) {
+        if (ModData::MenuOwner("resource-provider").empty()) return;
+        const auto resources = std::filesystem::path(profile.root) / "modloader" / ModData::MenuOwner("resource-provider") / "models";
         const char* variant = mod.enabled ? "on-" : "off-";
         for (const char* language : {"english.gxt", "french.gxt", "german.gxt", "italian.gxt", "spanish.gxt"})
             if (CollectionLanguage::File(variant, language).empty()) return;
@@ -887,7 +879,7 @@ void ApplySwitch(re3mod::CollectionMod& mod)
         }
     }
     else if (mod.id == CollectionFeatures::FeatureOwner("WorldPedBehaviour")) {
-        const auto dir = std::filesystem::path(profile.root) / "collection-live/world-behaviour";
+        const auto dir = std::filesystem::path(profile.root) / "collection-live" / mod.id;
         const std::string variant = mod.enabled ? "on-" : "off-";
         for (const char* name : {"ped.dat", "pedstats.dat", "pedgrp.dat", "fistfite.dat"})
             if (!std::filesystem::is_regular_file(dir / (variant + name))) return;
@@ -900,30 +892,29 @@ void ApplySwitch(re3mod::CollectionMod& mod)
             CPed::LoadFightData();
         }
     }
-    else if (mod.id == "world-weapons") {
-        const auto dir = std::filesystem::path(profile.root) / "collection-live/world-weapons";
+    else if (mod.id == ModData::MenuOwner("world-weapons")) {
+        const auto dir = std::filesystem::path(profile.root) / "collection-live" / mod.id;
         const std::string variant = mod.enabled ? "on-" : "off-";
         const auto geometry = dir / (variant + "weapons.dff");
         if (!std::filesystem::is_regular_file(geometry) ||
             !std::filesystem::is_regular_file(dir / (variant + "weapon.dat")) ||
             FrontEndMenuManager.m_bGameNotLoaded) return;
         if (!CollectionSetGenericGeometry(geometry.u8string().c_str(), nullptr)) return;
-        CollectionFeatures::WorldWeaponTable() = mod.enabled ?
-            "collection-live/world-weapons/on-weapon.dat" : "collection-live/world-weapons/off-weapon.dat";
+        CollectionFeatures::WorldWeaponTable() = ModData::LivePath("world-weapons", variant + "weapon.dat");
         CWeaponInfo::LoadWeaponData();
     }
-    else if (mod.id == "world-people") {
+    else if (mod.id == ModData::MenuOwner("world-people")) {
         if (!CollectionSetPedestrianModels(mod.enabled)) return;
     }
-    else if (mod.id == "world-vehicles") {
+    else if (mod.id == ModData::MenuOwner("world-vehicles")) {
         if (!CollectionSetVehicleModels(mod.enabled)) return;
     }
     else if (mod.id == CollectionFeatures::FeatureOwner("WorldMaterials")) {
         if (!CollectionFeatures::Enabled("GTA_COLLECTION_WORLD_MATERIALS")) return;
         CollectionFeatures::WorldMaterials() = mod.enabled;
     }
-    else if (mod.id == "world-controls") {
-        const auto dir = std::filesystem::path(profile.root) / "collection-live/world-controls";
+    else if (mod.id == ModData::MenuOwner("world-controls")) {
+        const auto dir = std::filesystem::path(profile.root) / "collection-live" / mod.id;
         if (!std::filesystem::is_directory(dir / "off") || !std::filesystem::is_regular_file(dir / "on/pcbtns.txd")) return;
         CollectionControllerArt::Variant() = mod.enabled ? "on" : "off";
 #ifdef EX_PC_KEY_ICONS
@@ -937,8 +928,8 @@ void ApplySwitch(re3mod::CollectionMod& mod)
         }
 #endif
     }
-    else if (mod.id == "world-weather" || mod.id == "world-handling" ||
-             (mod.id == "alpha-weather" && CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000"))) {
+    else if (mod.id == ModData::MenuOwner("world-weather") || mod.id == ModData::MenuOwner("world-handling") ||
+             (mod.id == ModData::MenuOwner("early-weather") && CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000"))) {
         if (!ApplyWorldTable(mod)) return;
     }
     else if (mod.id == CollectionFeatures::FeatureOwner("PosterLoading") && CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")) {
@@ -963,8 +954,8 @@ void ApplySwitch(re3mod::CollectionMod& mod)
         RefreshCharacterSelection(true);
 #endif
     }
-    else if (mod.id == "alpha-ped-behaviour") {
-        const auto dir = std::filesystem::path(profile.root) / "collection-live/alpha-ped-behaviour";
+    else if (mod.id == ModData::MenuOwner("ped-tables")) {
+        const auto dir = std::filesystem::path(profile.root) / "collection-live" / mod.id;
         for(const char* file : {"ped.dat","pedstats.dat","pedgrp.dat"})
             if(!std::filesystem::is_regular_file(dir / ((mod.enabled ? std::string("on-") : std::string("off-"))+file)))return;
         CollectionFeatures::PedDataVariant()=int(mod.enabled);
@@ -998,7 +989,7 @@ void ApplySwitch(re3mod::CollectionMod& mod)
     else if (MenuData().valid && (mod.id == MenuData().provider || mod.id == MenuData().row)) {
         if (!ReloadBetaMenu(mod.enabled)) return;
     }
-    else if (mod.id == "e3-handling") {
+    else if (mod.id == ModData::MenuOwner("handling-hook")) {
         if (!ReloadBetaHandling(mod.enabled)) return;
     }
     else if (mod.id == CollectionFeatures::FeatureOwner("BetaNoCameraShake")) CollectionFeatures::BetaNoCameraShake() = mod.enabled;
@@ -1033,9 +1024,9 @@ void ApplySwitch(re3mod::CollectionMod& mod)
         if (mod.id == CollectionFeatures::FeatureOwner("ViceBetaSkins")) CollectionFeatures::ViceBetaSkins() = mod.enabled;
         if(!FrontEndMenuManager.m_bGameNotLoaded) CWorld::Players[0].LoadPlayerSkin();
     }
-    else if (mod.id == "vc-beta-flash") {
+    else if (mod.id == ModData::MenuOwner("radio-stream")) {
         const auto variant = mod.enabled ? "on.adf" : "off.adf";
-        if (!std::filesystem::is_regular_file(std::filesystem::path(profile.root) / "collection-live/vc-beta-flash" / variant)) return;
+        if (!std::filesystem::is_regular_file(std::filesystem::path(profile.root) / "collection-live" / mod.id / variant)) return;
         CollectionFeatures::FlashVariant() = int(mod.enabled);
     }
     else if(mod.id == CollectionFeatures::FeatureOwner("Travel") || mod.id == CollectionFeatures::FeatureOwner("Cabin")){
@@ -1137,10 +1128,10 @@ void ApplySwitch(re3mod::CollectionMod& mod)
 #endif
     }
 #if defined(RW_D3D9)
-    else if (mod.id == "alpha-particles" || mod.id == "vc-beta-particles" || mod.id == "world-particles") {
+    else if (mod.id == ModData::MenuOwner("particles") || mod.id == ModData::MenuOwner("particle-textures") || mod.id == ModData::MenuOwner("world-particles")) {
         const auto dir = std::filesystem::path(profile.root) / "collection-live" / mod.id;
         const std::string variant = mod.enabled ? "on" : "off";
-        const bool world = mod.id == "world-particles";
+        const bool world = mod.id == ModData::MenuOwner("world-particles");
         const auto dictionary = dir/(world ? variant + "-particle.txd" : variant);
 #ifndef COLLECTION_MENU_VICE
         if (!std::filesystem::is_regular_file(dir/(variant + (world ? "-particle.cfg" : ".cfg")))) return;
@@ -1150,17 +1141,10 @@ void ApplySwitch(re3mod::CollectionMod& mod)
         if(slot>=0 && CTxdStore::GetSlot(slot)->texDict){
             if(!ReloadParticleDictionary(dictionary))return;
         }else if(!FrontEndMenuManager.m_bGameNotLoaded)return;
-#ifdef COLLECTION_MENU_VICE
-        CollectionFeatures::ParticleDictionary()=mod.enabled?"collection-live/vc-beta-particles/on":"collection-live/vc-beta-particles/off";
-#else
-        CollectionFeatures::ParticleDictionary()=world ?
-            (mod.enabled?"collection-live/world-particles/on-particle.txd":"collection-live/world-particles/off-particle.txd") :
-            (mod.enabled?"collection-live/alpha-particles/on":"collection-live/alpha-particles/off");
-#endif
+        const auto& role = ModData::MenuOperation(mod.id);
+        CollectionFeatures::ParticleDictionary() = ModData::LivePath(role, dictionary.filename().string());
 #ifndef COLLECTION_MENU_VICE
-        CollectionFeatures::ParticleConfig() = world ?
-            (mod.enabled?"collection-live/world-particles/on-particle.cfg":"collection-live/world-particles/off-particle.cfg") :
-            (mod.enabled?"collection-live/alpha-particles/on.cfg":"collection-live/alpha-particles/off.cfg");
+        CollectionFeatures::ParticleConfig() = ModData::LivePath(role, variant + (world ? "-particle.cfg" : ".cfg"));
         if (!FrontEndMenuManager.m_bGameNotLoaded) CParticle::ReloadConfig();
 #endif
     }
@@ -1197,7 +1181,7 @@ void ToggleMod(int8 action)
     if(!mod.enabled && !RncPlugin::available(mod.id.c_str()))return;
     if(!mod.enabled && RequiresDepthTexture(mod.id) &&
        FrontEndMenuManager.m_nPrefsMSAALevel) return;
-    if(!mod.enabled && mod.id=="e3-ambient-occlusion" && !CollectionBetaAoSupported())return;
+    if(!mod.enabled && mod.id==ModData::MenuOwner("depth") && !CollectionBetaAoSupported())return;
 #endif
     const char* other = menuApi->alternative(mod.id.c_str());
     re3mod::CollectionMod* replaced = nullptr;
@@ -1224,7 +1208,7 @@ void ToggleMod(int8 action)
     // Do not save an unsuccessful hot change as enabled. The only intentional
     // difference between requested and applied state is the pending script.
     if((mod.applied != mod.enabled || (replaced && replaced->applied != replaced->enabled)) &&
-       !(mod.id=="iii-beta-demo" && BetaLiveScriptPending())) {
+       !(mod.id==ModData::MenuOwner("mode") && BetaLiveScriptPending())) {
         std::ofstream("live-errors.txt",std::ios::app) << mod.id << " apply failed\n";
         mod.enabled = previousState;
         mod.priority = oldPriority;
@@ -2011,7 +1995,7 @@ const char* CollectionModMenu::DependencyHint(const char* name)
 #ifndef INTEGRATED_BETA
         if (m.priority != m.initialPriority) return "Restart to apply priority";
         if (m.enabled != m.applied)
-            return m.id == "world-city" ? "Relaunch to load the selected city layout" : "Restart to apply";
+            return m.id == ModData::MenuOwner("world-city") ? "Relaunch to load the selected city layout" : "Restart to apply";
 #else
         if (m.enabled != m.applied) return "Change failed";
 #endif

@@ -33,21 +33,13 @@ int CollectionStartPreset(const wchar_t* engine)
     for (int i = 1; i < argc; ++i) unattended |= wcscmp(argv[i], L"--test") == 0 || wcscmp(argv[i], L"--base-game") == 0 ||
         wcscmp(argv[i], L"--prepare-only") == 0 || wcscmp(argv[i], L"--verify-beta") == 0;
     LocalFree(argv);
-#ifndef PORTABLE_BETA
     if (!preset) return -1;
-#endif
 
     wchar_t path[32768];
     const DWORD length = GetModuleFileNameW(nullptr, path, ARRAYSIZE(path));
     if (!length || length >= ARRAYSIZE(path)) return 1;
     const auto runtime = std::filesystem::path(path).parent_path();
-#ifdef PORTABLE_BETA
-    // Session copies have no launch library. They enter the game directly.
-    std::wstring assembly = (runtime / L"modloader" / L".data" / L"BetaProfiles.dll").wstring();
-    if (!preset && !std::filesystem::is_regular_file(assembly)) return -1;
-#else
     std::wstring assembly = (runtime.parent_path().parent_path() / L"GTA Forever Collection.dll").wstring();
-#endif
 #ifdef INTEGRATED_BETA
     // LINK merges the C# module into the normal Windows executable at build time.
     if (embedded) assembly = path;

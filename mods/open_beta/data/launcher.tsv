@@ -1,5 +1,5 @@
 # Initial selections only. Existing profiles, user choices and native validation take precedence.
-# primary: exact edition and installed home provider. Older layouts use the registered owner.
+# primary: exact edition and installed home provider.
 primary	GTA Forever	forever-campaign
 primary	GTA 2000	masks-campaign
 primary	GTA III Alpha	iii-alpha-demo
@@ -77,3 +77,45 @@ setting	Cutscenes	StopMotion	0
 pair	GTA III Beta	beta-luigi-maria	beta-donald-love
 # model-set: destination, source, model mod, required active campaign, complete loose files
 model-set	GTA III Alpha	GTA III Beta	beta-donald-love	iii-alpha-demo	love.dff love.txd love2.dff love2.txd loveh.dff loveh.txd
+# Exclusive vehicle selection followed by final IDE wheel overrides.
+supersedes	e3-red-dyablo	loose-vehicle-8cb4826603cf7797e970
+wheels	e3-red-dyablo	101	infernus	89
+# Linked presets store these selections on the child instead of the shared parent.
+child	iii-beta-demo
+child	e3-startup
+child	e3-logo
+child	beta-joey
+child	beta-darkel
+child	beta-marty
+child	beta-scene-skip
+child	beta-credits
+child	beta-paramedic
+child	beta-campus-heights
+child	beta-love-butler
+child	beta-luigis-girls
+child	beta-ps2-dialogue
+child	beta-story-cars
+child	e3-loading
+child	story-blue-loading
+# No staged assets are changed by these native switches.
+runtime-only	manual-reload
+runtime-only	e3-light-glows
+runtime-only	e3-colour-filter
+runtime-only	e3-ambient-occlusion
+runtime-only	e3-lit-tiles
+runtime-only	beta-no-light-streaks
+runtime-only	beta-door-cover
+runtime-only	beta-blast-light
+runtime-only	beta-impact-blood
+runtime-only	beta-detached-heads
+runtime-only	beta-shot-kick
+runtime-only	beta-player-walk
+runtime-only	beta-manana-horn
+runtime-only	beta-gold-bullion
+runtime-only	beta-yakuza-trim
+runtime-only	beta-bagels
+runtime-only	beta-space-paint
+runtime-only	beta-lc-plates
+runtime-only	beta-donkey-magazine
+runtime-only	beta-no-camera-shake
+runtime-only	beta-headlight-flares

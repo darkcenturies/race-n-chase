@@ -142,19 +142,17 @@ namespace GtaCollection
                     LinkOrCopy(file.Value, output, handles);
                 }
                 var loose = enabled.Where(m => m.DropInAssets != null).ToList();
-                if (active.Contains("e3-red-dyablo"))
-                    loose.RemoveAll(m => m.Id == "loose-vehicle-8cb4826603cf7797e970");
-                if (active.Contains("beta-joey"))
-                    BetaJobs.StageJoey(root, enabled.Single(m => m.Id == "beta-joey"), loose);
+                var wheelRules = SelectVehicleOverrides(loose);
+                BetaJobs.StageActors(root, enabled, loose);
                 var detached = new HashSet<string>(Paths);
                 foreach (var group in ModPriorities.Ordered(loose).GroupBy(m => m.Priority))
                     DropInMods.Apply(root, edition, false, false, files.Keys, group.ToList(), owners, detached, mount, handles);
                 mount.PublishSources();
-                if (active.Contains("e3-red-dyablo")) UseEmbeddedInfernusWheels(root);
+                ApplyWheelRules(root, wheelRules);
 
                 if (members != null)
                 {
-                    if (edition.IsBetaStory || (edition.IsClean && !active.Contains("iii-beta-demo")))
+                    if (edition.IsBetaStory || (edition.IsClean && !active.Contains(ResourceBindings.Owner("mode"))))
                     {
                         BetaJobs.StageScript(root, enabled);
                         if (delivery != null) BetaJobs.StageDelivery(root, delivery);
@@ -358,7 +356,10 @@ namespace GtaCollection
                     if (story) files.AddRange(new[] { @"audio\a3_ss.wav", @"audio\c1_tex.mp3" });
                     break;
                 case "jobs": return session;
-                case "loading": files.Add(@"txd\loadsc0.txd"); break;
+                case "loading":
+                    string demoScreen = Collection.Loading.FileName("demo");
+                    if (demoScreen.Length != 0) files.Add(demoScreen);
+                    break;
                 case "mode":
                 case "paramedic":
                     script = true;
@@ -445,7 +446,7 @@ namespace GtaCollection
             if (active.Contains(Collection.BetaMenuColours) && PortableBeta.Active(edition))
                 active.Add(CollectionModProfile.MenuColours);
             Environment.SetEnvironmentVariable("GTA_COLLECTION_ACTIVE", "|" + String.Join("|", active) + "|");
-            Environment.SetEnvironmentVariable("GTA_COLLECTION_III_BETA", active.Contains("iii-beta-demo") ? "1" : "0");
+            Environment.SetEnvironmentVariable("GTA_COLLECTION_III_BETA", active.Contains(Collection.ResourceBindings.Owner("mode")) ? "1" : "0");
             Environment.SetEnvironmentVariable("GTA_COLLECTION_BETA_VEGETATION", active.Contains("beta-no-vegetation") ? "1" : "0");
             Environment.SetEnvironmentVariable("GTA_COLLECTION_VEHICLE_ANTENNAS", active.Contains("rc-vehicle-antennas") ? "1" : "0");
         }

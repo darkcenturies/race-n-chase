@@ -2794,7 +2794,7 @@ index 28c52af..1889e40 100644
 +	RwTexDictionary* mapAtlas=nullptr;
 +    auto* previousMapBank=RwTexDictionaryGetCurrent();
 +    if(CollectionFeatures::AlphaMap() || CollectionFeatures::GtaRadar()){
-+        auto* stream=RwStreamOpen(rwSTREAMFILENAME,rwSTREAMREAD,CollectionFeatures::GtaRadar() ? "collection-live/g2k-radar/on" : "collection-live/alpha-radar/on");
++        const char* path=ModData::LivePath(CollectionFeatures::GtaRadar() ? "map-bank" : "map","on"); auto* stream=path ? RwStreamOpen(rwSTREAMFILENAME,rwSTREAMREAD,path) : nullptr;
 +        if(stream){
 +            if(RwStreamFindChunk(stream,rwID_TEXDICTIONARY,nil,nil))mapAtlas=RwTexDictionaryGtaStreamRead(stream);
 +            RwStreamClose(stream,nil);
@@ -7066,8 +7066,8 @@ index b7ff4ce..7dfb232 100644
  
  	if(name == nil)
  		return &splash;
-+	if (CollectionFeatures::BetaLoading())
-+		name = "loadsc0";
++	if (CollectionFeatures::BetaLoading() && !StoryLoadingSwitch::Screens().demo.empty())
++		name = StoryLoadingSwitch::Screens().demo.c_str();
  	if(splashTxdId == -1)
  		splashTxdId = CTxdStore::AddTxdSlot("splash");
  
@@ -7084,8 +7084,8 @@ index b7ff4ce..7dfb232 100644
  			CTxdStore::RemoveTxd(splashTxdId);
 +		bool alternate = false;
 +		extern bool BetaUsingLoading();
-+        if(BetaUsingLoading() && CollectionFeatures::BetaLoading()){
-+            if(auto* stream=RwStreamOpen(rwSTREAMFILENAME,rwSTREAMREAD,"../collection-live/beta-options/loadsc0.txd")){
++        if(BetaUsingLoading() && CollectionFeatures::BetaLoading() && !StoryLoadingSwitch::Screens().live.empty()){
++            if(auto* stream=RwStreamOpen(rwSTREAMFILENAME,rwSTREAMREAD,("../"+StoryLoadingSwitch::Screens().live).c_str())){
 +                alternate=CTxdStore::LoadTxd(splashTxdId,stream);
 +                RwStreamClose(stream,nil);
 +            }
@@ -9903,7 +9903,7 @@ index 425a22d..1071057 100644
 -		GetBackBuffer(cam);
 +    const bool scriptedIntro = type==MOTION_BLUR_INTRO || type==MOTION_BLUR_INTRO2 ||
 +        type==MOTION_BLUR_INTRO3 || type==MOTION_BLUR_INTRO4 ||
-+        (type==MOTION_BLUR_SECURITY_CAM && !strcasecmp(CCutsceneMgr::GetCutsceneName(),"BET"));
++        (type==MOTION_BLUR_SECURITY_CAM && CollectionFeatures::ScenePolicy("IntroFeedback",CCutsceneMgr::GetCutsceneName()));
 +    // With the colour filter disabled, preserve the script's feedback strength
 +    // without reintroducing the intro colour tint. Normal retains native tint.
 +    if(EffectSwitch==POSTFX_OFF && scriptedIntro)bluralpha=Max(bluralpha,blur);

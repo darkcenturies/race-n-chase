@@ -49,6 +49,25 @@ inline const std::string& MenuOwner(const std::string& role)
     const auto it=owners.find(role);
     return it==owners.end() ? missing : it->second;
 }
+inline const std::string& MenuOperation(const std::string& id)
+{
+    static const std::string missing;
+    if (!id.empty())
+        for (const auto& r : Rows("groups"))
+            if (r.size()==3 && r[0]=="operation" && r[2]==id && MenuOwner(r[1])==id) return r[1];
+    return missing;
+}
+// Variant paths are retained by several native readers after the menu closes.
+inline const char* LivePath(const std::string& role, const std::string& file, bool parent=false)
+{
+    const auto& id=MenuOwner(role);
+    if(id.empty()) return nullptr;
+    static std::mutex guard;
+    static std::map<std::string,std::string> paths;
+    const auto key=(parent ? "../collection-live/" : "collection-live/")+id+"/"+file;
+    std::lock_guard<std::mutex> lock(guard);
+    return paths.emplace(key,key).first->second.c_str();
+}
 template<class T> inline bool Parse(const std::string& s, T& out)
 {
     T value{};

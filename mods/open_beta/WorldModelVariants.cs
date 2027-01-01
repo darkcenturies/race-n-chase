@@ -10,8 +10,8 @@ namespace GtaCollection
     // Private next-spawn inputs. Keep the archive and IDE used at startup in place.
     static class WorldModelVariants
     {
-        const string Part = "world-vehicles";
-        const string Txd = "modloader/valkyrie-base/shared/models/vehicles.txd";
+        static string Part { get { return Collection.ResourceBindings.Owner("world-vehicles"); } }
+        static string Txd { get { return "modloader/" + Collection.ResourceBindings.Owner("base-provider") + "/shared/models/vehicles.txd"; } }
 
         static Dictionary<int, string[]> ReadIde(string file, string section, int fieldsPerRow)
         {
@@ -170,7 +170,7 @@ namespace GtaCollection
         internal static void StagePedestrians(string scratch, string baseline, Mod part, bool enabled,
                                               XElement layout, IEnumerable<XElement> recipes, IEnumerable<Mod> dropIns)
         {
-            const string owner = "world-people";
+            string owner = Collection.ResourceBindings.Owner("world-people");
             string authoredIde = AuthoredIde(scratch);
             if (!File.Exists(authoredIde)) return;
             var authored = ReadIde(authoredIde, "peds", 7);

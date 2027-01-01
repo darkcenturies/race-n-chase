@@ -88,11 +88,12 @@ namespace GtaCollection
             }).ToArray();
             if (retained.Length != lines.Length) File.WriteAllLines(path, retained);
             string dat = Path.Combine(Path.GetDirectoryName(path), "world", "data", "gta3.dat");
-            if (File.Exists(dat) && (Directory.Exists(Path.Combine(scratch,"collection-live","g2k-radar")) ||
+            var mapBank = Collection.ResourceBindings.Owner("map-bank");
+            if (File.Exists(dat) && ((mapBank.Length > 0 && Directory.Exists(Path.Combine(scratch,"collection-live",mapBank))) ||
                 !File.Exists(Path.Combine(scratch, "modloader", campaign.NativeFolder, "world", "models", "core-radar.img"))))
             {
                 var encoding = System.Text.Encoding.GetEncoding(28591);
-                const string radar = "CDIMAGE modloader/valkyrie-base/world/models/core-radar.img";
+                string radar = "CDIMAGE modloader/" + campaign.NativeFolder + "/world/models/core-radar.img";
                 File.WriteAllLines(dat, File.ReadAllLines(dat, encoding).Where(line =>
                     !line.Trim().Equals(radar, StringComparison.OrdinalIgnoreCase)), encoding);
             }

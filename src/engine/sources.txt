@@ -358,7 +358,6 @@ repo|engine/src/extras/LoadingService.h|src/modloader/services/LoadingService.h
 repo|engine/src/extras/MapHost.cpp|src/modloader/services/MapHost.cpp
 repo|engine/src/extras/MapHost.h|src/modloader/services/MapHost.h
 repo|engine/src/extras/MapService.h|src/modloader/services/MapService.h
-repo|engine/src/extras/MasksModelTraits.h|src/engine/integration/MasksModelTraits.h
 repo|engine/src/extras/MaterialHost.cpp|src/modloader/services/MaterialHost.cpp
 repo|engine/src/extras/MaterialService.h|src/modloader/services/MaterialService.h
 repo|engine/src/extras/MenuAudioHost.cpp|src/modloader/services/MenuAudioHost.cpp

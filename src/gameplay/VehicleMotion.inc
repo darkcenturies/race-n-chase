@@ -16,6 +16,10 @@ bool DemoTyres()
 {
     return CollectionFeatures::VehicleDynamicsEnabled() && Config().flat;
 }
+bool TyreDamageAllowed()
+{
+    return !CollectionFeatures::SessionPolicy("RequireDynamicTyres") || DemoTyres();
+}
 CVector HitPoint(CEntity* entity,const CVector& point)
 {
     return Automobile(entity) ? point : CVector(0,0,0);

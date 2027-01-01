@@ -23,11 +23,7 @@ namespace GtaCollection
 
         internal static bool Supported(string root, string engine)
         {
-#if PORTABLE_BETA
-            string loader = root;
-#else
             string loader = File.Exists(Path.Combine(root, @"modloader\modloader.asi")) ? root : Path.Combine(root, "runtime", engine);
-#endif
             return File.Exists(Path.Combine(loader, @"modloader\.data\plugins\gta3\std.stream.dll"));
         }
 
@@ -107,20 +103,14 @@ namespace GtaCollection
             }
         }
 
+        static readonly HashSet<string> RuntimeFeatures = new HashSet<string>(Collection.ModTable("launcher")
+            .Where(r => r.Length == 2 && r[0] == "runtime-only" && Collection.ValidId(r[1])).Select(r => r[1]));
+
         static bool RuntimeOnly(Mod mod)
         {
-            if (mod.DropInAssets != null || !String.IsNullOrEmpty(mod.NativeFolder) ||
-                !String.IsNullOrEmpty(mod.MountAs)) return false;
-            switch (mod.NativeFeature)
-            {
-                case "manual-reload": case "e3-light-glows": case "e3-colour-filter":
-                case "e3-ambient-occlusion": case "e3-lit-tiles": case "beta-no-light-streaks":
-                case "beta-door-cover": case "beta-blast-light": case "beta-impact-blood": case "beta-detached-heads": case "beta-shot-kick": case "beta-player-walk":
-                case "beta-manana-horn": case "beta-gold-bullion": case "beta-yakuza-trim": case "beta-bagels":
-                case "beta-space-paint": case "beta-lc-plates": case "beta-donkey-magazine":
-                case "beta-no-camera-shake": case "beta-headlight-flares": return !Directory.Exists(mod.AssetRoot);
-                default: return false;
-            }
+            return mod.DropInAssets == null && String.IsNullOrEmpty(mod.NativeFolder) &&
+                String.IsNullOrEmpty(mod.MountAs) && RuntimeFeatures.Contains(mod.NativeFeature) &&
+                !Directory.Exists(mod.AssetRoot);
         }
 
         static void Stamp(StringBuilder data, FileInfo file)
@@ -262,6 +252,12 @@ namespace GtaCollection
             var data = new StringBuilder();
             data.AppendLine(typeof(BetaMount).Module.ModuleVersionId.ToString());
             data.AppendLine(liveInterface);
+            // A profile-only update may change staged assets without a new executable.
+            foreach (string table in new[] { "groups", "launcher", "loading", "scripts", "resources" })
+            {
+                data.AppendLine(table);
+                foreach (var row in Collection.ModTable(table)) data.AppendLine(String.Join("\t", row));
+            }
 #if RNC_STANDALONE
             var stamps = prepared == null ? ReadInputs(available) : prepared.Inputs(available);
             foreach (var stamp in stamps) data.Append(stamp);

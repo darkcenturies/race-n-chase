@@ -10,14 +10,42 @@ namespace GtaCollection
 {
     static class BetaJobs
     {
+        static readonly string[][] Rules = Collection.ModTable("scripts").ToArray();
+        static string[] Rule(string action, string id, int fields)
+        {
+            if (String.IsNullOrEmpty(id)) return null;
+            return Rules.FirstOrDefault(r => r.Length == fields && r[0] == action &&
+                Collection.ResourceBindings.Owner(r[1]) == id);
+        }
+
+        static bool Asset(string file, string extension)
+        {
+            return file.EndsWith(extension, StringComparison.OrdinalIgnoreCase) &&
+                Collection.Outfits.Stem(Path.GetFileNameWithoutExtension(file)) &&
+                Path.GetFileName(file) == file;
+        }
+
         internal static bool Composed(string id)
         {
-            return StoryOnly(id) || id == "beta-pager";
+            return StoryOnly(id) || Rule("hud", id, 4) != null;
         }
 
         internal static bool StoryOnly(string id)
         {
-            return id == "beta-joey" || id == "beta-marty" || id == "beta-paramedic";
+            return Rule("actor", id, 4) != null || Rule("patch", id, 3) != null;
+        }
+
+        internal static bool Reserved(string id, string path)
+        {
+            return Rules.Any(r => r.Length == 3 && r[0] == "reserve" &&
+                Collection.ResourceBindings.Owner(r[1]) == id && r[2].Length > 0 &&
+                path.StartsWith(r[2].Replace('/', '\\'), StringComparison.OrdinalIgnoreCase));
+        }
+
+        internal static bool PedIndex(string id, string path)
+        {
+            return Rules.Any(r => r.Length == 3 && r[0] == "ped-index" && id == r[1] &&
+                Asset(r[2], ".dir") && String.Equals(path, Path.Combine("models",r[2]), StringComparison.OrdinalIgnoreCase));
         }
 
         // Session files can be hard links to original data. Always replace the
@@ -73,9 +101,9 @@ namespace GtaCollection
         // Mafia slots, even with Early Mafia disabled. Keep its IMG intact.
         internal static void StagePedIndex(string original, string target)
         {
-            var omitted = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-                "gang01.dff", "gang01.txd", "gang02.dff", "gang02.txd"
-            };
+            var omitted = new HashSet<string>(Rules.Where(r => r.Length == 2 && r[0] == "omit-ped" &&
+                Collection.Outfits.Stem(r[1])).SelectMany(r => new[] { r[1] + ".dff", r[1] + ".txd" }),
+                StringComparer.OrdinalIgnoreCase);
             byte[] data = File.ReadAllBytes(original);
             if (data.Length % 32 != 0) throw new InvalidDataException("Incomplete GTA 3D Peds directory.");
             using (var filtered = new MemoryStream())
@@ -93,28 +121,34 @@ namespace GtaCollection
             }
         }
 
-        // S0_MAS resolves its animation track by model name. Keep JOEY2
-        // registered and change only the two streamed assets behind it.
-        internal static void StageJoey(string scratch, Mod mod, List<Mod> dropIns)
+        // Preserve the registered animation slot while replacing its model and texture pair.
+        internal static void StageActors(string scratch, IEnumerable<Mod> enabled, List<Mod> dropIns)
         {
-            string folder = Path.Combine(scratch, @"collection-live\beta-joey");
-            Directory.CreateDirectory(folder);
-            ArchiveReuse.ExtractActor(Path.Combine(scratch, @"models\gta3.img"), folder, "joey", "joey2");
-            var pair = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var name in new[] { "joey2.dff", "joey2.txd" })
-                pair.Add(name, Path.Combine(folder, name));
-            dropIns.Add(new Mod { Id = mod.Id, Name = mod.Name, Priority = mod.Priority, DropInAssets = pair });
+            foreach (var mod in enabled)
+            {
+                var rule = Rule("actor", mod.Id, 4);
+                if (rule == null || !Collection.Outfits.Stem(rule[2]) || !Collection.Outfits.Stem(rule[3])) continue;
+                string folder = Path.Combine(scratch, "collection-live", mod.Id);
+                Directory.CreateDirectory(folder);
+                ArchiveReuse.ExtractActor(Path.Combine(scratch, @"models\gta3.img"), folder, rule[2], rule[3]);
+                var pair = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var name in new[] { rule[3] + ".dff", rule[3] + ".txd" })
+                    pair.Add(name, Path.Combine(folder, name));
+                dropIns.Add(new Mod { Id = mod.Id, Name = mod.Name, Priority = mod.Priority, DropInAssets = pair });
+            }
         }
 
         internal static void StageScript(string scratch, IEnumerable<Mod> enabled)
         {
-            foreach (var mod in enabled.Where(m => m.Id == "beta-marty" || m.Id == "beta-paramedic"))
+            foreach (var mod in enabled)
             {
+                var rule = Rule("patch", mod.Id, 3);
+                if (rule == null) continue;
                 var folder = Path.Combine(mod.AssetRoot, "collection-live", mod.Id);
                 Apply(Path.Combine(scratch, @"data\main.scm"), folder, mod.Id);
-                if (mod.Id == "beta-paramedic")
+                if (Asset(rule[2], ".gxt"))
                 {
-                    string strings = Path.Combine(folder, "dispatch.gxt");
+                    string strings = Path.Combine(folder, rule[2]);
                     foreach (var file in Directory.GetFiles(Path.Combine(scratch, "TEXT"), "*.gxt"))
                         Compose(file, tmp => FrontendText.MergeRetailStory(file, strings, tmp));
                 }
@@ -132,19 +166,24 @@ namespace GtaCollection
                     "7C825C8D8ACAD616905F48CE97EF50BBA5B39F11DAB08E0458D484B250ADB544")
                     throw new InvalidDataException("Unexpected delivery mission script.");
             Compose(Path.Combine(scratch, @"data\main.scm"), tmp => File.WriteAllBytes(tmp, data));
-            string text = Path.Combine(assets, @"TEXT\american.gxt");
+            var rule = Rules.FirstOrDefault(r => r.Length == 3 && r[0] == "delivery-text" &&
+                Asset(r[1], ".gxt") && Collection.Outfits.Stem(r[2]) && r[2].Length <= 8);
+            if (rule == null) return;
+            string text = Path.Combine(assets, "TEXT", rule[1]);
             foreach (string file in Directory.GetFiles(Path.Combine(scratch, "TEXT"), "*.gxt"))
-                Compose(file, tmp => FrontendText.MergeRetailStory(file, text, tmp, "E3PASS"));
+                Compose(file, tmp => FrontendText.MergeRetailStory(file, text, tmp, rule[2]));
         }
 
         internal static void StageHud(string scratch, IEnumerable<Mod> enabled)
         {
             string hud = Path.Combine(scratch, @"models\hud.txd");
-            foreach (var mod in enabled.Where(m => m.Id == "beta-pager" || m.Id == "beta-marty"))
+            foreach (var mod in enabled)
             {
-                string art = Path.Combine(mod.AssetRoot, "collection-live", mod.Id, "art.txd");
+                var rule = Rule("hud", mod.Id, 4);
+                if (rule == null || !Asset(rule[2], ".txd")) continue;
+                string art = Path.Combine(mod.AssetRoot, "collection-live", mod.Id, rule[2]);
                 Compose(hud, tmp => BetaWeaponIcons.Merge(hud, art, tmp));
-                if (mod.Id == "beta-pager")
+                if (rule[3] == "mask")
                 {
                     string fonts = Path.Combine(scratch, @"models\fonts.txd");
                     if (File.Exists(fonts)) Compose(fonts, tmp => BetaWeaponIcons.PagerMask(fonts, tmp));

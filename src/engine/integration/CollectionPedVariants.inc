@@ -1,3 +1,4 @@
+#include "ModData.h"
 // Included by the GTA III pedestrian model implementation.
 #include "CollectionFeatures.h"
 #include <algorithm>
@@ -40,7 +41,7 @@ const std::unordered_map<int, CollectionPedVariant>& CollectionPedTable()
         std::unordered_map<int, CollectionPedVariant> result;
         const wchar_t* root = _wgetenv(L"GTA_COLLECTION_MOD_MENU");
         if (!root || !CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")) return result;
-        const auto dir = std::filesystem::path(root) / "collection-live/world-people";
+        const auto dir = std::filesystem::path(root) / "collection-live" / ModData::MenuOwner("world-people");
         std::ifstream input(dir / "peds.txt");
         int id;
         bool shared;

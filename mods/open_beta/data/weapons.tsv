@@ -8,6 +8,14 @@ weapon	29	SilencedUzi	5586	aw_siluzi	3	1	75	25	850
 weapon	30	Minigun	5587	aw_minigun	6	0	200	100	6000
 weapon	31	TimeBomb	5588	aw_timebomb	11	0	3	2	1200
 weapon	32	Nightstick	5589	aw_nightstick	1	0	1	1	100
+# Native fire and reload aliases. A dash leaves that event unchanged.
+sound	27	2	2
+sound	28	-	2
+sound	29	-	3
+# Shot slot, sample, volume, pitch percent, range, priority, loop frames, fixed channel (-1 for automatic).
+shot	28	SFX_ALPHA_SILENCED_PISTOL	46	100	24	3	0	-1
+shot	29	SFX_UZI_LEFT	55	115	24	3	0	-1
+shot	30	SFX_ALPHA_MINIGUN	100	100	100	3	6	68
 # Rifle substitution and pickups belong to the extended arsenal only.
 replace	6	30
 pickup	23	882	-425	18

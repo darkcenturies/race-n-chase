@@ -7,3 +7,30 @@ live	pack-beta-audio	text
 live	pack-beta-story-cars	script
 live	beta-paramedic	script
 live	iii-beta-demo	mode
+# Composition uses operation names from groups.tsv
+actor	moved-actor	joey	joey2
+patch	story-dispatch	-
+patch	paramedic	dispatch.gxt
+hud	pager	art.txd	mask
+hud	story-dispatch	art.txd	-
+reserve	jobs	anim/beta-darkel/
+reserve	jobs	models/betadk.
+omit-ped	gang01
+omit-ped	gang02
+delivery-text	american.gxt	E3PASS
+ped-index	beta-gta3d-peds	gta3dpeds.dir
+
+# Intro handoff event and title key deferred until the exchange has finished
+handoff	after:JB	EBAL
+# Portrait component, idle animation, portrait prefix, keystroke prefix, vocal cue, prop and speaker, font slot and texture
+portraits	valkyrie-talking-heads	g2k_head_idle	g2k_head_	key-	carjack-gta2	handset	claude	fonts	font3
+# Separate save suffixes for disabled campaign components
+save-mode	forever-campaign	forever-tommy	-no-tommy
+save-mode	forever-campaign	forever-claude	-no-claude
+save-mode	forever-campaign	forever-duo	-no-duo
+save-mode	iii-alpha-demo	alpha-free-roam	-world
+save-mode	vc-beta-demo	vc-beta-missions	-world
+# Session script when a mounted campaign lacks its story component
+world-script	iii-alpha-demo	alpha-free-roam	main_freeroam.scm
+world-script	vc-beta-demo	vc-beta-missions	freeroam_miami.scm
+world-script	forever-campaign	forever-tommy	freeroam_miami.scm

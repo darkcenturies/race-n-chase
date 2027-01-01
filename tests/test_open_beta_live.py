@@ -569,7 +569,7 @@ class LiveProfileTest(unittest.TestCase):
             build_profile_library(binary, integrated=True)
             tables = binary / "engine/profiles"
             tables.mkdir(parents=True, exist_ok=True)
-            for name in ("launcher.tsv", "resources.tsv", "groups.tsv", "weapons.tsv", "scripts.tsv", "outfits.tsv"):
+            for name in ("launcher.tsv", "resources.tsv", "groups.tsv", "weapons.tsv", "scripts.tsv", "outfits.tsv", "loading.tsv"):
                 (tables / name).write_bytes((SOURCE / "data" / name).read_bytes())
             probe = binary / "Probe.cs"
             probe.write_text(PROFILE_PROBE, encoding="ascii")
@@ -674,7 +674,7 @@ int main() {
     assert(logo.update(false, 0) == 255);
     _putenv_s("GTA_COLLECTION_COMPONENTS","0");
     _putenv_s("GTA_COLLECTION_III_BETA","0");
-    assert(Component("prefix",true) && !IiiBeta());
+    assert(!Component("prefix",true) && !IiiBeta());
     _putenv_s("GTA_COLLECTION_COMPONENTS","1");
     _putenv_s("GTA_COLLECTION_ACTIVE","|prefix-more|");
     _putenv_s("GTA_COLLECTION_III_BETA","1");

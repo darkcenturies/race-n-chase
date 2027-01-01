@@ -15,7 +15,7 @@ from mods.open_beta import patch as builder
 
 BUILDING = "modloader/City & Roads/Chinatown Brick Corner/chinabuilds07.dff"
 OLD = "modloader/City & Roads/retired.dff"
-NAME = "Patch-Race-n-Chase-1.0-1.0.1.zip"
+NAME = "Update-Race-n-Chase-1.0.1.zip"
 
 
 def release(path, files, raw=None, extra=None):
@@ -51,27 +51,25 @@ class PatchTests(unittest.TestCase):
 
     def build(self, start="1.0", end="1.0.1", notes="Restore Chinatown."):
         with redirect_stdout(self.stdout):
-            return builder.build(self.previous, self.target, self.out, start, end, notes)
+            return builder.build_cumulative({start: self.previous}, self.target, self.out, end, notes)
 
     def test_bits_and_release_metadata(self):
         result = self.build()
         self.scan.assert_called_once()
         self.assertEqual(result, self.out / NAME)
-        self.assertIn(f"{NAME}: {self.source} {self.destination}\nPatch notes: Restore Chinatown.",
+        self.assertIn(f"{NAME}: 1.0 {self.source} {self.destination}\nPatch notes: Restore Chinatown.",
                       self.stdout.getvalue())
         with ZipFile(result) as delta, ZipFile(self.target) as full:
-            self.assertEqual(set(delta.namelist()), {
-                "race-n-chase.ini", "GTA III Beta.lnk", "Demo.lnk", BUILDING, "engine/layout.gz", builder.INVENTORY})
-            for name in delta.namelist():
-                self.assertEqual(delta.read(name), full.read(name))
-            self.assertNotIn(OLD, json.loads(delta.read(builder.INVENTORY)))
+            for name in (BUILDING, "engine/layout.gz", builder.INVENTORY):
+                self.assertEqual(delta.read("Files/" + name), full.read(name))
+            self.assertIn(OLD, delta.read("Remove-1.0.txt").decode().splitlines())
         with self.assertRaisesRegex(ValueError, "fresh output"):
             self.build()
         self.out = self.root / "rebuilt"
         self.assertEqual(self.build().read_bytes(), result.read_bytes())
 
     def test_revisions(self):
-        self.assertEqual(self.build(end="1.0-R2").name, "Patch-Race-n-Chase-1.0-1.0-R2.zip")
+        self.assertEqual(self.build(end="1.0-R2").name, "Update-Race-n-Chase-1.0-R2.zip")
         self.assertEqual(builder._version("1.0"), builder._version("1.0-R1"))
         self.assertLess(builder._version("1.0-R9"), builder._version("1.0-R10"))
         self.assertLess(builder._version("1.0-R10"), builder._version("1.1"))
@@ -85,7 +83,7 @@ class PatchTests(unittest.TestCase):
         for start, end in zip(labels, labels[1:]):
             self.assertLess(builder._version(start), builder._version(end))
         self.assertEqual(builder._version("1.1.0.0-RC1"), builder._version("1.1-RC1"))
-        with self.assertRaisesRegex(ValueError, "increase"):
+        with self.assertRaisesRegex(ValueError, "earlier base"):
             self.build("1.1", "1.1-RC1")
         result = self.cumulative({"1.0-R9": self.previous}, "1.1-RC1")
         self.assertEqual(result.name, "Update-Race-n-Chase-1.1-RC1.zip")
@@ -116,17 +114,17 @@ class PatchTests(unittest.TestCase):
         release(self.previous, {**self.files, OLD: b"old"})
         with ZipFile(self.build()) as delta:
             self.assertNotIn(OLD, delta.namelist())
-            self.assertNotIn(BUILDING, delta.namelist())
-            self.assertNotIn(OLD, json.loads(delta.read(builder.INVENTORY)))
+            self.assertNotIn("Files/" + BUILDING, delta.namelist())
+            self.assertNotIn(OLD, json.loads(delta.read("Files/" + builder.INVENTORY)))
 
     def test_retired_vehicle_files_stay_out_of_delta_and_inventory(self):
         retired = {"modloader/Vehicle Dynamics/VehicleDynamics.ini": b"default",
                    "modloader/Vehicle Dynamics/VehicleDynamics.asi": b"old provider"}
         release(self.previous, {**self.files, **retired})
         with ZipFile(self.build()) as delta:
-            self.assertTrue(retired.keys().isdisjoint(delta.namelist()))
-            self.assertTrue(retired.keys().isdisjoint(json.loads(delta.read(builder.INVENTORY))))
-            self.assertEqual(delta.read("race-n-chase.ini"), self.files["race-n-chase.ini"])
+            self.assertFalse(any("Files/" + name in delta.namelist() for name in retired))
+            self.assertTrue(retired.keys().isdisjoint(json.loads(delta.read("Files/" + builder.INVENTORY))))
+            self.assertEqual(delta.read("Defaults/race-n-chase.ini"), self.files["race-n-chase.ini"])
 
     def test_historical_target_still_supplies_clean_settings(self):
         settings = "modloader/Vehicle Dynamics/VehicleDynamics.ini"
@@ -134,13 +132,13 @@ class PatchTests(unittest.TestCase):
         release(self.previous, {**files, OLD: b"old"})
         release(self.target, files)
         with ZipFile(self.build()) as delta:
-            self.assertEqual(delta.read(settings), b"default")
+            self.assertEqual(delta.read("Defaults/" + settings), b"default")
 
     def test_changed_engine(self):
         self.files["re3.exe"] = b"new"
         release(self.target, self.files)
-        with ZipFile(self.build()) as delta:
-            self.assertEqual(delta.read("re3.exe"), b"new")
+        with self.assertRaisesRegex(ValueError, "Updater"):
+            self.build()
 
     def test_reject_incomplete_or_unverified_input(self):
         with ZipFile(self.target) as full:
@@ -297,9 +295,6 @@ class PatchTests(unittest.TestCase):
     def test_player_rename_in_automatic_patch_only(self):
         self.files["rnc.exe"] = self.files.pop("re3.exe")
         release(self.target, self.files)
-        with ZipFile(self.build()) as delta:
-            self.assertIn("rnc.exe", delta.namelist())
-            self.assertNotIn("re3.exe", delta.namelist())
         with self.assertRaisesRegex(ValueError, "Updater"):
             self.cumulative()
         release(self.target, {**self.files, "re3.exe": b"stale"})
@@ -315,12 +310,12 @@ class PatchTests(unittest.TestCase):
             self.cumulative()
         self.scan.assert_not_called()
 
-    def test_cumulative_cli_and_legacy_syntax(self):
+    def test_cumulative_cli(self):
         base = ["--base", f"1.0={self.previous}"]
         common = [str(self.target), str(self.out), "--to-version", "1.0-R4"]
         with redirect_stdout(self.stdout), redirect_stderr(self.stdout):
             with self.assertRaises(SystemExit):
                 builder.main(common + base + base)
             self.assertEqual(builder.main(common + base).name, "Update-Race-n-Chase-1.0-R4.zip")
-            old = builder.main([str(self.previous), *common, "--from-version", "1.0"])
-            self.assertEqual(old.name, "Patch-Race-n-Chase-1.0-1.0-R4.zip")
+            with self.assertRaises(SystemExit):
+                builder.main(common)

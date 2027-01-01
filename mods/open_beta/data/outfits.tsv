@@ -19,6 +19,10 @@ body	playerp	playerp	-p	head-only
 body	playerx	playerx	-x	keep-hand
 suffix	$$claude1992	playerp	p	skinned
 suffix	$$claude1992	playerx	x	skinned
+# Model assignment: load the selected skin on creation, or after a script dress change.
+# model, apply on creation (always, scripted bodies, never), deferred skin outside scripted bodies
+dress	player	always	@selected
+dress	playerp	scripted	$$rdclaude
 # Suppress duplicate files only when the preferred provider actually supplies them
 prefer	story-catalina-black	beta-luigi-maria	cat.dff
 hide	$$claudealpha

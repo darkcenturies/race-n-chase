@@ -2,6 +2,7 @@
 #include "RncPlugin.h"
 #include "TitleFeatures.h"
 #include "WeaponBindings.h"
+#include <cctype>
 
 extern bool BetaSessionDemo(bool);
 namespace CollectionFeatures {
@@ -16,31 +17,13 @@ inline bool IiiBeta();
 
 inline bool FeatureEnabled(const char* role)
 {
-    auto binding = BindingFor(role);
-    if (!binding) return false;
-    if (Enabled("GTA_COLLECTION_COMPONENTS"))
-        return Component(binding->owner.c_str(), false);
-    // Standalone hosts without a component list use their table's defaults.
-    const auto& mode = binding->legacy;
-    return mode == "on" || (mode == "demo" && IiiBeta()) ||
-        (mode == "alpha" && IiiAlpha()) || (mode == "campaign" && ForeverCampaign());
+    return Component(FeatureOwner(role), false);
 }
 
 inline bool& WorldMaterials()
 {
-#ifdef PORTABLE_BETA
-    // Do not let saved Neo options activate shaders without their resource mod.
-    static bool enabled = FeatureEnabled("NeoGraphics");
-#else
     static bool enabled = !Enabled("GTA_COLLECTION_NATIVE_GTA2000") ||
         !Enabled("GTA_COLLECTION_WORLD_MATERIALS") || FeatureEnabled("WorldMaterials");
-#endif
-    return enabled;
-}
-
-inline bool LegacyMasks()
-{
-    static const bool enabled = Enabled("GTA_COLLECTION_LEGACY_MASKS");
     return enabled;
 }
 
@@ -209,7 +192,7 @@ inline bool KeepPlayerOutfit()
 
 inline const char* PlayerOutfit(const char* name)
 {
-    // Keep the logical playerp label for the script and animation lookup.
+    // The logical model name stays available to the VM and animation lookup.
     #ifdef RNC_PLUGIN_NAME
     return name;
 #else
@@ -217,6 +200,45 @@ inline const char* PlayerOutfit(const char* name)
     static const auto select = RncPlugin::resolve<const char*(*)(const char*)>("KeepOutfit","Select");
     return select ? select(name) : name;
 #endif
+}
+
+inline bool MatchesLabel(const std::string& value,const char* label,size_t capacity)
+{
+    if (!label || value.empty() || value.size()>capacity) return false;
+    for (size_t i=0;i<value.size();++i)
+        if (!label[i] || std::tolower(static_cast<unsigned char>(value[i]))!=
+                         std::tolower(static_cast<unsigned char>(label[i]))) return false;
+    return value.size()==capacity || label[value.size()]==0;
+}
+
+inline bool ScenePolicy(const char* role,const char* scene)
+{
+    for (const auto& row:ModData::Rows("features"))
+        if (row.size()==3 && row[0]=="scene" && row[1]==role && MatchesLabel(row[2],scene,32)) return true;
+    return false;
+}
+
+inline bool SelectPlayerSkin(const char* model)
+{
+    for (const auto& row:ModData::Rows("outfits"))
+        if (row.size()==4 && row[0]=="dress" && MatchesLabel(row[1],model,32))
+            return row[2]=="always" || (row[2]=="scripted" && SessionPolicy("ScriptedBodies"));
+    return false;
+}
+
+// A null result keeps the game model. An empty key reapplies the user selection.
+// The returned pointer is backed by the immutable table across the two VM calls.
+inline const char* ScriptOutfit(const char* name,size_t capacity)
+{
+    if (SessionPolicy("ScriptedBodies")) return nullptr;
+    for (const auto& row:ModData::Rows("outfits")) {
+        if (row.size()!=4 || row[0]!="dress" || !MatchesLabel(row[1],name,capacity)) continue;
+        if (row[3]=="@selected" || !MatchesLabel(row[1],PlayerOutfit(row[1].c_str()),capacity)) return "";
+        if (row[3].size()>2 && row[3].size()<=31 && row[3].compare(0,2,"$$")==0 &&
+            row[3].find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-",2)==std::string::npos)
+            return row[3].c_str();
+    }
+    return nullptr;
 }
 
 inline bool BetaVehicleLighting()

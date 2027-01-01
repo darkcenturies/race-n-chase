@@ -15,14 +15,15 @@ and resource checks still apply. The files are read once per process.
 | vehicles | Mesh signatures, paint, vehicle features, boarding and radio aliases |
 | rewards | Job grants, refill sites and pager notices |
 | missions | Mission fingerprints, progression guards, scene cues, actor setup, face animation and choices |
-| scripts | Supported script layouts and live overlay operations |
+| scripts | Supported script layouts, live overlays, campaign scripts and save suffixes |
+| loading | Screen selection, exclusions, source files and sequence rules |
 | outfits | Character catalogs, player assets, skin labels, scene assignments and priorities |
-| weapons | Inventory bindings, pickups, prices, animations, attachment transforms and effects |
+| weapons | Inventory bindings, pickups, prices, animations, attachment transforms, sound cues and effects |
 | groups | Menu labels, membership, alternatives, linked selections and live reload operations |
 | world | Placement provider, vegetation, signs, windows and lighting |
 | interface | Corner logo layout and driving prompt keys |
 | launcher | First-run providers, selection rules, linked model sets, catalog labels and recovery settings |
-| features | Component owners, defaults for legacy hosts, session choices and follow camera tuning |
+| features | Component owners, tyre damage policy, session choices and follow camera tuning |
 | resources | Table scopes, reload operations, menu textures, appearance assets, dependencies and restart rules |
 | radio | Station metadata, unlocks, vehicle presets, artwork, layout, cut broadcasts and optional audio probes |
 | room | Optional interior location, performers, guests, voice cues, lights and beat grid |
@@ -33,8 +34,7 @@ for source edits. Old duplicate includes have been removed. The historical
 review below describes an earlier revision.
 
 The launcher reads its own defaults before starting the player. A missing
-launcher table leaves the registered owner and saved choices available but
-omits optional selections. A missing resource policy disables loose live
+launcher table leaves saved choices available and omits first-run selections. A missing resource policy disables loose live
 changes. Deploy the tables and their readers together. A mod can select a
 reload operation, but the adapter controls writable paths. Native stream
 limits, save layouts, path checks and resource lifetime remain code.

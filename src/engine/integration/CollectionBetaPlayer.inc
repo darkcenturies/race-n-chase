@@ -190,8 +190,10 @@ bool BetaVerifyClaude()
         };
         ok &= inspect("preview", Re3AppearanceCreate(DEFAULT_SKIN_NAME, true), 1279, 7);
         ok &= inspect("Alex preview", Re3AppearanceCreate(alex, true), 1936, 16);
-        ok &= inspect("playerp", BetaClaudeBody("playerp", false), 1279, 7);
-        ok &= inspect("playerx", BetaClaudeBody("playerx", false), 1204, 15);
+        const auto* uniform=OutfitBody("playerp");
+        const auto* opening=OutfitBody("playerx");
+        ok &= uniform && inspect("playerp", BetaClaudeBody(*uniform, false), 1279, 7);
+        ok &= opening && inspect("playerx", BetaClaudeBody(*opening, false), 1204, 15);
         // A disabled default can already have a skin texture cached.
         if (!enabled && saved == DEFAULT_SKIN_NAME) player.LoadPlayerSkin();
         for (const char* key : {DEFAULT_SKIN_NAME, alex, DEFAULT_SKIN_NAME}) {

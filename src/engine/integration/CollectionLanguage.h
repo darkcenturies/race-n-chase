@@ -14,7 +14,9 @@ inline std::string File(const char* variant, std::string name)
     if (!root || !*root || !variant) return {};
     std::transform(name.begin(), name.end(), name.begin(),
                    [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-    const auto path = std::filesystem::path(root) / "collection-live/world-language" / (variant + name);
+    const auto& owner = ModData::MenuOwner("world-language");
+    if (owner.empty()) return {};
+    const auto path = std::filesystem::path(root) / "collection-live" / owner / (variant + name);
     std::error_code error;
     return std::filesystem::is_regular_file(path, error) ? path.u8string() : std::string{};
 }
@@ -23,7 +25,7 @@ inline const char*& Variant()
 {
     static const char* current = []() -> const char* {
         if (!CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")) return nullptr;
-        const char* candidate = CollectionFeatures::Component("world-language", false) ? "on-" : "off-";
+        const char* candidate = CollectionFeatures::Component(ModData::MenuOwner("world-language").c_str(), false) ? "on-" : "off-";
         return File(candidate, "english.gxt").empty() ? nullptr : candidate;
     }();
     return current;

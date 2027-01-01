@@ -24,10 +24,14 @@ namespace GtaCollection
         static readonly HashSet<string> ViceTexturePaths = new HashSet<string>(
             "hud.txd particle.txd fronten1.txd fronten2.txd fonts.txd fonts_p.txd fonts_r.txd fonts_j.txd"
                 .Split(' ').Select(name => Path.Combine("models", name)), Paths);
-        const string Campaign = @"modloader\valkyrie-base";
-        const string CampaignWorld = Campaign + @"\world";
-        const string CampaignShared = Campaign + @"\shared";
-        const string Gta3d = CampaignShared + @"\models\gta3d.img";
+        static string Campaign { get {
+            string folder = Collection.ResourceBindings.Owner("base-provider");
+            if (folder.Length == 0) throw new InvalidDataException("Missing campaign archive provider.");
+            return Path.Combine("modloader", folder);
+        } }
+        static string CampaignWorld { get { return Campaign + @"\world"; } }
+        static string CampaignShared { get { return Campaign + @"\shared"; } }
+        static string Gta3d { get { return CampaignShared + @"\models\gta3d.img"; } }
         const string StockImage = @"models\gta3.img";
         static readonly string[] MapOrder = { "IDE", "COLFILE", "MAPZONE", "IPL" };
 
@@ -105,8 +109,8 @@ namespace GtaCollection
                     string relative = GameRelative(asset.Key);
                     string namedImage = asset.Key.Split('\\').Reverse().Skip(1)
                         .FirstOrDefault(part => Paths.Equals(Path.GetExtension(part), ".img"));
-                    // Alpha's exported loose packs contain only names also present in the stock archive.
-                    if ((mod.Id == "alpha-cars" || mod.Id == "alpha-pedestrians") && Paths.Equals(namedImage, "gta3d.img") &&
+                    // Providers explicitly declare which replacements can target the stock archive.
+                    if (Collection.IsStockModelPack(mod) && Paths.Equals(namedImage, "gta3d.img") &&
                         !imageOrder.Any(path => Paths.Equals(Path.GetFileName(path), namedImage)))
                         namedImage = null;
                     string target = namedImage == null ? ResolveLoose(paths, mounts, registeredByName, byName, relative, name, gta2000) : null;
@@ -207,8 +211,8 @@ namespace GtaCollection
                 {
                     Collection.MoveToSession(text, target);
                 }
-                else if (edition.ContentPreset == "GTA III Beta" && Paths.Equals(asset.Key, @"models\gta3dpeds.dir") &&
-                         mods.Any(m => m.Id == "beta-gta3d-peds" && m.DropInAssets.Values.Contains(asset.Value, Paths)))
+                else if (edition.ContentPreset == "GTA III Beta" &&
+                         mods.Any(m => BetaJobs.PedIndex(m.Id, asset.Key) && m.DropInAssets.Values.Contains(asset.Value, Paths)))
                     BetaJobs.StagePedIndex(asset.Value, target);
                 else if (mount != null && BetaMount.Linkable(asset.Key))
                 {

@@ -38,11 +38,7 @@ namespace GtaCollection
 
         static string Settings(Edition edition)
         {
-#if PORTABLE_BETA
-            return Path.Combine(PortableBeta.Folder(edition.Name), "mod-priorities.txt");
-#else
             return Path.Combine(Collection.Root, "profiles", edition.Name, "mod-priorities.txt");
-#endif
         }
 
         static string[] Lines(string file)
@@ -175,12 +171,7 @@ namespace GtaCollection
             add(close, 724, 478, 106, 32, AnchorStyles.Bottom | right);
             add(status, 18, 518, 812, 28, bottom | right);
             var mods = new List<Mod>();
-#if PORTABLE_BETA
-            form.Text = "GTA III Beta  •  Mod Priorities";
-            var choices = Collection.Editions.Where(item => item.ContentPreset == "GTA III Beta").ToArray();
-#else
             var choices = Collection.Editions.Concat(Collection.CleanEditions).ToArray();
-#endif
             Func<Edition> current = () => choices[edition.SelectedIndex];
             Action refresh = () => {
                 list.BeginUpdate();

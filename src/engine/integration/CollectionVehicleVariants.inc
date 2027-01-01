@@ -1,3 +1,4 @@
+#include "ModData.h"
 // Included by VehicleModelInfo.cpp in the GTA III host.
 #include <algorithm>
 #include <cstring>
@@ -34,7 +35,7 @@ const std::map<int, CollectionVehicleVariant>& CollectionVehicleTable()
         std::map<int, CollectionVehicleVariant> result;
         const wchar_t* root = _wgetenv(L"GTA_COLLECTION_MOD_MENU");
         if (!root || !CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")) return result;
-        const auto directory = std::filesystem::path(root) / "collection-live/world-vehicles";
+        const auto directory = std::filesystem::path(root) / "collection-live" / ModData::MenuOwner("world-vehicles");
         std::ifstream input(directory / "vehicles.txt");
         std::string text;
         while (std::getline(input, text)) {

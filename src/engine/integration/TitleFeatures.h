@@ -72,16 +72,16 @@ inline bool Enabled(const char* key)
     return ReadFlag(key);
 }
 
-inline bool Component(const char* id, bool legacy)
+inline bool Component(const char* id, bool)
 {
     if (!id || !*id) return false;
 #ifdef INTEGRATED_BETA
     const auto& state = CurrentProfile();
-    if (!state.configured) return legacy;
+    if (!state.configured) return false;
     return !state.components.empty() && state.components.count(id) != 0;
 #else
     static const bool configured = Enabled("GTA_COLLECTION_COMPONENTS");
-    if (!configured) return legacy;
+    if (!configured) return false;
     const char* active = std::getenv("GTA_COLLECTION_ACTIVE");
     if (!active) return false;
     const size_t size = std::strlen(id);
@@ -95,7 +95,6 @@ inline bool Component(const char* id, bool legacy)
 // Only bindings are immutable. The live menu can change active IDs at any time.
 struct Binding {
     std::string owner;
-    std::string legacy;
 };
 
 inline const Binding* BindingFor(const char* role)
@@ -109,9 +108,9 @@ inline const Binding* BindingFor(const char* role)
         };
         for (const auto& row : ModData::Rows("features")) {
             if (row[0] != "component") continue;
-            if (row.size() != 4 ||
-                !token(row[1]) || !token(row[2]) || !token(row[3])) return Registry{};
-            if (!result.emplace(row[1], Binding{row[2], row[3]}).second) return Registry{};
+            if (row.size() != 3 ||
+                !token(row[1]) || !token(row[2])) return Registry{};
+            if (!result.emplace(row[1], Binding{row[2]}).second) return Registry{};
         }
         return result;
     }();

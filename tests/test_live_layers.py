@@ -247,7 +247,7 @@ class LiveLayersTest(unittest.TestCase):
             data = Path(__file__).resolve().parents[1] / "mods/open_beta/data"
             profiles = binary / "engine/profiles"
             profiles.mkdir(parents=True, exist_ok=True)
-            for name in ("launcher.tsv", "resources.tsv", "groups.tsv", "weapons.tsv", "scripts.tsv", "outfits.tsv"):
+            for name in ("launcher.tsv", "resources.tsv", "groups.tsv", "weapons.tsv", "scripts.tsv", "outfits.tsv", "loading.tsv"):
                 (profiles / name).write_bytes((data / name).read_bytes())
             csc = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
             source = binary / "Probe.cs"

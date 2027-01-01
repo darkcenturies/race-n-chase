@@ -9,6 +9,7 @@ table	groups	*
 table	weapons	*
 table	scripts	*
 table	outfits	*
+table	loading	*
 table	vehicles	GTA III Beta
 table	missions	GTA III Beta
 table	interface	GTA III Beta
@@ -120,21 +121,6 @@ simple	iii-beta-demo
 simple	beta-paramedic
 
 # Native reload operations and optional service visibility
-live-file	alpha-weather	weather
-live-file	vc-beta-weather	weather
-live-file	g2k-hud	hud-bank
-live-file	e3-weapon-icons	hud-weapons
-live-file	alpha-hud	hud
-live-file	vc-beta-hud	hud-alt
-live-file	forever-hud	hud-wide
-live-file	alpha-fonts	fonts-alt
-live-file	g2k-fonts	fonts-bank
-live-file	forever-fonts	fonts
-live-file	vc-beta-menu	menu-alt
-live-file	alpha-car-colors	car-colours
-live-file	alpha-handling	handling
-live-file	e3-loading	loading
-live-file	vc-beta-loading	intro
 service	valkyrie-classic-skins	state
 service	valkyrie-gta1-protagonists	state
 service	g2k-beta-catalina	state
@@ -157,3 +143,5 @@ service	valkyrie-gta2-effects	particles
 service	g2k-exhaust	particles
 service	valkyrie-iron-radio	state
 service	alpha-edition-assets	effects
+stock-models	alpha-cars
+stock-models	alpha-pedestrians

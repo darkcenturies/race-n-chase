@@ -20,7 +20,8 @@ diff --git a/engine/src/audio/AudioLogic.cpp b/engine/src/audio/AudioLogic.cpp
 index b3bc8b0..801027b 100644
 --- a/engine/src/audio/AudioLogic.cpp
 +++ b/engine/src/audio/AudioLogic.cpp
-@@ -1,4 +1,8 @@
+@@ -1,4 +1,9 @@
++#include "WeaponBindings.h"
 +#include "VehicleDynamics.h"
 +#include "Gta3dBehavior.h"
  #include "common.h"
@@ -29,7 +30,7 @@ index b3bc8b0..801027b 100644
  
  #include "AudioManager.h"
  #include "audio_enums.h"
-@@ -136,7 +140,7 @@ struct tVehicleSampleData {
+@@ -136,7 +141,7 @@ struct tVehicleSampleData {
  	uint8 m_bDoorType;
  };
  
@@ -38,7 +39,7 @@ index b3bc8b0..801027b 100644
      {SFX_CAR_REV_2, SFX_BANK_PATHFINDER, SFX_CAR_HORN_JEEP, 26513, SFX_CAR_ALARM_1, 9935, NEW_DOOR},
      {SFX_CAR_REV_1, SFX_BANK_PACARD, SFX_CAR_HORN_56CHEV, 11487, SFX_CAR_ALARM_1, 9935, OLD_DOOR},
      {SFX_CAR_REV_8, SFX_BANK_COBRA, SFX_CAR_HORN_PORSCHE, 11025, SFX_CAR_ALARM_1, 10928, NEW_DOOR},
-@@ -179,14 +183,14 @@ Const static tVehicleSampleData aVehicleSettings[MAX_CARS] = {
+@@ -179,14 +184,14 @@ Const static tVehicleSampleData aVehicleSettings[MAX_CARS] = {
      {SFX_CAR_REV_1, SFX_BANK_PACARD, SFX_CAR_HORN_56CHEV, 10233, SFX_CAR_ALARM_1, 8935, OLD_DOOR},
      {SFX_CAR_REV_4, SFX_BANK_SPIDER, SFX_CAR_HORN_PICKUP, 8670, SFX_CAR_ALARM_1, 8935, OLD_DOOR},
      {SFX_CAR_REV_1, SFX_BANK_0, SFX_CAR_HORN_PICKUP, 2000, SFX_CAR_ALARM_1, 17000, OLD_DOOR},
@@ -60,7 +61,7 @@ index b3bc8b0..801027b 100644
      {SFX_CAR_REV_1, SFX_BANK_0, SFX_CAR_HORN_JEEP, 20143, SFX_CAR_ALARM_1, 9935, OLD_DOOR},
      {SFX_CAR_REV_1, SFX_BANK_0, SFX_CAR_HORN_JEEP, 21043, SFX_CAR_ALARM_1, 9935, OLD_DOOR},
      {SFX_CAR_REV_1, SFX_BANK_PACARD, SFX_CAR_HORN_JEEP, 21043, SFX_CAR_ALARM_1, 9935, OLD_DOOR},
-@@ -222,6 +226,19 @@ uint32 gNextCryTime;
+@@ -222,6 +227,19 @@ uint32 gNextCryTime;
  void
  cAudioManager::PreInitialiseGameSpecificSetup()
  {
@@ -80,7 +81,7 @@ index b3bc8b0..801027b 100644
  	BankStartOffset[SFX_BANK_0] = SAMPLEBANK_START;
  #ifdef GTA_PS2
  	BankStartOffset[SFX_BANK_PACARD] = SFX_CAR_ACCEL_1;
-@@ -919,6 +936,7 @@ cAudioManager::ProcessVehicle(CVehicle *veh)
+@@ -919,6 +937,7 @@ cAudioManager::ProcessVehicle(CVehicle *veh)
  		params.m_fVelocityChange = DotProduct(params.m_pVehicle->m_vecMoveSpeed, params.m_pVehicle->GetForward());
  	switch (params.m_pVehicle->m_vehType) {
  	case VEHICLE_TYPE_CAR:
@@ -88,7 +89,7 @@ index b3bc8b0..801027b 100644
  		UpdateGasPedalAudio((CAutomobile *)veh);
  		if (params.m_nIndex == RCBANDIT) {
  			ProcessModelCarEngine(params);
-@@ -945,7 +963,7 @@ cAudioManager::ProcessVehicle(CVehicle *veh)
+@@ -945,7 +964,7 @@ cAudioManager::ProcessVehicle(CVehicle *veh)
  			// if (ProcessVehicleRoadNoise == true)
  			else
  			{
@@ -97,7 +98,7 @@ index b3bc8b0..801027b 100644
  			}
  #endif
  			ProcessReverseGear(params);
-@@ -1041,7 +1059,7 @@ cAudioManager::ProcessReverseGear(cVehicleParams& params)
+@@ -1041,7 +1060,7 @@ cAudioManager::ProcessReverseGear(cVehicleParams& params)
  				modificator = params.m_fVelocityChange / params.m_pTransmission->fMaxReverseVelocity;
  			else {
  				if (automobile->m_nDriveWheelsOnGround > 0)
@@ -106,7 +107,7 @@ index b3bc8b0..801027b 100644
  				modificator = automobile->m_fGasPedalAudio;
  			}
  			modificator = ABS(modificator);
-@@ -1091,7 +1109,7 @@ cAudioManager::ProcessModelCarEngine(cVehicleParams& params)
+@@ -1091,7 +1110,7 @@ cAudioManager::ProcessModelCarEngine(cVehicleParams& params)
  				velocityChange = Abs(params.m_fVelocityChange);
  			else {
  				if (automobile->m_nDriveWheelsOnGround > 0)
@@ -115,7 +116,7 @@ index b3bc8b0..801027b 100644
  				velocityChange = automobile->m_fGasPedalAudio * params.m_pTransmission->fMaxVelocity;
  			}
  			if (velocityChange > 0.001f) {
-@@ -1353,7 +1371,7 @@ cAudioManager::ProcessVehicleEngine(cVehicleParams& params)
+@@ -1353,7 +1372,7 @@ cAudioManager::ProcessVehicleEngine(cVehicleParams& params)
  							modificator = 0.0f;
  					} else {
  						if (automobile->m_nDriveWheelsOnGround > 0)
@@ -124,7 +125,7 @@ index b3bc8b0..801027b 100644
  						modificator = automobile->m_fGasPedalAudio;
  					}
  					if (currentGear == 0 && automobile->m_nWheelsOnGround > 0)
-@@ -1519,10 +1537,10 @@ cAudioManager::ProcessCesna(cVehicleParams& params)
+@@ -1519,10 +1538,10 @@ cAudioManager::ProcessCesna(cVehicleParams& params)
  	if (FindPlayerVehicle() == params.m_pVehicle) {
  		if (params.m_nIndex == DODO) {
  			if (Pads[0].GetAccelerate() > 0) {
@@ -137,7 +138,7 @@ index b3bc8b0..801027b 100644
  					nAccel--;
  			AddPlayerCarSample(PLAYER_VEHICLE_ENGINE_VOLUME * (60 - nAccel) / 60 + 20, 8500 * nAccel / 60 + 17000, SFX_CESNA_IDLE, SFX_BANK_0, 52, TRUE);
  			AddPlayerCarSample(PLAYER_VEHICLE_ENGINE_VOLUME * nAccel / 60 + 20, 8500 * nAccel / 60 + 17000, SFX_CESNA_REV, SFX_BANK_0, 2, TRUE);
-@@ -1686,11 +1704,11 @@ PlayCruising:
+@@ -1686,11 +1705,11 @@ PlayCruising:
  				currentGear < params.m_pTransmission->nNumberOfGears - 1) {
  				nCruising = 0;
  			} else {
@@ -152,7 +153,7 @@ index b3bc8b0..801027b 100644
  						nCruising++;
  				freq = 27 * nCruising + freqModifier + 22050;
  				if (engineSoundType == SFX_BANK_TRUCK)
-@@ -1699,11 +1717,11 @@ PlayCruising:
+@@ -1699,11 +1718,11 @@ PlayCruising:
  			}
  		} else {
  			if (accelerateState < 150 || automobile->m_nWheelsOnGround == 0 || automobile->bIsHandbrakeOn || lostTraction ||
@@ -166,7 +167,7 @@ index b3bc8b0..801027b 100644
  					freqModifier = 0;
  					baseFreq = (15000 * automobile->m_fGasPedalAudio) + 14000;
  					vol = (25 * automobile->m_fGasPedalAudio) + 60;
-@@ -1802,7 +1820,7 @@ PlayCruising:
+@@ -1802,7 +1821,7 @@ PlayCruising:
  			nCruising = 0;
  			if (automobile->m_nWheelsOnGround == 0 || automobile->bIsHandbrakeOn || lostTraction ||
  			    params.m_fVelocityChange < 0.01f && automobile->m_fGasPedalAudio > 0.2f) {
@@ -175,7 +176,7 @@ index b3bc8b0..801027b 100644
  				gasPedalAudio = automobile->m_fGasPedalAudio;
  			}
  			if (gasPedalAudio > 0.05f) {
-@@ -1984,13 +2002,18 @@ cAudioManager::ProcessVehicleHorn(cVehicleParams& params)
+@@ -1984,13 +2003,18 @@ cAudioManager::ProcessVehicleHorn(cVehicleParams& params)
  			CalculateDistance(params.m_bDistanceCalculated, params.m_fDistance);
  			m_sQueueSample.m_nVolume = ComputeVolume(VEHICLE_HORN_VOLUME, VEHICLE_HORN_MAX_DIST, m_sQueueSample.m_fDistance);
  			if (m_sQueueSample.m_nVolume > 0) {
@@ -196,7 +197,7 @@ index b3bc8b0..801027b 100644
  				m_sQueueSample.m_nBankIndex = SFX_BANK_0;
  				m_sQueueSample.m_bIs2D = FALSE;
  				m_sQueueSample.m_nPriority = 2;
-@@ -1999,7 +2022,7 @@ cAudioManager::ProcessVehicleHorn(cVehicleParams& params)
+@@ -1999,7 +2023,7 @@ cAudioManager::ProcessVehicleHorn(cVehicleParams& params)
  					m_sQueueSample.m_nFrequency = params.m_pVehicle->pVehicleSample->m_nHornFrequency;
  				else
  #endif
@@ -205,7 +206,7 @@ index b3bc8b0..801027b 100644
  				m_sQueueSample.m_nLoopCount = 0;
  				SET_EMITTING_VOLUME(VEHICLE_HORN_VOLUME);
  				SET_LOOP_OFFSETS(m_sQueueSample.m_nSampleIndex)
-@@ -2496,7 +2519,8 @@ cAudioManager::ProcessVehicleOneShots(cVehicleParams& params)
+@@ -2496,7 +2520,8 @@ cAudioManager::ProcessVehicleOneShots(cVehicleParams& params)
  			m_sQueueSample.m_MaxDistance = VEHICLE_ONE_SHOT_DOOR_MAX_DIST;
  			SET_SOUND_REFLECTION(TRUE);
  			break;
@@ -215,7 +216,7 @@ index b3bc8b0..801027b 100644
  			Vol = VEHICLE_ONE_SHOT_CAR_ENGINE_START_VOLUME;
  			maxDist = SQR(VEHICLE_ONE_SHOT_CAR_ENGINE_START_MAX_DIST);
  			m_sQueueSample.m_nSampleIndex = SFX_CAR_STARTER;
-@@ -2662,7 +2686,7 @@ cAudioManager::ProcessVehicleOneShots(cVehicleParams& params)
+@@ -2662,7 +2687,7 @@ cAudioManager::ProcessVehicleOneShots(cVehicleParams& params)
  #ifdef EX_BURST_TYRES // SFX_TYRE_BURST_B
  			maxDist = SQR(VEHICLE_ONE_SHOT_CAR_JUMP_MAX_DIST);
  			if (event == SOUND_CAR_JUMP_2) {
@@ -224,7 +225,7 @@ index b3bc8b0..801027b 100644
  				Vol = Max(50, 2 * (60 * m_asAudioEntities[m_sQueueSample.m_nEntityIndex].m_afVolume[i]));
  			} else {
  				m_sQueueSample.m_nSampleIndex = SFX_TYRE_BUMP;
-@@ -2677,7 +2701,7 @@ cAudioManager::ProcessVehicleOneShots(cVehicleParams& params)
+@@ -2677,7 +2702,7 @@ cAudioManager::ProcessVehicleOneShots(cVehicleParams& params)
  			m_sQueueSample.m_nCounter = iWheelIndex++;
  			if (iWheelIndex > 85)
  				iWheelIndex = 82;
@@ -233,7 +234,7 @@ index b3bc8b0..801027b 100644
  			m_sQueueSample.m_nFrequency += RandomDisplacement(m_sQueueSample.m_nFrequency >> 4);
  			if (params.m_nIndex == RCBANDIT) {
  				m_sQueueSample.m_nFrequency <<= 1;
-@@ -2783,12 +2807,12 @@ cAudioManager::ProcessVehicleOneShots(cVehicleParams& params)
+@@ -2783,12 +2808,12 @@ cAudioManager::ProcessVehicleOneShots(cVehicleParams& params)
  		case SOUND_CAR_TYRE_POP:
  		{
  			static uint8 WheelIndex = 91;
@@ -248,7 +249,7 @@ index b3bc8b0..801027b 100644
  			m_sQueueSample.m_nFrequency += RandomDisplacement(2000);
  			m_sQueueSample.m_nPriority = 2;
  			m_sQueueSample.m_fSpeedMultiplier = 0.0f;
-@@ -3090,6 +3114,8 @@ cAudioManager::ProcessHelicopter(cVehicleParams& params)
+@@ -3090,6 +3115,8 @@ cAudioManager::ProcessHelicopter(cVehicleParams& params)
  			} else
  				return TRUE;
  
@@ -257,63 +258,54 @@ index b3bc8b0..801027b 100644
  			m_sQueueSample.m_nVolume = ComputeVolume(Vol, gHeliSfxRanges[i].m_fMaxDistance, m_sQueueSample.m_fDistance);
  			if (m_sQueueSample.m_nVolume > 0) {
  				m_sQueueSample.m_nCounter = i + 65;
-@@ -3652,8 +3678,42 @@ cAudioManager::ProcessPedOneShots(cPedParams &params)
+@@ -3652,8 +3679,35 @@ cAudioManager::ProcessPedOneShots(cPedParams &params)
  			m_sQueueSample.m_bStatic = TRUE;
  			break;
  		case SOUND_WEAPON_SHOT_FIRED:
 -			weapon = ped->GetWeapon();
 -			switch (weapon->m_eWeaponType) {
 +            weapon = ped->GetWeapon();
-+            switch (weapon->m_eWeaponType) {
-+            case WEAPONTYPE_SILENCEDPISTOL:
-+            case WEAPONTYPE_SILENCEDUZI:
-+            case WEAPONTYPE_MINIGUN: {
-+                const bool minigun = weapon->m_eWeaponType == WEAPONTYPE_MINIGUN;
-+                const bool uzi = weapon->m_eWeaponType == WEAPONTYPE_SILENCEDUZI;
-+                const int sample = minigun ? SFX_ALPHA_MINIGUN :
-+                    (uzi ? SFX_UZI_LEFT : SFX_ALPHA_SILENCED_PISTOL);
-+                if (!SampleManager.GetSampleLength(sample))
++            if (const auto* mix=WeaponBindings::ShotFor(weapon->m_eWeaponType)) {
++                // Map symbolic IDs to the current build's native bank layout.
++                const int sample = mix->sample=="SFX_ALPHA_MINIGUN" ? SFX_ALPHA_MINIGUN :
++                    mix->sample=="SFX_UZI_LEFT" ? SFX_UZI_LEFT :
++                    mix->sample=="SFX_ALPHA_SILENCED_PISTOL" ? SFX_ALPHA_SILENCED_PISTOL : -1;
++                if (sample<0 || !SampleManager.GetSampleLength(sample))
 +                    continue;
 +                m_sQueueSample.m_nSampleIndex = sample;
 +                m_sQueueSample.m_nBankIndex = SFX_BANK_0;
-+                m_sQueueSample.m_nCounter = minigun ? 68 : iSound++;
-+                m_sQueueSample.m_nFrequency = SampleManager.GetSampleBaseFrequency(sample);
-+                if (uzi)
-+                    m_sQueueSample.m_nFrequency = m_sQueueSample.m_nFrequency * 115 / 100;
-+                m_sQueueSample.m_nPriority = 3;
++                m_sQueueSample.m_nCounter = mix->channel<0 ? iSound++ : mix->channel;
++                m_sQueueSample.m_nFrequency = SampleManager.GetSampleBaseFrequency(sample)*mix->pitch/100;
++                m_sQueueSample.m_nPriority = mix->priority;
 +                m_sQueueSample.m_fSpeedMultiplier = 0.0f;
-+                m_sQueueSample.m_MaxDistance = minigun ? 100.f : 24.f;
++                m_sQueueSample.m_MaxDistance = mix->range;
 +                maxDist = SQR(m_sQueueSample.m_MaxDistance);
-+                m_sQueueSample.m_nLoopCount = minigun ? 0 : 1;
++                m_sQueueSample.m_nLoopCount = mix->frames ? 0 : 1;
 +                RESET_LOOP_OFFSETS
-+                if (minigun) {
++                if (mix->frames) {
 +                    m_sQueueSample.m_nLoopStart = SampleManager.GetSampleLoopStartOffset(sample);
 +                    m_sQueueSample.m_nLoopEnd = SampleManager.GetSampleLoopEndOffset(sample);
-+                    m_sQueueSample.m_nFramesToPlay = 6;
++                    m_sQueueSample.m_nFramesToPlay = mix->frames;
 +                }
-+                narrowSoundRange = !minigun;
-+                Vol = minigun ? 100 : (weapon->m_eWeaponType == WEAPONTYPE_SILENCEDUZI ? 55 : 46);
++                narrowSoundRange = !mix->frames;
++                Vol = mix->volume;
 +                SET_EMITTING_VOLUME(Vol);
 +                m_sQueueSample.m_bIs2D = FALSE;
-+                m_sQueueSample.m_bStatic = !minigun;
-+                break;
-+            }
-+			case WEAPONTYPE_MAGNUM:
++                m_sQueueSample.m_bStatic = !mix->frames;
++            } else switch (WeaponBindings::SoundSlot(weapon->m_eWeaponType,false)) {
  			case WEAPONTYPE_COLT45:
  				m_sQueueSample.m_nSampleIndex = SFX_COLT45_LEFT;
  				m_sQueueSample.m_nBankIndex = SFX_BANK_0;
-@@ -3834,7 +3892,9 @@ cAudioManager::ProcessPedOneShots(cPedParams &params)
+@@ -3834,7 +3886,7 @@ cAudioManager::ProcessPedOneShots(cPedParams &params)
  			break;
  		case SOUND_WEAPON_RELOAD:
  			weapon = &ped->m_weapons[ped->m_currentWeapon];
 -			switch (weapon->m_eWeaponType) {
-+			switch (weapon->m_eWeaponType == WEAPONTYPE_SILENCEDPISTOL ? WEAPONTYPE_COLT45 :
-+			        weapon->m_eWeaponType == WEAPONTYPE_SILENCEDUZI ? WEAPONTYPE_UZI : weapon->m_eWeaponType) {
-+			case WEAPONTYPE_MAGNUM:
++			switch (WeaponBindings::SoundSlot(weapon->m_eWeaponType,true)) {
  			case WEAPONTYPE_COLT45:
  				m_sQueueSample.m_nSampleIndex = SFX_PISTOL_RELOAD;
  				m_sQueueSample.m_nFrequency = SampleManager.GetSampleBaseFrequency(SFX_PISTOL_RELOAD) + RandomDisplacement(300);
-@@ -6696,7 +6756,7 @@ cPedComments::Process()
+@@ -6696,7 +6748,7 @@ cPedComments::Process()
  	}
  	for (uint8 i = 0; i < m_nPedCommentCount[queue]; i++) {
  		if (m_aPedCommentQueue[queue][m_aPedCommentOrderList[queue][i]].m_nLoadingTimeout > 0) {
@@ -322,7 +314,7 @@ index b3bc8b0..801027b 100644
  			Add(&m_aPedCommentQueue[queue][m_aPedCommentOrderList[queue][i]]);
  		}
  	}
-@@ -7012,11 +7072,12 @@ cAudioManager::ProcessOneShotScriptObject(uint8 sound)
+@@ -7012,11 +7064,12 @@ cAudioManager::ProcessOneShotScriptObject(uint8 sound)
  		m_sQueueSample.m_bIs2D = FALSE;
  		Vol = m_anRandomTable[2] % 20 + SCRIPT_OBJECT_GUNSHELL_VOLUME;
  		break;
@@ -336,7 +328,7 @@ index b3bc8b0..801027b 100644
  		m_sQueueSample.m_nBankIndex = SFX_BANK_0;
  		m_sQueueSample.m_nFrequency = SampleManager.GetSampleBaseFrequency(m_sQueueSample.m_nSampleIndex);
  		m_sQueueSample.m_nFrequency += RandomDisplacement(m_sQueueSample.m_nFrequency >> 5);
-@@ -9114,9 +9175,26 @@ cAudioManager::ClearMissionAudio()
+@@ -9114,9 +9167,26 @@ cAudioManager::ClearMissionAudio()
  	}
  }
  
@@ -363,7 +355,7 @@ index b3bc8b0..801027b 100644
  	float dist;
  	uint8 Vol;
  	uint8 pan;
-@@ -9146,7 +9224,7 @@ cAudioManager::ProcessMissionAudio()
+@@ -9146,7 +9216,7 @@ cAudioManager::ProcessMissionAudio()
  				// fallthrough
  			else
  #endif
@@ -372,7 +364,7 @@ index b3bc8b0..801027b 100644
  				nFramesForPretendPlaying = 0;
  				g_bMissionAudioLoadFailed = TRUE;
  				nFramesUntilFailedLoad = 0;
-@@ -9176,7 +9254,7 @@ cAudioManager::ProcessMissionAudio()
+@@ -9176,7 +9246,7 @@ cAudioManager::ProcessMissionAudio()
  					nCheckPlayingDelay = 0;
  					nFramesUntilFailedLoad = 0;
  				} else if (!m_bIsPaused) {
@@ -381,7 +373,7 @@ index b3bc8b0..801027b 100644
  						m_nMissionAudioPlayStatus = PLAY_STATUS_FINISHED;
  						m_nMissionAudioSampleIndex = NO_SAMPLE;
  					} else
-@@ -9249,8 +9327,8 @@ cAudioManager::ProcessMissionAudio()
+@@ -9249,8 +9319,8 @@ cAudioManager::ProcessMissionAudio()
  				if (MissionScriptAudioUsesPoliceChannel(m_nMissionAudioSampleIndex)) {
  					if (!m_bIsPaused) {
  						if (nCheckPlayingDelay > 0) {
@@ -392,7 +384,7 @@ index b3bc8b0..801027b 100644
  							m_nMissionAudioPlayStatus = PLAY_STATUS_FINISHED;
  							m_nMissionAudioSampleIndex = NO_SAMPLE;
  #ifdef GTA_PS2
-@@ -9313,3 +9391,11 @@ cAudioManager::ProcessMissionAudio()
+@@ -9313,3 +9383,11 @@ cAudioManager::ProcessMissionAudio()
  	}
  }
  #pragma endregion All the mission audio stuff

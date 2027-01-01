@@ -134,8 +134,9 @@ static RwTexture* CollectionRadarTile(RwTexture* stock,int index){
     char tile[16];snprintf(tile,sizeof(tile),"radar%02d",index);
     if(!collectionRadarRead[index]){
         collectionRadarRead[index]=true;
-        const auto file=std::string("collection-live/g2k-radar/")+tile+".txd";
-        if(auto* stream=RwStreamOpen(rwSTREAMFILENAME,rwSTREAMREAD,file.c_str())){
+        const auto file=ModData::LivePath("map-bank",std::string(tile)+".txd");
+        if(!file)return stock;
+        if(auto* stream=RwStreamOpen(rwSTREAMFILENAME,rwSTREAMREAD,file)){
             if(RwStreamFindChunk(stream,rwID_TEXDICTIONARY,nil,nil))collectionRadarBanks[index]=RwTexDictionaryGtaStreamRead(stream);
             RwStreamClose(stream,nil);
         }

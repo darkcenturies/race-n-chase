@@ -10,6 +10,12 @@ struct Slot {
     std::string name, icon;
     int model, base, suppressed, ammo, street, cost;
 };
+struct SoundAlias { int fire,reload; };
+struct Shot {
+    std::string sample;
+    int volume,pitch,priority,frames,channel;
+    float range;
+};
 struct Site { int id; float x,y,z; };
 struct Clip { const char* target; const char* original; bool storyReward; };
 struct Pose { int first, second, start, end, fire, alt, clearArm; };
@@ -44,6 +50,8 @@ struct Settings {
     Muzzle muzzle{};
     std::vector<Spark> sparks;
     Cord cord{};
+    std::map<int, SoundAlias> sounds;
+    std::map<int, Shot> shots;
     std::map<int, Slot> slots;
     std::map<int, int> models;
     std::map<int, Pose> poses;
@@ -124,6 +132,25 @@ inline Settings Read()
                 unsigned(s.ammo)>65535 || unsigned(s.street)>65535 || unsigned(s.cost)>65535) return {};
             s.name=r[2]; s.icon=r[4];
             if (!data.slots.emplace(id,s).second || !data.models.emplace(s.model,id).second) return {};
+        } else if (r[0]=="sound") {
+            SoundAlias alias{-1,-1};
+            auto readAlias=[&](size_t i,int& value) {
+                return r[i]=="-" || (Integer(r[i],value) && value>=1 && value<=11);
+            };
+            if (r.size()!=4 || !Integer(r[1],id) || !data.slots.count(id) ||
+                !readAlias(2,alias.fire) || !readAlias(3,alias.reload) ||
+                !data.sounds.emplace(id,alias).second) return {};
+        } else if (r[0]=="shot") {
+            Shot shot{};
+            if (r.size()!=9 || !Integer(r[1],id) || !data.slots.count(id) || !word(r[2]) ||
+                !Integer(r[3],shot.volume) || unsigned(shot.volume)>127 ||
+                !Integer(r[4],shot.pitch) || shot.pitch<1 || shot.pitch>400 ||
+                !Number(r[5],shot.range) || shot.range<=0 || shot.range>10000 ||
+                !Integer(r[6],shot.priority) || unsigned(shot.priority)>255 ||
+                !Integer(r[7],shot.frames) || unsigned(shot.frames)>255 ||
+                !Integer(r[8],shot.channel) || shot.channel< -1 || shot.channel>255) return {};
+            shot.sample=r[2];
+            if (!data.shots.emplace(id,shot).second) return {};
         } else if (r[0]=="replace") {
             if (r.size()!=3 || data.to!=-1 || !Integer(r[1],data.from) || data.from!=6 ||
                 !Integer(r[2],data.to)) return {};
@@ -187,6 +214,18 @@ inline const Slot* Lookup(int id)
     const auto& slots=Get().slots;
     auto it=slots.find(id);
     return it==slots.end() ? nullptr : &it->second;
+}
+inline const Shot* ShotFor(int id) {
+    const auto& shots=Get().shots;
+    auto it=shots.find(id);
+    return it==shots.end() ? nullptr : &it->second;
+}
+inline int SoundSlot(int id, bool reload) {
+    const auto& sounds=Get().sounds;
+    auto it=sounds.find(id);
+    if (it==sounds.end()) return id;
+    const int alias=reload ? it->second.reload : it->second.fire;
+    return alias<0 ? id : alias;
 }
 inline int Model(int id) {
     auto slot=Lookup(id);

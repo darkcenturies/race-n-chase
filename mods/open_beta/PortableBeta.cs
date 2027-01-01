@@ -9,33 +9,20 @@ namespace GtaCollection
     // The portable pair and a linked desktop Collection use the same parent and child sections.
     static class PortableBeta
     {
-#if PORTABLE_BETA
-        internal static readonly string User = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Race-n-Chase", "III Beta");
-        static readonly string Ini = Path.Combine(Collection.Root, "modloader", "modloader.ini");
-#else
         static readonly string User = Path.Combine(Collection.Root, "profiles");
 #if RNC_STANDALONE
         static string Ini { get { return RaceControl.PathBeside(AppDomain.CurrentDomain.BaseDirectory); } }
 #else
         static readonly string Ini = Path.Combine(User, "Beta.ini");
 #endif
-#endif
         internal static bool Active(Edition edition)
         {
             if (edition.ContentPreset != "GTA III Beta") return false;
-#if PORTABLE_BETA
-            return true;
-#else
             return File.Exists(Ini);
-#endif
         }
 
-        static readonly HashSet<string> Local = new HashSet<string> {
-            "iii-beta-demo", "e3-startup", "e3-logo", "beta-joey", "beta-darkel", "beta-marty", "beta-scene-skip", "beta-credits",
-            "beta-paramedic", "beta-campus-heights", "beta-love-butler", "beta-luigis-girls",
-            "beta-ps2-dialogue", "beta-story-cars", "e3-loading", "story-blue-loading"
-        };
+        static readonly HashSet<string> Local = new HashSet<string>(Collection.ModTable("launcher")
+            .Where(r => r.Length == 2 && r[0] == "child" && Collection.ValidId(r[1])).Select(r => r[1]));
 
 #if INTEGRATED_BETA
         // Retired only from the linked Open Beta editions. Shared Collection
@@ -98,20 +85,6 @@ namespace GtaCollection
             lines.InsertRange(start, values.OrderBy(x => x, StringComparer.Ordinal).Concat(new[] { "" }));
         }
 
-#if PORTABLE_BETA
-        internal static IDisposable Presence(int pid)
-        {
-            // Keep optional activity independent of game startup and save handling.
-            try
-            {
-                return BetaPresence.Start(Section(File.ReadAllLines(Ini), "Beta", "Discord"),
-                    pid);
-            }
-            catch (IOException) { return null; }
-            catch (UnauthorizedAccessException) { return null; }
-        }
-
-#endif
         internal static void Prepare(Edition edition)
         {
             Directory.CreateDirectory(User);
@@ -129,11 +102,7 @@ namespace GtaCollection
 
         static bool TrackFolder(Mod mod)
         {
-#if PORTABLE_BETA
-            return mod.RootFolder;
-#else
             return mod.RootFolder || (mod.AutoEnableDropIn && mod.Scope == "GTA III Beta");
-#endif
         }
 
         internal static LaunchProfile Selection(Edition edition, List<Mod> available, bool configure)
@@ -156,7 +125,7 @@ namespace GtaCollection
                         continue;
                     }
                     // Earlier paired INIs stored the E3 override in the shared parent.
-                    if (scope == "Beta" && id == "e3-loading")
+                    if (scope == "Beta" && id == Collection.ResourceBindings.Owner("demo-loading"))
                     {
                         if (!edition.IsBetaStory) ids.Add(id);
                         continue;
@@ -173,13 +142,13 @@ namespace GtaCollection
             // Existing shared presets predate the Story switch. Migrate once,
             // preserving an explicit off choice and any saved paused component.
             if (edition.IsBetaStory && !lines.Any(line => line.Trim() == StoryLogoMarker) &&
-                available.Any(mod => mod.Id == "e3-logo" && mod.DefaultEnabled) &&
-                !Section(lines, "Story", "PausedMods").Contains("e3-logo") && ids.Add("e3-logo"))
+                available.Any(mod => mod.Id == Collection.ResourceBindings.Owner("logo") && mod.DefaultEnabled) &&
+                !Section(lines, "Story", "PausedMods").Contains(Collection.ResourceBindings.Owner("logo")) && ids.Add(Collection.ResourceBindings.Owner("logo")))
                 selected.HasNewDropIns = true;
             if (!lines.Any(line => line.Trim() == "# loading-hold-v1") &&
-                available.Any(mod => mod.Id == "e3-loading-hold"))
+                available.Any(mod => mod.Id == Collection.ResourceBindings.Owner("loading-hold")))
             {
-                ids.Add("e3-loading-hold");
+                ids.Add(Collection.ResourceBindings.Owner("loading-hold"));
                 selected.HasNewDropIns = true;
             }
             foreach (var mod in available.Where(m => TrackFolder(m) && !seen.Contains(m.Id)))
@@ -220,8 +189,8 @@ namespace GtaCollection
         {
             Edit(lines => {
                 // A Story menu edit must not erase the Demo choice in a legacy INI.
-                if (edition.IsBetaStory && Section(lines, "Beta", "IncludeMods").Contains("e3-loading"))
-                    Set(lines, "Demo", "IncludeMods", Section(lines, "Demo", "IncludeMods").Concat(new[] { "e3-loading" }).Distinct().ToArray());
+                if (edition.IsBetaStory && Section(lines, "Beta", "IncludeMods").Contains(Collection.ResourceBindings.Owner("demo-loading")))
+                    Set(lines, "Demo", "IncludeMods", Section(lines, "Demo", "IncludeMods").Concat(new[] { Collection.ResourceBindings.Owner("demo-loading") }).Distinct().ToArray());
                 if (change != null)
                 {
                     // Paused parts are excluded from the effective preset and the
@@ -253,7 +222,7 @@ namespace GtaCollection
                     Set(lines, "Beta", "KnownFolders", folders);
                 Set(lines, "Beta", "IncludeMods", selection.Where(id => !Local.Contains(id)));
                 Set(lines, Child(edition), "IncludeMods", selection.Where(Local.Contains));
-                if (edition.IsBetaStory && available.Any(mod => mod.Id == "e3-logo") &&
+                if (edition.IsBetaStory && available.Any(mod => mod.Id == Collection.ResourceBindings.Owner("logo")) &&
                     !lines.Any(line => line.Trim() == StoryLogoMarker))
                     lines.Add(StoryLogoMarker);
                 if (!lines.Any(line => line.Trim() == "# loading-hold-v1"))

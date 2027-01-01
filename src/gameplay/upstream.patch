@@ -2367,7 +2367,7 @@ index c6a180b..3fc7275 100644
 +#include "GirlsHost.h"
 +#include "AppearanceHost.h"
 +#include "CollectionFeatures.h"
-+static int re3OpeningDress = -1;
++static const char* re3OpeningDress = nullptr;
 +#include "DialogueHost.h"
 +#include "HudHost.h"
  #include "common.h"
@@ -2377,7 +2377,7 @@ index c6a180b..3fc7275 100644
  		CTheScripts::ReadTextLabelFromScript(&m_nIp, name);
  		for (int i = 0; i < KEY_LENGTH_IN_SCRIPT; i++)
  			name[i] = tolower(name[i]);
-+        if(pPed->IsPlayer() && !CollectionFeatures::BetaStory())re3OpeningDress=!strncmp(name,"playerp",KEY_LENGTH_IN_SCRIPT)?(!strcmp(CollectionFeatures::PlayerOutfit("playerp"),"playerp")?1:0):!strncmp(name,"player",KEY_LENGTH_IN_SCRIPT)?0:-1;
++        if(pPed->IsPlayer())re3OpeningDress=CollectionFeatures::ScriptOutfit(name,KEY_LENGTH_IN_SCRIPT);
  		int mi = pPed->GetModelIndex();
  		pPed->DeleteRwObject();
  		if (pPed->IsPlayer())
@@ -2385,9 +2385,9 @@ index c6a180b..3fc7275 100644
  		int mi = pPed->GetModelIndex();
  		pPed->m_modelIndex = -1;
  		pPed->SetModelIndex(mi);
-+        if(pPed->IsPlayer() && re3OpeningDress>=0){
-+            const char* skin=re3OpeningDress?"$$rdclaude":CWorld::Players[CWorld::PlayerInFocus].m_aSkinName;
-+            Re3AppearanceSetPlayer(pPed,skin);re3OpeningDress=-1;
++        if(pPed->IsPlayer() && re3OpeningDress){
++            const char* skin=*re3OpeningDress?re3OpeningDress:CWorld::Players[CWorld::PlayerInFocus].m_aSkinName;
++            Re3AppearanceSetPlayer(pPed,skin);re3OpeningDress=nullptr;
 +        }
  		CWorld::Add(pPed);
  		return 0;
@@ -3274,7 +3274,8 @@ diff --git a/engine/src/objects/CutsceneObject.cpp b/engine/src/objects/Cutscene
 index 64e5780..75fdb52 100644
 --- a/engine/src/objects/CutsceneObject.cpp
 +++ b/engine/src/objects/CutsceneObject.cpp
-@@ -1,4 +1,11 @@
+@@ -1,4 +1,12 @@
++#include "CollectionFeatures.h"
 +#include "DarkelSceneHost.h"
 +#include "GripHost.h"
 +#include "SteeringHost.h"
@@ -3304,7 +3305,7 @@ index 64e5780..75fdb52 100644
 +    gta2kSelectedPlayerSkin=selected!=nil;
 +    bool openingAccomplice=false;
 +    if(!selected){selected=Re3AppearanceOpeningAccomplice(id);openingAccomplice=selected!=nil;}
-+    if(openingAccomplice && !strcasecmp(CCutsceneMgr::GetCutsceneName(),"JB"))gta2kSelectedPlayerSkin=true;
++    if(openingAccomplice && CollectionFeatures::ScenePolicy("AccompliceBody",CCutsceneMgr::GetCutsceneName()))gta2kSelectedPlayerSkin=true;
 +    if(selected){
 +        CEntity::SetModelIndexNoCreate(id);
 +        AttachToRwObject((RwObject*)selected);
@@ -3661,8 +3662,8 @@ index ce20409..d1469ab 100644
  CPed::SetModelIndex(uint32 mi)
  {
  	CEntity::SetModelIndex(mi);
-+    if(mi==MI_PLAYER && (!strcasecmp(CModelInfo::GetModelInfo(mi)->GetModelName(),"player") ||
-+        (CollectionFeatures::BetaStory() && !strcasecmp(CModelInfo::GetModelInfo(mi)->GetModelName(),"playerp"))))
++    if(mi==MI_PLAYER &&
++        CollectionFeatures::SelectPlayerSkin(CModelInfo::GetModelInfo(mi)->GetModelName()))
 +        Re3AppearanceSetPlayer(this,CWorld::Players[0].m_aSkinName);
  	RpAnimBlendClumpInit(GetClump());
  	RpAnimBlendClumpFillFrameArray(GetClump(), m_pFrames);
@@ -4835,8 +4836,8 @@ index 769d080..f1d08b8 100644
  
  #ifdef MODLOADER
 -	buflen = ModLoader_FistfiteDat("DATA\\fistfite.dat", work_buff, sizeof(work_buff), "r");
-+	if(const char* file = CollectionFeatures::WorldPedTable("collection-live/world-behaviour/on-fistfite.dat",
-+        "collection-live/world-behaviour/off-fistfite.dat"))
++	if(const char* file = CollectionFeatures::WorldPedTable(ModData::LivePath("world-behaviour","on-fistfite.dat"),
++        ModData::LivePath("world-behaviour","off-fistfite.dat")))
 +        buflen = CFileMgr::LoadFile(file, work_buff, sizeof(work_buff), "r");
 +    else buflen = ModLoader_FistfiteDat("DATA\\fistfite.dat", work_buff, sizeof(work_buff), "r");
  #else
@@ -5076,7 +5077,7 @@ index 6e0e7ca..58f9850 100644
  	CFileMgr::SetDir("DATA");
  #ifdef MODLOADER // ped.dat
 -	buflen = ModLoader_PedDat("PED.DAT", (uint8*)buf, 16 * 1024, "r");
-+	buflen = CollectionFeatures::WorldPedTable("../collection-live/world-behaviour/on-ped.dat","../collection-live/world-behaviour/off-ped.dat") ? CFileMgr::LoadFile(CollectionFeatures::WorldPedTable("../collection-live/world-behaviour/on-ped.dat","../collection-live/world-behaviour/off-ped.dat"), (uint8*)buf, 16 * 1024, "r") : CollectionFeatures::PedDataVariant() >= 0 ? CFileMgr::LoadFile(CollectionFeatures::PedDataFile("../collection-live/alpha-ped-behaviour/on-ped.dat","../collection-live/alpha-ped-behaviour/off-ped.dat"), (uint8*)buf, 16 * 1024, "r") : ModLoader_PedDat("PED.DAT", (uint8*)buf, 16 * 1024, "r");
++	buflen = CollectionFeatures::WorldPedTable(ModData::LivePath("world-behaviour","on-ped.dat",true),ModData::LivePath("world-behaviour","off-ped.dat",true)) ? CFileMgr::LoadFile(CollectionFeatures::WorldPedTable(ModData::LivePath("world-behaviour","on-ped.dat",true),ModData::LivePath("world-behaviour","off-ped.dat",true)), (uint8*)buf, 16 * 1024, "r") : CollectionFeatures::PedDataVariant() >= 0 ? CFileMgr::LoadFile(CollectionFeatures::PedDataFile(ModData::LivePath("ped-tables","on-ped.dat",true),ModData::LivePath("ped-tables","off-ped.dat",true)), (uint8*)buf, 16 * 1024, "r") : ModLoader_PedDat("PED.DAT", (uint8*)buf, 16 * 1024, "r");
  #else
  	buflen = CFileMgr::LoadFile("PED.DAT", (uint8*)buf, 16 * 1024, "r");
  #endif
@@ -5085,7 +5086,7 @@ index 6e0e7ca..58f9850 100644
  	CFileMgr::SetDir("DATA");
  #ifdef MODLOADER // pedstats.dat
 -	buflen = ModLoader_PedStatsDat("PEDSTATS.DAT", (uint8*)buf, 16 * 1024, "r");
-+	buflen = CollectionFeatures::WorldPedTable("../collection-live/world-behaviour/on-pedstats.dat","../collection-live/world-behaviour/off-pedstats.dat") ? CFileMgr::LoadFile(CollectionFeatures::WorldPedTable("../collection-live/world-behaviour/on-pedstats.dat","../collection-live/world-behaviour/off-pedstats.dat"), (uint8*)buf, 16 * 1024, "r") : CollectionFeatures::PedDataVariant() >= 0 ? CFileMgr::LoadFile(CollectionFeatures::PedDataFile("../collection-live/alpha-ped-behaviour/on-pedstats.dat","../collection-live/alpha-ped-behaviour/off-pedstats.dat"), (uint8*)buf, 16 * 1024, "r") : ModLoader_PedStatsDat("PEDSTATS.DAT", (uint8*)buf, 16 * 1024, "r");
++	buflen = CollectionFeatures::WorldPedTable(ModData::LivePath("world-behaviour","on-pedstats.dat",true),ModData::LivePath("world-behaviour","off-pedstats.dat",true)) ? CFileMgr::LoadFile(CollectionFeatures::WorldPedTable(ModData::LivePath("world-behaviour","on-pedstats.dat",true),ModData::LivePath("world-behaviour","off-pedstats.dat",true)), (uint8*)buf, 16 * 1024, "r") : CollectionFeatures::PedDataVariant() >= 0 ? CFileMgr::LoadFile(CollectionFeatures::PedDataFile(ModData::LivePath("ped-tables","on-pedstats.dat",true),ModData::LivePath("ped-tables","off-pedstats.dat",true)), (uint8*)buf, 16 * 1024, "r") : ModLoader_PedStatsDat("PEDSTATS.DAT", (uint8*)buf, 16 * 1024, "r");
  #else
  	buflen = CFileMgr::LoadFile("PEDSTATS.DAT", (uint8*)buf, 16 * 1024, "r");
  #endif
@@ -5596,7 +5597,7 @@ index 5a5d75d..21d2cd8 100644
  
  	CFileMgr::ChangeDir("\\DATA\\");
 +#ifdef MODLOADER
-+	fd = CollectionFeatures::WorldPedTable("../collection-live/world-behaviour/on-pedgrp.dat","../collection-live/world-behaviour/off-pedgrp.dat") ? CFileMgr::OpenFile(CollectionFeatures::WorldPedTable("../collection-live/world-behaviour/on-pedgrp.dat","../collection-live/world-behaviour/off-pedgrp.dat"), "r") : CollectionFeatures::PedDataVariant() >= 0 ? CFileMgr::OpenFile(CollectionFeatures::PedDataFile("../collection-live/alpha-ped-behaviour/on-pedgrp.dat","../collection-live/alpha-ped-behaviour/off-pedgrp.dat"), "r") : ModLoader_PedGrpDat("PEDGRP.DAT", "r");
++	fd = CollectionFeatures::WorldPedTable(ModData::LivePath("world-behaviour","on-pedgrp.dat",true),ModData::LivePath("world-behaviour","off-pedgrp.dat",true)) ? CFileMgr::OpenFile(CollectionFeatures::WorldPedTable(ModData::LivePath("world-behaviour","on-pedgrp.dat",true),ModData::LivePath("world-behaviour","off-pedgrp.dat",true)), "r") : CollectionFeatures::PedDataVariant() >= 0 ? CFileMgr::OpenFile(CollectionFeatures::PedDataFile(ModData::LivePath("ped-tables","on-pedgrp.dat",true),ModData::LivePath("ped-tables","off-pedgrp.dat",true)), "r") : ModLoader_PedGrpDat("PEDGRP.DAT", "r");
 +#else
  	fd = CFileMgr::OpenFile("PEDGRP.DAT", "r");
 +#endif
@@ -7549,7 +7550,7 @@ index 994dfb9..d7bf981 100644
  void
  CAutomobile::BurstTyre(uint8 wheel, bool applyForces)
  {
-+	if ((CollectionFeatures::IiiBeta() && !VehicleDynamics::DemoTyres())) return;
++	if (!VehicleDynamics::TyreDamageAllowed()) return;
  	if(GetModelIndex() == MI_RHINO)
  		return;
  
@@ -8402,7 +8403,7 @@ index 8f45380..2dabfbb 100644
  		CVector vecOldPos = pBullet->m_vecPosition;
  		CVector vecNewPos = pBullet->m_vecPosition + pBullet->m_vecSpeed * CTimer::GetTimeStep() * 0.5f;
 -		CWorld::bIncludeCarTyres = true;
-+		CWorld::bIncludeCarTyres = !(CollectionFeatures::IiiBeta() && !VehicleDynamics::DemoTyres());
++		CWorld::bIncludeCarTyres = VehicleDynamics::TyreDamageAllowed();
  		CWorld::bIncludeDeadPeds = true;
  		CWorld::pIgnoreEntity = pBullet->m_pSource;
  		CColPoint point;
@@ -8958,7 +8959,7 @@ index 21166c2..47fdb8f 100644
  		CWorld::bIncludeDeadPeds = true;
  #ifdef EX_BURST_TYRES // FireInstantHit
 -		CWorld::bIncludeCarTyres = true;
-+		CWorld::bIncludeCarTyres = !(CollectionFeatures::IiiBeta() && !VehicleDynamics::DemoTyres());
++		CWorld::bIncludeCarTyres = VehicleDynamics::TyreDamageAllowed();
  #endif
 +		if (CollectionFeatures::FusionFixes()) target = trgt; // Endpoint of the visible trace on a miss.
  		ProcessLineOfSight(src, trgt,point, victim, m_eWeaponType, shooter, true, true, true, true, true, true, false);
@@ -9042,7 +9043,7 @@ index 21166c2..47fdb8f 100644
  
  #ifdef EX_BURST_TYRES // FireShotgun
 -			CWorld::bIncludeCarTyres = true;
-+			CWorld::bIncludeCarTyres = !(CollectionFeatures::IiiBeta() && !VehicleDynamics::DemoTyres());
++			CWorld::bIncludeCarTyres = VehicleDynamics::TyreDamageAllowed();
  #endif
  			ProcessLineOfSight(source, target, point, victim, m_eWeaponType, shooter, true, true, true, true, true, true, false);
  #ifdef EX_BURST_TYRES // FireShotgun
@@ -9119,7 +9120,7 @@ index 21166c2..47fdb8f 100644
  	CEntity *victim;
  
 -	CWorld::bIncludeCarTyres = true;
-+	CWorld::bIncludeCarTyres = !(CollectionFeatures::IiiBeta() && !VehicleDynamics::DemoTyres());
++	CWorld::bIncludeCarTyres = VehicleDynamics::TyreDamageAllowed();
  	CWorld::pIgnoreEntity = shooter;
  	CWorld::bIncludeDeadPeds = true;
  

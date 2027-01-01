@@ -1,3 +1,4 @@
+#include "ModData.h"
 #include "CollectionFeatures.h"
 #include "AnimationLayers.h"
 #include <filesystem>
@@ -27,7 +28,7 @@ void PrepareCollectionMovementBank(gta2k_animation::Bytes& base, std::size_t cap
     const wchar_t* root = _wgetenv(L"GTA_COLLECTION_MOD_MENU");
     if (!root || !*root) return;
     const char* donor = CollectionFeatures::Component("world-behaviour", false) ? "off-ped.ifp" : "on-ped.ifp";
-    std::ifstream input(std::filesystem::path(root) / "collection-live/world-behaviour" / donor,
+    std::ifstream input(std::filesystem::path(root) / "collection-live" / ModData::MenuOwner("world-behaviour") / donor,
                         std::ios::binary | std::ios::ate);
     const auto length = input.tellg();
     if (length <= 0 || length > std::streamoff(MaxBytes)) return;

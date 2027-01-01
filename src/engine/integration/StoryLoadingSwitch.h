@@ -1,20 +1,50 @@
 #pragma once
 
 #include "CollectionFeatures.h"
+#include "ModData.h"
+#include <cstdint>
 #include <filesystem>
 #include <string>
 
 namespace StoryLoadingSwitch {
-// Story changes only the 24 numbered pictures. Demo packs its startup
-// sequence with the loading screen, so it must retain the restart path.
+// The same table defines the staged files, live switch and splash reader.
+struct Catalog {
+    std::string demo, demoFile, introFile, live;
+    std::vector<std::string> slots;
+    int original=0, converted=0;
+};
+inline const Catalog& Screens()
+{
+    static const auto screens=[] {
+        Catalog c;
+        for(const auto& row:ModData::Rows("loading")){
+            if(row.size()==3 && row[0]=="size"){
+                int original,converted;
+                if(ModData::Integer(row[1],original) && ModData::Integer(row[2],converted) &&
+                   original>0 && converted>0 && original<=64*1024*1024 && converted<=64*1024*1024){
+                    c.original=original;
+                    c.converted=converted;
+                }
+            }
+            if(row.size()!=2 || row[1].empty() || row[1].size()>23 ||
+               row[1].find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")!=std::string::npos)continue;
+            if(row[0]=="story")c.slots.push_back(row[1]);
+            if(row[0]=="demo" && c.demo.empty()){
+                c.demo=row[1];
+                c.demoFile="txd/"+c.demo+".txd";
+                c.live="collection-live/beta-options/"+c.demo+".txd";
+            }
+            if(row[0]=="intro" && c.introFile.empty())c.introFile="txd/"+row[1]+".txd";
+        }
+        return c;
+    }();
+    return screens;
+}
+
 inline bool Numbered(const char* name)
 {
-    if (!name || std::strncmp(name, "loadsc", 6) != 0) return false;
-    const char* p = name + 6;
-    if (*p < '1' || *p > '9') return false;
-    int number = *p++ - '0';
-    if (*p >= '0' && *p <= '9') number = 10 * number + (*p++ - '0');
-    return !*p && number <= 25 && number != 24;
+    if(name)for(const auto& slot:Screens().slots)if(slot==name)return true;
+    return false;
 }
 
 inline bool BlueAtLaunch()
@@ -34,11 +64,12 @@ inline bool Select(const std::filesystem::path& root, bool blue)
         if (ModData::MenuOwner("loading").empty()) return false;
         folder = root / "collection-live" / ModData::MenuOwner("loading") / (blue ? "on" : "off");
         std::error_code error;
-        for (int i = 1; i <= 25; ++i) {
-            if (i == 24) continue;
-            auto file = folder / ("loadsc" + std::to_string(i) + ".txd");
-            // Blue is converted BGRA. The source is the original PC PAL8 TXD.
-            if (std::filesystem::file_size(file, error) != (blue ? 1048744u : 263336u) || error)
+        const auto& catalog=Screens();
+        const int expected=blue ? catalog.converted : catalog.original;
+        if(!expected || catalog.slots.empty())return false;
+        for(const auto& slot:catalog.slots) {
+            auto file=folder/(slot+".txd");
+            if(std::filesystem::file_size(file,error)!=static_cast<std::uintmax_t>(expected) || error)
                 return false;
         }
     }

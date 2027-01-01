@@ -199,7 +199,8 @@ static bool apply(const std::string& id,bool enabled) try {
         return betaWorldTimeRead && (!playing || betaWorldWaterRead);
     };
     auto refreshLoading=[&]() {
-        if(!sync("txd/loadsc0.txd","collection-live/beta-options/loadsc0.txd"))return false;
+        const auto& screen=StoryLoadingSwitch::Screens();
+        if(screen.demoFile.empty() || !sync(screen.demoFile.c_str(),screen.live.c_str()))return false;
         betaLoadingOverride=true;
         BetaPause()=Component(FeatureOwner("BetaPause"),false);
         BetaLoading()=Component(FeatureOwner("BetaLoading"),false);

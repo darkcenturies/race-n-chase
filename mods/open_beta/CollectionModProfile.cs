@@ -123,11 +123,7 @@ namespace GtaCollection
             internal static readonly string[][] Rows = Collection.ModTable("groups").ToArray();
             internal static readonly Dictionary<string, string> Labels = Rows.Where(r => r.Length == 3 && r[0] == "label")
                 .ToDictionary(r => r[1], r => r[2]);
-#if INTEGRATED_BETA
             const string Layout = "integrated";
-#else
-            const string Layout = "legacy";
-#endif
             internal static bool Applies(Edition edition)
             {
                 return Rows.Any(r => r.Length == 2 && r[0] == "preset" && r[1] == edition.ContentPreset);
@@ -361,9 +357,6 @@ namespace GtaCollection
             for (int i = 0; i < Collection.Editions.Length; ++i)
             {
                 Edition preset = Collection.Editions[i];
-#if PORTABLE_BETA
-                if (!Groups.Applies(preset)) continue;
-#endif
                 // An edition can be installed on its own. Uninstalled editions have no badges.
                 var available = preset.Engine == edition.Engine ? mods : known.Where(m => m.Scope == "shared" || m.Scope == preset.Name || m.Scope == preset.ContentPreset).ToList();
                 if (!available.Any(m => m.Id == preset.DefaultMod)) continue;

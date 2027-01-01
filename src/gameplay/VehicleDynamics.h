@@ -60,6 +60,7 @@ bool Breakable(CEntity*, CEntity*);
 bool OverHood(CVehicle*, const CVector& delta);
 bool WaitForDoor(CVehicle*,bool);
 bool DemoTyres();
+bool TyreDamageAllowed();
 CVector HitPoint(CEntity*, const CVector&);
 bool SkipClose(CVehicle*, CPed*);
 bool BeginEscape(CVehicle*, CPed*);

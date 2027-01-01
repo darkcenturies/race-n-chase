@@ -1,4 +1,4 @@
-"""Build a cumulative Windows update or a legacy patch from complete Open Beta ZIPs."""
+"""Build a cumulative Windows update from complete Open Beta ZIPs."""
 
 import argparse
 from hashlib import file_digest, sha256
@@ -22,7 +22,7 @@ PLAYERS = {"re3.exe", "rnc.exe"}
 REQUIRED = {"race-n-chase.ini", "engine/layout.gz", "engine/recipes.gz",
             "modloader.asi", "OpenAL32.dll", "libmpg123-0.dll", "engine/Flac.dll",
             "engine/Beta-defaults.ini", "GTA III Beta.lnk"}
-DEVICE = re.compile(r"(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³]) *(?:\.|$)", re.I)
+DEVICE = re.compile(r"(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9В№ВІВі]) *(?:\.|$)", re.I)
 
 
 def _inventory(pairs):
@@ -127,28 +127,6 @@ def _write(archive, output, filename, entries, documents):
     return result
 
 
-def build(previous, target, output, from_version, to_version, notes=None):
-    require(_version(from_version) < _version(to_version), "Patch versions must increase")
-    _check_notes(notes)
-    filename = f"Patch-Race-n-Chase-{from_version}-{to_version}.zip"
-    with ZipFile(previous) as archive:
-        old, source_hash = _validate(archive)
-    with ZipFile(target) as archive:
-        new, target_hash = _validate(archive)
-        changed = {k for k in new if old.get(k) != new[k]}
-        removed = old.keys() - new.keys()
-        require(changed or removed, "The release payload is unchanged")
-        names = changed | {k for k in new if k in TEMPLATES or k.lower().endswith(".lnk")}
-        entries = {k: (k, new[k]) for k in names}
-        entries[INVENTORY] = (INVENTORY, target_hash)
-        result = _write(archive, output, filename, entries, {})
-    print(f"{len(changed)} changed or new, {len(removed)} retired, {result.stat().st_size} bytes")
-    print(f"{filename}: {source_hash} {target_hash}")
-    if notes:
-        print("Patch notes:", notes)
-    return result
-
-
 def _manual_paths(files):
     """Only stock package paths may be copied or listed for manual removal."""
     roots = REQUIRED | PLAYERS | {"Demo.lnk", "GTA III Beta Demo.lnk", "Race'n'Chase.lnk", "Read Me.txt",
@@ -247,28 +225,20 @@ def build_cumulative(bases, target, output, to_version, notes=None):
 
 def main(argv=None):
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("previous", type=Path, nargs="?", help="Legacy single-source patch only")
     cli.add_argument("target", type=Path)
     cli.add_argument("output", type=Path)
-    mode = cli.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--base", action="append", metavar="VERSION=ZIP", help="Repeat for each supported release")
-    mode.add_argument("--from-version", help="Legacy single-source patch only")
+    cli.add_argument("--base", required=True, action="append", metavar="VERSION=ZIP",
+                     help="Repeat for each supported release")
     cli.add_argument("--to-version", required=True)
     cli.add_argument("--notes")
     args = cli.parse_args(argv)
-    if args.base:
-        if args.previous:
-            cli.error("Supply all previous ZIPs with --base VERSION=ZIP")
-        bases = {}
-        for spec in args.base:
-            label, _, path = spec.partition("=")
-            if not label or not path or label in bases:
-                cli.error("Use --base VERSION=ZIP once per version")
-            bases[label] = Path(path)
-        return build_cumulative(bases, args.target, args.output, args.to_version, args.notes)
-    if not args.previous:
-        cli.error("--from-version requires a previous ZIP")
-    return build(args.previous, args.target, args.output, args.from_version, args.to_version, args.notes)
+    bases = {}
+    for spec in args.base:
+        label, _, path = spec.partition("=")
+        if not label or not path or label in bases:
+            cli.error("Use --base VERSION=ZIP once per version")
+        bases[label] = Path(path)
+    return build_cumulative(bases, args.target, args.output, args.to_version, args.notes)
 
 
 if __name__ == "__main__":

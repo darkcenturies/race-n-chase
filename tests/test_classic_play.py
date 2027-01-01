@@ -7,6 +7,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ClassicPlayTests(unittest.TestCase):
+    def test_profile_content_stays_out_of_shared_sources(self):
+        for name in ("src/engine/CollectionModMenu.cpp", "src/engine/upstream.patch",
+                     "src/gameplay/upstream.patch", "src/renderer/upstream.patch",
+                     "src/engine/HudHost.cpp", "mods/open_beta/Collection.cs",
+                     "src/engine/CollectionFeatures.h", "src/engine/integration/StoryLoadingSwitch.h"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            for literal in ("GTA_COLLECTION_LEGACY_MASKS", "PORTABLE_BETA",
+                            "main_freeroam.scm", "freeroam_miami.scm",
+                            "collection-live/alpha-", "collection-live/g2k-",
+                            "collection-live/world-behaviour/", "collection-live/vc-beta-"):
+                self.assertNotIn(literal, text, name)
+
+
     def test_classic_lists_the_full_mod_catalog(self):
         launcher = (ROOT / "mods/open_beta/Collection.cs").read_text(encoding="utf-8")
         self.assertNotIn('edition.IsClean && scope != "shared"', launcher)
@@ -57,7 +70,9 @@ class ClassicPlayTests(unittest.TestCase):
     def test_classic_lists_beta_and_story_mods(self):
         launcher = (ROOT / "mods/open_beta/Collection.cs").read_text(encoding="utf-8")
         self.assertIn("!edition.IsClean && BetaJobs.StoryOnly(id)", launcher)
-        self.assertIn("!edition.IsClean && id == \"beta-pager\"", launcher)
+        self.assertIn("!edition.IsClean && Launcher.Restricted(edition, id)", launcher)
+        rules = (ROOT / "mods/open_beta/data/launcher.tsv").read_text(encoding="utf-8")
+        self.assertIn("exclusive\tGTA III Beta\tbeta-pager", rules.splitlines())
 
     def test_beta_enables_longer_loading_and_cutscene_settings(self):
         preset = (ROOT / "mods/open_beta/profiles/Beta.ini").read_text(encoding="utf-8")

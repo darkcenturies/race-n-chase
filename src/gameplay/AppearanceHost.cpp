@@ -401,7 +401,7 @@ RpClump* Re3AppearanceCutscenePlayer(uint32 id) try {
     auto* model=CModelInfo::GetModelInfo(id);if(!model)return nil;Re3AppearancePlan plan{};
     const auto* skin=CWorld::Players[CWorld::PlayerInFocus].m_aSkinName;
     RpClump* clump=nil;
-    if(CollectionFeatures::BetaStory())clump=StoryActor(skin,model->GetModelName());
+    if(CollectionFeatures::SessionPolicy("ScriptedBodies"))clump=StoryActor(skin,model->GetModelName());
     else if(ScenePlan(RE3_APPEARANCE_SCENE_PLAYER,CollectionFeatures::PlayerOutfit(model->GetModelName()),skin,plan))clump=CreatePlan(plan,false);
     if(clump){CVisibilityPlugins::SetClumpModelInfo(clump,static_cast<CClumpModelInfo*>(model));RpClumpForAllAtomics(clump,CClumpModelInfo::SetAtomicRendererCB,(void*)RenderAppearance);}return clump;
 }catch(...){return nil;}
@@ -424,7 +424,7 @@ void Re3AppearanceDestroy(RpClump* clump){
 bool Re3AppearanceSetPlayer(CPed* ped,const char* skin){
     if(!SelectionService())return true;
     if(!ped||!ped->GetClump()||ped->GetModelIndex()!=MI_PLAYER)return false;
-    auto replacement=CollectionFeatures::BetaStory() ? StoryActor(skin,CModelInfo::GetModelInfo(MI_PLAYER)->GetModelName()) : Re3AppearanceCreate(skin,false);if(!replacement)return false;
+    auto replacement=CollectionFeatures::SessionPolicy("ScriptedBodies") ? StoryActor(skin,CModelInfo::GetModelInfo(MI_PLAYER)->GetModelName()) : Re3AppearanceCreate(skin,false);if(!replacement)return false;
     auto original=ped->GetClump();
     auto oldData=*RPANIMBLENDCLUMPDATA(original);
     AnimBlendFrameData* frames[PED_NODE_MAX]{};

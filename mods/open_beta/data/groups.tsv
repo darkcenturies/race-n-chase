@@ -13,9 +13,6 @@ follow	pack-beta-audio	beta-ps2-dialogue
 linked	integrated	pack-beta-city	City & Roads	pack-beta-city pack-portland-final @district beta-hepburn-corner beta-portland-finishes beta-chinatown-square beta-st-marks-terraces beta-portland-v2-props beta-terrace-market beta-bedford-avenue-e3 beta-bedford-avenue-trees beta-campus-courtyard beta-cs12 beta-campus-ground beta-campus-materials beta-campus-roofs beta-campus-south beta-campus-tower-roof beta-mixed-lighting loose-vehicle-234eb051e35f5d47fbd7 @previews
 linked	integrated	@menu	Beta Menu Colours	@provider
 linked	integrated	pack-beta-world	World Appearance	e3-particles e3-water alpha-weather
-linked	legacy	pack-beta-city	Beta Liberty City	pack-beta-city
-linked	legacy	pack-beta-vegetation	Vegetation	e3-bare-staunton beta-no-vegetation
-linked	legacy	pack-beta-world	World Appearance	e3-weather e3-colour-filter e3-light-glows e3-lit-tiles beta-no-light-streaks e3-particles e3-water alpha-weather
 linked	all	pack-beta-cast	Beta Cast	beta-luigi-maria beta-donald-love beta-eight-outfit beta-alpha-misty beta-keep-outfit story-catalina-black valkyrie-beta-tv-catalina
 linked	all	pack-beta-peds	Pedestrians	beta-gta3d-peds beta-mafia beta-zaibatsu beta-diablos beta-colombians loose-vehicle-68c5a492512f0fb647bf beta-override-fireman beta-pink-jacket beta-prerelease-fbi
 linked	all	pack-beta-animations	Character Animations	beta-sideways-hand beta-gang-sprint
@@ -146,3 +143,54 @@ operation	pager	beta-pager
 operation	mode	iii-beta-demo
 operation	jobs	beta-darkel
 operation	paramedic	beta-paramedic
+operation	demo-loading	e3-loading
+operation	loading-hold	e3-loading-hold
+operation	logo	e3-logo
+operation	moved-actor	beta-joey
+operation	story-dispatch	beta-marty
+operation	demo-start	e3-startup
+operation	poster	valkyrie-poster-loading
+operation	plain-loading	valkyrie-plain-loading
+
+# Live file adapters and their installed providers
+operation	early-weather	alpha-weather
+operation	alternate-weather	vc-beta-weather
+operation	hud-bank	g2k-hud
+operation	hud	alpha-hud
+operation	hud-alt	vc-beta-hud
+operation	hud-wide	forever-hud
+operation	fonts-alt	alpha-fonts
+operation	fonts-bank	g2k-fonts
+operation	fonts	forever-fonts
+operation	menu-atlas	forever-menu
+operation	map-atlas	forever-radar
+operation	radio-stream	vc-beta-flash
+operation	menu-alt	vc-beta-menu
+operation	map	alpha-radar
+operation	particles	alpha-particles
+operation	particle-textures	vc-beta-particles
+operation	car-colours	alpha-car-colors
+operation	handling	alpha-handling
+operation	handling-hook	e3-handling
+operation	pager-help	beta-pager-help
+operation	intro	vc-beta-loading
+operation	ped-tables	alpha-ped-behaviour
+operation	base-provider	valkyrie-base
+operation	resource-provider	valkyrie-resources
+operation	world-handling	world-handling
+operation	world-weather	world-weather
+operation	world-particles	world-particles
+operation	world-controls	world-controls
+operation	world-language	world-language
+operation	world-sounds	world-sounds
+operation	world-people	world-people
+operation	world-weapons	world-weapons
+operation	world-vehicles	world-vehicles
+operation	world-behaviour	world-behaviour
+operation	world-city	world-city
+operation	world-materials	world-materials
+operation	trainer	valkyrie-trainer-settings
+operation	depth	e3-ambient-occlusion
+operation	map-bank	g2k-radar
+operation	initial-campaign	iii-alpha-demo
+operation	alternate-campaign	forever-campaign

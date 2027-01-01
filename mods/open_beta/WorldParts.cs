@@ -78,7 +78,7 @@ namespace GtaCollection
                 // Use the same search order as the campaign file resolver, then its asset mounts.
                 var winner = group.OrderBy(e => {
                     string target = (string)e.Attribute("target");
-                    return target.Contains("/valkyrie-base/shared/") ? 0 : target.Contains("/valkyrie-resources/") ? 1 : 2;
+                    return target.Contains("/" + Collection.ResourceBindings.Owner("base-provider") + "/shared/") ? 0 : target.Contains("/" + Collection.ResourceBindings.Owner("resource-provider") + "/") ? 1 : 2;
                 }).First();
                 string on = OriginalPayloads.Child(Path.GetDirectoryName(mod.AssetRoot), (string)winner.Attribute("source"));
                 File.Copy(on, Path.Combine(root, "on", group.Key));
@@ -134,37 +134,37 @@ namespace GtaCollection
         {
             foreach (var group in layout.Elements("file").GroupBy(e => (string)e.Attribute("mod")))
             {
-                if (group.Key != "world-particles" && group.Key != "world-weather" && group.Key != "alpha-weather" &&
-                    group.Key != "world-handling" && group.Key != "world-controls" && group.Key != "world-sounds" &&
-                    group.Key != "world-behaviour" && group.Key != "world-language" && group.Key != "world-weapons")
+                if (group.Key != Collection.ResourceBindings.Owner("world-particles") && group.Key != Collection.ResourceBindings.Owner("world-weather") && group.Key != Collection.ResourceBindings.Owner("early-weather") &&
+                    group.Key != Collection.ResourceBindings.Owner("world-handling") && group.Key != Collection.ResourceBindings.Owner("world-controls") && group.Key != Collection.ResourceBindings.Owner("world-sounds") &&
+                    group.Key != Collection.ResourceBindings.Owner("world-behaviour") && group.Key != Collection.ResourceBindings.Owner("world-language") && group.Key != Collection.ResourceBindings.Owner("world-weapons"))
                     continue;
                 // Keep a player replacement above the bundled switch.
                 var names = new HashSet<string>(group.Select(e => Path.GetFileName((string)e.Attribute("target"))),
                                                 StringComparer.OrdinalIgnoreCase);
-                if (group.Key == "world-language" && names.Contains("english.gxt")) names.Add("american.gxt");
+                if (group.Key == Collection.ResourceBindings.Owner("world-language") && names.Contains("english.gxt")) names.Add("american.gxt");
                 if (dropIns.Any(m => m.DropInAssets.Keys.Any(k => names.Contains(Path.GetFileName(k)))))
                     continue;
                 Mod part;
                 if (!parts.TryGetValue(group.Key, out part) || group.Any(e => !File.Exists(OriginalPayloads.Child(
                         Path.GetDirectoryName(part.AssetRoot), (string)e.Attribute("source")))))
                     continue;
-                if (group.Key == "world-sounds")
+                if (group.Key == Collection.ResourceBindings.Owner("world-sounds"))
                 {
                     PrepareSoundBanks(scratch, baseline, group, part, locks);
                     continue;
                 }
-                if (group.Key == "world-controls")
+                if (group.Key == Collection.ResourceBindings.Owner("world-controls"))
                 {
                     PrepareControllerArt(scratch, baseline, group, part);
                     continue;
                 }
                 var liveFiles = group.AsEnumerable();
-                if (group.Key == "world-behaviour")
+                if (group.Key == Collection.ResourceBindings.Owner("world-behaviour"))
                     liveFiles = liveFiles.Where(e => {
                         string name = Path.GetFileName((string)e.Attribute("target"));
                         return PedTable(name) || name == "ped.ifp";
                     });
-                if (group.Key == "world-weapons")
+                if (group.Key == Collection.ResourceBindings.Owner("world-weapons"))
                     liveFiles = liveFiles.Where(e => {
                         string target = (string)e.Attribute("target");
                         return target.EndsWith("/generic/weapons.dff", StringComparison.OrdinalIgnoreCase) ||
@@ -187,8 +187,8 @@ namespace GtaCollection
             string scope = Path.GetDirectoryName(Path.GetDirectoryName(world.AssetRoot));
             PrepareLiveTables(scratch, baseline, layout, parts, dropIns, locks);
             Mod materials;
-            bool preloadMaterials = parts.TryGetValue("world-materials", out materials) &&
-                layout.Elements("file").Where(e => (string)e.Attribute("mod") == "world-materials")
+            bool preloadMaterials = parts.TryGetValue(Collection.ResourceBindings.Owner("world-materials"), out materials) &&
+                layout.Elements("file").Where(e => (string)e.Attribute("mod") == Collection.ResourceBindings.Owner("world-materials"))
                 .All(e => File.Exists(OriginalPayloads.Child(Path.GetDirectoryName(materials.AssetRoot),
                     (string)e.Attribute("source"))));
             foreach (var e in layout.Elements("file"))
@@ -198,7 +198,7 @@ namespace GtaCollection
                 string src = null;
                 // DX9 pipelines are attached once. Preload their material tables
                 // in either state so changing the switch only changes rendering.
-                if (active.Contains(key) || (preloadMaterials && key == "world-materials"))
+                if (active.Contains(key) || (preloadMaterials && key == Collection.ResourceBindings.Owner("world-materials")))
                 {
                     src = OriginalPayloads.Child(Path.GetDirectoryName(parts[key].AssetRoot),
                                                  (string)e.Attribute("source"));
@@ -276,12 +276,12 @@ namespace GtaCollection
                 }
             }
             Mod vehiclePart;
-            if (parts.TryGetValue("world-vehicles", out vehiclePart))
-                WorldModelVariants.Stage(scratch, baseline, world, vehiclePart, active.Contains("world-vehicles"),
+            if (parts.TryGetValue(Collection.ResourceBindings.Owner("world-vehicles"), out vehiclePart))
+                WorldModelVariants.Stage(scratch, baseline, world, vehiclePart, active.Contains(Collection.ResourceBindings.Owner("world-vehicles")),
                                            layout, recipes, dropIns);
             Mod pedPart;
-            if (parts.TryGetValue("world-people", out pedPart))
-                WorldModelVariants.StagePedestrians(scratch, baseline, pedPart, active.Contains("world-people"),
+            if (parts.TryGetValue(Collection.ResourceBindings.Owner("world-people"), out pedPart))
+                WorldModelVariants.StagePedestrians(scratch, baseline, pedPart, active.Contains(Collection.ResourceBindings.Owner("world-people")),
                                                      layout, recipes, dropIns);
             PrepareMap(scratch, baseline, world, active, layout.Element("props"), parts);
             // Drag-and-drop replacements resolve against every mounted archive, including
@@ -359,7 +359,7 @@ namespace GtaCollection
             string dat = Path.Combine(folder, "gta3.dat");
             var enc = System.Text.Encoding.GetEncoding(28591);
             var lines = File.ReadAllLines(dat, enc).ToList();
-            bool stockCity = !active.Contains("world-city"), stockCars = !active.Contains("world-vehicles");
+            bool stockCity = !active.Contains(Collection.ResourceBindings.Owner("world-city")), stockCars = !active.Contains(Collection.ResourceBindings.Owner("world-vehicles"));
             var placements = Placements();
             if (placements == null) throw new InvalidDataException("The selected map has no placement definition.");
             string authored = Path.Combine(scratch, placements.Ide);
@@ -477,9 +477,9 @@ namespace GtaCollection
             }
             if (stockCity && props != null && mods.ContainsKey(placements.Provider))
                 AddRetailProps(scratch, world, props, mods[placements.Provider], lines, enc);
-            if (!active.Contains("world-weapons"))
+            if (!active.Contains(Collection.ResourceBindings.Owner("world-weapons")))
                 lines.RemoveAll(l => l.IndexOf("alpha-weapon", StringComparison.OrdinalIgnoreCase) >= 0);
-            if (!active.Contains("world-people"))
+            if (!active.Contains(Collection.ResourceBindings.Owner("world-people")))
                 lines.RemoveAll(l => l.IndexOf("/peds.txd", StringComparison.OrdinalIgnoreCase) >= 0 &&
                                      !File.Exists(Path.Combine(scratch, l.Substring(l.IndexOf(' ') + 1))));
             lines.RemoveAll(line => {
@@ -488,7 +488,7 @@ namespace GtaCollection
                     return false;
                 string leaf = Path.GetFileName(tokens[1]);
                 return ((stockCars && (leaf == "vehicles.dff" || leaf == "vehicles.txd")) ||
-                        (!active.Contains("world-people") && leaf == "peds.txd")) &&
+                        (!active.Contains(Collection.ResourceBindings.Owner("world-people")) && leaf == "peds.txd")) &&
                        !File.Exists(Path.Combine(scratch, tokens[1]));
             });
             File.WriteAllLines(dat, lines, enc);

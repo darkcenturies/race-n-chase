@@ -1461,8 +1461,8 @@ index b1eedeb..5d9edab 100644
 +    std::array<int16,3*193> widths{};
 +    if(enable){
 +        const wchar_t* root = _wgetenv(L"GTA_COLLECTION_MOD_MENU");
-+        if(!root || !*root)return false;
-+        std::ifstream input(std::filesystem::path(root)/"collection-live/alpha-fonts/widths.dat");
++        const auto path=ModData::LivePath("fonts-alt","widths.dat"); if(!root || !*root || !path)return false;
++        std::ifstream input(std::filesystem::path(root)/path);
 +        size_t used=0;
 +        std::string line;
 +        while(std::getline(input,line)){
