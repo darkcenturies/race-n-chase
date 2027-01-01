@@ -186,6 +186,7 @@ hez|engine/src/vehicles/Heli.cpp|normalize
 repo|engine/src/animation/BetaLiveAnimation.inc|src/gameplay/BetaLiveAnimation.inc
 repo|engine/src/animation/CollectionPoseTemplates.inc|src/engine/integration/CollectionPoseTemplates.inc
 repo|engine/src/control/BetaLiveScript.inc|src/engine/integration/BetaLiveScript.inc
+repo|engine/src/control/BetaLocations.h|src/engine/integration/BetaLocations.h
 repo|engine/src/core/BetaHeadCollision.inc|src/gameplay/BetaHeadCollision.inc
 repo|engine/src/core/BetaHospital.h|src/gameplay/BetaHospital.h
 repo|engine/src/core/BetaHeadImpact.h|src/engine/integration/BetaHeadImpact.h

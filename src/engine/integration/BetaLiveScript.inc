@@ -8,6 +8,7 @@
 #include <string>
 #include <cstring>
 #include "Text.h"
+#include "BetaLocations.h"
 extern bool CollectionVerifying();
 extern bool BetaSwitchDarkel(bool enabled);
 extern bool BetaLiveMenuScript(bool toggle, bool expectedDemo);
@@ -139,6 +140,9 @@ static unsigned betaScriptGeneration;
 
 static void BetaLiveScriptStarted()
 {
+    BetaLocations::Jumps(CTheScripts::ScriptSpace, CTheScripts::MainScriptSize);
+    if (!BetaScript::current.empty())
+        BetaLocations::Jumps(BetaScript::current.data(), unsigned(BetaScript::current.size()));
 #ifdef RNC_QA
     ++betaScriptGeneration;
 #endif
@@ -239,6 +243,7 @@ bool BetaLiveScript(const char* root, const char* id, bool enabled)
             std::strcmp(id, "iii-beta-demo")) return false;
         auto data = Read(dir/"data"/"main.scm", 1024*1024);
         if (!Valid(data)) return false;
+        BetaLocations::Jumps(data.data(), unsigned(data.size()));
         auto& menu = FrontEndMenuManager;
         if (!menu.m_bGameNotLoaded && !Compatible(data)) {
             if (std::strcmp(id, "iii-beta-demo") || Demo(data) != enabled) return false;

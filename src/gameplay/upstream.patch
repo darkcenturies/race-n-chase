@@ -1643,10 +1643,11 @@ diff --git a/engine/src/control/Pickups.cpp b/engine/src/control/Pickups.cpp
 index cf627fa..5491c84 100644
 --- a/engine/src/control/Pickups.cpp
 +++ b/engine/src/control/Pickups.cpp
-@@ -1,4 +1,11 @@
+@@ -1,4 +1,12 @@
 +#include "BuskerHost.h"
 +#include "AlphaWeaponHost.h"
 +#include "CollectionFeatures.h"
++#include "BetaLocations.h"
 +#include "DarkelWeaponHost.h"
 +#include "WorldRestorations.h"
 +#include "Upstate.h"
@@ -1692,6 +1693,21 @@ index cf627fa..5491c84 100644
  	CObject *object;
  
  	if (handle >= 0) {
+@@ -143,6 +159,14 @@
+ bool
+ CPickup::Update(CPlayerPed *player, CVehicle *vehicle, int playerId)
+ {
++	if (m_eType == PICKUP_COLLECTABLE1 && !m_bRemoved && BetaLocations::Move(m_vecPos) && m_pObject) {
++		CWorld::Remove(m_pObject);
++		m_pObject->SetPosition(m_vecPos);
++		m_pObject->GetMatrix().UpdateRW();
++		m_pObject->UpdateRwFrame();
++		CWorld::Add(m_pObject);
++	}
++
+ 	float waterLevel;
+ 	bool result = false;
+ 
 @@ -205,10 +220,10 @@ CPickup::Update(CPlayerPed *player, CVehicle *vehicle, int playerId)
  					CGarages::TriggerMessage("PU_MONY", -1, 6000, -1);
  				} else {
