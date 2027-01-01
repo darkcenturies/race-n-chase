@@ -43,14 +43,35 @@ The shared controls and movement settings live in the catalog. Removing an
 explore entry disables that starting point without rebuilding. OpenLCS uses
 converted data already on disk. A raw LCS disc needs a separate format reader.
 
+## Shared simulation
+
+The story link builds [one copy of the simulation code](../src/chapters/core)
+and connects the four native world layouts to it. Change common frame order,
+script scheduling, clock progression, sky blending, wheel rotation, rigid-body
+math or camera-plane tests in that directory. Chapter sources expose the
+native objects, timing and side effects required by those functions.
+
+The same live simulation tick orders the clock, weather, scripts, collisions,
+population, weapons, world processing, camera, lighting and traffic. It
+controls cutscene and replay gates. Loading and pause checks remain at
+the entry to that tick. Camera timing, including a separate render-time
+camera update where required, stays with the chapter. The shared script
+scheduler remembers the following thread before running the current one.
+Zero wake time runs immediately. For other waits shorter than half the
+32-bit millisecond range, a deadline across timer rollover remains valid.
+
+The native services still contain substantial separate code. Examples include
+pathfinding, AI tasks, contact resolution, suspension, streaming, individual
+script instructions, saves and graphics backends. A change to one of these
+services still needs integration with each applicable implementation.
+
 ## Mission execution
 
 The mounted campaign supplies the main script and bounded mission segments
 for all four chapters. The interpreter for each format executes commands
 against that chapter's native character, vehicle, world, camera, cutscene
 and mission systems. SA's optional mission packs and streamed scripts keep
-their own loaders. Shared loading and world observations do not make AI,
-physics, script semantics or saves interchangeable.
+their own loaders. The common command loop runs until the interpreter yields.
 
 The limited startup decoder in `--check` is an offline diagnostic. It can
 stop at an unknown instruction even when the story plays. A count of

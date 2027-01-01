@@ -24,6 +24,7 @@ target_link_libraries(rnc_chapter_game PRIVATE rnc_chapter_content rnc_stories_c
     rnc_chapter_stream gdiplus xinput9_1_0 ole32 shell32 windowsapp)
 target_link_libraries(re3 PRIVATE rnc_chapter_game)
 if(BUILD_TESTING)
+    add_subdirectory("${PROJECT_SOURCE_DIR}/tests/chapters/core" chapter_core_tests)
     foreach(test IN ITEMS ScriptStart Walk)
         add_executable(rnc_${test}_tests "${PROJECT_SOURCE_DIR}/tests/chapters/${test}Tests.cpp")
         target_include_directories(rnc_${test}_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
