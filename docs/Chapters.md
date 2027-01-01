@@ -1,21 +1,33 @@
 # Race’n’Chase chapters
 
-The native chapter build produces one Windows x64 game, reGTA.exe. One
-executable owns selection, game startup, the simulation loop and Vulkan
-rendering. Chapter folders supply data only. The older experimental host
-is a separate build configuration and is excluded from this target.
+The Windows x64 story build runs one reGTA.exe. Open it, choose an
+installed chapter, then choose **Play story** and start a new game from
+its menu. Exit and reopen the game to change chapters. No player DLL,
+external game executable or map conversion to another game is required.
+Use the original PC files for III, Vice City and San Andreas. Liberty
+City Stories needs an existing OpenLCS conversion.
 
 ## Current support
 
-| Chapter data | Mode | Story |
-| --- | --- | --- |
-| GTA III PC | Classic campaign | Opening mission verified |
-| Vice City PC | Explore on foot | Unavailable |
-| San Andreas PC | Explore on foot | Unavailable |
-| Liberty City Stories, converted OpenLCS | Explore on foot | Unavailable |
-| Vice City Stories, US PS2 extraction | Data survey | Deferred |
+| Chapter data | Story build, opening checks |
+| --- | --- |
+| GTA III PC | Bridge opening and first controllable objective |
+| Vice City PC | Opening, player control, car entry and driving |
+| San Andreas PC | Opening, player control, bicycle and pedalling prompt |
+| Liberty City Stories, converted OpenLCS | Car entry, passenger and safehouse objective |
+| Vice City Stories, US PS2 extraction | Data survey only, deferred |
 
-Select **Explore on foot** to walk through the installed city's outdoor geometry
+These are opening checks. Later missions, imported saves, save reloads,
+audible output and visual parity across the campaigns remain unverified.
+Test on a fresh slot. Normal play uses each chapter's own HUD, camera,
+models and world. VC and OpenLCS use one librw-vulkan library. III has
+its own native Vulkan build and SA uses its hosted Vulkan backend. See
+[III rendering limits](../tools/vulkan/README.md). SA rendering features
+depend on the installed build inputs. Neither PixelGFX nor Flux is required.
+
+## Optional exploration
+
+Use `--chapter KEY --explore` to walk through the installed city's outdoor geometry
 in first person. Use WASD to move, Shift to run, the mouse or arrows to look,
 R to reset and Esc to exit. Home loads the first decoded character position
 where one is available. This was verified in the PC Vice City and San Andreas
@@ -31,20 +43,25 @@ The shared controls and movement settings live in the catalog. Removing an
 explore entry disables that starting point without rebuilding. OpenLCS uses
 converted data already on disk. A raw LCS disc needs a separate format reader.
 
-### What the scripts do
+## Mission execution
 
-The bounded startup reader follows known header jumps and decodes typed
-arguments using each format. It resolves a subset of branches and local
-subroutine calls. It reports its first unsupported command instead of running
-past it. With the tested scripts it stopped before the first mission launch
-in VC and OpenLCS, and at DISPLAY_TIMER_BARS in SA. A decoded instruction
-count measures a path through the script. It does not measure campaign coverage.
-The III campaign continues to execute in its existing mission interpreter.
+The mounted campaign supplies the main script and bounded mission segments
+for all four chapters. The interpreter for each format executes commands
+against that chapter's native character, vehicle, world, camera, cutscene
+and mission systems. SA's optional mission packs and streamed scripts keep
+their own loaders. Shared loading and world observations do not make AI,
+physics, script semantics or saves interchangeable.
+
+The limited startup decoder in `--check` is an offline diagnostic. It can
+stop at an unknown instruction even when the story plays. A count of
+decoded commands or loaded segments says nothing about campaign completion.
 
 ## Build and verify
 
 Use the Windows x64 prerequisites in [the native Vulkan guide](../tools/vulkan/README.md).
-The first build also needs zlib 1.3.1 or later. CMake can fetch a pinned
+The base target provides III and the exploration viewer. To add the other
+stories, finish the [story link and staging steps](../tools/story/README.md)
+after building and testing the base target. The first build also needs zlib 1.3.1 or later. CMake can fetch a pinned
 source dependency, or use a local source tree via RNC_ZLIB_SOURCE_DIR.
 
 ```powershell
@@ -64,7 +81,7 @@ Keep selector.json, shelf.json and menu.ini beside reGTA.exe. Local covers
 go in covers/KEY.png or covers/KEY.jpg. An explicit `--chapter KEY --data FOLDER` selection is temporary.
 The game honors previous data-root.txt selections, checks local paths and
 does not copy game installations. Keep the installation writable. Saves
-for the supported story go under userfiles/KEY/saves. The base engine
+for each story go under userfiles/KEY/saves. The base engine
 still uses a shared video configuration in its installation directory.
 Check with a clean save before trying any imported save.
 
@@ -77,19 +94,14 @@ independently. VCS records can repeat across sectors and drawing passes.
 These counts cannot measure city size, unique objects or number of
 playable missions.
 
-## Integration boundary
+## Local files
 
-The [native patch](../src/chapters/game.patch) feeds the same mission
-directory and bytes into the classic VM, consumes original ordered archive
-records, parses text object transforms, and supplies native sky and ambient
-colors. The in-game clock and wheel rotation use shared simulation math.
-The active VM has classic script-space and mission-count limits. Preserve
-its size checks. Further chapter support requires compatible entity and
-collision loading, object mappings, character and vehicle rules, script
-commands, audio and save handling. Verify the first controllable objective
-and a save round trip before enabling a new story.
+User overrides in the writable mount take priority over supplementary
+files. For a known PC font dictionary without the required Latin atlas,
+the optional profile rule in `support/vc-pc/fallbacks.tsv` selects the local
+alternate atlas only when the original SHA-256 matches. Remove the rule
+to keep the original mapping. Accented and non-English text need separate
+checks. Support files never replace assets in an original installation.
 
-The shared content reader is read-only. This configuration does not
-package external game data, the optional graphics projects, or legacy
-mod packs. The older host's plugin profiles and specialized SA renderer
-optimizations have not moved into this build.
+The older [experimental host](Unified.md) remains separate. Its plugin
+profiles and arbitrary ASI compatibility are outside this build.

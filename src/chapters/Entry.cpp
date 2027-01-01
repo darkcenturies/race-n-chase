@@ -43,6 +43,15 @@ std::wstring text(const fs::path& root, const wchar_t* key) {
     if (!size || size >= ARRAYSIZE(value)-1) throw std::runtime_error("Missing chapter menu text");
     return value;
 }
+bool nativeStory(const Campaign& c) {
+#ifdef RNC_STORY_RUNTIME
+    const auto& layout=c.source.chapter.format;
+    return layout==L"vc-pc" || layout==L"lcs-pc" || layout==L"sa-pc";
+#else
+    (void)c;
+    return false;
+#endif
+}
 std::wstring choose(const Catalog& catalog, fs::path& path) {
     using namespace rnc::unified;
     const auto& root=catalog.install;
@@ -53,8 +62,9 @@ std::wstring choose(const Catalog& catalog, fs::path& path) {
     ui.titles.clear();
     auto probe=[&](const std::wstring& key, const fs::path& folder) {
         auto campaign=Campaign::load(mount(catalog,key,folder));
-        const bool roaming = !campaign.playable() && campaign.source.chapter.explore.enabled;
-        return Slot{campaign.source.data,campaign.playable() || roaming,text(root,L"description"),
+        const bool story = campaign.playable() || nativeStory(campaign);
+        const bool roaming = !story && campaign.source.chapter.explore.enabled;
+        return Slot{campaign.source.data,story || roaming,text(root,L"description"),
                     text(root,roaming ? L"explore" : L"play")};
     };
     for (const auto* list : {&catalog.available,&catalog.missing}) for (const auto& ch:*list) {
@@ -99,7 +109,7 @@ void inspect(const Campaign& c, bool survey) {
     s << fs::path(c.source.chapter.key).u8string() << " mission_scripts=" << c.scripts.count()
       << " script_bytes=" << total << " time_samples=" << c.sky.slots*c.sky.weathers
       << " archive_entries=" << entries.size() << " sample_bytes=" << bytes.size()
-      << " world_sectors=" << scene.sectors << " placements=" << scene.objects.size() << " story=" << (c.playable() ? "enabled" : "unsupported") << "\n";
+      << " world_sectors=" << scene.sectors << " placements=" << scene.objects.size() << " story=" << ((c.playable() || nativeStory(c)) ? "enabled" : "unsupported") << "\n";
     if (!c.source.chapter.manifest.empty()) {
         const auto start = decodeScriptStart(c.scripts.main(), c.source.chapter.format);
         s << "startup_decoded=" << start.handled << " stop_byte=" << start.stop
@@ -109,6 +119,30 @@ void inspect(const Campaign& c, bool survey) {
     if (survey) output("density=" + scene.density() + "\n");
 }
 }
+
+#ifdef RNC_STORY_RUNTIME
+extern "C" int RncStoryBegin(const wchar_t*,const wchar_t*,const wchar_t*,const wchar_t*);
+extern "C" unsigned RncStorySize(int index) {
+    if (!current) return 0;
+    const auto& scripts=current->scripts;
+    if (index==-2) return scripts.largest();
+    if (index==-1) return static_cast<unsigned>(scripts.main().size());
+    if (index<0 || static_cast<unsigned>(index)>=scripts.count()) return 0;
+    return static_cast<unsigned>(scripts.mission(index).size());
+}
+extern "C" void RncStoryEvent(const char* type,int value) {
+    if (type) output(std::string("chapter ")+type+" "+std::to_string(value)+"\n");
+}
+extern "C" int RncStoryRead(int index,void* dest,unsigned capacity) {
+    const auto count=RncStorySize(index);
+    if (!dest || index < -1 || !count || count>capacity || count>INT_MAX) return -1;
+    auto& scripts=current->scripts;
+    const auto bytes=index<0 ? scripts.main() : scripts.mission(index);
+    std::memcpy(dest,bytes.data(),bytes.size());
+    RncStoryEvent("script_read", index);
+    return static_cast<int>(count);
+}
+#endif
 
 int BeginChapter() {
     bool interactive = true;
@@ -120,11 +154,12 @@ int BeginChapter() {
         interactive = count == 1;
         std::wstring key;
         fs::path path;
-        bool check = false, survey = false;
+        bool check = false, survey = false, onFoot = false;
         for (int i=1; i<count; ++i) {
             std::wstring arg = args[i];
             if (arg == L"--chapter" && i+1<count && key.empty()) key = args[++i];
             else if (arg == L"--data" && i+1<count && path.empty()) path = args[++i];
+            else if (arg == L"--explore") onFoot = true;
             else if (arg == L"--survey") survey = check = true;
             else if (arg == L"--check") check = true;
             else throw std::runtime_error("Expected --chapter KEY [--data PATH] [--check]");
@@ -147,10 +182,24 @@ int BeginChapter() {
         if (key.empty()) return interactive ? 0 : 1;
         auto campaign = Campaign::load(mount(catalog, key, path));
         if (check) { inspect(campaign,survey); return 0; }
-        if (campaign.source.chapter.explore.enabled && !campaign.playable()) {
+        if (campaign.source.chapter.explore.enabled && !campaign.playable() &&
+            (onFoot || !nativeStory(campaign))) {
             fs::current_path(root);
             return explore(campaign, text(root,L"controls"));
         }
+#ifdef RNC_STORY_RUNTIME
+        if (nativeStory(campaign)) {
+            auto& m=campaign.source;
+            fs::create_directories(m.saves);
+            fs::create_directories(m.settings);
+            const auto resources=root/L"support"/m.chapter.format;
+            fs::current_path(m.settings);
+            current=std::make_unique<Campaign>(std::move(campaign));
+            const auto& data=current->source;
+            return RncStoryBegin(data.chapter.format.c_str(), data.data.c_str(),
+                                 resources.c_str(),data.saves.c_str());
+        }
+#endif
         if (!campaign.playable()) throw std::runtime_error("This chapter has no compatible world and script interpreter yet");
         auto& source = campaign.source;
         fs::create_directories(source.saves);
@@ -183,12 +232,18 @@ void ChapterScriptDirectory(unsigned& mainBytes, unsigned& largest, unsigned sho
 }
 
 bool ChapterScriptBytes(int index, void* dest, unsigned capacity) {
+#ifdef RNC_STORY_RUNTIME
+    int copied=RncStoryRead(index,dest,capacity);
+    if (copied<=0) return false;
+    std::memset(static_cast<unsigned char*>(dest)+copied, 0, capacity-copied);
+#else
     const auto& s = current->scripts;
     if (index < -1 || (index >= 0 && static_cast<unsigned>(index) >= s.count())) return false;
     const auto bytes = index == -1 ? s.main() : s.mission(index);
     if (bytes.size() > capacity) return false;
     std::memcpy(dest, bytes.data(), bytes.size());
     std::memset(static_cast<unsigned char*>(dest) + bytes.size(), 0, capacity - bytes.size());
+#endif
     return true;
 }
 
