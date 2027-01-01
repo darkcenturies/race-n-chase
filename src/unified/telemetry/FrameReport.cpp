@@ -2,6 +2,7 @@
 #define NOMINMAX
 #define RNC_BUILD_PLUGIN
 #include "../mods/RncPluginApi.h"
+#include "../RncWorldState.h"
 
 #include <windows.h>
 #include <algorithm>
@@ -26,6 +27,7 @@ struct Report {
     std::unique_ptr<double[]> samples{new double[capacity]};
     uint64_t callbacks{}, valid{}, rejected{}, steps{};
     double span{};
+    bool playerSeen{};
     ~Report() {
         if (output != INVALID_HANDLE_VALUE) CloseHandle(output);
     }
@@ -95,6 +97,9 @@ void frame(void* state, uint64_t, double seconds) {
     auto& report = *static_cast<Report*>(state);
     if (report.session->size >= sizeof(RncSession))
         report.steps += report.session->logic_steps;
+    if (report.session->size >= sizeof(RncSession) && report.session->world &&
+        report.session->world->size >= sizeof(RncWorldState))
+        report.playerSeen |= (report.session->world->flags & RNC_WORLD_PLAYER) != 0;
     if (!report.callbacks++) return; // First callback has no preceding interval.
     if (!std::isfinite(seconds) || seconds <= 0.) {
         ++report.rejected;
@@ -121,6 +126,16 @@ void stop(void* state) try {
          << "\nplugin_logic_steps=";
     if (report->session->size >= sizeof(RncSession)) text << report->steps;
     else text << "unavailable";
+    if (report->session->size >= sizeof(RncSession) && report->session->world &&
+        report->session->world->size >= sizeof(RncWorldState)) {
+        const auto& w = *report->session->world;
+        text << "\nplayer_seen=" << report->playerSeen;
+        if (w.flags & RNC_WORLD_POSITION_ONLY)
+            text << "\nworld_source=position_samples\nlatest_game_ms=" << w.game_ms;
+        else
+            text << "\nworld_source=simulation\nworld_ticks=" << w.ticks
+                 << "\nvehicle_ticks=" << w.vehicle_ticks << "\nmission_ticks=" << w.mission_ticks;
+    }
     const auto n = static_cast<size_t>(std::min<uint64_t>(capacity, report->valid));
     text << "\npercentile_scope=Most recent valid intervals, nearest rank p95 and p99"
          << "\npercentile_intervals=" << n << '\n';

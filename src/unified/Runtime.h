@@ -4,8 +4,8 @@
 
 namespace rnc::unified {
 struct RenderSettings {
-    std::string grade, glow;
     bool binds = false;
+    bool batch = false;
 };
 RenderSettings readRenderSettings(const std::filesystem::path& file);
 void configureLayer(const std::filesystem::path& root, const Profile& profile,

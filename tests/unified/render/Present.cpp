@@ -54,7 +54,7 @@ int wmain(int argc, wchar_t** argv) {
     HANDLE sem=CreateSemaphoreW(nullptr,0,100,name.c_str());
     if (!sem) return 4;
     SetEnvironmentVariableW(L"RNC_PRESENT_EVENT",name.c_str());
-    for (auto key : {L"RNC_FPS_LIMIT",L"RNC_RENDER_GRADE",L"RNC_RENDER_GLOW",L"RNC_RENDER_LOG"})
+    for (auto key : {L"RNC_FPS_LIMIT",L"RNC_RENDER_LOG"})
         SetEnvironmentVariableW(key,nullptr);
     VkLayerInstanceLink il{};
     il.pfnNextGetInstanceProcAddr=nextInstance;

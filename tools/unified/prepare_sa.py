@@ -17,11 +17,19 @@ def prepare(source):
            [(original, main), (original, frame), (config, target)]):
         raise ValueError("Unsupported or already prepared reSA source")
     adapter = Path(__file__).resolve().parents[2] / "src/unified"
-    for name in ("RncPlayer.h", "SaPlayer.cpp"):
+    files = ("RncPlayer.h", "SaPlayer.cpp", "WorldAdapter.inc", "RncWorldState.h", "WorldFeed.h")
+    world = source / "src/Game/Core/Game.cpp"
+    body = world.read_text(encoding="utf-8")
+    tick = "CWorld::Process();"
+    if body.count(tick) != 1:
+        raise ValueError("Unexpected world tick")
+    for name in files:
         if (port / name).exists():
             raise FileExistsError(port / name)
-    for name in ("RncPlayer.h", "SaPlayer.cpp"):
+    for name in files:
         shutil.copyfile(adapter / name, port / name)
+    shutil.copyfile(adapter / "WorldStep.inc", world.parent / "RncWorldStep.inc")
+    world.write_text(body.replace(tick, tick + '\n#include "RncWorldStep.inc"'), encoding="utf-8")
     original = original.replace(main, 'extern "C" void RncSaFrame();\nint RncSaMain(int argc, char **argv)')
     platform.write_text(original.replace(frame, frame + "\n                    RncSaFrame();"),
                         encoding="utf-8", newline="\n")

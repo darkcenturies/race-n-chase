@@ -5,3 +5,11 @@ target_include_directories(rnc_bind_tests PRIVATE
     "${headers}/include" "${CMAKE_CURRENT_LIST_DIR}/../../../src/unified/optimization")
 add_test(NAME rnc_bind_tests COMMAND rnc_bind_tests)
 add_test(NAME rnc_bind_disabled COMMAND rnc_bind_tests disabled)
+add_executable(rnc_batch_tests BatchTest.cpp)
+target_compile_features(rnc_batch_tests PRIVATE cxx_std_17)
+target_compile_definitions(rnc_batch_tests PRIVATE VK_NO_PROTOTYPES WIN32_LEAN_AND_MEAN NOMINMAX RNC_DRAW_BATCH)
+target_include_directories(rnc_batch_tests PRIVATE "${headers}/include" "${rnc_batch_headers}"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../src/unified/optimization")
+add_test(NAME rnc_batch_tests COMMAND rnc_batch_tests)
+add_test(NAME rnc_batch_with_binds COMMAND rnc_batch_tests binds)
+add_test(NAME rnc_batch_disabled COMMAND rnc_batch_tests disabled)

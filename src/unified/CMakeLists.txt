@@ -3,6 +3,7 @@ add_subdirectory("${PROJECT_SOURCE_DIR}/tools/unified/stories" stories)
 set(iii "${stage}/engines/iii")
 target_sources(re3 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/IiiPlayer.cpp")
 target_compile_definitions(re3 PRIVATE RNC_UNIFIED)
+target_include_directories(re3 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 set_target_properties(re3 PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${iii}"
     LIBRARY_OUTPUT_DIRECTORY "${iii}" OUTPUT_NAME player)
 add_custom_target(rnc_stage_iii ALL
@@ -22,11 +23,18 @@ add_custom_target(rnc_selector
         "${PROJECT_SOURCE_DIR}/tools/unified/selector.json" "${stage}"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory
         "${PROJECT_SOURCE_DIR}/tools/unified/profiles" "${stage}/profiles" VERBATIM)
+add_library(rnc_unified_presets SHARED "${PROJECT_SOURCE_DIR}/mods/open_beta/native/FusionFix.cpp")
+target_include_directories(rnc_unified_presets PRIVATE "${PROJECT_SOURCE_DIR}/src/modloader/api")
+target_compile_definitions(rnc_unified_presets PRIVATE RNC_PLUGIN_NAME="FusionFix")
+set_target_properties(rnc_unified_presets PROPERTIES PREFIX "" SUFFIX ".asi" OUTPUT_NAME "FusionFix"
+    RUNTIME_OUTPUT_DIRECTORY "${stage}/profiles/FusionFix 120/mods")
 add_custom_target(rnc_profile_files
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "$<TARGET_FILE:rnc_telemetry>" "${stage}/profiles/FusionFix 120/mods"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${stage}/profiles/Shared/mods"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
         "$<TARGET_FILE:rnc_telemetry>" "${stage}/profiles/Shared/mods" VERBATIM)
-add_dependencies(rnc_profile_files rnc_selector rnc_telemetry)
+add_dependencies(rnc_profile_files rnc_selector rnc_telemetry rnc_unified_presets)
 add_dependencies(regta rnc_profile_files rnc_render)
 target_compile_features(regta PRIVATE cxx_std_20)
 # Windows.Data.Json uses standard coroutines. Keep the UTF-8 ABI as char*.

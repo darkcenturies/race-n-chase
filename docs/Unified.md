@@ -42,16 +42,20 @@ save folders. Preserve those keys and numeric player IDs.
 | Selection | What runs |
 | --- | --- |
 | Original settings | No added plugin, filter, frame cap or presentation relay |
-| Colour and glow | Image adjustment and redundant Vulkan bind filtering |
-| Frame report | Callback and plugin timing report with no image adjustment |
-| Shared | Colour and glow plus the same report plugin |
+| Frame report | Reports engine callbacks and available world updates |
+| Shared | Frame report plus Vulkan command filtering and limited draw batching |
+| FusionFix 120 | Uses the x64 FusionFix ASI frame limit preset and writes a report |
 
-The supplied effects are optional starting values. They affect the final
-image including the HUD and approximate selected PixelGFX operations.
+These profiles leave the image alone. PixelGFX and Flux are deferred.
+When updating an older development build, retire its unmodified Colour and
+glow profile. The new layer has no shader for that profile. Keep custom
+work separate from the supplied profiles.
+
 See [Vulkan settings and restrictions](../src/unified/render/README.md).
-Filtering duplicate commands has overhead. Measure its effect on a matched
-scene before treating it as a speed improvement. Scene traversal, occlusion,
-batching and retained scene replay still belong to individual players.
+Command filtering and batching add CPU work. Measure matched scenes before
+claiming a speed improvement. The shared layer can combine consecutive
+compatible draws. It has no scene graph, depth culling or retained replay.
+The experimental SA rendering paths remain specific to that player.
 
 The [profiles](../tools/unified/profiles) are plain folders. To customize one,
 copy its folder including its mods under a new name. Edit profile.ini, then
@@ -92,10 +96,26 @@ for the presenting thread. A value of zero leaves pacing to the game.
 The [player interface](../src/unified/RncPlayer.h) uses fixed-size fields
 and borrowed pointers across the MSVC and MinGW boundary. The
 [C plugin API](../src/unified/mods/RncPluginApi.h) lets the same Windows x64
-DLL receive session directories, profile settings and frame callbacks.
-Check the session size before reading optional fields. Existing ASI and
-PixelGFX binaries use different interfaces. The shared API provides no
-direct car, mission, map or save editing functions.
+DLL or ASI exporting `RncQueryPlugin` receive session directories, profile
+settings and frame callbacks. Check the session size before reading optional
+fields. The [world snapshot](../src/unified/RncWorldState.h) is read-only
+and valid during the callback. Check the pointer and flags before using it.
+
+| Player | Available to plugins |
+| --- | --- |
+| III, VC, SA, converted OpenLCS | Completed simulation ticks, game time, player position and velocity, vehicle model and mission activity |
+| Disc players | Sampled player position and game time when reported by the child |
+
+Use the player's own units and model IDs. A position-only sample can lag.
+Missing fields are unknown. The games still run their own vehicle physics
+and mission scripts. The VC and converted OpenLCS builds scale door swing
+and damping by the simulation timestep.
+
+The [FusionFix example](../tools/unified/profiles/FusionFix%20120/profile.ini)
+selects one enabled provider with `fps_provider` and `fps_preset`. The
+adapter reads the existing x64 module's frame limit through `FrameLimit`.
+It does not run other ASI features. Classic 32-bit plugins, executable
+patches and arbitrary ASI entry points are unsupported.
 
 The in-process players call plugins at their own engine hooks. The two
 [disc bridges](../tools/unified/stories/README.md) deliver a callback in the

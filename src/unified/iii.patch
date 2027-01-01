@@ -26,3 +26,52 @@
 +	RncIIIFrame();
  #ifdef MODLOADER
  	ModLoader_Tick();
+--- a/engine/src/core/Game.cpp
++++ b/engine/src/core/Game.cpp
+@@ -81,4 +81,6 @@
+ #include "SceneEdit.h"
+ #include "Script.h"
++#include "PlayerInfo.h"
++#include "Vehicle.h"
+ #include "Shadows.h"
+ #include "Skidmarks.h"
+@@ -1203,4 +1205,5 @@
+ 		PUSH_MEMID(MEMID_WORLD);
+ 		CWorld::Process();
++#include "WorldStep.inc"
+         Re3UpdateAlphaWeapons();
+         Re3IndustryUpdate();
+--- a/engine/src/extras/modloader.cpp
++++ b/engine/src/extras/modloader.cpp
+@@ -123,30 +123,5 @@
+ {
+     BindNativeCallbacks();
+-    if(!SetEnvironmentVariableA("MODLOADER_RE3", "1")) {
+-		fprintf(stderr, "Failed to set MODLOADER_RE3=1 (error %d)\n", GetLastError());
+-		return;
+-    }
+-
+-    ::hModLoader = LoadLibraryA("modloader.asi");
+-    if(hModLoader == NULL) {
+-        fprintf(stderr, "Failed to load modloader.asi (error %d)\n", GetLastError());
+-        return;
+-    }
+-
+-    modloader_InitFromRE3 = (modloader_fInitFromRE3) GetProcAddress(::hModLoader, "modloader_InitFromRE3");
+-    if(modloader_InitFromRE3 == NULL) {
+-        fprintf(stderr, "modloader_InitFromRE3 not found in modloader.asi\n");
+-        FreeLibrary(::hModLoader);
+-        hModLoader = NULL;
+-        return;
+-    }
+-
+-    if(!modloader_InitFromRE3(&modloader_re3_share) || !modloader_re3_share.callback_table ||
+-       !modloader_re3_share.Tick || !modloader_re3_share.Shutdown) {
+-        BindNativeCallbacks();
+-        FreeLibrary(::hModLoader);
+-        hModLoader = NULL;
+-        return;
+-    }
++    // The host dispatches explicit profiles. Keep native callbacks only.
+ }
+ 

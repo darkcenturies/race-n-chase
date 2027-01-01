@@ -10,7 +10,7 @@ using rnc::unified::PluginHost;
 #define CHECK(expr) do { if (!(expr)) { std::cerr << "Failed: " #expr << '\n'; return 1; } } while (false)
 
 int wmain(int argc, wchar_t** argv) {
-    CHECK(argc == 3);
+    CHECK(argc == 4);
     const fs::path good = argv[1], bad = argv[2];
     const auto root = fs::current_path() / (L"mod test \u0411 " + std::to_wstring(GetCurrentProcessId()));
     CHECK(fs::create_directory(root));
@@ -22,6 +22,13 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(!host.load(good, 0, root, root, ""));
     CHECK(!host.load(good, 99, root, root, ""));
     CHECK(!host.load(good, RNC_GAME_III, root, root / "absent", ""));
+    const auto invalid = root / "invalid.AsI";
+    std::ofstream(invalid, std::ios::binary) << "MZ";
+    CHECK(!host.load(invalid, RNC_GAME_III, root, root, ""));
+    CHECK(fs::remove(invalid));
+    CHECK(!host.load(argv[3], RNC_GAME_III, root, root, ""));
+    CHECK(host.error().find("RncQueryPlugin") != std::string::npos);
+    CHECK(!GetEnvironmentVariableW(L"RNC_TEST_INCOMPATIBLE_STARTED", nullptr, 0));
     for (const auto* mode : {L"0", L"1", L"2", L"3", L"4"}) {
         CHECK(SetEnvironmentVariableW(L"RNC_TEST_INVALID", mode));
         CHECK(!host.load(bad, RNC_GAME_III, root, root, ""));

@@ -16,7 +16,9 @@ Entry entries[] = {
 #include "RncPlugins.inc"
     // Compatibility for separately installed providers outside the pack inventory.
     {"VehicleDynamics", "vehicle-dynamics", L"modloader/Vehicle Dynamics/VehicleDynamics.asi"},
+#ifndef RNC_UNIFIED
     {"ProjectedShadows", "pixelgfx", L"modloader/PixelGFX/ProjectedShadows.asi"},
+#endif
 };
 
 // A session may toggle a provider many times. Keep the code mapped until

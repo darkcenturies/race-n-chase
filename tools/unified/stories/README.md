@@ -40,4 +40,11 @@ title. It supplies the same environment variables as the upstream Windows
 launchers for [LCS](https://github.com/Polarrrris/reLCS/blob/v1.0-test4/package/windows/play.cpp)
 and [VCS](https://github.com/Polarrrris/reVCS/blob/v1.0/package/windows/play.cpp).
 The data check only identifies the layout. CTest uses a synthetic child
-process to check path handling, queued frame delivery and exit codes. Neither check proves gameplay.
+process to check path handling, queued frame delivery, position sampling
+and exit codes. Neither check proves gameplay.
+
+When a plugin requests world updates the bridge reads the child's diagnostic
+output through an inherited pipe. Only the latest player position and game
+clock are exposed. These samples can lag presentation. Vehicle, velocity
+and mission fields are unavailable. The converted OpenLCS player runs in
+process and takes its measurements directly after physics instead.

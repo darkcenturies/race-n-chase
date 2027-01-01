@@ -58,6 +58,21 @@ def build(args):
 
 def player_sources(source, target, revision):
     adapter = ROOT / "src/unified/vc/VcPlayer.cpp"
+    # Sample the simulation after physics, independently of display rate.
+    core = source / "src/core"
+    shutil.copyfile(ROOT / "src/unified/WorldStep.inc", core / "RncWorldStep.inc")
+    replace(core / "Game.cpp", [
+        ('#include "Script.h"', '#include "Script.h"\n#include "PlayerInfo.h"\n#include "Vehicle.h"'),
+        ("CWorld::Process();", 'CWorld::Process();\n#include "RncWorldStep.inc"'),
+    ])
+    # Use the player's existing damping coefficient and reference timestep.
+    # Preserve the original single-tick operation exactly at nominal speed.
+    replace(source / "src/vehicles/Door.cpp", [
+        ('#include "Door.h"', '#include "Door.h"\n#include "Timer.h"\n#include <cmath>'),
+        ('m_fAngVel *= 0.945f;', 'const float steps = CTimer::GetTimeStepFix();\n'
+         '\tm_fAngVel *= steps == 1.0f ? 0.945f : std::pow(0.945f, steps);'),
+        ('m_fAngle += m_fAngVel;', 'm_fAngle += m_fAngVel * steps;'),
+    ])
     utf8 = 'extern "C" const char* RncVcUtf8Path(const char*);'
     replace(source / "CMakeLists.txt", [
         ('get_git_head_revision(GIT_REFSPEC GIT_SHA1 "ALLOW_LOOKING_ABOVE_CMAKE_SOURCE_DIR")',

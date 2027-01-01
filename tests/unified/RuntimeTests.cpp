@@ -1,4 +1,5 @@
 #include "Selector.h"
+#include "WorldFeed.h"
 #include "Runtime.h"
 #include "timing/Clock.h"
 #include <iostream>
@@ -41,10 +42,20 @@ int main() try {
         return readRenderSettings(file);
     };
     check(!readRenderSettings({}).binds);
-    check(render("grade=1,0.5,-0.01\nglow=0.1,1\nreuse_binds=1\n").binds);
-    reject([&] { render("grade=1,2,NaN"); });
-    reject([&] { render("glow=3,1"); });
+    check(render("reuse_binds=1\n").binds);
+    reject([&] { render("grade=1,1,0"); });
+    reject([&] { render("glow=0.2,1"); });
     reject([&] { render("reuse_binds=1\nreuse_binds=0"); });
+    check(render("batch=1").batch);
+    reject([&] { render("batch=2"); });
+    RncWorldState world{};
+    RncUpdateWorld(world, 41, true, true, 6, 1, 2, 3, 4, 5, 6);
+    check(world.ticks == 1 && world.vehicle_ticks == 1 && world.mission_ticks == 1);
+    check(world.flags == (RNC_WORLD_PLAYER | RNC_WORLD_MISSION | RNC_WORLD_VEHICLE));
+    check(world.vehicle_model == 6 && world.position[1] == 2 && world.velocity[2] == 6);
+    RncUpdateWorld(world, 77, false, false, 6, 1, 2, 3, 4, 5, 6);
+    check(world.ticks == 2 && world.flags == 0 && world.vehicle_model == -1);
+    check(world.velocity[2] == 0 && world.position[1] == 0 && world.mission_ticks == 1);
     rnc::timing::Clock clock;
     for (unsigned fps : {30u, 60u, 120u, 144u, 2000u}) {
         clock = {};

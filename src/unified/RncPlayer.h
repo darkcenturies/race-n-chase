@@ -11,6 +11,7 @@ struct RncPlayerContext {
     const char* userUtf8;
     void (*onFrame)(void*);
     void* opaque;
+    struct RncWorldState* world; // optional trailing extension for RncWorldVersion 1
 };
 struct RncPlayer {
     uint32_t abi;

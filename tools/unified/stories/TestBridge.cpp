@@ -2,6 +2,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "../../../src/unified/RncPlayer.h"
+#include "../../../src/unified/RncWorldState.h"
+#include <cstddef>
 #include <chrono>
 #include <filesystem>
 #include <iostream>
@@ -31,6 +33,22 @@ int child(const fs::path& self)
     auto name = variable(L"RNC_PRESENT_EVENT");
     if (!name.empty()) {
         auto wake = OpenSemaphoreW(SEMAPHORE_MODIFY_STATE, FALSE, name.c_str());
+        if (variable(prefix + L"STATE") == L"1") {
+            auto emit = [](const std::string& line) {
+                DWORD written;
+                return WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), line.data(),
+                                 static_cast<DWORD>(line.size()), &written, nullptr) && written == line.size();
+            };
+            const auto tail = prefix == L"LCS_" ? " | peds 9 cars 3" : " health 92 state 3/0 mission 10 | peds 8";
+            if (!emit("picture 1 frame 5 time 20 ms game 15 ms | player no 0.00 0.00 0.00 | peds 0\r\n"
+                      "picture 2 frame 6 time 40 ms game 30 ms | pla") ||
+                !emit(std::string("yer yes -1.50 0.00 120.25") + tail + "\r\n") ||
+                !emit("picture 3 frame 7 time 60 ms game 45 ms | player yes nan 0 0 | peds 0\n"
+                      "picture 4 frame 8 time 80 ms game 60 ms | player yes 1 2\n") ||
+                // Fill more than the pipe capacity before the first present. The
+                // reader must drain even while the parent is waiting for frames.
+                !emit(std::string(200000, 'x') + "\n")) return 21;
+        }
         if (!wake || !ReleaseSemaphore(wake, 6, nullptr)) return 8;
         CloseHandle(wake);
     }
@@ -64,6 +82,8 @@ int wmain(int argc, wchar_t** argv)
     const auto query = reinterpret_cast<RncQueryPlayerFn>(GetProcAddress(dll, "RncQueryPlayer"));
     if (!query) return 10;
     auto player = query();
+    const auto version = reinterpret_cast<unsigned(*)()>(GetProcAddress(dll, "RncWorldVersion"));
+    if (!version || version() != 1) return 18;
     if (!player || player->game != (lcs ? 4u : 5u) || player->abi != RNC_PLAYER_ABI) return 11;
     auto data = (folder / L"disc data").u8string(), saves = (folder / L"my saves").u8string();
     RncPlayerContext ctx{RNC_PLAYER_ABI, sizeof(RncPlayerContext), data.c_str(), saves.c_str(), nullptr, nullptr};
@@ -80,9 +100,27 @@ int wmain(int argc, wchar_t** argv)
     auto semaphore = CreateSemaphoreW(nullptr, 0, LONG_MAX, name.c_str());
     if (!semaphore || !SetEnvironmentVariableW(L"RNC_PRESENT_EVENT", name.c_str())) return 16;
     int count = 0;
+    SetEnvironmentVariableW((prefix + L"STATE").c_str(), L"100");
+    ctx.size = offsetof(RncPlayerContext, world);
     ctx.opaque = &count;
     ctx.onFrame = [](void* p) { ++*static_cast<int*>(p); };
     if (player->run(&ctx) != 42 || count != 6) return 17;
+    RncWorldState world{};
+    struct Probe { RncWorldState* world; int seen = 0; } probe{&world};
+    ctx.size = sizeof(ctx);
+    ctx.world = &world;
+    ctx.opaque = &probe;
+    ctx.onFrame = [](void* p) {
+        auto& probe = *static_cast<Probe*>(p);
+        const auto& w = *probe.world;
+        if (w.size == sizeof(w) && w.ticks == 2 && w.game_ms == 30 &&
+            w.flags == (RNC_WORLD_POSITION_ONLY | RNC_WORLD_PLAYER) &&
+            w.position[0] == -1.5f && w.position[1] == 0.f && w.position[2] == 120.25f &&
+            w.velocity[0] == 0.f && w.vehicle_model == -1 && !w.vehicle_ticks && !w.mission_ticks)
+            ++probe.seen;
+    };
+    if (player->run(&ctx) != 42 || probe.seen != 6 || world.ticks != 2) return 19;
+    if (variable(prefix + L"STATE") != L"100") return 20;
     CloseHandle(semaphore);
     FreeLibrary(dll);
     if (status != 42) {

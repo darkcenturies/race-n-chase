@@ -1,6 +1,7 @@
 /* Build twice. Each DLL adds its own letter to the same trace. */
 #define RNC_BUILD_PLUGIN
 #include "RncPluginApi.h"
+#include "../RncWorldState.h"
 #include <stdio.h>
 #include <string.h>
 #include <windows.h>
@@ -35,6 +36,9 @@ static void frame(void* state, uint64_t index, double seconds) {
         (index == 1 && session->logic_steps != 2))
         record(session, "invalid");
     record(session, "frame");
+    if (session->world && session->world->size >= sizeof(RncWorldState) &&
+        session->world->ticks == 1 && (session->world->flags & RNC_WORLD_PLAYER))
+        record(session, "player");
 }
 
 static void stop(void* state) {

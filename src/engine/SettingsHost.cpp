@@ -52,7 +52,11 @@ const Re3CampaignService* Campaign(){const auto* host=Re3GetModApi(1);if(!host |
 const Re3SettingsService* Service(){
  if (!CollectionFeatures::GtaMenu()) return nullptr;
 const auto* c=Campaign();return c?Valid(c->settings):nullptr;}
+#ifdef RNC_UNIFIED
+const Re3PixelService* Pixel(){return nullptr;}
+#else
 const Re3PixelService* Pixel(){const auto* host=Re3GetModApi(1);return host && host->service?Valid(static_cast<const Re3PixelService*>(host->service("gta2k-pixelgfx",1))):nullptr;}
+#endif
 int NativePage(uint32_t id){switch(id){case RE3_SETTINGS_DISPLAY:return MENUPAGE_DISPLAY_SETTINGS;case RE3_SETTINGS_GRAPHICS:return MENUPAGE_GRAPHICS_SETTINGS;case RE3_SETTINGS_SOUND:return MENUPAGE_SOUND_SETTINGS;case RE3_SETTINGS_FIRST_PERSON:return MENUPAGE_FIRST_PERSON;case RE3_SETTINGS_OPTIONS:return MENUPAGE_OPTIONS;case RE3_SETTINGS_CONTROLS:return MENUPAGE_CONTROLLER_PC;case RE3_SETTINGS_COLOURS:return MENUPAGE_MULTIPLAYER_MAP;case RE3_SETTINGS_CUTSCENES:return MENUPAGE_MOD_SETTINGS_7;case RE3_SETTINGS_MODLOADER:return MENUPAGE_MOD_SETTINGS_8;case RE3_SETTINGS_MODLIST:return MENUPAGE_MOD_SETTINGS_9;case RE3_SETTINGS_MODDETAIL:return MENUPAGE_MOD_SETTINGS_10;default:if(id>=RE3_SETTINGS_PERFORMANCE && id<=RE3_SETTINGS_PIXEL)return MENUPAGE_MOD_SETTINGS_0+int(id-RE3_SETTINGS_PERFORMANCE);return -1;}}
 uint32_t SemanticPage(int page){for(auto id:{RE3_SETTINGS_DISPLAY,RE3_SETTINGS_GRAPHICS,RE3_SETTINGS_SOUND,RE3_SETTINGS_FIRST_PERSON,RE3_SETTINGS_OPTIONS,RE3_SETTINGS_CONTROLS,RE3_SETTINGS_PERFORMANCE,RE3_SETTINGS_QUALITY,RE3_SETTINGS_WORLD,RE3_SETTINGS_POPULATION,RE3_SETTINGS_SHADOWS,RE3_SETTINGS_EFFECTS,RE3_SETTINGS_PIXEL,RE3_SETTINGS_COLOURS,RE3_SETTINGS_CUTSCENES,RE3_SETTINGS_MODLOADER,RE3_SETTINGS_MODLIST,RE3_SETTINGS_MODDETAIL})if(NativePage(id)==page)return id;return RE3_SETTINGS_NONE;}
 struct ModEntry {std::string name;int enabled=0,priority=0,restart=0;};
@@ -82,6 +86,9 @@ bool ChangeMod(const ModEntry& entry,int enabled,int priority){using Fn=int(*)(c
 int ModConfig(unsigned id){using Fn=int(*)(unsigned);auto f=ModSymbol<Fn>("Re3ModMenuConfig");return f?f(id):-1;}
 bool PixelModEnabled()
 {
+#ifdef RNC_UNIFIED
+ return false;
+#else
  if(pixelModState>=0)return pixelModState!=0;
  using Fn=unsigned(*)();
  const auto count=ModSymbol<Fn>("Re3ModMenuCount");
@@ -95,6 +102,7 @@ bool PixelModEnabled()
   }
  }
  return pixelModState!=0;
+#endif
 }
 bool SettingsFrontendActive()
 {
@@ -234,7 +242,9 @@ void Press(size_t n,int8 action){if(action==FEOPTION_ACTION_FOCUSLOSS || !Refres
    if(ChangeMod(*m,enabled,priority)){
     CollectionModMenu::ChangeMark(m->name.c_str(), enabled != 0);
     pixelModState=-1;
+#ifndef RNC_UNIFIED
     if(!_stricmp(m->name.c_str(),"valkyrie-pixelgfx"))Re3PixelSuspend(!enabled || priority==0);
+#endif
     if(!_stricmp(m->name.c_str(),"valkyrie-vehicle-deformation"))Re3VehicleShapeSuspend(!enabled || priority==0);
     ScanMods();
    }

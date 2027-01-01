@@ -3,12 +3,19 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "../RncPlayer.h"
+#include "../WorldFeed.h"
 #include "../mods/RncPluginApi.h"
 
 #include <algorithm>
+#include <atomic>
+#include <charconv>
+#include <cmath>
+#include <cstddef>
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <string_view>
+#include <thread>
 #include <type_traits>
 #include <vector>
 
@@ -30,7 +37,8 @@ constexpr auto prefix = L"VCS_";
 
 using Handle = std::unique_ptr<void, decltype(&CloseHandle)>;
 
-std::vector<wchar_t> environment(const fs::path& data, const fs::path& saves, const fs::path& cache)
+std::vector<wchar_t> environment(const fs::path& data, const fs::path& saves, const fs::path& cache,
+                                 bool positions)
 {
     // Keep host/other game settings intact. Do not overlay a second disc.
     const std::wstring name(prefix);
@@ -38,6 +46,8 @@ std::vector<wchar_t> environment(const fs::path& data, const fs::path& saves, co
         name + L"DATA=" + data.native(), name + L"SAVE=" + saves.native(),
         L"RW_VK_CACHE_DIR=" + cache.native()
     };
+    if (positions) values.emplace_back(name + L"STATE=1");
+    const auto overrides = values.size();
     std::unique_ptr<wchar_t, decltype(&FreeEnvironmentStringsW)> block(
         GetEnvironmentStringsW(), FreeEnvironmentStringsW);
     if (!block) return {};
@@ -45,7 +55,7 @@ std::vector<wchar_t> environment(const fs::path& data, const fs::path& saves, co
     for (auto line = block.get(); *line; line += wcslen(line) + 1) {
         if (!_wcsnicmp(line, overlay.c_str(), overlay.size())) continue;
         bool replaced = false;
-        for (size_t i = 0; i < 3; ++i) {
+        for (size_t i = 0; i < overrides; ++i) {
             if (!_wcsnicmp(line, values[i].c_str(), values[i].find(L'=') + 1)) replaced = true;
         }
         if (!replaced) values.emplace_back(line);
@@ -60,11 +70,120 @@ std::vector<wchar_t> environment(const fs::path& data, const fs::path& saves, co
     return result;
 }
 
+// Both disc players have a StateLine diagnostic in src/skel/Program.cpp.
+// The C runtime may buffer several pictures. Keep only the newest complete
+// sample and never treat a presentation as an update of the simulation.
+bool consume(std::string_view& text, std::string_view token)
+{
+    if (text.substr(0, token.size()) != token) return false;
+    text.remove_prefix(token.size());
+    return true;
+}
+
+template<typename T>
+bool number(std::string_view& text, T& out)
+{
+    auto result = std::from_chars(text.data(), text.data() + text.size(), out);
+    if (result.ec != std::errc{}) return false;
+    text.remove_prefix(result.ptr - text.data());
+    return true;
+}
+
+struct Positions {
+    Handle input{nullptr, CloseHandle}, output{nullptr, CloseHandle}, nullDevice{nullptr, CloseHandle};
+    HANDLE inherited[2]{};
+    SRWLOCK lock = SRWLOCK_INIT;
+    RncWorldState latest{};
+    std::thread worker;
+    std::atomic<bool> stop{false};
+
+    void sample(std::string_view line)
+    {
+        uint32_t picture, frame, time, gameMs;
+        if (!consume(line, "picture ") || !number(line, picture) || !consume(line, " frame ") ||
+            !number(line, frame) || !consume(line, " time ") || !number(line, time) ||
+            !consume(line, " ms game ") || !number(line, gameMs) || !consume(line, " ms | player ")) return;
+        bool player = consume(line, "yes ");
+        if (!player && !consume(line, "no ")) return;
+        float x, y, z;
+        if (!number(line, x) || !consume(line, " ") || !number(line, y) || !consume(line, " ") ||
+            !number(line, z) || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) ||
+            !(consume(line, " | peds ") || consume(line, " health "))) return;
+        AcquireSRWLockExclusive(&lock);
+        RncUpdateWorld(latest, gameMs, player, false, -1, x, y, z, 0, 0, 0);
+        latest.flags |= RNC_WORLD_POSITION_ONLY;
+        ReleaseSRWLockExclusive(&lock);
+    }
+
+    void drain()
+    {
+        char buffer[8192], line[1024];
+        size_t used = 0;
+        DWORD n;
+        while (!stop && ReadFile(input.get(), buffer, sizeof(buffer), &n, nullptr) && n) {
+            for (DWORD i = 0; i < n; ++i) {
+                if (buffer[i] == '\n') {
+                    if (used < sizeof(line)) sample({line, used});
+                    used = 0;
+                } else if (used < sizeof(line)) line[used++] = buffer[i];
+            }
+        }
+    }
+
+    void publish(RncWorldState* world)
+    {
+        AcquireSRWLockShared(&lock);
+        *world = latest;
+        ReleaseSRWLockShared(&lock);
+    }
+
+    bool prepare(STARTUPINFOEXW& info)
+    {
+        SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
+        HANDLE read, write;
+        if (!CreatePipe(&read, &write, &sa, 65536)) return false;
+        input.reset(read);
+        output.reset(write);
+        if (!SetHandleInformation(read, HANDLE_FLAG_INHERIT, 0)) return false;
+        auto nul = CreateFileW(L"NUL", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                               &sa, OPEN_EXISTING, 0, nullptr);
+        if (nul == INVALID_HANDLE_VALUE) return false;
+        nullDevice.reset(nul);
+        inherited[0] = write;
+        inherited[1] = nul;
+        info.StartupInfo.dwFlags |= STARTF_USESTDHANDLES;
+        info.StartupInfo.hStdOutput = write;
+        info.StartupInfo.hStdInput = info.StartupInfo.hStdError = nul;
+        if (!UpdateProcThreadAttribute(info.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                                       inherited, sizeof(inherited), nullptr, nullptr)) return false;
+        latest.size = sizeof(latest);
+        latest.vehicle_model = -1;
+        latest.flags = RNC_WORLD_POSITION_ONLY;
+        worker = std::thread(&Positions::drain, this);
+        return true;
+    }
+
+    void finish()
+    {
+        output.reset();
+        if (!worker.joinable()) return;
+        // EOF follows child exit. Also handle a failed launch, an early return
+        // or a descendant still holding a copy of the output handle.
+        while (WaitForSingleObject(worker.native_handle(), 100) == WAIT_TIMEOUT) {
+            stop = true;
+            CancelSynchronousIo(worker.native_handle());
+        }
+        worker.join();
+    }
+    ~Positions() { finish(); }
+};
+
 int run(const RncPlayerContext* ctx) try
 {
-    if (!ctx || ctx->abi != RNC_PLAYER_ABI || ctx->size < sizeof(*ctx) ||
+    if (!ctx || ctx->abi != RNC_PLAYER_ABI || ctx->size < offsetof(RncPlayerContext, world) ||
         !ctx->dataUtf8 || !*ctx->dataUtf8 || !ctx->userUtf8 || !*ctx->userUtf8)
         return ERROR_INVALID_PARAMETER;
+    auto world = ctx->size >= sizeof(*ctx) ? ctx->world : nullptr;
     // The host creates this semaphore before entering the selected player.
     // The Vulkan layer in the child releases one count per successful present.
     Handle frames(nullptr, CloseHandle);
@@ -90,11 +209,12 @@ int run(const RncPlayerContext* ctx) try
         return ERROR_BAD_PATHNAME;
     const auto cache = saves / L"cache";
     fs::create_directories(cache);
-    auto env = environment(root, saves, cache);
+    auto env = environment(root, saves, cache, world != nullptr);
     if (env.empty()) return ERROR_NOT_ENOUGH_MEMORY;
 
     // Join the job as part of CreateProcess, so a stopped host cannot leave
     // a child running between creation and assignment. Requires Windows 10.
+    Positions positions;
     Handle job(CreateJobObjectW(nullptr, nullptr), CloseHandle);
     if (!job) return GetLastError();
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION policy{};
@@ -102,11 +222,12 @@ int run(const RncPlayerContext* ctx) try
     if (!SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation, &policy, sizeof policy))
         return GetLastError();
     SIZE_T bytes = 0;
-    InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes);
+    DWORD attributeCount = world ? 2 : 1;
+    InitializeProcThreadAttributeList(nullptr, attributeCount, 0, &bytes);
     if (!bytes) return GetLastError();
     std::vector<unsigned char> storage(bytes);
     auto attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
-    if (!InitializeProcThreadAttributeList(attributes, 1, 0, &bytes)) return GetLastError();
+    if (!InitializeProcThreadAttributeList(attributes, attributeCount, 0, &bytes)) return GetLastError();
     std::unique_ptr<std::remove_pointer_t<LPPROC_THREAD_ATTRIBUTE_LIST>, decltype(&DeleteProcThreadAttributeList)>
         cleanup(attributes, DeleteProcThreadAttributeList);
     HANDLE jobs[] = {job.get()};
@@ -119,13 +240,16 @@ int run(const RncPlayerContext* ctx) try
     info.StartupInfo.cb = sizeof info;
     info.StartupInfo.lpDesktop = host.lpDesktop;
     info.lpAttributeList = attributes;
+    if (world && !positions.prepare(info)) return GetLastError();
     PROCESS_INFORMATION process{};
     auto command = L"\"" + exe.native() + L"\"";
-    if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE,
+    if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, world != nullptr,
                         CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW,
                         env.data(), folder.c_str(), &info.StartupInfo, &process))
         return GetLastError();
     Handle child(process.hProcess, CloseHandle);
+    positions.output.reset();
+    positions.nullDevice.reset();
     CloseHandle(process.hThread);
     bool observed = false;
     if (frames) {
@@ -135,11 +259,16 @@ int run(const RncPlayerContext* ctx) try
             if (result == WAIT_OBJECT_0 + 1) break;
             if (result != WAIT_OBJECT_0) return GetLastError();
             observed = true;
+            if (world) positions.publish(world);
             ctx->onFrame(ctx->opaque);
         }
     } else if (WaitForSingleObject(child.get(), INFINITE) != WAIT_OBJECT_0) return GetLastError();
     DWORD code;
     if (!GetExitCodeProcess(child.get(), &code)) return GetLastError();
+    if (world) {
+        positions.finish();
+        positions.publish(world);
+    }
     if (!code && frames && !observed) return ERROR_NO_DATA;
     return static_cast<int>(code);
 }
@@ -154,3 +283,4 @@ extern "C" __declspec(dllexport) const RncPlayer* RncQueryPlayer()
 }
 
 extern "C" __declspec(dllexport) void RncNeedsPresentRelay() {}
+extern "C" __declspec(dllexport) unsigned RncWorldVersion() { return 1; }

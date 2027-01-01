@@ -7,7 +7,12 @@
 
 namespace rnc::unified {
 
-// One explicitly selected, trusted DLL per instance. Use on the engine thread
+inline bool isPluginPath(const std::filesystem::path& path) {
+    const auto extension = path.extension();
+    return !_wcsicmp(extension.c_str(), L".dll") || !_wcsicmp(extension.c_str(), L".asi");
+}
+
+// One explicitly selected, trusted DLL or ASI per instance. Use on the engine thread
 // and unload before tearing down engine services. No module discovery.
 class PluginHost {
 public:
@@ -21,7 +26,8 @@ public:
               const std::filesystem::path& userRoot, const std::string& profile,
               const std::filesystem::path& profileRoot = {},
               const std::filesystem::path& renderSettings = {}, uint32_t fpsLimit = 0,
-              uint32_t logicHz = 0, uint32_t maxSteps = 0);
+              uint32_t logicHz = 0, uint32_t maxSteps = 0,
+              const RncWorldState* world = nullptr);
     const std::string& error() const { return error_; }
     bool unsupported() const { return unsupported_; }
     void frame();

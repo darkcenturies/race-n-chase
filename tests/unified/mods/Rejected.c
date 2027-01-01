@@ -3,6 +3,10 @@
 #include <stdlib.h>
 #include <windows.h>
 
+/* Matching symbol names alone are insufficient to select this ABI. */
+__declspec(dllexport) const char* RncModuleV1(void) { return "WrongProvider"; }
+__declspec(dllexport) int FrameLimit(unsigned index) { return 120; }
+
 /* The host must reject the descriptor before invoking either callback. */
 static int start(const RncSession* session, void** state) {
     (void)session;

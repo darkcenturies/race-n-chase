@@ -24,6 +24,7 @@ struct Stats {
     uint64_t descriptorSeen{}, descriptorSkipped{};
     uint64_t viewportSeen{}, viewportSkipped{};
     uint64_t scissorSeen{}, scissorSkipped{};
+    uint64_t drawsSeen{}, drawsEligible{}, drawsMerged{};
 };
 
 namespace detail {
@@ -197,7 +198,7 @@ struct Invalidate<Name, void (VKAPI_PTR *)(VkCommandBuffer, Args...)> {
 };
 } // namespace detail
 
-inline Stats stats() {
+inline Stats bindStats() {
     Stats result{};
     for (auto& s : detail::slots) {
         std::lock_guard<std::mutex> guard(s.lock);
@@ -217,7 +218,7 @@ inline bool enabled() {
     return on;
 }
 
-inline PFN_vkVoidFunction lookup(const char* name, PFN_vkVoidFunction next) {
+inline PFN_vkVoidFunction bindLookup(const char* name, PFN_vkVoidFunction next) {
     if (!name || !next || !enabled()) return next;
 #define RNC_BIND(symbol, handler) \
     if (std::strcmp(name, #symbol) == 0) return reinterpret_cast<PFN_vkVoidFunction>(detail::handler)
@@ -269,3 +270,14 @@ inline PFN_vkVoidFunction lookup(const char* name, PFN_vkVoidFunction next) {
 }
 
 } // namespace rnc::opt
+
+#ifdef RNC_DRAW_BATCH
+#include "Batch.h"
+#else
+namespace rnc::opt {
+inline Stats stats() { return bindStats(); }
+inline PFN_vkVoidFunction lookup(const char* name, PFN_vkVoidFunction next) {
+    return bindLookup(name, next);
+}
+}
+#endif

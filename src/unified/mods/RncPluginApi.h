@@ -16,6 +16,8 @@ enum RncGameId {
 };
 #define RNC_GAME_BIT(id) (1u << ((id) - 1u))
 
+struct RncWorldState;
+
 /* Read-only UTF-8 strings and session are borrowed until stop returns. */
 typedef struct RncSession {
     uint32_t size;
@@ -35,6 +37,8 @@ typedef struct RncSession {
     uint32_t max_steps;
     uint32_t logic_steps;
     double logic_fraction;
+    /* Check session size before reading. NULL when unavailable. */
+    const struct RncWorldState* world;
 } RncSession;
 
 typedef struct RncPlugin {
@@ -52,8 +56,9 @@ typedef struct RncPlugin {
 
 typedef const RncPlugin* (*RncQueryPluginFn)(uint32_t version);
 
-/* Define RNC_BUILD_PLUGIN before including this header in the DLL. Return a descriptor valid until unload
- * or NULL for unsupported versions. Query must have no side effects. */
+/* Define RNC_BUILD_PLUGIN before including this header in the .dll or .asi.
+ * Export this function directly. Return a descriptor valid until unload or
+ * NULL for unsupported versions. Query must have no side effects. */
 #if defined(RNC_BUILD_PLUGIN) && defined(_WIN32)
 __declspec(dllexport)
 #endif

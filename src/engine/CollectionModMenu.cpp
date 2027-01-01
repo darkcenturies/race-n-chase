@@ -147,11 +147,22 @@ wchar* CollectionModMenu::NativeCaption(const char* key, wchar* text, bool right
 #ifdef INTEGRATED_BETA
 #include "RncPlugin.h"
 #include "GameDataPath.h"
+static bool RequiresDepthTexture(const std::string& id)
+{
+#ifndef RNC_UNIFIED
+    if (id == "pixelgfx") return true;
+#endif
+    return id == "e3-ambient-occlusion";
+}
 static bool BetaSimpleSwitch(const std::string& id)
 {
     static const std::string direct[] = {
         "valkyrie-trainer-settings", "vehicle-dynamics", "rc-vehicle-antennas",
-        "fusionfix-re3", "extended-manual-reload", "pixelgfx", "e3-player",
+        "fusionfix-re3", "extended-manual-reload",
+#ifndef RNC_UNIFIED
+        "pixelgfx",
+#endif
+        "e3-player",
         "e3-fonts", "beta-blips", "e3-hud", "e3-logo", "beta-menu-colours",
         "beta-no-camera-shake", "beta-pager-help", "beta-credits", "beta-scene-skip",
         "pack-beta-interface", "valkyrie-buskers"
@@ -1148,7 +1159,7 @@ void ToggleMod(int8 action)
     }
 #ifdef INTEGRATED_BETA
     if(!mod.enabled && !RncPlugin::available(mod.id.c_str()))return;
-    if(!mod.enabled && (mod.id=="e3-ambient-occlusion" || mod.id=="pixelgfx") &&
+    if(!mod.enabled && RequiresDepthTexture(mod.id) &&
        FrontEndMenuManager.m_nPrefsMSAALevel) return;
     if(!mod.enabled && mod.id=="e3-ambient-occlusion" && !CollectionBetaAoSupported())return;
 #endif
@@ -1963,7 +1974,7 @@ const char* CollectionModMenu::DependencyHint(const char* name)
             return message.c_str();
         }
 #ifdef INTEGRATED_BETA
-        if((m.id=="e3-ambient-occlusion" || m.id=="pixelgfx") &&
+        if(RequiresDepthTexture(m.id) &&
            FrontEndMenuManager.m_nPrefsMSAALevel) return "Turn off MSAA to use this effect";
         if(m.id=="e3-ambient-occlusion" && !CollectionBetaAoSupported())return "Depth textures unavailable";
         if(m.id=="iii-beta-demo" && BetaLiveScriptPending())return "Applies on New Game";

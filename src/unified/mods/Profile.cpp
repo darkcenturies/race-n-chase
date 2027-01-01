@@ -1,9 +1,9 @@
 #include "Profile.h"
+#include "PluginImage.h"
 #include <algorithm>
 #include <charconv>
 #include <fstream>
 #include <stdexcept>
-#include <windows.h>
 
 namespace rnc::unified {
 namespace fs = std::filesystem;
@@ -69,6 +69,33 @@ uint32_t number(const std::string& input, uint32_t minimum, uint32_t maximum) {
                     " and " + std::to_string(maximum));
     return n;
 }
+
+// RncModuleV1 identifies a provider, not a lifecycle ABI. Bind only the
+// documented, independent FrameLimit call when a profile requests a preset.
+const fs::path* frameProvider(const Profile& profile) {
+    if (profile.fpsPreset.has_value() != !profile.fpsProvider.empty())
+        throw Error("Specify fps_provider and fps_preset together");
+    if (!profile.fpsPreset) return nullptr;
+    if (profile.fpsLimit || *profile.fpsPreset > 4)
+        throw Error("Invalid frame preset or conflicting rate");
+    for (const auto& path : profile.plugins)
+        if (!_wcsicmp(path.c_str(), profile.fpsProvider.c_str())) return &path;
+    throw Error("fps_provider must match an enabled plugin");
+}
+
+uint32_t frameLimit(const fs::path& path, unsigned index) {
+    auto library = detail::loadChecked(path, {"RncModuleV1", "FrameLimit"});
+    const auto identify = reinterpret_cast<const char* (*)()>(
+        GetProcAddress(library.get(), "RncModuleV1"));
+    const auto limit = reinterpret_cast<int (*)(unsigned)>(
+        GetProcAddress(library.get(), "FrameLimit"));
+    const auto name = identify ? identify() : nullptr;
+    if (!name || std::strcmp(name, "FusionFix") || !limit)
+        throw Error("Unexpected frame preset provider");
+    const auto fps = limit(index);
+    if (fps < 0 || fps > 10000) throw Error("Invalid frame preset result");
+    return static_cast<uint32_t>(fps);
+}
 } // namespace
 
 Profile readProfile(const fs::path& install, const std::wstring& name) {
@@ -103,8 +130,8 @@ Profile readProfile(const fs::path& install, const std::wstring& name) {
             const auto value = trim(line.substr(eq + 1));
             if (section == "plugins") {
                 auto path = fs::u8path(key).make_preferred();
-                if (path.has_root_path() || _wcsicmp(path.extension().c_str(), L".dll"))
-                    throw Error("Expected a relative plugin DLL path");
+                if (path.has_root_path() || !isPluginPath(path))
+                    throw Error("Expected a relative .dll or .asi plugin path");
                 for (const auto& part : path) checkComponent(part.native());
                 for (const auto& previous : listed)
                     if (!_wcsicmp(path.c_str(), previous.c_str())) throw Error("Duplicate plugin");
@@ -116,6 +143,12 @@ Profile readProfile(const fs::path& install, const std::wstring& name) {
             } else if (section == "timing" && lower(key) == "fps_limit" && !sawFps) {
                 result.fpsLimit = number(value, 0, 10000);
                 sawFps = true;
+            } else if (section == "timing" && lower(key) == "fps_preset" && !sawFps) {
+                result.fpsPreset = number(value, 0, 4);
+                sawFps = true;
+            } else if (section == "timing" && lower(key) == "fps_provider" && result.fpsProvider.empty()) {
+                result.fpsProvider = file(result.root, fs::u8path(value));
+                if (!isPluginPath(result.fpsProvider)) throw Error("Expected a .dll or .asi provider");
             } else if (section == "timing" && lower(key) == "logic_hz" && !result.logicHz) {
                 result.logicHz = number(value, 1, 10000);
             } else if (section == "timing" && lower(key) == "max_steps" && !result.maxSteps) {
@@ -130,30 +163,37 @@ Profile readProfile(const fs::path& install, const std::wstring& name) {
     if (input.bad()) throw Error("Error reading profile.ini");
     if (bool(result.logicHz) != bool(result.maxSteps))
         throw Error("Specify logic_hz and max_steps together");
+    frameProvider(result);
     return result;
 }
 
 void PluginSet::load(const Profile& profile, uint32_t gameId, const fs::path& data,
-                     const fs::path& user, bool strict) {
+                     const fs::path& user, bool strict, const RncWorldState* world) {
     if (!empty()) throw Error("Plugin set already active");
+    if (gameId < RNC_GAME_III || gameId > RNC_GAME_VCS) throw Error("Unknown game");
     // Reject aliases and repeated explicit selections before starting anything.
     for (auto it = profile.plugins.begin(); it != profile.plugins.end(); ++it) {
-        if (!it->is_absolute() || !fs::is_regular_file(*it))
-            throw Error("Missing plugin DLL: " + it->u8string());
+        if (!it->is_absolute() || !isPluginPath(*it) ||
+            it->native().find(L'\0') != std::wstring::npos || !fs::is_regular_file(*it))
+            throw Error("Invalid or missing plugin: " + it->u8string());
         for (auto prev = profile.plugins.begin(); prev != it; ++prev)
-            if (fs::equivalent(*it, *prev)) throw Error("Duplicate plugin DLL: " + it->u8string());
+            if (fs::equivalent(*it, *prev)) throw Error("Duplicate plugin: " + it->u8string());
     }
     PluginSet pending;
+    const auto provider = frameProvider(profile);
+    const auto fps = provider ? frameLimit(*provider, *profile.fpsPreset) : profile.fpsLimit;
     for (const auto& path : profile.plugins) {
+        if (&path == provider) continue; // One-shot query, no frame callbacks.
         pending.plugins_.push_back(std::make_unique<PluginHost>());
         auto& host = *pending.plugins_.back();
         if (host.load(path, gameId, data, user, profile.name, profile.root,
-                      profile.renderSettings, profile.fpsLimit, profile.logicHz, profile.maxSteps))
+                      profile.renderSettings, fps, profile.logicHz, profile.maxSteps, world))
             continue;
         if (strict || !host.unsupported()) throw Error(path.u8string() + ": " + host.error());
         pending.plugins_.pop_back();
     }
     plugins_.swap(pending.plugins_);
+    fpsLimit_ = fps;
 }
 
 void PluginSet::frame() {
@@ -162,6 +202,7 @@ void PluginSet::frame() {
 
 void PluginSet::unload() {
     while (!plugins_.empty()) plugins_.pop_back();
+    fpsLimit_ = 0;
 }
 
 } // namespace rnc::unified

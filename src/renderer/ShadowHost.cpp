@@ -22,10 +22,12 @@
 extern "C" const Re3ModApi* Re3GetModApi(uint32_t) noexcept;
 namespace {
 const Re3ShadowService* Service(){
+#ifndef RNC_UNIFIED
  if(CollectionShadows::Active()) {
     static const auto start=RncPlugin::resolve<const Re3ShadowService*(*)()>("ProjectedShadows","Start");
     if(start)return start();
  }
+#endif
  const auto* api=Re3GetModApi(1);if(!api || !api->service)return nullptr;
  const auto* c=static_cast<const Re3CampaignService*>(api->service("gta2k-campaign",1));
  if(!c || c->size<RE3_CAMPAIGN_BYTES_THROUGH(shadows) || !c->shadows)return nullptr;

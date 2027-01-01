@@ -1,10 +1,5 @@
 #include "PluginHost.h"
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#include <memory>
-#include <type_traits>
+#include "PluginImage.h"
 
 namespace rnc::unified {
 namespace fs = std::filesystem;
@@ -16,7 +11,8 @@ static bool absolutePath(const fs::path& path) {
 bool PluginHost::load(const fs::path& dll, uint32_t gameId, const fs::path& dataRoot,
                       const fs::path& userRoot, const std::string& profile,
                       const fs::path& profileRoot, const fs::path& renderSettings,
-                      uint32_t fpsLimit, uint32_t logicHz, uint32_t maxSteps) {
+                      uint32_t fpsLimit, uint32_t logicHz, uint32_t maxSteps,
+                      const RncWorldState* world) {
     unsupported_ = false;
     auto fail = [&](const char* reason) {
         error_ = reason;
@@ -26,9 +22,9 @@ bool PluginHost::load(const fs::path& dll, uint32_t gameId, const fs::path& data
     if (gameId < RNC_GAME_III || gameId > RNC_GAME_VCS)
         return fail("Unknown game");
     std::error_code ec;
-    if (!absolutePath(dll) || _wcsicmp(dll.extension().c_str(), L".dll") ||
+    if (!absolutePath(dll) || !isPluginPath(dll) ||
         !fs::is_regular_file(dll, ec))
-        return fail("Expected an absolute path to a DLL");
+        return fail("Expected an absolute path to a .dll or .asi plugin");
     if (!absolutePath(dataRoot) || !fs::is_directory(dataRoot, ec) ||
         !absolutePath(userRoot) || !fs::is_directory(userRoot, ec))
         return fail("Expected absolute paths to existing game and user directories");
@@ -47,18 +43,13 @@ bool PluginHost::load(const fs::path& dll, uint32_t gameId, const fs::path& data
     session_ = {sizeof(RncSession), RNC_PLUGIN_ABI, gameId,
                 data_.c_str(), user_.c_str(), profile_.c_str(),
                 profileRoot_.c_str(), renderSettings_.c_str(), fpsLimit,
-                logicHz, maxSteps, 0, 0.};
+                logicHz, maxSteps, 0, 0., world};
 
-    // Dependencies may come from the selected DLL's folder or System32.
-    // Never use the working directory or PATH to resolve missing imports.
-    std::unique_ptr<std::remove_pointer_t<HMODULE>, decltype(&FreeLibrary)> library(
-        LoadLibraryExW(dll.c_str(), nullptr,
-                       LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32),
-        FreeLibrary);
-    if (!library) {
-        const auto code = GetLastError();
-        error_ = "Cannot load plugin (Windows error " + std::to_string(code) + ")";
-        return false;
+    detail::Library library(nullptr, FreeLibrary);
+    try {
+        library = detail::loadChecked(dll, {"RncQueryPlugin"});
+    } catch (const std::runtime_error& e) {
+        return fail(e.what());
     }
     const auto query = reinterpret_cast<RncQueryPluginFn>(
         GetProcAddress(library.get(), "RncQueryPlugin"));

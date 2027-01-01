@@ -25,3 +25,5 @@ extern "C" __declspec(dllexport) const RncPlayer* RncQueryPlayer() {
     static const RncPlayer player = {RNC_PLAYER_ABI, sizeof(RncPlayer), 3, run};
     return &player;
 }
+
+#include "WorldAdapter.inc"

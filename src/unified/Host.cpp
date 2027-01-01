@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include "GameData.h"
 #include "RncPlayer.h"
+#include "RncWorldState.h"
 #include "Selector.h"
 #include "Runtime.h"
 #include <algorithm>
@@ -167,8 +168,15 @@ int launch(const Title& t, const fs::path& data, const fs::path& plugin, bool ch
         player->game != t.id || !player->run)
         throw std::runtime_error("Wrong game or incompatible player interface.");
     const auto data8 = data.u8string(), user8 = user.u8string();
+    using WorldVersion = unsigned (*)();
+    auto version = reinterpret_cast<WorldVersion>(GetProcAddress(module, "RncWorldVersion"));
+    RncWorldState world{};
     PluginSet mods;
-    mods.load(profile, t.id, data, user, !plugin.empty());
+    world.size = sizeof(world);
+    world.vehicle_model = -1;
+    auto* feed = version && version() == 1 ? &world : nullptr;
+    mods.load(profile, t.id, data, user, !plugin.empty(), feed);
+    profile.fpsLimit = mods.fpsLimit();
     const bool relay = !mods.empty() && GetProcAddress(module, "RncNeedsPresentRelay");
     Handle semaphore(nullptr, CloseHandle);
     if (relay) {
@@ -185,7 +193,7 @@ int launch(const Title& t, const fs::path& data, const fs::path& plugin, bool ch
     }
     configureLayer(root, profile, render, relay);
     RncPlayerContext ctx{RNC_PLAYER_ABI, sizeof(RncPlayerContext), data8.c_str(), user8.c_str(),
-                         mods.empty() ? nullptr : frame, &mods};
+                         mods.empty() ? nullptr : frame, &mods, mods.empty() ? nullptr : feed};
     auto code = player->run(&ctx);
     if (relay && code == ERROR_NO_DATA)
         throw std::runtime_error("No Vulkan frames received from player.");

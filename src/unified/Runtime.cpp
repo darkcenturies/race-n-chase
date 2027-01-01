@@ -2,7 +2,6 @@
 #define NOMINMAX
 #include <windows.h>
 #include "Runtime.h"
-#include "render/Options.h"
 #include <fstream>
 #include <set>
 #include <stdexcept>
@@ -46,21 +45,17 @@ RenderSettings readRenderSettings(const fs::path& file) {
             throw std::runtime_error("Invalid renderer settings");
         auto value = trim(line.substr(pos + 1));
         if (value.empty() || value.size() >= 128) throw std::runtime_error("Invalid Vulkan value");
-        if (key == "grade") r.grade = value;
-        else if (key == "glow") r.glow = value;
-        else if (key == "reuse_binds" && (value == "1" || value == "0")) r.binds = value == "1";
+        if (key == "reuse_binds" && (value == "1" || value == "0")) r.binds = value == "1";
+        else if (key == "batch" && (value == "1" || value == "0")) r.batch = value == "1";
         else throw std::runtime_error("Invalid Vulkan setting: " + key);
     }
-    bool valid = false;
-    rnc::render::settings(r.grade, r.glow, &valid);
-    if (!valid || in.bad() || !section) throw std::runtime_error("Invalid Vulkan settings file");
+    if (in.bad() || !section) throw std::runtime_error("Invalid Vulkan settings file");
     return r;
 }
 
 void configureLayer(const fs::path& root, const Profile& profile, const RenderSettings& settings,
                     bool relay) {
-    if (!relay && !profile.fpsLimit && !settings.binds &&
-        !rnc::render::settings(settings.grade, settings.glow).enabled()) return;
+    if (!relay && !profile.fpsLimit && !settings.binds && !settings.batch) return;
     auto folder = root / "render";
     if (!fs::is_regular_file(folder / "RncRender.json") ||
         !fs::is_regular_file(folder / "RncRender.dll") || folder.native().find(';') != std::wstring::npos)
@@ -71,8 +66,7 @@ void configureLayer(const fs::path& root, const Profile& profile, const RenderSe
     set(key, folder.native() + suffix(key));
     set(L"VK_INSTANCE_LAYERS", L"VK_LAYER_RNC_shared" + suffix(L"VK_INSTANCE_LAYERS"));
     set(L"RNC_FPS_LIMIT", std::to_wstring(profile.fpsLimit));
-    set(L"RNC_RENDER_GRADE", fs::u8path(settings.grade).native());
-    set(L"RNC_RENDER_GLOW", fs::u8path(settings.glow).native());
+    set(L"RNC_VK_BATCH", settings.batch ? L"1" : L"0");
     set(L"RNC_VK_BINDS", settings.binds ? L"1" : L"0");
 }
 }
