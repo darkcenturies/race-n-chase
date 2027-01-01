@@ -2,6 +2,7 @@
 from pathlib import Path
 import argparse, shlex, subprocess, struct
 import shared
+import gpu
 from check_core import verify_inputs
 from concurrent.futures import ThreadPoolExecutor
 
@@ -126,6 +127,7 @@ def prepare():
         # Keep standard C++ and compiler support routines in their native ABI.
         names={k:tag+b'_'+k for k in defs if k!=b'gtasamf_embed_note_entrypoint' and not k.startswith((b'_ZSt',b'_ZNSt',b'_ZNKSt',b'_ZNSa',b'_ZTVSt',b'_ZTISt',b'_ZTSSt',b'__mingw',b'__gnu_',b'__clang_',b'__emutls_',b'__xmm@',b'__real@'))}
 
+        names.update(gpu.renames)
         out=work/key
         for i,obj in enumerate(objs):
             target=out/(str(i)+'.obj')
@@ -144,12 +146,19 @@ def link():
     cmds=(src/'re3.dir/Release/re3.tlog/link.command.1.tlog').read_text(encoding='utf-16').splitlines()[1:]
     libs=cmds[0].split('/NOLOGO ',1)[1].split(' /MANIFEST',1)[0]
     clanglib=next((args.llvm/'lib/clang').glob('*/lib/windows/libclang_rt.builtins-x86_64.a'))
-    home=next(l.partition('=')[2] for l in (args.base/'CMakeCache.txt').read_text().splitlines() if l.startswith('CMAKE_HOME_DIRECTORY:'))
-    folder=Path(home)/'src/chapters'
+    native=gpu.archive(args.llvm,args.base/'native-librw/src/Release/librw.lib',work/'gpu-native.lib')
+    classic_rw=gpu.archive(args.llvm,classic/'build/librw/src/librw.a',work/'gpu-classic.a')
+    original=r'"..\..\NATIVE-LIBRW\SRC\RELEASE\LIBRW.LIB"'
+    if original not in libs: raise ValueError("Unexpected librw link input")
+    libs=libs.replace(original,f'"{native}"')
+    folder=root/'src/chapters'
+    run('cl.exe','/nologo','/c','/MT','/EHsc','/utf-8','/std:c++20','/O2','/Ob2','/Zc:char8_t-',
+        '/DNDEBUG','/DWIN32','/D_WINDOWS','/Fo'+str(work/'Shelf.obj'),root/'src/unified/Shelf.cpp')
+    libs=f'"{work/"Shelf.obj"}" '+libs
     run('cl.exe','/nologo','/c','/MT','/EHsc','/utf-8','/std:c++20','/O2','/Zc:char8_t-','/DRNC_STORY_RUNTIME',
         '/DNDEBUG','/I'+str(folder/'stories'),'/I'+str(folder/'stream'),'/Fo'+str(work/'Entry.obj'),folder/'Entry.cpp')
     libs='\x22'+str(work/'Entry.obj')+'\x22 '+libs
-    additions=[work/'NativeStory.obj',classic/'build/librw/src/librw.a',classic/'build/librw/src/librwastcenc.a',
+    additions=[work/'NativeStory.obj',classic_rw,classic/'build/librw/src/librwastcenc.a',
         *(classic/'clang64/lib'/('lib'+s+'.a') for s in ['glslang-default-resource-limits','glslang','SPIRV','SPIRV-Tools-opt','SPIRV-Tools']),
         *(platform/('lib'+s+'.a') for s in ['c++','c++abi','unwind','winpthread','mingwex','moldname','mingw32']),clanglib]
     for lib, names in [
@@ -163,7 +172,7 @@ def link():
     for path in additions:
         if not path.is_file():raise RuntimeError(path)
     inputs=shared.build_msvc(args.base,work,cmds[1:])
-    additions.extend(shared.compile_core(work))
+    additions.extend(shared.compile_core(work, next((args.base/'deps/rnc-librw-vulkan').glob('*/src/vulkan/ext/include'))))
     rsp=work/'native.rsp'
     rsp.write_text('/errorlimit:0 /subsystem:windows /machine:x64 /opt:ref /opt:icf /manifest:embed /nologo /out:"'+str(work/'reGTA.exe')+'"\n'+
        '\n'.join(inputs)+'\nbcrypt.lib LIBCMT.LIB LIBCPMT.LIB /nodefaultlib:libvcruntime.lib VCRUNTIME.LIB /nodefaultlib:libucrt.lib UCRT.LIB OLDNAMES.LIB legacy_stdio_definitions.lib /alternatename:__imp__setjmp=__imp___intrinsic_setjmp /alternatename:strcasecmp=_stricmp /alternatename:strncasecmp=_strnicmp /alternatename:stat64i32=_stat64i32 /alternatename:stat64=_stat64 /alternatename:fstat64=_fstat64 /alternatename:lseek64=_lseeki64 /alternatename:__ms_fwprintf=fwprintf\nRE3.DIR\\RELEASE\\WIN.RES\n'+libs+'\n'+

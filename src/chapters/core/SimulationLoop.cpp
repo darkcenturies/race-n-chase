@@ -1,5 +1,8 @@
 #include "SimulationLoop.h"
 #include "CoreTrace.h"
+#ifdef RNC_STORY_RUNTIME
+#include "ModCore.h"
+#endif
 
 #ifdef RNC_CORE_TRACE
 #include <cstdlib>
@@ -7,9 +10,11 @@ extern "C" void RncStoryEvent(const char*,int);
 static const bool tracing = std::getenv("RNC_CHAPTER_TRACE") != nullptr;
 void RncCoreHit(unsigned subsystem) {
     if (!tracing) return;
-    static thread_local unsigned counts[7]{};
-    static const char* const names[] = {"simulation", "motion", "clock", "visibility", "scripts", "wheel", "dispatch"};
-    if (subsystem >= 7) return;
+    static const char* const names[] = {"simulation", "motion", "clock", "visibility", "scripts", "wheel", "dispatch",
+        "render", "stream", "mods", "gpu_draw", "gpu_skip", "gpu_submit", "gpu_present", "vehicle", "routes"};
+    constexpr auto count = sizeof(names)/sizeof(*names);
+    static thread_local unsigned counts[count]{};
+    if (subsystem >= count) return;
     const unsigned calls = ++counts[subsystem];
     if (calls && (calls & (calls-1)) == 0)
         RncStoryEvent(names[subsystem],static_cast<int>(calls));
@@ -38,6 +43,9 @@ extern "C" int RncSimulate(const RncFrameOps* f, void* budget) {
     f->replay();
     f->world();
     f->afterWorld();
+#ifdef RNC_STORY_RUNTIME
+    RncModTick();
+#endif
     f->timeAndCamera();
     f->cullZones();
     // Recheck after the replay and world steps. Playback can end mid-tick.

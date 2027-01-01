@@ -11,6 +11,7 @@
 #include <cstring>
 #include <cstdlib>
 #include "../unified/WorldFeed.h"
+#include "core/ModCore.h"
 namespace fs=std::filesystem;
 static fs::path game,extras,user;
 static std::string saves;
@@ -98,6 +99,7 @@ bool RncWorldListening(){return true;}
 void RncWorldStep(unsigned ms,bool present,bool mission,int model,
                   float x,float y,float z,float vx,float vy,float vz){
     RncUpdateWorld(world,ms,present,mission,model,x,y,z,vx,vy,vz);
+    RncModWorld(&world);
     static const bool trace=std::getenv("RNC_CHAPTER_TRACE")!=nullptr;
     if (trace && present && (world.ticks%30)==0)
         std::fprintf(stderr,"chapter tick %llu mission=%d model=%d xyz=%.2f %.2f %.2f\n",

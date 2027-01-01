@@ -15,6 +15,9 @@
 #include "Scene.h"
 #include "Explore.h"
 #include "ScriptStart.h"
+#ifdef RNC_STORY_RUNTIME
+#include "core/ModCore.h"
+#endif
 
 
 namespace {
@@ -153,11 +156,17 @@ int BeginChapter() {
         std::unique_ptr<void, decltype(&LocalFree)> cleanup(args, LocalFree);
         interactive = count == 1;
         std::wstring key;
+#ifdef RNC_STORY_RUNTIME
+        std::wstring profile;
+#endif
         fs::path path;
         bool check = false, survey = false, onFoot = false;
         for (int i=1; i<count; ++i) {
             std::wstring arg = args[i];
             if (arg == L"--chapter" && i+1<count && key.empty()) key = args[++i];
+#ifdef RNC_STORY_RUNTIME
+            else if (arg == L"--profile" && i+1<count && profile.empty() && *args[i+1]) profile = args[++i];
+#endif
             else if (arg == L"--data" && i+1<count && path.empty()) path = args[++i];
             else if (arg == L"--explore") onFoot = true;
             else if (arg == L"--survey") survey = check = true;
@@ -178,6 +187,9 @@ int BeginChapter() {
             }
             return ok ? 0 : 1;
         }
+#ifdef RNC_STORY_RUNTIME
+        if (!profile.empty() && key.empty() && !onFoot) interactive = true;
+#endif
         if (interactive) key = choose(catalog,path);
         if (key.empty()) return interactive ? 0 : 1;
         auto campaign = Campaign::load(mount(catalog, key, path));
@@ -196,8 +208,11 @@ int BeginChapter() {
             fs::current_path(m.settings);
             current=std::make_unique<Campaign>(std::move(campaign));
             const auto& data=current->source;
-            return RncStoryBegin(data.chapter.format.c_str(), data.data.c_str(),
+            startMods(root,data.chapter.id,data.data,data.settings,profile);
+            const int result=RncStoryBegin(data.chapter.format.c_str(), data.data.c_str(),
                                  resources.c_str(),data.saves.c_str());
+            RncModStop();
+            return result;
         }
 #endif
         if (!campaign.playable()) throw std::runtime_error("This chapter has no compatible world and script interpreter yet");
@@ -210,6 +225,9 @@ int BeginChapter() {
         env(L"GTA_COLLECTION_CACHE", L"");
         env(L"RNC_MOD_PROFILE", source.chapter.profile);
         env(L"RNC_CLASSIC_VIEW", L"1");
+#ifdef RNC_STORY_RUNTIME
+        startMods(root,source.chapter.id,source.data,source.settings,profile);
+#endif
         current = std::make_unique<Campaign>(std::move(campaign));
         return -1;
     } catch (const std::exception& e) {

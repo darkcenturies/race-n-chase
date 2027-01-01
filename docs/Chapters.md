@@ -17,13 +17,16 @@ City Stories needs an existing OpenLCS conversion.
 | Liberty City Stories, converted OpenLCS | Car entry, passenger and safehouse objective |
 | Vice City Stories, US PS2 extraction | Data survey only, deferred |
 
-These are opening checks. Later missions, imported saves, save reloads,
-audible output and visual parity across the campaigns remain unverified.
-Test on a fresh slot. Normal play uses each chapter's own HUD, camera,
+Opening checks used a separate desktop and silent audio. A III test slot
+and a VC PC slot loaded into controllable play. SA wrote and reloaded a
+fresh slot using its test pad to open the save menu. That bypasses travel
+to a save point. No OpenLCS slot was available for a live reload. Use a
+fresh test slot. Later missions, progression after reload, audible output
+and visual parity remain unverified. Normal play uses each chapter's own HUD, camera,
 models and world. VC and OpenLCS use one librw-vulkan library. III has
 its own native Vulkan build and SA uses its hosted Vulkan backend. See
 [III rendering limits](../tools/vulkan/README.md). SA rendering features
-depend on the installed build inputs. Neither PixelGFX nor Flux is required.
+depend on the installed build inputs. PixelGFX and Flux are excluded from this story build.
 
 ## Optional exploration
 
@@ -60,10 +63,27 @@ scheduler remembers the following thread before running the current one.
 Zero wake time runs immediately. For other waits shorter than half the
 32-bit millisecond range, a deadline across timer rollover remains valid.
 
-The native services still contain substantial separate code. Examples include
-pathfinding, AI tasks, contact resolution, suspension, streaming, individual
-script instructions, saves and graphics backends. A change to one of these
-services still needs integration with each applicable implementation.
+## Where to make a shared change
+
+| Area | Shared by the four story chapters | Still specific to a chapter or graphics library |
+| --- | --- | --- |
+| Drawing | Transparent draw order, Vulkan draw and queue calls, duplicate buffer and dynamic state filtering | Materials, shaders, scene construction, SA batch occlusion and replay |
+| Streaming | Priority scan, nearest sector, wraparound, grouping adjacent archive reads | Dependencies, decompression, resource creation and eviction |
+| Vehicles | Spring and damping forces, gear ratios, shifting and drive acceleration | Wheel contact, collision response, special vehicles and handling data |
+| Traffic | Route search, distance updates and curve velocity | Graph layout, lane restrictions, pedestrian tasks and steering |
+| Mods | Opt-in profile, plugin lifecycle and post-physics world data | Legacy executable-specific hooks, asset replacement and script dialects |
+| Campaigns | Script scheduling and bounded mission reads | Individual commands, progression and native save formats |
+
+The Vulkan layer works on commands from both the direct and hosted graphics
+interfaces. It forgets cached state across recordings, command buffer changes
+and secondary execution. Pipeline changes invalidate cached dynamic values.
+This preserves the existing scene builders and their draw distances.
+Sharing the draw call alone does not give other chapters SA's scene replay.
+
+Run without a profile to leave shared plugins off. For an explicit selection
+use `reGTA.exe --profile NAME` with the menu or add `--chapter KEY`.
+See [mod setup and the example](../tools/story/Mods.md). Each plugin is
+native code. Only choose profiles you trust.
 
 ## Mission execution
 
@@ -124,5 +144,6 @@ alternate atlas only when the original SHA-256 matches. Remove the rule
 to keep the original mapping. Accented and non-English text need separate
 checks. Support files never replace assets in an original installation.
 
-The older [experimental host](Unified.md) remains separate. Its plugin
-profiles and arbitrary ASI compatibility are outside this build.
+The older [experimental host](Unified.md) remains separate. The story build
+uses the same plugin API and reads explicitly selected profiles from its own
+installation. It does not import profiles or run arbitrary ASIs.

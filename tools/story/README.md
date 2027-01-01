@@ -47,13 +47,26 @@ each profile's saves. Check actual objective changes as well as script reads.
 
 ## Shared engine checks
 
-The Release link compiles the four common implementation files once with
+The Release link compiles each common implementation file once with
 MSVC. It binds the original simulation services through a C-compatible
 table, uses native compiler flags for each chapter and rejects missing
-references or duplicate definitions for the 18 common operations. The
+references or duplicate definitions for the 27 required common operations. The
 classic box test remains separate from the sphere test used by all four.
 Use a full link after changing bindings or any of their headers. A change
 confined to a core implementation file can use the existing relink option.
+
+The link routes references in private copies of both librw archives and
+the hosted renderer to [one Vulkan implementation](../../src/chapters/core/VulkanCommands.cpp).
+It checks the recording, indexed draw, submit and present references before
+linking. When upgrading a backend, review new dynamic state setters and
+device function pointers. A setter that bypasses this code must invalidate
+any conflicting cached value or disable reuse of that state.
+
+The shared [mod service](Mods.md) is off by default. Check the same example
+DLL on all four with a new user directory for each. Compare callbacks with
+world updates, confirm vehicle and mission observations, then check shutdown
+and the default profile separately. Pass each completed vehicle and mission
+report to `check_core.py` with a separate `--report PATH` argument.
 
 Run the simulation tests independently of game files and check an existing
 link from the repository root.
@@ -68,7 +81,24 @@ python -B tools/story/check_core.py
 With RNC_CHAPTER_TRACE=1, the common functions also report powers of two
 on standard output. Pass one captured log per chapter to check_core.py to
 require repeated execution of the shared tick, script scheduler, command
-dispatch, clock, motion, wheels and visibility tests. Confirm the binary
+dispatch, clock, motion, wheels, visibility, vehicles, routing, streaming,
+transparent ordering, mod dispatch, Vulkan draws, queue submission and
+presentation. Confirm the binary
 hash, window ownership, actual input and changed objective separately.
 The counters group related calls. They do not measure frame rate, exact
 per-function coverage or overall engine completion.
+
+## Inspect native campaign saves
+
+```powershell
+python -B tests/chapters/test_story_saves.py
+python -B tools/story/check_saves.py --install build/story-game --require-all
+python -B tools/story/check_saves.py --chapter vc PATH_TO_TEST_SLOTS
+```
+
+The inspector only reads files. It checks container structure, checksum and
+selected native fields. A missing slot is not a pass. VC and OpenLCS can use
+identical filenames for incompatible records. Keep their folders separate.
+Use the chapter-specific command for a custom user directory. To establish
+playability, reach a legal save point, save into an empty test slot, quit,
+reload in a fresh process and verify the character, objective and progress.
