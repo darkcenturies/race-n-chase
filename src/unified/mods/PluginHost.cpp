@@ -14,7 +14,10 @@ static bool absolutePath(const fs::path& path) {
 }
 
 bool PluginHost::load(const fs::path& dll, uint32_t gameId, const fs::path& dataRoot,
-                      const fs::path& userRoot, const std::string& profile) {
+                      const fs::path& userRoot, const std::string& profile,
+                      const fs::path& profileRoot, const fs::path& renderSettings,
+                      uint32_t fpsLimit, uint32_t logicHz, uint32_t maxSteps) {
+    unsupported_ = false;
     auto fail = [&](const char* reason) {
         error_ = reason;
         return false;
@@ -35,12 +38,16 @@ bool PluginHost::load(const fs::path& dll, uint32_t gameId, const fs::path& data
     try {
         data_ = dataRoot.u8string();
         user_ = userRoot.u8string();
+        profileRoot_ = profileRoot.u8string();
+        renderSettings_ = renderSettings.u8string();
     } catch (const std::system_error&) {
         return fail("Invalid UTF-8 directory name");
     }
     profile_ = profile;
     session_ = {sizeof(RncSession), RNC_PLUGIN_ABI, gameId,
-                data_.c_str(), user_.c_str(), profile_.c_str()};
+                data_.c_str(), user_.c_str(), profile_.c_str(),
+                profileRoot_.c_str(), renderSettings_.c_str(), fpsLimit,
+                logicHz, maxSteps, 0, 0.};
 
     // Dependencies may come from the selected DLL's folder or System32.
     // Never use the working directory or PATH to resolve missing imports.
@@ -60,8 +67,10 @@ bool PluginHost::load(const fs::path& dll, uint32_t gameId, const fs::path& data
     if (!plugin || plugin->size < sizeof(RncPlugin) || plugin->version != RNC_PLUGIN_ABI ||
         !plugin->start || !plugin->stop)
         return fail("Incompatible plugin API");
-    if (!(plugin->game_mask & RNC_GAME_BIT(gameId)))
+    if (!(plugin->game_mask & RNC_GAME_BIT(gameId))) {
+        unsupported_ = true;
         return fail("Plugin does not support this game");
+    }
 
     void* state = nullptr;
     if (plugin->start(&session_, &state) != 1)
@@ -70,6 +79,7 @@ bool PluginHost::load(const fs::path& dll, uint32_t gameId, const fs::path& data
     plugin_ = plugin;
     state_ = state;
     index_ = 0;
+    clock_ = {};
     error_.clear();
     return true;
 }
@@ -79,6 +89,9 @@ void PluginHost::frame() {
     const auto now = Clock::now();
     const double seconds = index_ ? std::chrono::duration<double>(now - previous_).count() : 0.;
     previous_ = now;
+    const auto step = clock_.advance(seconds, session_.logic_hz, session_.max_steps);
+    session_.logic_steps = step.count;
+    session_.logic_fraction = step.fraction;
     plugin_->frame(state_, index_++, seconds);
 }
 

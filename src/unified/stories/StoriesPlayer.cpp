@@ -65,7 +65,16 @@ int run(const RncPlayerContext* ctx) try
     if (!ctx || ctx->abi != RNC_PLAYER_ABI || ctx->size < sizeof(*ctx) ||
         !ctx->dataUtf8 || !*ctx->dataUtf8 || !ctx->userUtf8 || !*ctx->userUtf8)
         return ERROR_INVALID_PARAMETER;
-    if (ctx->onFrame) return ERROR_NOT_SUPPORTED;
+    // The host creates this semaphore before entering the selected player.
+    // The Vulkan layer in the child releases one count per successful present.
+    Handle frames(nullptr, CloseHandle);
+    if (ctx->onFrame) {
+        wchar_t name[128]{};
+        auto n = GetEnvironmentVariableW(L"RNC_PRESENT_EVENT", name, 128);
+        if (!n || n >= 128) return ERROR_NOT_SUPPORTED;
+        frames.reset(OpenSemaphoreW(SYNCHRONIZE, FALSE, name));
+        if (!frames) return GetLastError();
+    }
 
     std::wstring path(32768, L'\0');
     const auto length = GetModuleFileNameW(reinterpret_cast<HMODULE>(&__ImageBase),
@@ -118,9 +127,20 @@ int run(const RncPlayerContext* ctx) try
         return GetLastError();
     Handle child(process.hProcess, CloseHandle);
     CloseHandle(process.hThread);
-    if (WaitForSingleObject(child.get(), INFINITE) != WAIT_OBJECT_0) return GetLastError();
+    bool observed = false;
+    if (frames) {
+        HANDLE handles[] = {frames.get(), child.get()};
+        for (;;) {
+            DWORD result = WaitForMultipleObjects(2, handles, FALSE, INFINITE);
+            if (result == WAIT_OBJECT_0 + 1) break;
+            if (result != WAIT_OBJECT_0) return GetLastError();
+            observed = true;
+            ctx->onFrame(ctx->opaque);
+        }
+    } else if (WaitForSingleObject(child.get(), INFINITE) != WAIT_OBJECT_0) return GetLastError();
     DWORD code;
     if (!GetExitCodeProcess(child.get(), &code)) return GetLastError();
+    if (!code && frames && !observed) return ERROR_NO_DATA;
     return static_cast<int>(code);
 }
 catch (const fs::filesystem_error& e) { return e.code().value(); }
@@ -132,3 +152,5 @@ extern "C" __declspec(dllexport) const RncPlayer* RncQueryPlayer()
     static const RncPlayer player{RNC_PLAYER_ABI, sizeof(RncPlayer), game, run};
     return &player;
 }
+
+extern "C" __declspec(dllexport) void RncNeedsPresentRelay() {}

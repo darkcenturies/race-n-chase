@@ -28,6 +28,12 @@ int child(const fs::path& self)
     if (variable(prefix + L"SAVE") != folder / L"my saves") return 5;
     if (!variable(prefix + L"DATA2").empty()) return 6;
     if (variable(L"RW_VK_CACHE_DIR") != folder / L"my saves/cache") return 7;
+    auto name = variable(L"RNC_PRESENT_EVENT");
+    if (!name.empty()) {
+        auto wake = OpenSemaphoreW(SEMAPHORE_MODIFY_STATE, FALSE, name.c_str());
+        if (!wake || !ReleaseSemaphore(wake, 6, nullptr)) return 8;
+        CloseHandle(wake);
+    }
     return 42;
 }
 
@@ -44,6 +50,7 @@ int wmain(int argc, wchar_t** argv)
 {
     if (argc == 1) return child(argv[0]);
     if (argc != 3) return 1;
+    SetEnvironmentVariableW(L"RNC_PRESENT_EVENT", nullptr);
     const auto folder = fs::temp_directory_path() / (L"rnc stories \u2603 " +
         std::to_wstring(std::chrono::steady_clock::now().time_since_epoch().count()));
     if (!fs::create_directory(folder)) return 8;
@@ -69,6 +76,14 @@ int wmain(int argc, wchar_t** argv)
     for (auto key : {L"DATA", L"DATA2", L"SAVE"})
         SetEnvironmentVariableW((prefix + key).c_str(), L"unchanged");
     const int status = player->run(&ctx);
+    auto name = L"Local\\RncTest" + std::to_wstring(GetCurrentProcessId());
+    auto semaphore = CreateSemaphoreW(nullptr, 0, LONG_MAX, name.c_str());
+    if (!semaphore || !SetEnvironmentVariableW(L"RNC_PRESENT_EVENT", name.c_str())) return 16;
+    int count = 0;
+    ctx.opaque = &count;
+    ctx.onFrame = [](void* p) { ++*static_cast<int*>(p); };
+    if (player->run(&ctx) != 42 || count != 6) return 17;
+    CloseHandle(semaphore);
     FreeLibrary(dll);
     if (status != 42) {
         std::cerr << "Unexpected child status " << status << '\n';

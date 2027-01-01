@@ -1,5 +1,6 @@
 #pragma once
 #include "RncPluginApi.h"
+#include "../timing/Clock.h"
 #include <chrono>
 #include <filesystem>
 #include <string>
@@ -17,8 +18,12 @@ public:
 
     bool load(const std::filesystem::path& dll, uint32_t gameId,
               const std::filesystem::path& dataRoot,
-              const std::filesystem::path& userRoot, const std::string& profile);
+              const std::filesystem::path& userRoot, const std::string& profile,
+              const std::filesystem::path& profileRoot = {},
+              const std::filesystem::path& renderSettings = {}, uint32_t fpsLimit = 0,
+              uint32_t logicHz = 0, uint32_t maxSteps = 0);
     const std::string& error() const { return error_; }
+    bool unsupported() const { return unsupported_; }
     void frame();
     void unload();
 
@@ -28,9 +33,11 @@ private:
     const RncPlugin* plugin_ = nullptr;
     void* state_ = nullptr;
     RncSession session_{};
-    std::string data_, user_, profile_, error_;
+    std::string data_, user_, profile_, profileRoot_, renderSettings_, error_;
+    bool unsupported_ = false;
     uint64_t index_ = 0;
     Clock::time_point previous_{};
+    rnc::timing::Clock clock_;
 };
 
 } // namespace rnc::unified

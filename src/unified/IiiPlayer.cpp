@@ -10,7 +10,6 @@ int run(const RncPlayerContext* ctx) {
     if (_putenv_s("GTA_COLLECTION_ORIGINAL", ctx->dataUtf8) ||
         _putenv_s("GTA_COLLECTION_USERFILES", ctx->userUtf8) ||
         _putenv_s("GTA_COLLECTION_CACHE", "") ||
-        _putenv_s("RNC_MOD_PROFILE", "Clean re3") ||
         _putenv_s("RNC_CLASSIC_VIEW", "1")) return 1;
     active = ctx;
     char args[] = "";

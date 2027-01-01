@@ -24,6 +24,17 @@ typedef struct RncSession {
     const char* data_root;
     const char* user_root;
     const char* profile;
+    /* Optional V1 extension. Check session->size >= sizeof(RncSession)
+     * before accessing these. Unset paths are empty, fps_limit 0 is off. */
+    const char* profile_root;
+    const char* render_settings;
+    uint32_t fps_limit;
+    /* Fixed-step plugin clock, independent of the game's simulation.
+     * The last two values are updated just before each frame callback. */
+    uint32_t logic_hz;
+    uint32_t max_steps;
+    uint32_t logic_steps;
+    double logic_fraction;
 } RncSession;
 
 typedef struct RncPlugin {

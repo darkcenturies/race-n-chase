@@ -12,7 +12,22 @@ add_custom_target(rnc_stage_iii ALL
         "${RNC_SDK_DIR}/vendor/mpg123/dist/Win64/libmpg123-0.dll"
         "${iii}" VERBATIM)
 add_dependencies(rnc_stage_iii re3)
-add_executable(regta Host.cpp GameData.cpp Discovery.cpp mods/PluginHost.cpp)
+add_subdirectory(render)
+add_subdirectory(telemetry)
+add_executable(regta Host.cpp Selector.cpp GameData.cpp Discovery.cpp Runtime.cpp
+    mods/PluginHost.cpp mods/Profile.cpp)
+add_custom_target(rnc_selector
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${stage}"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "${PROJECT_SOURCE_DIR}/tools/unified/selector.json" "${stage}"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory
+        "${PROJECT_SOURCE_DIR}/tools/unified/profiles" "${stage}/profiles" VERBATIM)
+add_custom_target(rnc_profile_files
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${stage}/profiles/Shared/mods"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "$<TARGET_FILE:rnc_telemetry>" "${stage}/profiles/Shared/mods" VERBATIM)
+add_dependencies(rnc_profile_files rnc_selector rnc_telemetry)
+add_dependencies(regta rnc_profile_files rnc_render)
 target_compile_features(regta PRIVATE cxx_std_20)
 # Windows.Data.Json uses standard coroutines. Keep the UTF-8 ABI as char*.
 target_compile_options(regta PRIVATE /W4 /utf-8 /Zc:char8_t-)
@@ -20,6 +35,12 @@ set_target_properties(regta PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${stage}" OUTPU
 if(BUILD_TESTING)
     set(tests "${PROJECT_SOURCE_DIR}/tests/unified")
     add_subdirectory("${tests}/mods" mod_tests)
+    add_executable(rnc_runtime_tests "${tests}/RuntimeTests.cpp" Selector.cpp Runtime.cpp)
+    target_compile_features(rnc_runtime_tests PRIVATE cxx_std_20)
+    target_compile_options(rnc_runtime_tests PRIVATE /Zc:char8_t-)
+    target_include_directories(rnc_runtime_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(rnc_runtime_tests PRIVATE windowsapp)
+    add_test(NAME rnc_runtime_tests COMMAND rnc_runtime_tests)
     add_executable(rnc_data_tests "${tests}/GameDataTests.cpp" GameData.cpp Discovery.cpp)
     target_compile_features(rnc_data_tests PRIVATE cxx_std_20)
     target_compile_definitions(rnc_data_tests PRIVATE RNC_DISCOVERY_TESTS)

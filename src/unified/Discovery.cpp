@@ -8,7 +8,7 @@
 #include <sstream>
 #include <set>
 #include <vector>
-#include "GameData.h"
+#include "Selector.h"
 
 #pragma comment(lib, "advapi32")
 #pragma comment(lib, "windowsapp")
@@ -66,7 +66,7 @@ void libraries(std::vector<fs::path>& bases, const fs::path& steam) {
     }
 }
 }
-fs::path discover(Game g, const fs::path& host, const wchar_t* key) {
+fs::path discover(Game g, const fs::path& host, const wchar_t* key, const std::vector<fs::path>& names) {
     auto valid = [g](const fs::path& p) {
         return local(p) && checkData(g, p).valid;
     };
@@ -100,17 +100,9 @@ fs::path discover(Game g, const fs::path& host, const wchar_t* key) {
                      RRF_RT_REG_SZ, nullptr, dir, &size) == ERROR_SUCCESS)
         libraries(bases, dir);
     libraries(bases, envPath(L"ProgramFiles(x86)") / "Steam");
-    std::vector<const wchar_t*> names;
-    switch (g) {
-    case Game::III: names = {L"Grand Theft Auto 3", L"gta3pcdata", L"gta3pc", L"gta3", L"re3"}; break;
-    case Game::VC: names = {L"Grand Theft Auto Vice City", L"gta-vc", L"reVC"}; break;
-    case Game::SA: names = {L"Grand Theft Auto San Andreas", L"gta_sa", L"reSA"}; break;
-    case Game::LCS: names = {L"OpenLCS", L"reLCS/data", L"reLCS", L"Liberty City Stories"}; break;
-    case Game::VCS: names = {L"reVCS/data", L"reVCS", L"Vice City Stories"}; break;
-    }
     std::set<fs::path> checked;
     fs::path match;
-    for (const auto& base : bases) for (auto leaf : names) {
+    for (const auto& base : bases) for (const auto& leaf : names) {
         auto p = base / leaf;
         if (!checked.insert(p).second || !valid(p)) continue;
         if (!match.empty() && !fs::equivalent(match, p)) return {};

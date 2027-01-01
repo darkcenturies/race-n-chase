@@ -5,7 +5,11 @@ native Windows executable and waits for its exit code. This keeps the original
 process image layout required by the ports' 32-bit address references, as
 documented in [reLCS](https://github.com/Polarrrris/reLCS/blob/v1.0-test4/cmake/Game.cmake)
 and [reVCS](https://github.com/Polarrrris/reVCS/blob/v1.0/cmake/Game.cmake).
-The host cannot call frame plugins inside these processes.
+When a plugin is active, the host supplies a private counting semaphore to
+the Vulkan layer in the child. Each successful or suboptimal present signals
+the host to call the plugin on its own thread. The plugin stays in the host
+and has no direct access to the child simulation. Without plugins the bridge
+simply waits for the child to exit.
 
 ## Local setup
 
@@ -36,4 +40,4 @@ title. It supplies the same environment variables as the upstream Windows
 launchers for [LCS](https://github.com/Polarrrris/reLCS/blob/v1.0-test4/package/windows/play.cpp)
 and [VCS](https://github.com/Polarrrris/reVCS/blob/v1.0/package/windows/play.cpp).
 The data check only identifies the layout. CTest uses a synthetic child
-process to check path handling and exit codes. Neither check proves gameplay.
+process to check path handling, queued frame delivery and exit codes. Neither check proves gameplay.

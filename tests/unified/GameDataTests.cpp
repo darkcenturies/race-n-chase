@@ -10,9 +10,7 @@ namespace fs = std::filesystem;
 using namespace rnc::unified;
 
 #ifdef RNC_DISCOVERY_TESTS
-namespace rnc::unified {
-fs::path discover(Game, const fs::path&, const wchar_t*);
-}
+#include "Selector.h"
 #endif
 
 namespace {

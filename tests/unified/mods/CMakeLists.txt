@@ -15,3 +15,15 @@ endforeach()
 add_dependencies(rnc_plugin_tests rnc_example rnc_rejected)
 add_test(NAME rnc_plugin_tests COMMAND rnc_plugin_tests
     "$<TARGET_FILE:rnc_example>" "$<TARGET_FILE:rnc_rejected>")
+
+add_executable(rnc_profile_tests ProfileTests.cpp "${api}/Profile.cpp" "${api}/PluginHost.cpp")
+target_compile_features(rnc_profile_tests PRIVATE cxx_std_17)
+target_include_directories(rnc_profile_tests PRIVATE "${api}")
+foreach(id 1 2)
+    add_library(rnc_ordered_${id} SHARED Ordered.c)
+    target_compile_definitions(rnc_ordered_${id} PRIVATE ORDERED_ID=${id})
+    target_include_directories(rnc_ordered_${id} PRIVATE "${api}")
+endforeach()
+add_dependencies(rnc_profile_tests rnc_rejected rnc_ordered_1 rnc_ordered_2)
+add_test(NAME rnc_profile_tests COMMAND rnc_profile_tests
+    "$<TARGET_FILE:rnc_ordered_1>" "$<TARGET_FILE:rnc_ordered_2>" "$<TARGET_FILE:rnc_rejected>")

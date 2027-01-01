@@ -4,7 +4,7 @@ Build this separately from a normal Race'n'Chase installation. This is a local e
 
 ## Run
 
-Open `reGTA.exe` and select a title. Hold Shift while choosing a game to change its folder. A saved choice takes priority. For GTA III the host then reads the existing Game/DataPath preference, including packages from updater history. It checks familiar game folder names beside the host, under Games in your user profile and in Steam libraries. More than one valid candidate in the fallback search requires a choice. The original game's executable is never a player module.
+Open `reGTA.exe`, choose a profile and select a title. The original settings option adds no mods or Vulkan processing. Hold Shift while choosing a game to change its folder. A saved choice takes priority. For GTA III the host then reads the existing Game/DataPath preference, including packages from updater history. It checks familiar game folder names beside the host, under Games in your user profile and in Steam libraries. More than one valid candidate in the fallback search requires a choice. The original game's executable is never a player module.
 
 ```powershell
 .\reGTA.exe --list
@@ -13,7 +13,7 @@ Open `reGTA.exe` and select a title. Hold Shift while choosing a game to change 
 .\reGTA.exe --game vc --data "D:\Games\Grand Theft Auto Vice City"
 ```
 
-`--check` validates the data layout only. It does not load a player or write a selection. The selector checks for a player file, while startup verifies the module version and game ID. Use a writable directory. Each player owns a separate folder below `userfiles`. Converted and disc-based Liberty City Stories use different folders and saves. The GTA III player also stores video settings under its own engine directory.
+`--check` validates the data layout and any selected profile files. It does not load a player or write a selection. The selector checks for a player file, while startup verifies the module version and game ID. Use a writable directory. Each player owns a separate folder below `userfiles`. Converted and disc-based Liberty City Stories use different folders and saves. The GTA III player also stores video settings under its own engine directory.
 
 | Title | Input | Runtime |
 | --- | --- | --- |
@@ -32,14 +32,85 @@ The host shares discovery, data validation, startup, plugin dispatch and per-gam
 3. For SA, run `python tools/unified/prepare_sa.py PATH_TO_SOURCE` in a disposable Windows port build using [reSA 8fcf1fc5](https://github.com/Polarrrris/reSA/tree/8fcf1fc51feed9c9c0913f52df0581d160cf8e42) before configuring. It changes the entry point, adds a frame callback and turns the MinGW gta_sa target into a player module. Build with SDL2, OpenAL and Vulkan. Place player.dll, SDL2.dll, OpenAL32.dll and notices in `engines/sa`. This adapter is independent of any optional private rendering experiments. Do not copy game scripts or maps from another title.
 4. Follow the [disc player staging instructions](../tools/unified/stories/README.md) for the two original Stories layouts. Tools and upstreams have separate terms. Check redistribution rights independently. Keep local builds out of release packages.
 
+## Profiles and shared mods
+
+Keep the staged selector.json, profiles and render folders alongside the host.
+The [selector](../tools/unified/selector.json) supplies labels, display order,
+detection hints and legacy profile names. Keys identify existing player and
+save folders. Preserve those keys and numeric player IDs.
+
+| Selection | What runs |
+| --- | --- |
+| Original settings | No added plugin, filter, frame cap or presentation relay |
+| Colour and glow | Image adjustment and redundant Vulkan bind filtering |
+| Frame report | Callback and plugin timing report with no image adjustment |
+| Shared | Colour and glow plus the same report plugin |
+
+The supplied effects are optional starting values. They affect the final
+image including the HUD and approximate selected PixelGFX operations.
+See [Vulkan settings and restrictions](../src/unified/render/README.md).
+Filtering duplicate commands has overhead. Measure its effect on a matched
+scene before treating it as a speed improvement. Scene traversal, occlusion,
+batching and retained scene replay still belong to individual players.
+
+The [profiles](../tools/unified/profiles) are plain folders. To customize one,
+copy its folder including its mods under a new name. Edit profile.ini, then
+reopen the selector. No rebuild is needed. A minimal example follows.
+
+```ini
+[plugins]
+mods/FrameReport.dll=1
+mods/Disabled.dll=0
+
+[timing]
+logic_hz=30
+max_steps=2
+fps_limit=0
+
+[render]
+file=render.ini
+```
+
+All sections are optional. Use only trusted x64 plugins. The loader reads
+enabled entries in file order and stops them in reverse order. A disabled
+entry need not exist. Paths must stay inside the selected profile and cannot
+use links or junctions. A missing enabled plugin fails the launch. A plugin
+whose declared mask excludes the active game is skipped. Use the original
+settings option to bypass all profiles. Profiles share the selected player's
+existing user directory. The supplied plugin adds uniquely named text
+reports under `userfiles/<player>/reports`.
+
+The optional fixed-step clock follows the bounded catch-up approach in
+Hezkore's CTimer. Set logic_hz and max_steps together. Plugins read the number
+of steps due and the interpolation fraction on each callback. This is elapsed
+wall time including menus. It does not replace world simulation or determine
+whether a game is paused. fps_limit sets an optional Vulkan submission ceiling
+for the presenting thread. A value of zero leaves pacing to the game.
+
 ## Shared plugin API
 
-[The player ABI](../src/unified/RncPlayer.h) crosses the MSVC and MinGW boundary using fixed-size fields and borrowed pointers. It loads a single module per process. [The C plugin API](../src/unified/mods/RncPluginApi.h) lets one Windows x64 DLL declare supported game IDs, read the session directories, receive frame callbacks and release its state. Frame callbacks can include menus and cutscenes. They are neither simulation steps nor a GPU benchmark. Existing ASI, modloader and PixelGFX binaries have different interfaces.
+The [player interface](../src/unified/RncPlayer.h) uses fixed-size fields
+and borrowed pointers across the MSVC and MinGW boundary. The
+[C plugin API](../src/unified/mods/RncPluginApi.h) lets the same Windows x64
+DLL receive session directories, profile settings and frame callbacks.
+Check the session size before reading optional fields. Existing ASI and
+PixelGFX binaries use different interfaces. The shared API provides no
+direct car, mission, map or save editing functions.
 
-Use only a trusted plugin. There is no folder scan for plugins. The [example](../tests/unified/mods/Example.c) writes a new rnc-example.log to a clean user directory and refuses to replace it.
+The in-process players call plugins at their own engine hooks. The two
+[disc bridges](../tools/unified/stories/README.md) deliver a callback in the
+host for each successful or suboptimal Vulkan present call in the child.
+Notifications can be queued. Callback intervals include loading or menus
+when callbacks run and may differ from both game ticks and GPU frame
+times. Reports include median and tail intervals. They cannot establish
+gameplay speed or display refresh.
 
 ```powershell
+.\reGTA.exe --game vc --profile Shared --check
+.\reGTA.exe --game vcs --profile "Frame report"
 .\reGTA.exe --game iii --plugin "D:\My plugins\example.dll"
 ```
 
-Separate-process Stories builds do not receive frame callbacks. Do not pass plugins to those builds. A game rendered in one scene is not evidence that every mod, control or mission works.
+The direct plugin option takes one absolute path, checks the game mask
+strictly and cannot be combined with a profile. The [example](../tests/unified/mods/Example.c)
+requires a fresh user directory and refuses to replace its log.
