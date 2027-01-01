@@ -663,15 +663,16 @@ bool BetaSessionDemo(bool wanted) { return pending ? false : wanted; }
 int main() {
     using namespace CollectionFeatures;
     E3LogoFade logo;
-    assert(logo.update(true, 16) == 0); // Pager already on screen at load.
-    assert(logo.update(false, 120) == 0);
-    assert(logo.update(false, 125) == 128);
-    assert(logo.update(false, 125) == 255);
-    assert(logo.update(true, 50) == 128 && logo.update(true, 0) == 128);
-    assert(logo.update(true, 50) == 0);
-    assert(logo.update(false, 100) == 0 && logo.update(true, 10) == 0);
-    for (int i = 0; i < 37; ++i) logo.update(false, 10);
-    assert(logo.update(false, 0) == 255);
+    const E3LogoFade::Timing timing{120,100,250};
+    assert(logo.update(true, 16, timing) == 0); // Pager already on screen at load.
+    assert(logo.update(false, 120, timing) == 0);
+    assert(logo.update(false, 125, timing) == 128);
+    assert(logo.update(false, 125, timing) == 255);
+    assert(logo.update(true, 50, timing) == 128 && logo.update(true, 0, timing) == 128);
+    assert(logo.update(true, 50, timing) == 0);
+    assert(logo.update(false, 100, timing) == 0 && logo.update(true, 10, timing) == 0);
+    for (int i = 0; i < 37; ++i) logo.update(false, 10, timing);
+    assert(logo.update(false, 0, timing) == 255);
     _putenv_s("GTA_COLLECTION_COMPONENTS","0");
     _putenv_s("GTA_COLLECTION_DEMO_SESSION","0");
     assert(!Component("prefix",true) && !IiiBeta());

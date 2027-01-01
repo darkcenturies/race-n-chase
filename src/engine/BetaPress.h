@@ -1,6 +1,7 @@
 #pragma once
 #include <cmath>
 #include "CollectionFeatures.h"
+#include "WorldLighting.h"
 #include "RncPlugin.h"
 
 // No permanent world or save state. The live menu publishes the active IDs.

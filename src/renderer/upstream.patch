@@ -2414,7 +2414,7 @@ index 536cab3..db511e6 100644
  		/*
  			DrawAmmo
  		*/
-+		const bool betaWeaponHud = CollectionFeatures::BetaWeaponHud();
++		const auto& ammoStyle = ModData::Hud("ammo"); const bool betaWeaponHud = CollectionFeatures::BetaWeaponHud() && ammoStyle.valid && ammoStyle.y > 0 && ammoStyle.extra <= 1;
  		int32 AmmoAmount = CWeaponInfo::GetWeaponInfo(FindPlayerPed()->GetWeapon()->m_eWeaponType)->m_nAmountofAmmunition;
 -		int32 AmmoInClip = FindPlayerPed()->m_weapons[FindPlayerPed()->m_currentWeapon].m_nAmmoInClip;
 -		int32 TotalAmmo = FindPlayerPed()->m_weapons[FindPlayerPed()->m_currentWeapon].m_nAmmoTotal;
@@ -2439,7 +2439,7 @@ index 536cab3..db511e6 100644
  		/*
  			DrawWeaponIcon
  		*/
-+        const float weaponHeight = SCREEN_SCALE_Y(betaWeaponHud ? 62.0f : 64.0f);
++        const float weaponHeight = SCREEN_SCALE_Y(betaWeaponHud ? ammoStyle.y : 64.0f);
 +        uint32 iconFilter = 0, iconU = 0, iconV = 0;
 +        if (betaWeaponHud) {
 +            RwRenderStateGet(rwRENDERSTATETEXTUREFILTER, &iconFilter);
@@ -2492,8 +2492,8 @@ index 536cab3..db511e6 100644
 +            RwRenderStateSet(rwRENDERSTATETEXTUREADDRESSV, (void*)(uintptr_t)iconV);
 +            RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void*)(uintptr_t)iconFilter);
 +        }
-+        CFont::SetScale(SCREEN_SCALE_X(0.4f) * (betaWeaponHud ? .8f : 1.0f),
-+                        SCREEN_SCALE_Y(0.6f) * (betaWeaponHud ? .82f : 1.0f));
++        CFont::SetScale(SCREEN_SCALE_X(0.4f) * (betaWeaponHud ? ammoStyle.sx : 1.0f),
++                        SCREEN_SCALE_Y(0.6f) * (betaWeaponHud ? ammoStyle.sy : 1.0f));
  		CFont::SetJustifyOff();
  		CFont::SetCentreOn();
  		CFont::SetCentreSize(SCREEN_WIDTH);
@@ -2504,16 +2504,16 @@ index 536cab3..db511e6 100644
 -			CFont::SetColor(AMMO_COLOR);
 -			CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(AMMO_X), SCREEN_SCALE_Y(73.0f), sPrint);
 +		if (!CDarkel::FrenzyOnGoing() && !FindPlayerPed()->GetWeapon()->IsTypeMelee()) {
-+            if (CollectionFeatures::BetaFonts() && CFont::Details.scaleX < 12.f/32.f)
-+                CFont::SetScale(12.f/32.f, CFont::Details.scaleY);
++            if (CollectionFeatures::BetaFonts() && CFont::Details.scaleX < ModData::InterfaceText().minScale)
++                CFont::SetScale(ModData::InterfaceText().minScale, CFont::Details.scaleY);
 +			if (betaWeaponHud) {
 +                const auto shadow = CFont::Details.dropShadowPosition;
 +                const auto shadowColor = CFont::Details.dropColor;
-+                CFont::SetColor(CRGBA(254, 201, 121, 255));
-+                CFont::SetDropShadowPosition(1);
-+                CFont::SetDropColor(CRGBA(0, 0, 0, 255));
-+                CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(WEAPON_X) + SCREEN_SCALE_X(32.0f),
-+                                   SCREEN_SCALE_Y(27.0f) + weaponHeight * .68f, sPrint);
++                CFont::SetColor(ammoStyle.ink(AMMO_COLOR));
++                CFont::SetDropShadowPosition(ModData::InterfaceText().shadow);
++                CFont::SetDropColor(ModData::Hud("ammo-shadow").ink(CRGBA(shadowColor.r, shadowColor.g, shadowColor.b, 255)));
++                CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(WEAPON_X) + SCREEN_SCALE_X(ammoStyle.x),
++                                   SCREEN_SCALE_Y(27.0f) + weaponHeight * ammoStyle.extra, sPrint);
 +                CFont::SetDropShadowPosition(shadow);
 +                CFont::Details.dropColor = shadowColor;
 +            } else {
@@ -2659,18 +2659,18 @@ index 536cab3..db511e6 100644
  					CFont::SetRightJustifyWrap(0.0f);
  					CFont::SetBackGroundOnlyTextOff();
  					CFont::SetFontStyle(FONT_BANK);
-+					const bool betaDistrict = CollectionFeatures::BetaHud();
-+					const float districtY = ZONE_Y + (betaDistrict ? 20.0f : 0.0f);
++					const auto& districtStyle = ModData::Hud("district"); const bool betaDistrict = CollectionFeatures::BetaHud() && districtStyle.valid && districtStyle.extra > 0;
++					const float districtY = ZONE_Y + (betaDistrict ? districtStyle.y : 0.0f);
 +					if (betaDistrict) {
 +						const bool spanish = FrontEndMenuManager.m_PrefsLanguage == CMenuManager::LANGUAGE_SPANISH;
-+						CFont::SetScale(SCREEN_SCALE_X(spanish ? 0.64f : 0.8f), SCREEN_SCALE_Y(1.05f));
++						CFont::SetScale(SCREEN_SCALE_X(spanish ? districtStyle.extra : districtStyle.sx), SCREEN_SCALE_Y(districtStyle.sy));
 +					}
  					CFont::SetColor(CRGBA(0, 0, 0, fZoneAlpha));
 -					CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(32.0f) + SCREEN_SCALE_X_FIX(1.0f), SCREEN_SCALE_FROM_BOTTOM(ZONE_Y) + SCREEN_SCALE_Y_FIX(1.0f), m_ZoneToPrint);
 -					CFont::SetColor(CRGBA(ZONE_COLOR.r, ZONE_COLOR.g, ZONE_COLOR.b, fZoneAlpha));
 -					CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(32.0f), SCREEN_SCALE_FROM_BOTTOM(ZONE_Y), m_ZoneToPrint);
 +					CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(32.0f) + SCREEN_SCALE_X_FIX(1.0f), SCREEN_SCALE_FROM_BOTTOM(districtY) + SCREEN_SCALE_Y_FIX(1.0f), m_ZoneToPrint);
-+					CFont::SetColor(betaDistrict ? CRGBA(255, 255, 255, fZoneAlpha) : CRGBA(ZONE_COLOR.r, ZONE_COLOR.g, ZONE_COLOR.b, fZoneAlpha));
++					CFont::SetColor(betaDistrict ? CRGBA(districtStyle.r, districtStyle.g, districtStyle.b, fZoneAlpha) : CRGBA(ZONE_COLOR.r, ZONE_COLOR.g, ZONE_COLOR.b, fZoneAlpha));
 +					CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(32.0f), SCREEN_SCALE_FROM_BOTTOM(districtY), m_ZoneToPrint);
 +}
 +
@@ -2748,12 +2748,12 @@ index 536cab3..db511e6 100644
  		CFont::SetColor(CRGBA(0, 0, 0, 255));
 -		CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(CLOCK_X) + SCREEN_SCALE_X_FIX(2.0f), SCREEN_SCALE_Y(22.0f) + SCREEN_SCALE_Y_FIX(2.0f), sPrint);
 -		CFont::SetColor(CLOCK_COLOR);
-+		const bool blackClock = CollectionFeatures::BetaHud() && (CUserDisplay::OnscnTimer.m_sEntries[0].m_nTimerOffset || (CUserDisplay::OnscnTimer.m_bProcessed && CUserDisplay::OnscnTimer.m_sEntries[0].m_bTimerProcessed) || CDarkel::HasCountdown());
++		const auto& clockStyle = ModData::Hud("countdown-clock"); const bool blackClock = CollectionFeatures::BetaHud() && clockStyle.valid && (CUserDisplay::OnscnTimer.m_sEntries[0].m_nTimerOffset || (CUserDisplay::OnscnTimer.m_bProcessed && CUserDisplay::OnscnTimer.m_sEntries[0].m_bTimerProcessed) || CDarkel::HasCountdown());
 +		if (!blackClock)
 +			CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(CLOCK_X) + counterX, SCREEN_SCALE_Y(22.0f) + counterY, sPrint);
 +		CFont::SetColor(betaHudColours ? ModHudColour(1,255) : (Re3HudAvailable()?Gta2kMoneyClockRGBA():CLOCK_COLOR));
 +		if (blackClock)
-+			CFont::SetColor(CRGBA(0, 0, 0, 255));
++			CFont::SetColor(CRGBA(clockStyle.r, clockStyle.g, clockStyle.b, 255));
  		CFont::PrintString(SCREEN_SCALE_FROM_RIGHT(CLOCK_X), SCREEN_SCALE_Y(22.0f), sPrint);
  
 +        }
@@ -2839,9 +2839,9 @@ index 536cab3..db511e6 100644
  			CFont::SetBackgroundOff();
  			CFont::SetScale(SCREEN_SCALE_X(0.84f), SCREEN_SCALE_Y(1.0f));
 -			CFont::SetColor(PAGER_COLOR);
-+			const bool betaPager = CollectionFeatures::BetaPager();
-+            if (betaPager) CFont::SetScale(SCREEN_SCALE_X(0.91f), SCREEN_SCALE_Y(1.25f));
-+            CFont::SetColor(betaPager ? CRGBA(45, 255, 65, 255) : PAGER_COLOR);
++			const auto& pagerStyle = ModData::Hud("pager"); const bool betaPager = CollectionFeatures::BetaPager() && pagerStyle.valid && pagerStyle.sx > 0;
++            if (betaPager) CFont::SetScale(SCREEN_SCALE_X(pagerStyle.sx), SCREEN_SCALE_Y(pagerStyle.sy));
++            CFont::SetColor(betaPager ? CRGBA(pagerStyle.r, pagerStyle.g, pagerStyle.b, 255) : PAGER_COLOR);
  			CFont::SetRightJustifyOff();
  			CFont::SetBackgroundOff();
  			CFont::SetCentreOff();
@@ -2850,8 +2850,8 @@ index 536cab3..db511e6 100644
  			CFont::SetPropOff();
  			CFont::SetFontStyle(FONT_PAGER);
 -			CFont::PrintString(SCREEN_SCALE_X(52.0f) - SCREEN_SCALE_X_FIX(PagerXOffset), SCREEN_SCALE_Y(54.0f), m_PagerMessage);
-+			CFont::PrintString(SCREEN_SCALE_X((betaPager ? 47.0f : 52.0f)) - SCREEN_SCALE_X_FIX(PagerXOffset),
-+                                SCREEN_SCALE_Y((betaPager ? 47.0f : 54.0f)), m_PagerMessage);
++			CFont::PrintString(SCREEN_SCALE_X((betaPager ? pagerStyle.x : 52.0f)) - SCREEN_SCALE_X_FIX(PagerXOffset),
++                                SCREEN_SCALE_Y((betaPager ? pagerStyle.y : 54.0f)), m_PagerMessage);
  		}
  
  		/*

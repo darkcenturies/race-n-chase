@@ -2270,7 +2270,7 @@ index 28c52af..1889e40 100644
 -			// Button and it's shadow
 +			const bool betaRows = CollectionFeatures::BetaHud() && CFont::ModIsLatin();
 +            const bool headingRow = BetaHud::automaticShadow();
-+            CFont::SetColor(CRGBA(0, 0, 0, FadeIn(betaRows ? 255 : 90)));
++            CFont::SetColor(CRGBA(0, 0, 0, FadeIn(betaRows && ModData::InterfaceText().valid ? ModData::InterfaceText().rowAlpha : 90)));
  			for(int textLayer = 0; textLayer < 2; textLayer++) {
  				if (!CFont::Details.centre)
  					CFont::SetRightJustifyOff();

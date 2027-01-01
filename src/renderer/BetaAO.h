@@ -1,5 +1,9 @@
 // Included from the D3D9 PixelHost in the main camera's translation unit.
 namespace BetaAO {
+bool Active()
+{
+    return CollectionFeatures::BetaAmbientOcclusion() && WorldLighting::Ambient().radius>0.f;
+}
 
 IDirect3DTexture9* depth = nullptr;
 IDirect3DSurface9* surface = nullptr;
@@ -61,7 +65,7 @@ bool Prepare(const D3DSURFACE_DESC& desc, IDirect3DSurface9* shared)
         return false;
     }
     // A standalone explosion light still needs depth when the AO plugin is absent.
-    if (!shaderCode) return !CollectionFeatures::BetaAmbientOcclusion();
+    if (!shaderCode) return !Active();
     if (FAILED(device->CreateTexture(width, height, 1, D3DUSAGE_RENDERTARGET,
             D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &mask, nullptr)) ||
         FAILED(mask->GetSurfaceLevel(0, &target)) ||
@@ -75,6 +79,7 @@ bool Prepare(const D3DSURFACE_DESC& desc, IDirect3DSurface9* shared)
 
 bool Supported()
 {
+    if (WorldLighting::Ambient().radius<=0.f) return false;
     if (!RncPlugin::available(CollectionFeatures::FeatureOwner("BetaAmbientOcclusion"))) return false;
     // Pause menus can have no active depth surface. Check the actual colour
     // target sample count without mutating the saved switch or binding a camera.
@@ -94,7 +99,7 @@ void* Depth(rw::Camera* camera, void* native, void* selected = nullptr)
     if (!camera || camera != Scene.camera || !native) return selected;
     boundForScene = false;
     const bool flash = BetaPress::count && BetaPress::Blast();
-    if ((!CollectionFeatures::BetaAmbientOcclusion() && !flash) || camera->projection != rw::Camera::PERSPECTIVE)
+    if ((!Active() && !flash) || camera->projection != rw::Camera::PERSPECTIVE)
         return selected;
     auto* candidate = static_cast<IDirect3DSurface9*>(selected);
     D3DSURFACE_DESC desc{};
@@ -106,7 +111,7 @@ void* Depth(rw::Camera* camera, void* native, void* selected = nullptr)
 
 void Render()
 {
-    const bool ao = CollectionFeatures::BetaAmbientOcclusion();
+    const bool ao = Active();
     const bool flash = BetaPress::count && BetaPress::Blast();
     if (!boundForScene || (!ao && !flash) || !surface || !Scene.camera) return;
     boundForScene = false;
@@ -128,7 +133,7 @@ void Render()
         const float w = float(width), h = float(height);
         const float constants[] = {
             1.f / w, 1.f / h, Scene.camera->nearPlane, Scene.camera->farPlane,
-            Scene.camera->viewWindow.x, Scene.camera->viewWindow.y, 1.15f, 3.8f
+            Scene.camera->viewWindow.x, Scene.camera->viewWindow.y, WorldLighting::Ambient().radius, WorldLighting::Ambient().strength
         };
         struct Vertex { float x, y, z, rhw, u, v; };
         const Vertex vertices[] = {

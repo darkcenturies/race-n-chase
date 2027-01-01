@@ -145,4 +145,73 @@ template<class T> inline bool Parse(const std::string& s, T& out)
 }
 inline bool Number(const std::string& s, float& out) { return Parse(s,out); }
 inline bool Integer(const std::string& s, int& out) { return Parse(s,out); }
+// A style is atomic. Reject incomplete geometry or colour instead of
+// drawing a mixture of an override and an unrelated stock layout.
+struct HudStyle {
+    float x{}, y{}, sx{}, sy{}, extra{};
+    int r{}, g{}, b{};
+    bool valid{};
+    template<class Colour> Colour ink(Colour original) const {
+        if (valid) { original.r=r; original.g=g; original.b=b; }
+        return original;
+    }
+};
+inline const HudStyle& Hud(const char* role)
+{
+    static const auto styles=[] {
+        std::map<std::string,HudStyle,std::less<>> result;
+        for (const char* table : {"interface", "features"}) {
+            for (const auto& row : Rows(table)) {
+                if (row.size()<2 || row[0]!="hud-style" || row[1].empty()) continue;
+                auto entry=result.try_emplace(row[1]);
+                auto& v=entry.first->second;
+                if (!entry.second) { v.valid=false; continue; }
+                if (row.size()!=5 && row.size()!=10) continue;
+                if (!Integer(row[2],v.r) || !Integer(row[3],v.g) || !Integer(row[4],v.b) ||
+                    unsigned(v.r)>255 || unsigned(v.g)>255 || unsigned(v.b)>255) continue;
+                if (row.size()==10 && (!Number(row[5],v.x) || !Number(row[6],v.y) ||
+                    !Number(row[7],v.sx) || !Number(row[8],v.sy) || !Number(row[9],v.extra) ||
+                    v.x<0 || v.x>640 || v.y<0 || v.y>480 || v.sx<=0 || v.sx>4 ||
+                    v.sy<=0 || v.sy>4 || v.extra<0 || v.extra>4)) continue;
+                v.valid=true;
+            }
+        }
+        return result;
+    }();
+    static const HudStyle missing{};
+    const auto it=styles.find(role);
+    return it==styles.end() ? missing : it->second;
+}
+inline unsigned InterfaceDelay(const char* role)
+{
+    unsigned result=0;
+    for (const auto& row : Rows("interface")) {
+        if (row.size()<2 || row[0]!="duration" || row[1]!=role) continue;
+        int ms;
+        if (result || row.size()!=3 || !Integer(row[2],ms) || ms<1 || ms>10000) return 0;
+        result=unsigned(ms);
+    }
+    return result;
+}
+struct HudTextMetrics {
+    float minScale{};
+    int rowAlpha{}, shadow{};
+    bool valid{};
+};
+inline const HudTextMetrics& InterfaceText()
+{
+    static const auto metrics=[] {
+        HudTextMetrics m;
+        for (const auto& row : Rows("interface")) {
+            if (row[0]!="text-metrics") continue;
+            if (m.valid || row.size()!=4 || !Number(row[1],m.minScale) ||
+                m.minScale<=0 || m.minScale>4 || !Integer(row[2],m.rowAlpha) ||
+                unsigned(m.rowAlpha)>255 || !Integer(row[3],m.shadow) ||
+                unsigned(m.shadow)>8) return HudTextMetrics{};
+            m.valid=true;
+        }
+        return m;
+    }();
+    return metrics;
+}
 }

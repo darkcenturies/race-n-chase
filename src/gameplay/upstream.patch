@@ -8574,10 +8574,10 @@ index 35026f5..26d5f3b 100644
 +                const float power=flash ? flash(explosion.m_ExplosionType==EXPLOSION_CAR ||
 +                    explosion.m_ExplosionType==EXPLOSION_CAR_QUICK,someTime,
 +                    (p-TheCamera.GetPosition()).MagnitudeSqr()) : 0.f;
-+                if (power>0.f) {
-+                    BetaPress::submit(p.x,p.y,p.z+1.25f,power);
-+                    CPointLights::AddLight(CPointLights::LIGHT_POINT,p+CVector(0,0,1.25f),
-+                        CVector(0,0,0),14.f,power,.54f*power,.19f*power,CPointLights::FOG_NONE,false);
++                if (const auto& light=WorldLighting::Explosion(); power>0.f && light.radius>0.f) {
++                    BetaPress::submit(p.x,p.y,p.z+light.elevation,power);
++                    CPointLights::AddLight(CPointLights::LIGHT_POINT,p+CVector(0,0,light.elevation),
++                        CVector(0,0,0),light.radius,light.red*power,light.green*power,light.blue*power,CPointLights::FOG_NONE,false);
 +                }
 +            }
  			switch (explosion.m_ExplosionType)

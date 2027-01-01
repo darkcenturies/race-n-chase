@@ -190,6 +190,7 @@ repo|engine/src/control/Gta3Stunts.h|src/engine/integration/Gta3Stunts.h
 repo|engine/src/core/WeaponBindings.h|src/engine/integration/WeaponBindings.h
 repo|engine/src/core/TitleFeatures.h|src/engine/integration/TitleFeatures.h
 repo|engine/src/core/ModData.h|src/engine/integration/ModData.h
+repo|engine/src/core/WorldLighting.h|src/engine/integration/WorldLighting.h
 repo|engine/src/core/VehicleRules.h|src/engine/integration/VehicleRules.h
 repo|engine/src/core/ModText.h|src/engine/integration/ModText.h
 repo|engine/src/core/MapLocations.h|src/engine/integration/MapLocations.h

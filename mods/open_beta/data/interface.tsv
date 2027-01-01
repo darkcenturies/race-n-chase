@@ -16,3 +16,26 @@ vehicle-fire	RCHELP
 vehicle-fire	RCHELPA
 vehicle-fire	SPRAY_1
 vehicle-fire	SPRAY_4
+# hud-style role RGB [x y scaleX scaleY auxiliary]
+# District uses y offset and narrow scale. Ammo uses icon height and baseline fraction.
+hud-style	district	255	255	255	0	20	0.8	1.05	0.64
+hud-style	pager	45	255	65	47	47	0.91	1.25	0
+hud-style	ammo	254	201	121	32	62	0.8	0.82	0.68
+hud-style	countdown-clock	0	0	0
+hud-style	radar-rim	255	255	255
+hud-style	CLOCK	254	201	121
+hud-style	MONEY	206	66	40
+hud-style	ARMOUR	226	218	111
+hud-style	HEALTH	242	107	51
+hud-style	WANTED	254	201	121
+hud-style	TIMER	255	0	0
+hud-style	COUNTER	255	0	0
+hud-style	result	80	155	255
+# Optional timings in milliseconds
+duration	splash	2000
+duration	logo-hold	120
+duration	logo-out	100
+duration	logo-in	250
+# Minimum ammo scale, menu shadow alpha and ammo shadow offset
+text-metrics	0.375	255	1
+hud-style	ammo-shadow	0	0	0

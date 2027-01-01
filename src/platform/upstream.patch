@@ -2894,16 +2894,16 @@ index cd31b40..ba8e3c2 100644
  					case GS_INIT_PLAYING_GAME:
  					{
 +                        static bool holdingSplash = false;
-+                        static DWORD splashStart = 0;
-+                        if (CollectionFeatures::LongerLoadingScreens() && !CollectionFeatures::Enabled("GTA_COLLECTION_DELIVERY")) {
++                        static DWORD splashStart = 0; static const DWORD splashMs = ModData::InterfaceDelay("splash");
++                        if (splashMs && CollectionFeatures::LongerLoadingScreens() && !CollectionFeatures::Enabled("GTA_COLLECTION_DELIVERY")) {
 +                            if (!holdingSplash) {
 +                                LoadingScreen(nil, nil, GetRandomSplashScreen());
 +                                splashStart = GetTickCount();
 +                                holdingSplash = true;
 +                            }
 +                            const DWORD elapsed = GetTickCount() - splashStart;
-+                            if (elapsed < 2000) {
-+                                MsgWaitForMultipleObjects(0, NULL, FALSE, 2000 - elapsed, QS_ALLINPUT);
++                            if (elapsed < splashMs) {
++                                MsgWaitForMultipleObjects(0, NULL, FALSE, splashMs - elapsed, QS_ALLINPUT);
 +                                break;
 +                            }
 +                        }

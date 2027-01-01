@@ -67,7 +67,9 @@ void DrawCollectionE3Logo()
     const float top = height * logo.y;
     const float right = left + frameWidth * logo.w;
     const float bottom = top + height * logo.h;
-    const auto opacity = e3LogoFade.update(E3LogoCovered(right, top, bottom), CTimer::GetHudFrameMilliseconds());
+    static const E3LogoFade::Timing timing{ModData::InterfaceDelay("logo-hold"),
+        ModData::InterfaceDelay("logo-out"), ModData::InterfaceDelay("logo-in")};
+    const auto opacity = e3LogoFade.update(E3LogoCovered(right, top, bottom), CTimer::GetHudFrameMilliseconds(), timing);
     if (!opacity)
         return;
     if (!e3LogoLoaded) {

@@ -246,3 +246,34 @@ finish-window	taxi	rdtaxi00
 finish-window	police	allcolor
 finish-window	enforcer	allcolor
 primary-reflection	esperant
+# Livery ambient, body ambient, diffuse, specular and primary paint specular
+finish-light	1	0.40	1	0.30	0.64
+# Translucent cutoff and per-style RGBA, then opacity for paired geometry and optional specular
+glass-limit	140
+glass-style	clear	49	49	49	64	34
+glass-style	tinted	18	30	40	84	46
+glass-style	smoked	8	14	20	150	91	0.10
+# Normal alignment, face alignment, final alignment
+shell-alignment	0.50	0.57	0.40
+shell-ignore	wheel
+shell-ignore	glass
+shell-ignore	windscreen
+# Reference height, warm paint threshold and range
+body-plane	1.65	45	110
+body-ignore	wheel
+body-ignore	tyre
+body-ignore	tire
+body-ignore	rim
+body-ignore	glass
+body-ignore	light
+# Shader curves in c50-c59 register order
+body-curve	side	0.238	0.79	0.095	0.075
+body-curve	fill	0.17	0.40	0.095	0.34
+body-curve	base	0.37	0.84	0.84	2.3
+body-curve	warm-bottom	1.65	0.96	0.80	0.30
+body-curve	warm-top	1.46	1.06	0.90	1.10
+body-curve	warm-fill	0.042	0.012	0.002	0.89
+body-curve	cool	0.86	0.95	1.25	0.41
+body-curve	crown	0.78	1.18	0.32	0.94
+body-curve	upper	0.61	0.43	0.09	0.76
+body-curve	warm-crown	1.42	0.97	0.81	1.06
