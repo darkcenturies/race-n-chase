@@ -446,8 +446,8 @@ namespace GtaCollection
             if (active.Contains(Collection.BetaMenuColours) && PortableBeta.Active(edition))
                 active.Add(CollectionModProfile.MenuColours);
             Environment.SetEnvironmentVariable("GTA_COLLECTION_ACTIVE", "|" + String.Join("|", active) + "|");
-            Environment.SetEnvironmentVariable("GTA_COLLECTION_III_BETA", active.Contains(Collection.ResourceBindings.Owner("mode")) ? "1" : "0");
-            Environment.SetEnvironmentVariable("GTA_COLLECTION_BETA_VEGETATION", active.Contains(Collection.ResourceBindings.Binding("vegetation")) ? "1" : "0");
+            Environment.SetEnvironmentVariable("GTA_COLLECTION_DEMO_SESSION", Collection.ResourceBindings.SessionNative("demo", enabled) ? "1" : "0");
+            Environment.SetEnvironmentVariable("GTA_COLLECTION_VEGETATION_ACTIVE", Collection.ResourceBindings.SessionBinding("vegetation", active) ? "1" : "0");
             Environment.SetEnvironmentVariable("GTA_COLLECTION_VEHICLE_ANTENNAS", active.Contains(Collection.ResourceBindings.Binding("antenna")) ? "1" : "0");
         }
 

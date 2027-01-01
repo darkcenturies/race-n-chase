@@ -258,3 +258,15 @@ live-audio	all	lips.wav
 live-audio	all	police.wav
 live-audio	story	a3_ss.wav
 live-audio	story	c1_tex.mp3
+# Session capabilities match profile roles, approved native operations or active bindings.
+session	linked	role	demo
+session	linked	role	story
+session	story	role	story
+session	redirect	role	demo
+session	demo	native	mode
+session	opening	native	initial-campaign
+session	alternate	native	alternate-campaign
+session	vegetation	binding	vegetation
+session-file	menu	open-beta-menu.tsv
+session-file	locations	City & Roads/locations.dat
+session-file	credits	Beta Credits/team.txt

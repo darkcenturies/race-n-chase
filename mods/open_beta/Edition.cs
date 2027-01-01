@@ -19,8 +19,8 @@ namespace GtaCollection
             Role = role;
         }
 
-        internal bool LinkedProfile { get { return Role == "demo" || Role == "story"; } }
-        internal bool IsBetaStory { get { return Role == "story"; } }
+        internal bool LinkedProfile { get { return Collection.ResourceBindings.SessionRole("linked", this); } }
+        internal bool IsBetaStory { get { return Collection.ResourceBindings.SessionRole("story", this); } }
         internal bool IsClean { get { return DefaultMod == null; } }
         public override string ToString() { return Name; }
     }

@@ -200,23 +200,26 @@ class Probe {
         const string key = "GTA_COLLECTION_LOCATIONS";
         const string team = "GTA_COLLECTION_CREDITS_TEAM";
         const string groups = "GTA_COLLECTION_MOD_GROUPS";
-        var story = new Edition("GTA III Beta Story", "re3", "beta", "GTA III Beta", "story");
+        const string session = "session\tstory\trole\tstory\nsession\tlinked\trole\tstory\nsession\tlinked\trole\tdemo\n" +
+            "session-file\tmenu\tfixture-menu.tsv\nsession-file\tlocations\tMap/positions.dat\nsession-file\tcredits\tTeam/roll.txt\n";
+        Directory.CreateDirectory("engine/profiles");
+        File.WriteAllText("engine/profiles/resources.tsv", session);
+        var story = new Edition("Custom Story", "re3", "beta", "GTA III Beta", "story");
         start.EnvironmentVariables[key] = "inherited";
         start.EnvironmentVariables[team] = "inherited";
         Collection.SetStoryEnvironment(start, story, false, false);
         Check(start.EnvironmentVariables[key] == "", "missing rules in older install");
         Check(start.EnvironmentVariables[team] == "", "missing team in older install");
         Check(start.EnvironmentVariables[groups] == "", "missing catalog in older install");
-        string menu = Path.GetFullPath("engine/profiles/open-beta-menu.tsv");
-        Directory.CreateDirectory(Path.GetDirectoryName(menu));
+        string menu = Path.GetFullPath("engine/profiles/fixture-menu.tsv");
         File.WriteAllText(menu, "# fixture");
         const string prefix = "GTA_COLLECTION_TABLE_";
         string[] tables = { "world", "vehicles", "missions", "interface", "room", "radio", "rewards", "glass", "features", "resources", "groups", "weapons", "scripts", "outfits", "loading" };
         foreach (var name in tables) File.WriteAllText("engine/profiles/" + name + ".tsv", "# fixture");
-        File.WriteAllText("engine/profiles/resources.tsv", String.Join("\n", tables.Select(name =>
+        File.WriteAllText("engine/profiles/resources.tsv", session + String.Join("\n", tables.Select(name =>
             "table\t" + name + "\t" + (name == "room" ? "@clean" :
             name == "vehicles" || name == "missions" || name == "interface" ? "GTA III Beta" : "*"))));
-        foreach (var mode in new[] { story, new Edition("GTA III Beta","re3","beta"), new Edition("Clean re3","re3",null) }) {
+        foreach (var mode in new[] { story, new Edition("GTA III Beta","re3","beta",null,"demo"), new Edition("Clean re3","re3",null) }) {
             Collection.SetStoryEnvironment(start, mode, false, false);
             foreach (var name in tables) {
                 bool enabled = name == "room" ? mode.IsClean : !mode.IsClean || name == "world" || name == "radio" || name == "rewards" || name == "glass" || name == "features" || name == "resources" || name == "groups" || name == "weapons" || name == "scripts" || name == "outfits" || name == "loading";
@@ -226,10 +229,10 @@ class Probe {
             Collection.SetStoryEnvironment(start, mode, true, false);
             foreach (var name in tables) Check(start.EnvironmentVariables[prefix + name] == "", "stock " + name);
         }
-        string roll = Path.GetFullPath("modloader/Beta Credits/team.txt");
+        string roll = Path.GetFullPath("modloader/Team/roll.txt");
         Directory.CreateDirectory(Path.GetDirectoryName(roll));
         File.WriteAllText(roll, "TITLE\nNAME\n");
-        string file = Path.GetFullPath("modloader/City & Roads/locations.dat");
+        string file = Path.GetFullPath("modloader/Map/positions.dat");
         Directory.CreateDirectory(Path.GetDirectoryName(file));
         File.WriteAllText(file, "# fixture");
         Collection.SetStoryEnvironment(start, story, false, false);
@@ -238,7 +241,7 @@ class Probe {
         Check(start.EnvironmentVariables[groups] == menu, "Story pack catalog");
         foreach (var name in new[] { "GTA III Beta", "Clean re3", "GTA III Forever", "GTA 2000" }) {
             start.EnvironmentVariables[key] = file;
-            Collection.SetStoryEnvironment(start, new Edition(name, "re3", null), false, false);
+            Collection.SetStoryEnvironment(start, new Edition(name, "re3", null, null, name == "GTA III Beta" ? "demo" : ""), false, false);
             Check(start.EnvironmentVariables[key] == "", "inherited Story rules in " + name);
             Check(start.EnvironmentVariables[team] == "", "inherited Story credits in " + name);
             Check(start.EnvironmentVariables[groups] == (name == "GTA III Beta" ? menu : ""), "profile menu in " + name);
