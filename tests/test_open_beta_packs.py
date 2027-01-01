@@ -46,6 +46,20 @@ class OpenBetaPacks(unittest.TestCase):
                          [(i, name) for i, (name, count) in enumerate(sizes) for _ in range(count)])
         self.assertEqual(len({(i, label.casefold()) for i, _, _, label in self.rows}), len(self.rows))
 
+    def test_beta_prefix_only_for_exclusive_mods(self):
+        # A legacy beta- or e3- ID does not imply exclusive use.
+        shared = {
+            "beta-door-cover", "beta-shot-kick", "beta-player-walk",
+            "beta-blast-light", "beta-headlight-flares", "beta-manana-horn",
+            "e3-ambient-occlusion", "e3-light-glows", "e3-lit-tiles",
+            "e3-handling", "extended-manual-reload", "valkyrie-buskers",
+        }
+        self.assertEqual({key for _, _, key, label in self.rows
+                          if not label.startswith("Beta ")}, shared)
+        for _, _, key, label in self.rows:
+            self.assertNotIn("(Beta)", label, key)
+            self.assertNotIn("Beta Beta ", label, key)
+
     def test_engine_source_registration(self):
         sources = (ROOT / "src/engine/sources.txt").read_text().splitlines()
         self.assertIn("repo|engine/src/core/OpenBetaPacks.inc|mods/open_beta/OpenBetaPacks.inc", sources)
