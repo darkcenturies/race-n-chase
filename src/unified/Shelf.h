@@ -8,6 +8,7 @@ struct Slot {
     std::filesystem::path data;
     bool player;
     std::wstring pending{};
+    std::wstring action{};
     bool ready() const { return player && !data.empty(); }
     const std::wstring& status(const Selector& ui) const {
         return data.empty() ? ui.missing : player ? ui.ready : ui.unavailable;

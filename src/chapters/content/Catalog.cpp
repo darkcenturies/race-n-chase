@@ -193,6 +193,39 @@ Catalog readCatalog(const fs::path& install) try {
             chapter.manifest = field(obj,L"manifest");
             relativeName(chapter.manifest);
         }
+        if (obj.HasKey(L"explore")) {
+            auto start = obj.GetNamedObject(L"explore");
+            auto settings = doc.GetNamedObject(L"movement");
+            auto number = [](const auto& source, const wchar_t* key, double lo, double hi) {
+                double v = source.GetNamedNumber(key);
+                if (!std::isfinite(v) || v < lo || v > hi) throw Error("Invalid exploration parameter");
+                return static_cast<float>(v);
+            };
+            auto& e = chapter.explore;
+            e.x = number(start, L"x", -100000, 100000);
+            e.y = number(start, L"y", -100000, 100000);
+            e.z = number(start, L"z", -100000, 100000);
+            e.yaw = number(start, L"yaw", -360, 360);
+            e.speed = number(settings, L"walk", .1, 25);
+            e.sprint = number(settings, L"run", e.speed, 50);
+            e.eye = number(settings, L"eye", .1, 5);
+            e.bodyRadius = number(settings, L"bodyRadius", .1, 2);
+            e.bodyHeight = number(settings, L"bodyHeight", e.eye, 6);
+            e.stepHeight = number(settings, L"stepHeight", .01, e.bodyHeight);
+            e.slope = number(settings, L"slope", 0, 85);
+            e.spawnRange = number(settings, L"spawnRange", 0, 100);
+            e.radius = number(settings, L"radius", 100, 800);
+            e.refresh = number(settings, L"refresh", 1, e.radius/2);
+            e.nearby = number(settings, L"nearby", e.refresh, e.radius);
+            e.margin = number(settings, L"margin", 0, e.radius);
+            e.ambient = number(settings, L"ambient", 0, 2);
+            e.fog = number(settings, L"fog", 0, 1);
+            e.turn = number(settings, L"turn", 1, 360);
+            e.hour = static_cast<unsigned>(number(start, L"hour", 0, 23));
+            e.width = static_cast<unsigned>(number(settings, L"width", 640, 7680));
+            e.height = static_cast<unsigned>(number(settings, L"height", 360, 4320));
+            e.enabled = !chapter.manifest.empty();
+        }
         if (obj.HasKey(L"sectorGrid")) {
             auto geometry = obj.GetNamedObject(L"sectorGrid");
             auto fieldNumber = [&](const wchar_t* name) {

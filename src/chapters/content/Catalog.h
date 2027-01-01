@@ -19,6 +19,13 @@ struct Chapter {
     std::string reason;
     std::wstring format, profile;
     float spinRate;
+    struct Explore {
+        bool enabled{};
+        float x{}, y{}, z{}, yaw{}, speed{}, sprint{}, eye{}, radius{}, turn{};
+        float bodyRadius{}, bodyHeight{}, stepHeight{}, slope{}, spawnRange{};
+        float refresh{}, nearby{}, margin{}, ambient{}, fog{};
+        unsigned hour{}, width{}, height{};
+    } explore;
     SectorGrid grid;
     std::filesystem::path manifest;
     std::vector<std::filesystem::path> volumes;

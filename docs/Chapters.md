@@ -7,19 +7,39 @@ is a separate build configuration and is excluded from this target.
 
 ## Current support
 
-| Chapter data | Shared reads | Playable story |
+| Chapter data | Mode | Story |
 | --- | --- | --- |
-| GTA III PC | SCM, weather, DIR/IMG, text IPL | Opening mission verified |
-| Vice City PC | SCM, weather, DIR/IMG, text IPL | No |
-| San Andreas PC | SCM, weather, VER2 IMG, text and binary IPL | No |
-| Liberty City Stories, converted OpenLCS | SCM, weather, DIR/IMG, text IPL | No |
-| Vice City Stories, US PS2 extraction | SCM, compressed weather, cutscene DIR/IMG, world LVZ/IMG | Deferred |
+| GTA III PC | Classic campaign | Opening mission verified |
+| Vice City PC | Explore on foot | Unavailable |
+| San Andreas PC | Explore on foot | Unavailable |
+| Liberty City Stories, converted OpenLCS | Explore on foot | Unavailable |
+| Vice City Stories, US PS2 extraction | Data survey | Deferred |
 
-The game lists detected chapters. The Play command requires a compatible
-world and mission interpreter. World placement reads do not load meshes,
-run AI or execute script instructions. No chapter is converted into SA.
-The OpenLCS format uses converted data already on disk. A raw LCS disc
-directory requires another format reader.
+Select **Explore on foot** to walk through the installed city's outdoor geometry
+in first person. Use WASD to move, Shift to run, the mouse or arrows to look,
+R to reset and Esc to exit. Home loads the first decoded character position
+where one is available. This was verified in the PC Vice City and San Andreas
+scripts. OpenLCS creates its character later in a mission.
+
+Exploration loads local IDE definitions, IPL placements, DFF meshes and TXD
+textures into one shared Vulkan scene. It reads a secondary interior archive
+when present. Ground, wall and ceiling tests use visible triangles. Decorative
+surfaces may block a path or support a character. Gaps, missing textures and
+incorrect LODs are possible. Authored collision data, water, interiors, traffic,
+pedestrians, vehicles, story events, game audio and saving are outside this mode.
+The shared controls and movement settings live in the catalog. Removing an
+explore entry disables that starting point without rebuilding. OpenLCS uses
+converted data already on disk. A raw LCS disc needs a separate format reader.
+
+### What the scripts do
+
+The bounded startup reader follows known header jumps and decodes typed
+arguments using each format. It resolves a subset of branches and local
+subroutine calls. It reports its first unsupported command instead of running
+past it. With the tested scripts it stopped before the first mission launch
+in VC and OpenLCS, and at DISPLAY_TIMER_BARS in SA. A decoded instruction
+count measures a path through the script. It does not measure campaign coverage.
+The III campaign continues to execute in its existing mission interpreter.
 
 ## Build and verify
 

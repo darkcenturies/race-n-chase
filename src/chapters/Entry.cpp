@@ -13,6 +13,8 @@
 #include <vector>
 #include "Campaign.h"
 #include "Scene.h"
+#include "Explore.h"
+#include "ScriptStart.h"
 
 
 namespace {
@@ -51,7 +53,9 @@ std::wstring choose(const Catalog& catalog, fs::path& path) {
     ui.titles.clear();
     auto probe=[&](const std::wstring& key, const fs::path& folder) {
         auto campaign=Campaign::load(mount(catalog,key,folder));
-        return Slot{campaign.source.data,campaign.playable(),text(root,L"description")};
+        const bool roaming = !campaign.playable() && campaign.source.chapter.explore.enabled;
+        return Slot{campaign.source.data,campaign.playable() || roaming,text(root,L"description"),
+                    text(root,roaming ? L"explore" : L"play")};
     };
     for (const auto* list : {&catalog.available,&catalog.missing}) for (const auto& ch:*list) {
         auto match=std::find_if(entries.begin(),entries.end(),[&](const Title& t){return t.key==ch.key;});
@@ -96,6 +100,11 @@ void inspect(const Campaign& c, bool survey) {
       << " script_bytes=" << total << " time_samples=" << c.sky.slots*c.sky.weathers
       << " archive_entries=" << entries.size() << " sample_bytes=" << bytes.size()
       << " world_sectors=" << scene.sectors << " placements=" << scene.objects.size() << " story=" << (c.playable() ? "enabled" : "unsupported") << "\n";
+    if (!c.source.chapter.manifest.empty()) {
+        const auto start = decodeScriptStart(c.scripts.main(), c.source.chapter.format);
+        s << "startup_decoded=" << start.handled << " stop_byte=" << start.stop
+          << " next_opcode=" << std::hex << start.opcode << "\n";
+    }
     output(s.str());
     if (survey) output("density=" + scene.density() + "\n");
 }
@@ -138,6 +147,10 @@ int BeginChapter() {
         if (key.empty()) return interactive ? 0 : 1;
         auto campaign = Campaign::load(mount(catalog, key, path));
         if (check) { inspect(campaign,survey); return 0; }
+        if (campaign.source.chapter.explore.enabled && !campaign.playable()) {
+            fs::current_path(root);
+            return explore(campaign, text(root,L"controls"));
+        }
         if (!campaign.playable()) throw std::runtime_error("This chapter has no compatible world and script interpreter yet");
         auto& source = campaign.source;
         fs::create_directories(source.saves);

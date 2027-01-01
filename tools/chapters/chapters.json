@@ -1,6 +1,7 @@
 {
   "version": 1,
   "previous": ["Race-n-Chase Unified"],
+  "movement": {"walk": 3.8, "run": 9, "eye": 1.65, "bodyRadius": 0.30, "bodyHeight": 1.70, "stepHeight": 0.40, "slope": 45, "spawnRange": 25, "turn": 95, "radius": 310, "refresh": 40, "nearby": 100, "margin": 50, "ambient": 0.85, "fog": 0.5, "width": 1280, "height": 720},
   "chapters": [
     {
       "id": 1, "key": "iii", "label": "Grand Theft Auto III", "format": "iii-pc", "manifest": "data/gta3.dat",
@@ -8,16 +9,19 @@
       "folders": ["Grand Theft Auto 3", "gta3pcdata", "gta3pc", "gta3", "re3"]
     },
     {
+      "explore": {"x": 321, "y": -1282, "z": 11, "yaw": -36, "hour": 12},
       "id": 2, "key": "vc", "label": "Vice City", "format": "vc-pc", "manifest": "data/gta_vc.dat",
       "spinRate": -1.1,
       "folders": ["Grand Theft Auto Vice City", "gta-vc", "reVC"]
     },
     {
+      "explore": {"x": 2491, "y": -1668, "z": 13, "yaw": -90, "hour": 12},
       "id": 3, "key": "sa", "label": "San Andreas", "format": "sa-pc", "manifest": "data/gta.dat",
       "spinRate": -1.1,
       "folders": ["Grand Theft Auto San Andreas", "gta_sa", "reSA"]
     },
     {
+      "explore": {"x": 911, "y": -432, "z": 14, "yaw": 0, "hour": 12},
       "id": 4, "key": "lcs", "label": "Liberty City Stories", "format": "lcs-pc", "manifest": "data/gta_lcs.dat",
       "spinRate": -1.1, "previousKey": "openlcs",
       "folders": ["OpenLCS", "reLCS", "Liberty City Stories"]

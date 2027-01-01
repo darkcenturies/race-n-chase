@@ -192,7 +192,7 @@ struct Shelf {
             else if (value==L"$status") value=slot.status(ui);
             else if (value==L"$error") value=error;
             else if (value==L"$select") value=slot.data.empty() || !error.empty()?theme.select:L"";
-            else if (value==L"$action") value=slot.ready()?theme.play:theme.setup;
+            else if (value==L"$action") value=slot.ready()?(slot.action.empty()?theme.play:slot.action):theme.setup;
             else if (value==L"$instructions")
                 value=!slot.data.empty() && !slot.player ? (slot.pending.empty()?theme.noPlayer:slot.pending) : t.instructions;
             if (value.empty()) continue;
