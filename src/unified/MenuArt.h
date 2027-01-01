@@ -137,11 +137,58 @@ struct Face {
 
 struct Pointer {
     ImagePtr image;
-    PointF position{};
+    HCURSOR cursor{};
     bool visible=false;
-    void draw(Graphics& g, float size, PointF offset) const {
-        if(!visible || !image) return;
-        RectF dest(position.X,position.Y,size,size);
+
+    ~Pointer() { reset(); }
+    void reset() {
+        if (!cursor) return;
+        if (GetCursor()==cursor) SetCursor(nullptr);
+        DestroyCursor(cursor);
+        cursor=nullptr;
+    }
+
+    // Keep the original sprite, hotspot and shadow, but let the desktop move
+    // them as a single cursor independently of painting the menu.
+    void prepare(float size, PointF offset) {
+        reset();
+        if (!image || !(size>0)) return;
+        const int left=int(std::floor(std::min(0.f,offset.X)));
+        const int top=int(std::floor(std::min(0.f,offset.Y)));
+        const float width=size+std::abs(offset.X), height=size+std::abs(offset.Y);
+        if (width>2048 || height>2048) return;
+        const int w=int(std::ceil(size+std::max(0.f,offset.X)))-left;
+        const int h=int(std::ceil(size+std::max(0.f,offset.Y)))-top;
+        std::vector<ARGB> pixels(size_t(w)*h);
+        {
+            Bitmap surface(w,h,w*4,PixelFormat32bppPARGB,reinterpret_cast<BYTE*>(pixels.data()));
+            Graphics g(&surface);
+            draw(g,RectF(float(-left),float(-top),size,size),offset);
+        }
+        // Large transparent atlas margins can force a software cursor.
+        int right=0,bottom=0;
+        for(int y=0;y<h;++y) for(int x=0;x<w;++x) if(pixels[y*w+x]>>24) {
+            right=std::max(right,x+1);
+            bottom=y+1;
+        }
+        if(right<=-left || bottom<=-top) return;
+        BITMAPINFO info{};
+        info.bmiHeader={sizeof(BITMAPINFOHEADER),right,-bottom,1,32,BI_RGB};
+        void* bits=nullptr;
+        ICONINFO icon{};
+        icon.xHotspot=DWORD(-left);
+        icon.yHotspot=DWORD(-top);
+        icon.hbmColor=CreateDIBSection(nullptr,&info,DIB_RGB_COLORS,&bits,nullptr,0);
+        icon.hbmMask=CreateBitmap(right,bottom,1,1,nullptr);
+        if(icon.hbmColor && icon.hbmMask) {
+            for(int y=0;y<bottom;++y)
+                std::copy_n(pixels.data()+y*w,right,static_cast<ARGB*>(bits)+y*right);
+            cursor=CreateIconIndirect(&icon);
+        }
+        if(icon.hbmMask) DeleteObject(icon.hbmMask);
+        if(icon.hbmColor) DeleteObject(icon.hbmColor);
+    }
+    void draw(Graphics& g, RectF dest, PointF offset) const {
         auto shade=dest;
         shade.Offset(offset);
         ColorMatrix shadow{};

@@ -13,6 +13,7 @@
 #include <cmath>
 #include <fstream>
 #include <map>
+#include <list>
 #include <memory>
 #include "MenuArt.h"
 #include "MenuAudio.h"
@@ -144,7 +145,24 @@ struct Shelf {
     std::vector<Cover> art;
     startup::Pointer pointer;
     startup::MenuAudio audio;
+    std::vector<ARGB> pixels;
     Cover frame;
+    struct Layer {
+        const Element* element;
+        const Bitmap* source;
+        Text value;
+        ARGB color;
+        RectF dest;
+        Cover bitmap;
+        size_t bytes;
+    };
+    std::list<Layer> layers;
+    size_t cachedBytes=0;
+    void clearLayers() {layers.clear();cachedBytes=0;}
+    void showPointer(bool visible) {
+        pointer.visible=visible;
+        if (pointer.cursor) SetCursor(visible?pointer.cursor:nullptr);
+    }
     bool dirty=true;
     void refresh() {dirty=true;InvalidateRect(hwnd,nullptr,FALSE);}
     std::map<Text,startup::Face> faces;
@@ -183,16 +201,58 @@ struct Shelf {
         }
     }
     float scale(int w,int h) const { return std::min(w/theme.width,h/theme.height); }
-    RectF card(size_t i) const {
+    RectF card(size_t i,bool selected) const {
         float step = theme.row.Width / static_cast<float>(slots.size());
-        float factor = std::min(1.f,step/theme.cw) * (i == index ? theme.lift : 1.f);
+        float factor = std::min(1.f,step/theme.cw) * (selected ? theme.lift : 1.f);
         float w=theme.cw*factor, h=theme.ch*factor;
         return {theme.row.X+(static_cast<float>(i)+.5f)*step-w/2,
                 theme.row.Y+(theme.row.Height-h)/2,w,h};
     }
-    void render(Graphics& g, const std::vector<Element>& group, size_t i) const {
+    // Cache cover sizes and complete text runs. Moving between options
+    // should not rescale the artwork or tint each glyph all over again.
+    template<class Draw>
+    bool layer(Graphics& g,const Element& e,RectF r,const Bitmap* source,
+               const Text& value,Color ink,Draw draw) {
+        PointF points[]={{r.X,r.Y},{r.GetRight(),r.GetBottom()}};
+        Matrix transform;
+        g.GetTransform(&transform);
+        transform.TransformPoints(points,2);
+        RectF d(points[0].X,points[0].Y,points[1].X-points[0].X,points[1].Y-points[0].Y);
+        const int x=int(std::floor(d.X)), y=int(std::floor(d.Y));
+        const int w=int(std::ceil(d.GetRight()))-x,h=int(std::ceil(d.GetBottom()))-y;
+        constexpr size_t budget=64*1024*1024;
+        const size_t bytes=size_t(w)*h*4;
+        if(w<=0 || h<=0 || bytes>budget) return draw(g);
+        auto hit=std::find_if(layers.begin(),layers.end(),[&](const Layer& item) {
+            return item.element==&e && item.source==source && item.color==ink.GetValue() &&
+                   item.value==value && item.dest.Equals(d);
+        });
+        if(hit==layers.end()) {
+            while(cachedBytes+bytes>budget) {
+                cachedBytes-=layers.back().bytes;
+                layers.pop_back();
+            }
+            auto bitmap=std::make_unique<Bitmap>(w,h,PixelFormat32bppPARGB);
+            if(bitmap->GetLastStatus()!=Ok) return draw(g);
+            Graphics tile(bitmap.get());
+            tile.Clear(Color(0,0,0,0));
+            tile.SetInterpolationMode(InterpolationModeHighQualityBicubic);
+            tile.SetPixelOffsetMode(PixelOffsetModeHalf);
+            transform.Translate(float(-x),float(-y),MatrixOrderAppend);
+            tile.SetTransform(&transform);
+            if(!draw(tile)) return false;
+            layers.push_front({&e,source,value,ink.GetValue(),d,std::move(bitmap),bytes});
+            cachedBytes+=bytes;
+        } else layers.splice(layers.begin(),layers,hit);
+        auto state=g.Save();
+        g.ResetTransform();
+        g.SetPixelOffsetMode(PixelOffsetModeDefault);
+        g.DrawImage(layers.front().bitmap.get(),x,y,w,h);
+        g.Restore(state);
+        return true;
+    }
+    void render(Graphics& g, const std::vector<Element>& group, size_t i, bool selected, bool alternate=false) {
         auto& t=ui.titles[i]; auto& slot=slots[i];
-        const bool selected=i==index;
         const auto color = [&](Text key) {
             if (key==L"$rim") key=selected ? L"accent" : L"edge";
             return theme.colors.at(key);
@@ -201,7 +261,8 @@ struct Shelf {
             if (e.action==L"profile" && profiles.empty()) continue;
             auto r=e.rect;
             Color ink=color(e.color);
-            if (e.type==L"text" && e.color==L"paper" && !e.action.empty() && e.action==(hover.empty()?L"accept":hover)) ink=color(L"accent");
+            if (e.type==L"text" && e.color==L"paper" && !e.action.empty() &&
+                (e.action==(hover.empty()?L"accept":hover))!=alternate) ink=color(L"accent");
             SolidBrush brush(ink);
             if (e.type==L"box") { g.FillRectangle(&brush,r); continue; }
             if (e.type==L"image" && art[i]) {
@@ -214,7 +275,9 @@ struct Shelf {
                 float aspect=static_cast<float>(img.GetWidth())/img.GetHeight();
                 float w=std::min(r.Width,r.Height*aspect),h=w/aspect;
                 r=RectF(r.X+(r.Width-w)/2,r.Y+(r.Height-h)/2,w,h);
-                g.DrawImage(&img,r,0,0,static_cast<float>(img.GetWidth()),static_cast<float>(img.GetHeight()),UnitPixel,&attr);
+                layer(g,e,r,&img,{},ink,[&](Graphics& target) {
+                    return target.DrawImage(&img,r,0,0,float(img.GetWidth()),float(img.GetHeight()),UnitPixel,&attr)==Ok;
+                });
                 continue;
             }
             Text value=e.value;
@@ -233,12 +296,16 @@ struct Shelf {
             if (value.empty()) continue;
             if (!absent && faces.contains(e.font)) {
                 const auto& face=faces.at(e.font);
-                if (ink.GetR()>0) {
-                    auto offset=r;
-                    offset.Offset(e.size/20,e.size/16);
-                    face.draw(g,value,offset,color(L"black"),e.size,e.align);
-                }
-                if (face.draw(g,value,r,ink,e.size,e.align)) continue;
+                auto bounds=r;
+                bounds.Inflate(e.size*.5f,e.size*.25f);
+                if (layer(g,e,bounds,nullptr,value,ink,[&](Graphics& target) {
+                    if (ink.GetR()>0) {
+                        auto offset=r;
+                        offset.Offset(e.size/20,e.size/16);
+                        face.draw(target,value,offset,color(L"black"),e.size,e.align);
+                    }
+                    return face.draw(target,value,r,ink,e.size,e.align);
+                })) continue;
             }
             Font font(absent?theme.fonts.at(L"display").c_str():theme.fonts.at(e.font).c_str(),absent?e.rect.Width/7:e.size*.68f,FontStyleRegular,UnitPixel);
             StringFormat fmt;
@@ -253,34 +320,48 @@ struct Shelf {
         RECT client; GetClientRect(hwnd,&client);
         int w=client.right,h=client.bottom;
         if (!w || !h) return;
-        if(!frame || frame->GetWidth()!=UINT(w) || frame->GetHeight()!=UINT(h)) {
-            frame=std::make_unique<Bitmap>(w,h,PixelFormat32bppPARGB);
+        bool resized=!frame || frame->GetWidth()!=UINT(w) || frame->GetHeight()!=UINT(h);
+        if(resized) {
+            frame.reset();
+            pixels.resize(size_t(w)*h);
+            frame=std::make_unique<Bitmap>(w,h,w*4,PixelFormat32bppPARGB,reinterpret_cast<BYTE*>(pixels.data()));
+            clearLayers();
+            float s=scale(w,h);
+            pointer.prepare(theme.pointerSize*s,PointF(theme.pointerShadow.X*s,theme.pointerShadow.Y*s));
             dirty=true;
         }
         if(dirty) {
             dirty=false;
             Graphics g(frame.get());
-            g.Clear(theme.colors.at(L"ink"));
             g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
             g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
             g.SetPixelOffsetMode(PixelOffsetModeHalf);
             float s=scale(w,h);
             g.TranslateTransform((w-theme.width*s)/2,(h-theme.height*s)/2);
             g.ScaleTransform(s,s);
-            render(g,theme.page,index);
-            for(size_t i=0;i<slots.size();++i) {
-                auto save=g.Save(); auto r=card(i);
+            auto drawCard=[&](size_t i,bool selected) {
+                auto save=g.Save(); auto r=card(i,selected);
                 g.TranslateTransform(r.X,r.Y); g.ScaleTransform(r.Width/theme.cw,r.Height/theme.ch);
-                render(g,theme.card,i); g.Restore(save);
+                render(g,theme.card,i,selected); g.Restore(save);
+            };
+            // Prime the enlarged covers and alternate label colours before
+            // first display. Bound startup work even for a large custom list.
+            if(resized && !slots.empty()) {
+                const auto deadline=GetTickCount64()+250;
+                render(g,theme.page,index,true,true);
+                for(size_t i=0;i<slots.size() && GetTickCount64()<deadline;++i) {
+                    if(i!=index) render(g,theme.page,i,true);
+                    drawCard(i,i!=index);
+                }
             }
-            if (dialog) render(g,theme.dialog,index);
+            g.Clear(theme.colors.at(L"ink"));
+            render(g,theme.page,index,true);
+            for(size_t i=0;i<slots.size();++i) drawCard(i,i==index);
+            if (dialog) render(g,theme.dialog,index,true);
         }
-        Graphics screen(dc);
-        screen.DrawImage(frame.get(),0,0,w,h);
-        float s=scale(w,h);
-        screen.TranslateTransform((w-theme.width*s)/2,(h-theme.height*s)/2);
-        screen.ScaleTransform(s,s);
-        pointer.draw(screen,theme.pointerSize,theme.pointerShadow);
+        BITMAPINFO info{};
+        info.bmiHeader={sizeof(BITMAPINFOHEADER),w,-h,1,32,BI_RGB};
+        SetDIBitsToDevice(dc,0,0,w,h,0,0,0,h,pixels.data(),&info,DIB_RGB_COLORS);
     }
     bool enabled(const Element& e) const {
         if(e.action.empty() || (e.action==L"profile" && profiles.empty())) return false;
@@ -317,6 +398,7 @@ struct Shelf {
             try {
                 locate(hwnd,index);
                 art[index]=artwork(root,ui.titles[index]);
+                clearLayers();
                 dialog=!slots[index].ready();
             } catch (const std::exception& e) { error=winrt::to_hstring(e.what()); dialog=true; }
             hover.clear(); busy=false;
@@ -340,14 +422,12 @@ struct Shelf {
         float s=scale(r.right,r.bottom);
         if (!s || busy) return;
         PointF p((GET_X_LPARAM(pos)-r.right/2.f)/s+theme.width/2,(GET_Y_LPARAM(pos)-r.bottom/2.f)/s+theme.height/2);
-        pointer.position=p;
-        pointer.visible=true;
-        if(pointer.image) InvalidateRect(hwnd,nullptr,FALSE);
+        if(!pointer.visible) showPointer(true);
         Text over;
         for(auto& e:dialog?theme.dialog:theme.page)
             if (enabled(e) && e.rect.Contains(p)) {over=e.action;break;}
         focus(over);
-        if (!dialog) for(size_t i=0;i<slots.size();++i) if(card(i).Contains(p)) {
+        if (!dialog) for(size_t i=0;i<slots.size();++i) if(card(i,i==index).Contains(p)) {
             if(index!=i) {index=i;audio.play(L"move");refresh();}
             if(click) action(GetKeyState(VK_SHIFT)<0?L"folder":L"accept");
             return;
@@ -360,7 +440,7 @@ struct Shelf {
         if (XInputGetState(0,&state)!=ERROR_SUCCESS) {buttons=0;return;}
         WORD pushed=state.Gamepad.wButtons & ~buttons;
         buttons=state.Gamepad.wButtons;
-        if(pushed) {pointer.visible=false;InvalidateRect(hwnd,nullptr,FALSE);}
+        if(pushed) showPointer(false);
         if (pushed&XINPUT_GAMEPAD_DPAD_UP) action(L"up");
         else if (pushed&XINPUT_GAMEPAD_DPAD_DOWN) action(L"down");
         else if (pushed&XINPUT_GAMEPAD_DPAD_LEFT) action(L"left");
@@ -381,7 +461,11 @@ struct Shelf {
         if (self) try {
             switch(msg) {
             case WM_SETCURSOR:
-                if(LOWORD(pos)==HTCLIENT && self->pointer.image) {SetCursor(nullptr);return TRUE;}
+                if(LOWORD(pos)==HTCLIENT) {
+                    if(self->pointer.cursor) self->showPointer(self->pointer.visible);
+                    else SetCursor(LoadCursorW(nullptr,MAKEINTRESOURCEW(32512)));
+                    return TRUE;
+                }
                 break;
             case WM_CLOSE: self->done=true;return 0;
             case WM_TIMER: self->pad();return 0;
@@ -397,8 +481,7 @@ struct Shelf {
             case WM_RBUTTONUP:self->action(L"back");return 0;
             case WM_KEYDOWN:
                 if ((pos & (1L<<30)) && key!=VK_LEFT && key!=VK_RIGHT) return 0;
-                self->pointer.visible=false;
-                InvalidateRect(window,nullptr,FALSE);
+                self->showPointer(false);
                 switch(key) {
                 case VK_UP:self->action(L"up");break;
                 case VK_DOWN:self->action(L"down");break;
@@ -417,13 +500,14 @@ struct Shelf {
     std::optional<Choice> run() {
         WNDCLASSW wc{};
         wc.lpfnWndProc=proc; wc.hInstance=GetModuleHandleW(nullptr);
-        wc.hCursor=pointer.image?nullptr:LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));wc.lpszClassName=L"RncShelf";
+        wc.lpszClassName=L"RncShelf";
         if (!RegisterClassW(&wc)) throw std::runtime_error("Cannot register shelf");
         if (!CreateWindowExW(0,wc.lpszClassName,ui.window.c_str(),WS_POPUP,0,0,
                 GetSystemMetrics(SM_CXSCREEN),GetSystemMetrics(SM_CYSCREEN),nullptr,nullptr,wc.hInstance,this))
             throw std::runtime_error("Cannot open shelf");
-        SetTimer(hwnd,1,50,nullptr);
+        SetTimer(hwnd,1,16,nullptr);
         ShowWindow(hwnd,SW_SHOW);
+        UpdateWindow(hwnd);
         MSG msg{};
         while (!done && GetMessageW(&msg,nullptr,0,0)>0) DispatchMessageW(&msg);
         if(!failure) audio.finish(choice?L"start":L"back");
