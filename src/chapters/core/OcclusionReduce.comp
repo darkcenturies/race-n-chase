@@ -1,0 +1,35 @@
+#version 450
+// Maximum depth bounds for ordinary (clear to 1, LESS_OR_EQUAL) Vulkan depth.
+// One workgroup covers 16x16 pixels. Preserve holes and partial edge tiles.
+layout(local_size_x=8, local_size_y=8) in;
+layout(binding=1) uniform sampler2D sourceDepth;
+layout(std430,binding=2) writeonly buffer Surface { float tiles[]; };
+shared float scratch[64];
+
+float readDepth(ivec2 p, ivec2 extent) {
+    if (any(greaterThanEqual(p,extent))) return 1.0;
+    float z=texelFetch(sourceDepth,p,0).r;
+    return z>=0 && z<=1 ? z : 1.0;
+}
+
+void main() {
+    ivec2 extent=textureSize(sourceDepth,0);
+    ivec2 pos=ivec2(gl_GlobalInvocationID.xy)*2;
+    uint lane=gl_LocalInvocationIndex;
+    uvec2 cell=gl_LocalInvocationID.xy;
+    uint offset=21*(gl_WorkGroupID.y*gl_NumWorkGroups.x+gl_WorkGroupID.x);
+    float z=0;
+    for (int j=0;j<2;++j) for (int i=0;i<2;++i)
+        z=max(z,readDepth(pos+ivec2(i,j),extent));
+    scratch[lane]=z;
+    for (uint step=1;step<=4;step*=2) {
+        barrier();
+        if (all(equal(cell%(step*2),uvec2(0)))) {
+            z=max(max(z,scratch[lane+step]),max(scratch[lane+step*8],scratch[lane+step*9]));
+            scratch[lane]=z;
+            uvec2 at=cell/(step*2);
+            tiles[offset+at.y*(4/step)+at.x]=z;
+        }
+        offset+=16/(step*step);
+    }
+}

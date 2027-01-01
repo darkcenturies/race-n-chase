@@ -51,3 +51,12 @@ extern "C" int RncOcclusionCovered(const RncOcclusionEdge* edges, int count,
     }
     return 1;
 }
+
+// Drivers fill these counters asynchronously. The adapter reports them only
+// after waiting on the owning frame slot, never while a dispatch is pending.
+extern "C" void RncOcclusionResult(unsigned tested, unsigned rejected)
+{
+    if (!tested || rejected > tested) return;
+    RncCoreHit(24);
+    if (rejected) RncCoreHit(25);
+}

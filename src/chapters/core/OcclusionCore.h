@@ -14,6 +14,8 @@ extern "C" {
 int RncOcclusionCorner(const RncVisibilityFrustum* view, RncVisibilityPoint centre,
                        float radius, RncVisibilityPoint* plane);
 
+void RncOcclusionResult(unsigned tested, unsigned rejected);
+
 // Projected convex silhouette. Depth and face tests belong to the native view.
 int RncOcclusionCovered(const RncOcclusionEdge* edges, int count,
                         float x, float y, float radius);

@@ -1,5 +1,7 @@
 #include "StreamingCore.h"
 #include <array>
+#include <algorithm>
+#include <limits>
 #include <cstdio>
 #include <cstdlib>
 #include <random>
@@ -9,6 +11,25 @@ void require(bool ok, const char* message) {
     if (!ok) {
         std::fprintf(stderr, "Streaming test failed: %s\n", message);
         std::exit(1);
+    }
+}
+
+void sectors() {
+    const RncStreamArea area{1.f, -2.f, -4.f, -7.f, 6.f, 3.f, 25.f};
+    float distance = 0.f;
+    require(!area.measure(1.f, 3.f, distance) && !area.measure(-4.f, -2.f, distance), "open edges");
+    require(!area.measure(4.f, 2.f, distance), "strict radius");
+    require(!area.measure(std::numeric_limits<float>::quiet_NaN(), 0.f, distance), "unordered coordinate");
+    require(area.measure(2.f, 1.f, distance) && distance == 10.f, "squared distance");
+    std::mt19937 rng{0x2a415u};
+    std::uniform_real_distribution<float> range(-9.f, 9.f);
+    for (unsigned trial = 0; trial < 25000; ++trial) {
+        const float x = range(rng), y = range(rng), lod = range(rng);
+        const float limit = std::min(lod * lod, area.radiusSquared);
+        const bool expected = area.lowX < x && x < area.highX && area.lowY < y && y < area.highY &&
+            (area.x - x) * (area.x - x) + (area.y - y) * (area.y - y) < limit;
+        const bool actual = area.measure(x, y, distance) && distance < limit;
+        require(actual == expected, "sector prefilter changed LOD selection");
     }
 }
 
@@ -156,7 +177,8 @@ void coalescing() {
 } // namespace
 
 int main() {
+    sectors();
     selection();
     coalescing();
-    std::puts("Streaming: 25000 queue comparisons and channel tests passed");
+    std::puts("Streaming: 25000 sector and 25000 queue comparisons and channel tests passed");
 }

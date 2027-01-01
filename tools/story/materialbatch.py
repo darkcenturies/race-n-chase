@@ -4,6 +4,9 @@ import re
 import shlex
 import subprocess
 
+import VkBatch
+import occlusioncore
+
 
 def adapt(text):
     def change(src, new):
@@ -28,15 +31,12 @@ def adapt(text):
     return '#include "MaterialBatch.h"\nextern "C" void RncMaterialCombined();\n' + text
 
 
-def prepare(llvm, work, core, folder, archive, native):
-    # Recompile exactly one library member with its original build flags.
-    out = work / ("material-msvc" if native else "material-llvm")
-    out.mkdir(exist_ok=True)
-    src = out / "vkdraw.cpp"
+def _member(llvm, core, folder, out, native, name):
+    src = out / name
     if native:
         log = folder / "librw.dir/Release/librw.tlog/CL.command.1.tlog"
         lines = log.read_text(encoding="utf-16").splitlines()
-        i, = (i for i,line in enumerate(lines) if line.startswith("^") and line.endswith("\\VKDRAW.CPP"))
+        i, = (i for i,line in enumerate(lines) if line.startswith("^") and line.endswith("\\" + name.upper()))
         orig = Path(lines[i][1:])
         flags = lines[i+1]
         if not flags.endswith(str(orig)):
@@ -44,34 +44,55 @@ def prepare(llvm, work, core, folder, archive, native):
         flags, count = re.subn(r'/Fo"[^"]+"', '', flags[:-len(str(orig))])
         if count != 1:
             raise ValueError("MSVC output path")
-        obj = out / "vkdraw.obj"
-        rsp = out / "build.rsp"
-        rsp.write_text(f'{flags} /I"{orig.parent}" /I"{core}" /Fo"{obj}" "{src}"\n',encoding="utf-16")
+        obj = src.with_suffix(".obj")
+        rsp = src.with_suffix(".rsp")
+        rsp.write_text(f'{flags} /I"{orig.parent}" /I"{core}" /I"{out}" /Fo"{obj}" "{src}"\n',encoding="utf-16")
         compile_cmd = ["cl.exe","@"+str(rsp)]
     else:
         lines = (folder/"build.ninja").read_text().splitlines()
-        i, = (i for i,line in enumerate(lines) if line.startswith("build librw/") and "vkdraw.cpp.obj: CXX_" in line)
+        i, = (i for i,line in enumerate(lines) if line.startswith("build librw/") and "/"+name+".obj: CXX_" in line)
         orig = Path(lines[i].split()[3].replace("$:",":"))
         flags = []
         for field in lines[i+1:i+10]:
             if not field.startswith("  "): break
             key, _, value = field.strip().partition(" = ")
             if key in ("DEFINES", "FLAGS", "INCLUDES"): flags.extend(shlex.split(value))
-        obj = out / "vkdraw.cpp.obj"
-        compile_cmd = [llvm/"bin/clang++.exe",*flags,"-iquote",orig.parent,"-I",core,"-c",src,"-o",obj]
-    src.write_bytes(adapt(orig.read_text(encoding="latin1")).encode("latin1"))
-    subprocess.run(compile_cmd,check=True,cwd=folder)
+        obj = out / (name+".obj")
+        compile_cmd = [llvm/"bin/clang++.exe",*flags,"-iquote",orig.parent,"-I",core,"-I",out,"-c",src,"-o",obj]
+    text = orig.read_text(encoding="latin1")
+    if name == "vkdraw.cpp":
+        text = adapt(text)
+    if name not in ("vkraster.cpp", "vkshader.cpp"):
+        text = occlusioncore.adapt(name, text)
+    if name != "vkdevice.cpp":
+        text = VkBatch.adapt(name, text, orig.parent)
+    src.write_bytes(text.encode("latin1"))
+    subprocess.run(compile_cmd, check=True, cwd=folder)
+    return obj
+
+
+def prepare(llvm, work, core, folder, archive, native):
+    # Apply all transforms to the same source, then replace each archive member
+    # once. The native and MinGW RenderWare archives need their own ABI.
+    out = work / ("material-msvc" if native else "material-llvm")
+    out.mkdir(exist_ok=True)
+    occlusioncore.shaders(core, out)
+    objects = [_member(llvm, core, folder, out, native, name)
+               for name in ("vkdevice.cpp", "vkpipe.cpp", "vkdraw.cpp", "vkraster.cpp", "vkshader.cpp")]
     ar = llvm/"bin/llvm-ar.exe"
     def members(lib):
         return subprocess.check_output([ar,"t",lib],text=True).splitlines()
     initial = members(archive)
-    member, = (p for p in initial if Path(p).name.lower()==obj.name)
+    retired = []
+    for obj in objects:
+        member, = (p for p in initial if Path(p).name.lower() == obj.name.lower())
+        retired.append(member)
     dest = out / archive.name
     dest.write_bytes(archive.read_bytes())
-    subprocess.run([ar,"d",dest,member],check=True)
-    if len(members(dest)) != len(initial)-1:
+    subprocess.run([ar, "d", dest, *retired], check=True)
+    if len(members(dest)) != len(initial) - len(retired):
         raise ValueError("librw member removal")
-    subprocess.run([ar,"r",dest,obj],check=True)
-    if len(members(dest)) != len(initial):
+    subprocess.run([ar, "r", dest, *objects], check=True)
+    if sorted(Path(m).name.lower() for m in members(dest)) != sorted(Path(m).name.lower() for m in initial):
         raise ValueError("librw member replacement")
     return dest

@@ -67,13 +67,13 @@ Zero wake time runs immediately. For other waits shorter than half the
 
 | Area | Shared by the four story chapters | Still specific to a chapter or graphics library |
 | --- | --- | --- |
-| Scene | Road and world pass construction, retained slot ranges, transparent order, static corner rejection | Native visible candidates, LOD choice, cull zones, materials and shaders |
-| Vulkan | Draw and queue calls, repeated vertex and dynamic state filtering | Direct librw batches descriptor changes. SA has its own indirect draws, depth test and recorded command replay |
-| Streaming | Priority scan, nearest sector, wraparound, grouping adjacent archive reads | Dependencies, decompression, resource creation and eviction |
-| Vehicles | Spring and damping forces, gear ratios, shifting, drive acceleration, contact speed and rebound, friction and tyre slip | Contact detection, special vehicle responses and handling data |
-| Traffic | Route search, distance updates, curve velocity, pedestrian heading steps and neighbour ordering | Graph layout, lane restrictions and pedestrian tasks |
+| Scene | Road and world pass construction, retained slot ranges and sector spans, transparent order, static corner rejection | Native visible candidates, LOD choice, cull zones, materials and shaders |
+| Vulkan | Draw and queue calls, dynamic state filtering, conservative depth kernels | Direct librw and hosted Vulkan use different draw formats, grouping rules and command recordings |
+| Streaming | Model lookup, priority scan, nearest sector, wraparound, grouping adjacent archive reads | Dependencies, decompression, resource creation and eviction |
+| Vehicles | Spring and damping forces, gear ratios, shifting, drive acceleration, brake bias, contact speed and rebound, friction, wheel locking and tyre slip | Contact detection, special vehicle responses and handling data |
+| Traffic | Route search, distance updates, curve velocity, pedestrian heading and sight, following, boarding decisions, door selection and neighbour ordering | Graph layout, lane restrictions, task transitions and animations |
 | Mods | Opt-in profile, plugin lifecycle and post-physics world data | Legacy executable-specific hooks, asset replacement and script dialects |
-| Campaigns | Script scheduling and bounded mission reads | Individual commands, progression and native save formats |
+| Campaigns | Script scheduling, bounded mission reads and script layout checks | Individual commands, progression and native save formats |
 
 Each frame uses the current visible entities. The shared scene builder partitions
 their slots into road and world ranges, in order. It reuses each block of ranges
@@ -85,6 +85,20 @@ VC, OpenLCS and SA share a projected occluder test. III keeps its native cull
 zones. All four check static geometry at screen corners. This check can reject
 an object outside the view. Hiding an object behind a wall requires separate
 occlusion information.
+
+The Vulkan backends build depth tiles from earlier opaque geometry in the
+current frame. Eligible later draws can be skipped only when the projected
+bounds are fully behind valid depth. The direct backend checks rigid geometry
+and the actual position calculation. The hosted backend uses its own mesh
+and transform buffers. Each preserves the chapter's material programs.
+The GPU can reuse a matching command recording while the frame supplies
+fresh transforms and draw arguments. This is separate from reusing visible
+slot ranges on the CPU.
+
+For streaming and rendering, the shared sector cache keeps rasterized row
+intervals. Each hit still visits the current contents of the sectors.
+Model and texture search indices retain native lookup order. Rebuild them
+when their inputs change. None of these caches replaces the world simulation.
 
 The Vulkan layer tracks state separately for each active recording. Executing
 secondary commands invalidates the primary cache. Viewport and scissor can
@@ -107,6 +121,12 @@ their own loaders. The common command loop runs until the interpreter yields.
 The limited startup decoder in `--check` is an offline diagnostic. It can
 stop at an unknown instruction even when the story plays. A count of
 decoded commands or loaded segments says nothing about campaign completion.
+
+OpenLCS resolves recovery variables and moving objects from script declarations.
+SA verifies streamed script bindings and payloads before dispatch. The
+classic save readers check script storage and thread ranges before restore.
+These checks catch some incompatible saves. They cannot establish that a
+later objective or cutscene works.
 
 ## Build and verify
 
@@ -145,6 +165,17 @@ nine entries. The view trims extreme coordinates and scales each map
 independently. VCS records can repeat across sectors and drawing passes.
 These counts cannot measure city size, unique objects or number of
 playable missions.
+
+## Optimization references
+
+ModernCore by Softik Inquisitor - https://github.com/xKumorio/ModernCore
+Copyright (c) 2026 Softik Inquisitor (https://t.me/softik_inquisitor).
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+The local build includes the notice in `support/sa-pc/licenses/ModernCore.txt`.
+The shared CPU work adapts indexed search and transform techniques to the
+chapter interfaces. The Vulkan implementations use different shaders,
+resource formats and command recording. This build does not load the
+DirectX 11 ASI.
 
 ## Local files
 

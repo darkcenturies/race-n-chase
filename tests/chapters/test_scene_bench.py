@@ -82,6 +82,16 @@ class SceneBenchTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     bench.summarize(run)
 
+    def test_changed_draw_distance(self):
+        left, right = self.fixture("a"), self.fixture("b")
+        for root in (left, right):
+            path = root / "game/userfiles/test/options.ini"
+            path.write_text("[Display]\nDrawDistance=2\n[Effects]\nTrails=1\n")
+        bench.compare([("test", left, right)])
+        path.write_text("[Display]\nDrawDistance=1\n[Effects]\nTrails=1\n")
+        with self.assertRaisesRegex(ValueError, "recorded_settings"):
+            bench.compare([("test", left, right)])
+
     def test_mismatched_pairs(self):
         base = self.fixture("a")
         for reason, key, other in [

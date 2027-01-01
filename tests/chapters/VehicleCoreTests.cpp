@@ -13,6 +13,67 @@ void require(bool ok, const char* message) {
     }
 }
 
+void engineCase(int index, float speed, float throttle, float dt, float inertia, float keep, float scale) {
+    const int count = 1 + index % 5;
+    const int gear = (index / 5) % (count + 1);
+    const int first = index & 8, second = index & 16;
+    float speedFactor, torque;
+    for (int mode : {RNC_TORQUE_STEPPED, RNC_TORQUE_SQUARED, RNC_TORQUE_WEIGHTED}) {
+        const RncGearCurve curve{mode, 4.5f, 5.f, 4.f, 3.f, 1.6f, 3.f};
+        RncVehicleTorque(&curve, gear, count, first, second, &speedFactor, &torque);
+        float expected = 1.f, factor = 1.f;
+        if (mode == RNC_TORQUE_STEPPED) {
+            if (!gear) {
+                expected = second ? 4.5f : 1.f;
+                factor = -1.f;
+            } else if (count != 1) {
+                factor = gear == count ? 1.f : 4.f;
+                if (second && gear == 2) expected = 4.f;
+                if (gear == 1) expected = first ? 5.f : second ? 1.6f : 1.f;
+            }
+        } else if (count != 1) {
+            if (gear == 0) expected = 4.5f;
+            else {
+                const float f = 1.f - (gear - 1.f) / (count - 1.f);
+                const float gain = first ? 5.f : second ? 4.f : 3.f;
+                expected = mode == RNC_TORQUE_SQUARED ? f * f * gain + 1.f : 1.f + gain * f * f;
+            }
+        }
+        require(speedFactor == factor && torque == expected, "gear torque and speed curve");
+    }
+
+    const float top = gear ? 1.2f : -0.6f;
+    const float target = top * scale;
+    float limited = throttle;
+    if (top < 0.f && target > speed) limited *= 1.f - (std::min)((target - speed) / 0.05f, 1.f);
+    else if (top > 0.f && target < speed) limited *= 1.f - (std::min)((speed - target) / 0.05f, 1.f);
+    require(RncVehicleLimiter(throttle, speed, top, scale, 0.05f) == limited, "speed limiter");
+
+    for (int scaled : {0, 1}) {
+        RncEngineInput input{speed, 1.2f, 0.85f, -0.15f, 0.6667f, throttle, dt, inertia, 0.1f,
+                             0.1f, scale, 2.f, keep, gear, count, index & 32, scaled};
+        float revs = 0.43f, force = 0.91f;
+        const float actual = RncVehicleInertia(&input, throttle, &revs, &force);
+        if (!input.grounded) {
+            const float delta = scaled ? std::fabs(throttle) / inertia * dt * 0.1f
+                                       : 0.1f * dt * std::fabs(throttle) / inertia;
+            require(actual == throttle && revs == (std::min)(1.f, 0.43f + delta) && force == 0.1f,
+                    "free revving");
+        } else {
+            const float offset = (1.f - 0.6667f) * (1.2f / count);
+            const float next = gear == 0 ? (offset - speed) / (offset - input.down)
+                : gear == 1 ? (speed + offset) / (input.up + offset)
+                            : (speed - input.down) / (input.up - input.down);
+            float change = next - 0.43f;
+            if (scaled) change *= 2.f / dt;
+            change *= scale;
+            const float demand = std::clamp(1.f - change * inertia, 0.1f, 1.f);
+            const float filtered = (1.f - keep) * demand + keep * 0.91f;
+            require(actual == throttle * filtered && revs == next && force == filtered, "loaded engine");
+        }
+    }
+}
+
 void transmission(float maximum, int count) {
     for (int spacing : {RNC_RATIO_UNIFORM, RNC_RATIO_STEP, RNC_RATIO_FRACTION}) {
         RncVehicleRatio gears[6]{};
@@ -39,12 +100,18 @@ void transmission(float maximum, int count) {
 
 void suspension(float a, float b, float step, float mass, float strength, float bias, float weight) {
     const float compression = 1.0f - bias;
-    require(RncVehicleSpring(RNC_SPRING_GRAVITY, step, compression, mass, strength, bias, -0.008f, 2.f) ==
-            -0.008f * mass * step * strength * compression * bias * 2.f, "axial spring");
-    require(RncVehicleSpring(RNC_SPRING_COMPRESSION, step, compression, mass, strength, bias, 0.016f, 1.f) ==
+    float impulse = 17.f;
+    require(!RncVehicleSpring(RNC_SPRING_NORMAL, step, step, 1.f, mass, strength, bias, 0.016f, 1.f,
+                              weight, &impulse) && impulse == 17.f, "extended spring preserves output");
+    require(RncVehicleSpring(RNC_SPRING_GRAVITY, step, 3.f, bias, mass, strength, bias, -0.008f, 2.f,
+                             weight, &impulse) && impulse ==
+            -0.008f * mass * step * strength * compression * bias * 2.f * weight, "axial spring");
+    require(RncVehicleSpring(RNC_SPRING_COMPRESSION, 3.f, step, bias, mass, strength, bias, 0.016f, 1.f,
+                             1.f, &impulse) && impulse ==
             step * (compression * mass * strength * 0.016f) * bias, "compression spring");
-    require(RncVehicleSpring(RNC_SPRING_NORMAL, step, compression, mass, strength, bias, 0.016f, 1.f) ==
-            step * mass * compression * strength * bias * 0.016f, "normal spring");
+    require(RncVehicleSpring(RNC_SPRING_NORMAL, step, 3.f, bias, mass, strength, bias, 0.016f, 1.f,
+                             weight, &impulse) && impulse ==
+            step * mass * compression * strength * bias * 0.016f * weight, "normal spring");
 
     const float inertia = strength * mass;
     const float radius = a * a;
@@ -80,6 +147,17 @@ int main() {
     for (int i = 0; i < 20000; ++i) {
         const float a = d(rng), b = d(rng), dt = unit(rng)*3.f, mass = unit(rng)*5000.f;
         const float strength = unit(rng), bias = unit(rng), boost = unit(rng)+1.f;
+        engineCase(i, a, b, dt, strength, bias, boost);
+        const float radius = 1.f - strength / boost;
+        require(RncVehicleRadius(strength, boost) == radius, "wheel radius");
+        require(RncVehicleTravel(a, radius, 0) == (a - radius) / (1.f - radius), "spring ratio");
+        require(RncVehicleTravel(a, radius, 1) == radius + (1.f - radius) * a, "line ratio");
+        require(RncVehicleBrake(a, strength, dt) == a * strength * dt, "braking");
+        require(RncVehicleBias(0, bias, 2.f, RNC_BIAS_FRONT) == 2.f * bias &&
+                RncVehicleBias(0, bias, 2.f, RNC_BIAS_REAR) == 2.f * (1.f - bias) &&
+                RncVehicleBias(0, bias, 2.f, RNC_BIAS_COMPLEMENT) == 2.f - bias &&
+                RncVehicleBias(0, bias, 2.f, RNC_BIAS_SCALED_COMPLEMENT) == 2.f - 2.f * bias &&
+                RncVehicleBias(1, bias, 2.f, RNC_BIAS_FRONT) == 1.f, "axle bias");
         transmission(boost, i%5 + 1);
         suspension(a, b, dt, mass, strength, bias, i%2 ? 1.f : 2.f);
         float target = bias * strength * boost;

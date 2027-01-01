@@ -74,8 +74,9 @@ if (!info.GetCdPosnAndSize(item->sector, item->sectors)) return 0;
 if (ms_numPriorityRequests && !info.IsFlagSet(STRFLAG_PRIORITY_LOAD)) return 0;
 if (index < RESOURCE_ID_TXD) {
     CBaseModelInfo* pModelInfo = CModelInfo::GetModelInfo(index);
-    if (pModelInfo->GetModelType() == MI_TYPE_PED) item->flags |= RNC_STREAM_PED;
-    if (pModelInfo->GetModelType() == MI_TYPE_VEHICLE) item->flags |= RNC_STREAM_LARGE;
+    const auto type = pModelInfo->GetModelType();
+    if (type == MI_TYPE_PED) item->flags |= RNC_STREAM_PED;
+    if (type == MI_TYPE_VEHICLE) item->flags |= RNC_STREAM_LARGE;
 """ + dedent(dependencies).replace("break;", "return 0;") + """\
 if (index >= RESOURCE_ID_TXD && item->sectors > STREAMING_LARGE_FILE_SECTORS) {
     item->flags |= RNC_STREAM_LARGE;
@@ -101,8 +102,9 @@ if (!info.GetCdPosnAndSize(item->sector, item->sectors)) return 0;
 if (ms_numPriorityRequests && !info.IsPriority()) return 0;
 if (index < STREAM_OFFSET_TXD) {{
     auto* model = CModelInfo::GetModelInfo(index);
-    if (model->GetModelType() == MITYPE_PED) item->flags |= RNC_STREAM_PED;
-    if (model->GetModelType() == MITYPE_VEHICLE) item->flags |= RNC_STREAM_LARGE;
+    const auto type = model->GetModelType();
+    if (type == MITYPE_PED) item->flags |= RNC_STREAM_PED;
+    if (type == MITYPE_VEHICLE) item->flags |= RNC_STREAM_LARGE;
     if (TxdNotLoaded(model->GetTxdSlot())) return 0;
     {anim}
 }} else if (item->sectors > {large}) item->flags |= RNC_STREAM_LARGE;"""
@@ -156,6 +158,40 @@ def _batch(text: str, extended: bool) -> str:
     return text[:start] + body + text[end:]
 
 
+def _sector(text: str, extended: bool) -> str:
+    start = text.index("{", text.index("CStreaming::ProcessEntitiesInSectorList(CPtrList &list, float "))
+    end = text.index("\n}", start)
+    body = text[start:end]
+    if extended:
+        anchor = "    float radiusSqr = radius * radius;"
+        body = _once(body, anchor, anchor + """
+    const RncStreamArea area = {CenterX, CenterY, MinX, MinY, MaxX, MaxY, radiusSqr};""")
+        lookup = "            pModelInfo = CModelInfo::GetModelInfo(pEntity->GetModelIndex());"
+        body = _once(body, lookup, """            const CVector& position = pEntity->GetPosition();
+            if (!area.measure(position.x, position.y, DistanceSqr)) continue;
+""" + lookup)
+        old = _between(body, "            if (pEntity->GetPosition().x > MinX", "                if (DistanceSqr < maxDist)")
+        body = _once(body, old, "            {\n")
+    else:
+        # Only the chunk loader has a separate handheld streaming envelope.
+        def standard(code):
+            return "#ifndef _3DS\n" + code + "#endif\n" if "IsEntityInsideStreamingEnvelope(" in body else code
+
+        body = _once(body, "\tCVector2D pos;\n", standard(
+            "    const RncStreamArea area = {x, y, xmin, ymin, xmax, ymax, sq(STREAM_DIST)};\n"))
+        lookup = "\t\t\tCTimeModelInfo *mi = (CTimeModelInfo*)CModelInfo::GetModelInfo(e->GetModelIndex());"
+        body = _once(body, lookup, standard("""            const CVector& position = e->GetPosition();
+            float distanceSquared;
+            if (!area.measure(position.x, position.y, distanceSquared)) continue;
+""") + lookup)
+        body = _once(body, "\t\t\t\tpos = CVector2D(e->GetPosition());\n", "")
+        body = _once(body, """if(xmin < pos.x && pos.x < xmax &&
+\t\t\t\t   ymin < pos.y && pos.y < ymax &&
+\t\t\t\t   (CVector2D(x, y) - pos).MagnitudeSqr() < lodDistSq)""",
+                     "if (distanceSquared < lodDistSq)")
+    return text[:start] + body + text[end:]
+
+
 def patch(key: str, root: Path) -> None:
     if key not in {"iii", "vc", "openlcs", "sa"}:
         raise ValueError(f"Unsupported streaming source: {key}")
@@ -164,9 +200,9 @@ def patch(key: str, root: Path) -> None:
     raw = path.read_bytes()
     text = raw.decode("latin1").replace("\r\n", "\n")
     if '#include "StreamingCore.h"' in text:
-        if text.count("RncStreamChoose(") != 1 or text.count("RncStreamCoalesce(") != 1:
+        if any(text.count(marker) != 1 for marker in ("RncStreamChoose(", "RncStreamCoalesce(", "RncStreamArea area")):
             raise ValueError("Incomplete streaming bridge")
         return
     text = _once(text, '#include "Streaming.h"', '#include "Streaming.h"\n#include "StreamingCore.h"')
-    text = _batch(_choose(text, extended), extended)
+    text = _sector(_batch(_choose(text, extended), extended), extended)
     path.write_bytes(text.replace("\n", "\r\n" if b"\r\n" in raw else "\n").encode("latin1"))

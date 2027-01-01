@@ -1,0 +1,87 @@
+#version 450
+// A single conservative visibility kernel for direct and hosted librw.
+// Each invocation owns exactly one indirect command in the current frame.
+layout(local_size_x=64) in;
+struct Model {
+    mat4 projection, view, world;
+#ifdef HOSTED
+    vec4 lightingAndMaterial[31];
+#endif
+    vec4 lo, hi;
+#ifdef HOSTED
+    uvec4 flags;
+#endif
+};
+struct Draw { uint indices, instances, firstIndex; int base; uint firstInstance; };
+layout(std430,binding=0) readonly buffer Scene { Model model[]; };
+layout(std430,binding=2) readonly buffer Surface { float tiles[]; };
+layout(std430,binding=3) buffer Commands {
+    uint count, rejected, tested, first;
+    Draw draws[];
+};
+#ifndef HOSTED
+layout(std430,binding=4) buffer GroupedDraws { Draw grouped[]; };
+#endif
+layout(push_constant) uniform Target { uvec2 size; };
+
+mat4 magnitude(mat4 m) {
+    return mat4(abs(m[0]),abs(m[1]),abs(m[2]),abs(m[3]));
+}
+bool invalid(vec4 v) { return any(isnan(v)) || any(isinf(v)); }
+
+void main() {
+    uint id=first+gl_GlobalInvocationID.x;
+    if (id>=count) return;
+#ifdef HOSTED
+    if (model[id].flags.z==0) return;
+#endif
+    vec3 lo=model[id].lo.xyz, hi=model[id].hi.xyz;
+    if (invalid(vec4(lo,0)) || invalid(vec4(hi,0)) || any(greaterThan(lo,hi))) return;
+    mat4 p=model[id].projection, v=model[id].view, w=model[id].world;
+    // Allow for rounding and different matrix association in the graphics
+    // shader. Use absolute products so cancellation cannot shrink the guard.
+    vec4 scale=magnitude(p)*(magnitude(v)*(magnitude(w)*vec4(max(abs(lo),abs(hi)),1)));
+    vec4 e=(scale+1)*0.00000382;
+    if (invalid(e)) return;
+    vec2 lower=vec2(1), upper=vec2(0);
+    float nearest=1;
+    mat4 clip=p*v*w;
+    for (uint i=0;i<8;i++) {
+        vec3 corner=mix(lo,hi,notEqual(uvec3(i)&uvec3(1,2,4),uvec3(0)));
+        vec4 c=clip*vec4(corner,1);
+        // Keep near-plane crossings, behind-camera and uncertain projections.
+        if (invalid(c) || c.w<=e.w || c.z-e.z<=-(c.w-e.w)) return;
+        vec3 ndc=c.xyz/c.w;
+        vec3 error=(e.xyz+abs(ndc)*e.w)/(c.w-e.w);
+#ifndef HOSTED
+        ndc.y=-ndc.y; // direct librw uses a negative-height viewport
+#endif
+        lower=min(lower,(ndc.xy-error.xy)*0.5+0.5);
+        upper=max(upper,(ndc.xy+error.xy)*0.5+0.5);
+        nearest=min(nearest,(ndc.z-error.z)*0.5+0.5);
+    }
+    if (!(nearest>0) || any(greaterThan(lower,upper))) return;
+    vec2 pixels=vec2(size);
+    // Expand by a raster sample on both sides before choosing a tile level.
+    vec2 a=clamp(floor(lower*pixels)-1,vec2(0),pixels-1);
+    vec2 b=clamp(ceil(upper*pixels)+1,vec2(0),pixels-1);
+    vec2 span=b-a;
+    uint side=max(span.x,span.y)<=32 ? 4 : max(span.x,span.y)<=96 ? 8 : 16;
+    uint row=16/side, start=side==4 ? 0 : side==8 ? 16 : 20;
+    uvec2 low=uvec2(a)/side, high=uvec2(b)/side;
+    uvec2 width=high-low+1;
+    if (width.x*width.y>256) return;
+    atomicAdd(tested,1);
+    for (uint y=low.y;y<=high.y;++y) for (uint x=low.x;x<=high.x;++x) {
+        uint group=(y/row)*((size.x+15)/16)+x/row;
+        float z=tiles[group*21+start+(y%row)*row+x%row];
+        if (!(z<nearest-0.00004)) return;
+    }
+    // The direct backend interleaves ordinary and grouped indirect commands.
+#ifndef HOSTED
+    if (model[id].lo.w>=0) grouped[uint(model[id].lo.w)].instances=0;
+    else
+#endif
+        draws[id].instances=0;
+    atomicAdd(rejected,1);
+}

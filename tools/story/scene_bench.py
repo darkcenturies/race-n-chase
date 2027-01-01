@@ -99,6 +99,27 @@ def frames(root, header, shots):
             "capture_tick": int(files[0].stem.split("_")[0]), "frames": len(files)}
 
 
+def graphics_settings(profile):
+    """Compare the recorded INI values. Preserve repeated keys and their sections."""
+    keys = set(("width height depth resolution windowed vsync verticalsync framerate "
+                "framepacing framelimit framelimiter multisampling trails drawdistance "
+                "drawdistancetofog renderer hudwidescreen").split())
+    result = {}
+    for path in sorted(profile.rglob("*.ini")):
+        section = ""
+        for line in path.read_text(encoding="latin1").splitlines():
+            line = line.strip()
+            if line.startswith("[") and line.endswith("]"):
+                section = line[1:-1].casefold()
+                continue
+            key, eq, value = line.partition("=")
+            key = key.strip().casefold()
+            if eq and key in keys:
+                name = f"{path.relative_to(profile).as_posix()} [{section}] {key}"
+                result.setdefault(name, []).append(value.strip())
+    return result
+
+
 def summarize(directory):
     root = Path(directory).resolve()
     game = root / "game"
@@ -123,6 +144,7 @@ def summarize(directory):
         if upper - WINDOW - 1 <= when <= upper + 1:
             near.append(fields[1])
     return dict(path=str(root), chapter=profiles[0], binary_sha256=binary,
+                recorded_settings=graphics_settings(game / "userfiles" / profiles[0]),
                 competition_near_sample=bool(near), nearby_processes=sorted(set(near)),
                 desktop=desktop, watch_samples=samples, swapchain=header,
                 competition_logged=bool(conflicts),
@@ -136,7 +158,7 @@ def compare(pairs):
     for chapter, base, candidate in pairs:
         before, after = summarize(base), summarize(candidate)
         require(before["chapter"] == after["chapter"] == chapter, f"{chapter} chapter mismatch")
-        for key in ("swapchain", "capture_tick", "window_seconds"):
+        for key in ("swapchain", "capture_tick", "window_seconds", "recorded_settings"):
             require(before[key] == after[key], f"{chapter} {key} mismatch")
         current = before["binary_sha256"], after["binary_sha256"]
         require(hashes in (None, current), "mixed binary hashes across pairs")

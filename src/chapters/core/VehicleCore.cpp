@@ -2,14 +2,21 @@
 #include "CoreTrace.h"
 #include <cmath>
 
-extern "C" float RncVehicleSpring(int order, float step, float compression, float mass,
-                                   float strength, float bias, float scale, float multiplier) {
+extern "C" int RncVehicleSpring(int order, float step, float maxStep, float ratio, float mass,
+                                float strength, float bias, float scale, float multiplier,
+                                float weight, float* impulse) {
     RncCoreHit(14);
+    const float compression = 1.0f - ratio;
+    if (order == RNC_SPRING_GRAVITY ? !(compression > 0.0f) : compression <= 0.0f) return 0;
+    step = step < maxStep ? step : maxStep;
     if (order == RNC_SPRING_COMPRESSION)
-        return step * (compression * mass * strength * scale) * bias;
-    if (order == RNC_SPRING_NORMAL)
-        return step * mass * compression * strength * bias * scale;
-    return scale * mass * step * strength * compression * bias * multiplier;
+        *impulse = step * (compression * mass * strength * scale) * bias;
+    else if (order == RNC_SPRING_NORMAL)
+        *impulse = step * mass * compression * strength * bias * scale;
+    else
+        *impulse = scale * mass * step * strength * compression * bias * multiplier;
+    *impulse *= weight;
+    return 1;
 }
 
 extern "C" float RncVehicleDamping(float surfaceSpeed, float currentSpeed, float damping, float step,
@@ -110,4 +117,105 @@ extern "C" float RncVehicleDriveScaled(float engine, float step, float scale, fl
     RncCoreHit(14);
     if (boostFirst) return boost * engine * torqueFactor * nitro * scale * throttle * step;
     return engine * step * scale * torqueFactor * throttle * boost * nitro;
+}
+
+extern "C" float RncVehicleRadius(float suspension, float line) {
+    RncCoreHit(14);
+    return 1.0f - suspension / line;
+}
+
+extern "C" float RncVehicleTravel(float ratio, float radius, int inverse) {
+    RncCoreHit(14);
+    if (inverse) return radius + (1.0f - radius) * ratio;
+    return (ratio - radius) / (1.0f - radius);
+}
+
+extern "C" float RncVehicleBrake(float pedal, float deceleration, float step) {
+    RncCoreHit(14);
+    return pedal * deceleration * step;
+}
+
+extern "C" float RncVehicleBias(int neutral, float value, float scale, int mode) {
+    RncCoreHit(14);
+    if (neutral) return 1.0f;
+    if (mode == RNC_BIAS_FRONT) return scale * value;
+    if (mode == RNC_BIAS_REAR) return scale * (1.0f - value);
+    if (mode == RNC_BIAS_SCALED_COMPLEMENT) return scale - scale * value;
+    // Some native rear bias inputs are already scaled, others are raw.
+    return scale - value;
+}
+
+extern "C" void RncVehicleTorque(const RncGearCurve* curve, int gear, int count,
+                                 int firstBoost, int secondBoost, float* speedFactor, float* torque) {
+    RncCoreHit(14);
+    *speedFactor = 1.0f;
+    *torque = 1.0f;
+    if (curve->mode == RNC_TORQUE_STEPPED) {
+        if (gear < 1) {
+            *speedFactor = -1.0f;
+            if (secondBoost) *torque = curve->reverse;
+        } else if (count != 1) {
+            // The older curve deliberately uses an integer quotient.
+            const float f = 1.0f - float((gear - 1) / (count - 1));
+            *speedFactor = curve->speedGain * (f * f) + 1.0f;
+            if (gear == 1 && firstBoost) *torque = curve->first;
+            else if (gear == 1 && secondBoost) *torque = curve->firstWithSecond;
+            else if (gear == 2 && secondBoost) *torque = curve->second;
+        }
+    } else if (count != 1) {
+        if (gear < 1) *torque = curve->reverse;
+        else {
+            const float fraction = (gear - 1.0f) / (count - 1.0f);
+            const float gain = firstBoost ? curve->first : secondBoost ? curve->second : curve->normal;
+            if (curve->mode == RNC_TORQUE_WEIGHTED) {
+                const float f = float(1.0 - fraction);
+                *torque = 1.0f + gain * f * f;
+            } else {
+                const float f = 1.0f - fraction;
+                *torque = (f * f) * gain + 1.0f;
+            }
+        }
+    }
+}
+
+extern "C" float RncVehicleInertia(const RncEngineInput* input, float acceleration,
+                                   float* revs, float* force) {
+    RncCoreHit(14);
+    const auto& in = *input;
+    if (!in.grounded) {
+        const float delta = in.timeScaled
+            ? std::fabs(in.throttle) / in.inertia * in.step * in.freeAcceleration
+            : in.freeAcceleration * in.step * std::fabs(in.throttle) / in.inertia;
+        const float value = *revs + delta;
+        *revs = value > 1.0f ? 1.0f : value;
+        *force = in.floorForce;
+        return acceleration;
+    }
+    float next;
+    if (in.gear < 2) {
+        const float offset = (in.maximum / in.count) * (1.0f - in.crossover);
+        next = in.gear == 0 ? (offset - in.speed) / (offset - in.down)
+                            : (offset + in.speed) / (offset + in.up);
+    } else {
+        next = (in.speed - in.down) / (in.up - in.down);
+    }
+    float delta = next - *revs;
+    if (in.timeScaled) delta *= in.frameScale / in.step;
+    delta *= in.inertiaScale;
+    float target = 1.0f - delta * in.inertia;
+    if (target > 1.0f) target = 1.0f;
+    if (target < in.floorForce) target = in.floorForce;
+    *force = (1.0f - in.keep) * target + in.keep * *force;
+    *revs = next;
+    return acceleration * *force;
+}
+
+extern "C" float RncVehicleLimiter(float acceleration, float speed, float maximum, float boost, float range) {
+    RncCoreHit(14);
+    const float target = maximum * boost;
+    if ((maximum < 0.0f && speed < target) || (maximum > 0.0f && speed > target)) {
+        const float over = std::fabs(speed - target) / range;
+        acceleration *= 1.0f - (over > 1.0f ? 1.0f : over);
+    }
+    return acceleration;
 }

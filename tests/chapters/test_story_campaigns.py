@@ -6,7 +6,9 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/story"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_campaigns as audit
+import test_story_saves as fixtures
 
 
 def words(*values):
@@ -54,6 +56,56 @@ def script(fmt, target=-7):
 
 
 class CampaignTests(unittest.TestCase):
+    def test_native_script_save_layouts(self):
+        for key in ("iii", "vc", "lcs"):
+            fmt = key + "-pc"
+            program = script(fmt)
+            main = program[8:] if key == "lcs" else program
+            blocks = fixtures.records(key)
+            block = blocks[0]
+            start = block.index(b"SCR\0")
+            # The save fixtures have 32 global bytes. Keep the synthetic
+            # mission directory in sync after extending the global area.
+            main[16:16] = bytes(16)
+            main[3:7] = words(32)
+            table = audit.word(main, 35) + 16
+            main[35:39] = words(table)
+            size = len(main) - 11
+            main[table+3:table+7] = words(table+28)
+            main[table+20:table+28] = words(size, size+9)
+            if key == "lcs":
+                program = words(size, 9) + main
+            else:
+                main[table+8:table+12] = words(size)
+            audit.verify(fmt, program)
+            block[start+12:start+20] = main[:8]
+            stride, pc, depth = (544, 28, 16) if key == "lcs" else (136, 16, 6)
+            end = len(block) - stride - 4
+            block[end-12:end] = words(size, 9, 2)
+            block[end+4+pc:end+8+pc] = words(size-2)
+            valid = fixtures.seal(fixtures.join(blocks))
+            audit.check_slot(fmt, program, valid)
+            for offset, error in ((end-12, "directory"), (end+4+pc+4+4*depth, "stack depth")):
+                with self.subTest(key=key, field=error):
+                    block[offset] ^= 255
+                    with self.assertRaisesRegex(ValueError, error):
+                        audit.check_slot(fmt, program, fixtures.seal(fixtures.join(blocks)))
+                    block[offset] ^= 255
+
+    def test_streamed_script_save_layout(self):
+        program = script("sa-pc")
+        body = fixtures.sa_body()
+        body[322:334] = words(16) + program[:8]
+        at = 326 + 16 + 2290
+        body[at:at+16] = program[60:76]
+        audit.check_slot("sa-pc", program, fixtures.seal(body))
+        body[at] ^= 1
+        with self.assertRaisesRegex(ValueError, "directory"):
+            audit.check_slot("sa-pc", program, fixtures.seal(body))
+        body[322:326] = body[329:333] = words(32)
+        with self.assertRaisesRegex(ValueError, "globals"):
+            audit.check_slot("sa-pc", program, fixtures.seal(body))
+
     def test_formats_and_final_overlay(self):
         for fmt in audit.LIMITS:
             with self.subTest(fmt=fmt):

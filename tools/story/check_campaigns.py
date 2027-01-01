@@ -2,7 +2,8 @@
 Checks format and loader contracts, not opcode coverage or gameplay. Discovery
 is limited to current saved paths and catalog folders beside the install, in
 Games or the default Steam library. Supply other roots explicitly. Optional
---lcs-source points to the extracted source tree for save recovery checks.
+--lcs-source compares against the unpatched upstream recovery declarations.
+--save KEY=FILE checks a native slot against the selected script directory.
 """
 import argparse
 import bisect
@@ -12,6 +13,8 @@ from pathlib import Path
 import re
 import struct
 import sys
+
+import check_saves
 
 
 # PC Script.h capacities (the Stories VM allocates its script space dynamically).
@@ -60,7 +63,8 @@ def check_streams(table, img, version):
         name = raw.partition(b"\0")[0].lower()
         start, stop = 2048 * sector, 2048 * (sector + blocks)
         require(not packed and end <= start < stop <= len(img), f"invalid IMG extent {name!r}")
-        require(name.endswith(b".scm") and name not in entries, f"invalid IMG name {name!r}")
+        require(name.endswith(b".scm") and 4 < len(name) < 24 and name not in entries,
+                f"invalid IMG name {name!r}")
         entries[name] = (start, stop)
         ranges.append((start, stop))
     ranges.sort()
@@ -71,7 +75,7 @@ def check_streams(table, img, version):
         name = raw.partition(b"\0")[0].lower() + b".scm"
         require(b"\0" in raw and name in entries, f"missing or duplicate stream {name!r}")
         start, stop = entries.pop(name)
-        require(0 < size <= min(maximum, stop-start), f"invalid stream size {name!r}")
+        require(2 <= size <= min(maximum, stop-start), f"invalid stream size {name!r}")
         if offset == 0:
             version_entries += 1
             require(size == len(version), "invalid script.img version size")
@@ -126,6 +130,43 @@ def word_global(slot):
     return bytes((204 + slot // 256, slot % 256))
 
 
+def check_slot(fmt, script, slot):
+    """Compare native PC saved script state with a previously validated SCM."""
+    key = fmt.removesuffix("-pc")
+    check_saves.verify(key, slot)
+    data = script[8:] if key == "lcs" else script
+    globals_size = word(data, 3)
+    directory = word(data, globals_size + 3)
+    if key == "sa":
+        saved = word(slot, 322)
+        require(saved == globals_size and slot[326:334] == data[:8],
+                f"save globals {saved} differ from mounted {globals_size}")
+        # CTheScripts::Save serializes brains, mission flags, swaps,
+        # invisibility, blocked vehicles, LODs, animation groups and two flags.
+        state = 70*20 + 8 + 25*16 + 20*8 + 20*4 + 10*8 + 8*20 + 2
+        at = 326 + saved + state
+        require(slot[at:at+16] == data[directory+8:directory+24],
+                "saved mission directory differs from mounted script")
+        return
+    # check_saves has already validated the first record length and SCR tags.
+    block = slot[4:4+word(slot, 0)]
+    start = block.index(b"SCR\0", 192)
+    saved = word(block, start+8)
+    require(saved == globals_size and block[start+12:start+20] == data[:8],
+            f"save globals {saved} differ from mounted {globals_size}")
+    end = start + 16 + saved + word(block, start+12+saved) + (8 if key == "lcs" else 0)
+    main = word(script, 0) if key == "lcs" else word(data, directory+8)
+    require(word(block, end-12) == main and word(block, end-8) == word(data, directory+12)
+            and block[end-4:end-2] == data[directory+16:directory+18],
+            "saved mission directory differs from mounted script")
+    stride, pc, depth = (544, 28, 16) if key == "lcs" else (136, 16, 6)
+    for i in range(word(block, end)):
+        ip = end + 4 + stride*i + pc
+        require(word(block, ip) < main, f"thread {i} outside mounted main script")
+        stack = struct.unpack_from("<H", block, ip+4+4*depth)[0]
+        require(stack <= depth, f"thread {i} stack depth {stack} exceeds {depth}")
+
+
 def verify(fmt, raw, img=None, source=None):
     signature, main_cap, overlay_cap, mission_cap, object_cap = LIMITS[fmt]
     stories, extended = fmt == "lcs-pc", fmt == "sa-pc"
@@ -154,6 +195,8 @@ def verify(fmt, raw, img=None, source=None):
     objects = word(data, cursor)
     require(objects <= object_cap and cursor+4+24*objects == table, "bad object table")
     names = data[cursor+4:table]
+    require(all(b"\0" in names[i:i+24] for i in range(24, len(names), 24)),
+            "unterminated object name")
     main = word(raw, 0) if stories else word(data, table+8)
     maximum = word(data, table+12)
     if stories:
@@ -187,10 +230,8 @@ def verify(fmt, raw, img=None, source=None):
             require(0 < -target <= b-a-2 or code <= target <= main-2,
                     f"bad GOSUB target in mission {i}")
             calls += 1
-    if stories and source is None:
-        result["recovery_bindings"] = "unchecked"
     if stories and source:
-        result["recovery_bindings"] = check_recovery(source, data, offsets, globals_size, names)
+        result["upstream_recovery_bindings"] = check_recovery(source, data, offsets, globals_size, names)
     return dict(result, missions=count, entry_calls=calls, objects=objects, main_bytes=main,
                 last_bytes=len(data)-offsets[-2])
 
@@ -223,15 +264,19 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--install", type=Path, required=True)
     parser.add_argument("--data", action="append", default=[], metavar="KEY=ROOT")
+    parser.add_argument("--save", action="append", default=[], metavar="KEY=FILE")
     parser.add_argument("--lcs-source", type=Path)
     args = parser.parse_args(argv)
     try:
         catalog = json.loads(read(args.install / "chapters.json", 65536).decode("utf-8-sig"))
         entries = [e for e in catalog["chapters"] if e["format"] in LIMITS]
         overrides = dict(pair.split("=", 1) for pair in args.data)
+        saves = [s.partition("=") for s in args.save]
         require(catalog["version"] == 1 and sorted(e["format"] for e in entries) == sorted(LIMITS),
                 "expected one entry for each PC format")
         require(overrides.keys() <= {e["key"] for e in entries}, "unknown data override")
+        require(all(k in {e["key"] for e in entries} and sep and path for k, sep, path in saves),
+                "expected --save KEY=FILE for a known chapter")
     except (OSError, ValueError, KeyError, TypeError) as exc:
         parser.error(str(exc))
     failed = False
@@ -245,6 +290,15 @@ def main(argv=None):
             img = read(folder / "script.img") if fmt == "sa-pc" else None
             report = verify(fmt, script, img, args.lcs_source)
             print(key, root, " ".join(f"{k}={v}" for k, v in report.items()))
+            for chapter, _, path in saves:
+                if key != chapter:
+                    continue
+                try:
+                    check_slot(fmt, script, read(Path(path), check_saves.MAX_BYTES))
+                    print(key, path, "save script layout OK")
+                except (ValueError, OSError) as exc:
+                    failed = True
+                    print(key, path, "FAIL", exc)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             failed = True
             print(key, "FAIL", exc)

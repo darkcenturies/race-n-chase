@@ -2,7 +2,29 @@
 #include <random>
 #include <cstdlib>
 #include <vector>
+static void sectors() {
+    RncSectorCache cache{};
+    RncSectorPlan plan, active;
+    float points[6]{1, 2, 3, 4, 5, 6};
+    if (RncSectorBegin(&cache, &plan, points, 3)) std::abort();
+    plan.rows[plan.count++] = {-5, 11, 0};
+    RncSectorCommit(&cache, &plan);
+    if (!RncSectorBegin(&cache, &active, points, 3) || active.count != 1) std::abort();
+    for (int i=0; i<RNC_PLAN_COUNT; ++i) {
+        points[5] = float(i + 10);
+        if (RncSectorBegin(&cache, &plan, points, 3)) std::abort();
+        RncSectorCommit(&cache, &plan);
+    }
+    points[5] = 6;
+    if (RncSectorBegin(&cache, &plan, points, 3) || active.rows[0].first != -5 ||
+        active.rows[0].last != 11 || active.count != 1) std::abort();
+    plan.count = RNC_PLAN_ROWS + 1;
+    RncSectorCommit(&cache, &plan);
+    if (RncSectorBegin(&cache, &plan, points, 3)) std::abort();
+    if (RncSectorBegin(&cache, &plan, points, 9) || plan.points) std::abort();
+}
 int main() {
+    sectors();
     std::mt19937_64 random(51);
     RncSceneBlock blocks[5]{};
     for (int i=0;i<8000;++i) {

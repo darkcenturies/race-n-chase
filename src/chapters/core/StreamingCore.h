@@ -43,4 +43,17 @@ int32_t RncStreamCoalesce(RncStreamChannel* channel, int32_t firstId, uint32_t f
 
 #ifdef __cplusplus
 }
+
+// Reject the outer sector before touching model, clock or LOD data. Keep
+// the native open edges and pass the exact squared distance to the LOD test.
+struct RncStreamArea {
+    float x, y, lowX, lowY, highX, highY, radiusSquared;
+    bool measure(float px, float py, float& distanceSquared) const {
+        if (!(lowX < px && px < highX && lowY < py && py < highY)) return false;
+        const float dx = x - px;
+        const float dy = y - py;
+        distanceSquared = dx * dx + dy * dy;
+        return distanceSquared < radiusSquared;
+    }
+};
 #endif

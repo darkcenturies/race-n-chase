@@ -12,7 +12,9 @@ void RncCoreHit(unsigned subsystem) {
     if (!tracing) return;
     static const char* const names[] = {"simulation", "motion", "clock", "visibility", "scripts", "wheel", "dispatch",
         "render", "stream", "mods", "gpu_draw", "gpu_skip", "gpu_submit", "gpu_present", "vehicle", "routes",
-        "contact", "ped", "cull", "scene", "scene_replay", "gpu_group", "material_batch"};
+        "contact", "ped", "cull", "scene", "scene_replay", "gpu_group", "material_batch",
+        "sector_replay", "hiz_test", "hiz_reject", "geometry_queue", "geometry_batch", "gpu_record", "gpu_replay",
+        "model_lookup", "model_rebuild"};
     constexpr auto count = sizeof(names)/sizeof(*names);
     static thread_local unsigned counts[count]{};
     if (subsystem >= count) return;

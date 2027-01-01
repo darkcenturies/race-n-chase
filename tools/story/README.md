@@ -45,12 +45,15 @@ the three additional formats. Script reads and handoff events use standard
 output. Test the menu with and without local selection overrides. Preserve
 each profile's saves. Check actual objective changes as well as script reads.
 
+See [optimization coverage](OptimizationCoverage.md) for the differences
+between the shared code and the upstream rendering and simulation paths.
+
 ## Shared engine checks
 
 The Release link compiles each common implementation file once with
 MSVC. It binds the original simulation services through a C-compatible
 table, uses native compiler flags for each chapter and rejects missing
-references or duplicate definitions for the 37 required common operations. The
+references or duplicate definitions for the required common operations. The
 classic box test remains separate from the sphere test used by all four.
 Use a full link after changing bindings or any of their headers. A change
 confined to a core implementation file can use the existing relink option.
@@ -89,6 +92,39 @@ hash, window ownership, actual input and changed objective separately.
 The counters group related calls. They do not measure frame rate, exact
 per-function coverage or overall engine completion.
 
+For an outdoor run with the optional features enabled, pass the captured
+log as `--direct PATH` or `--hosted PATH` to `check_core.py`. Hosted checks
+also need rate logging. These stricter checks require real multi-draws,
+GPU command reuse, depth rejection and sector reuse. Leave the log as a
+positional argument when checking the basic path on unsupported hardware.
+
+The trace separates model searches and index rebuilds, sector reuse,
+geometry queueing, indirect batches, new GPU recordings, replays and
+completed frames containing depth tests or rejections. Hosted Vulkan
+reports batches and replay through its own rate log. Depth counters count
+frames, not objects. Check a camera with moving objects, a menu transition
+and a cleared depth buffer before drawing conclusions from a counter.
+
+The direct Vulkan path supports controlled comparisons with
+`RNC_DISABLE_GPU_BATCH=1`, `RNC_DISABLE_GPU_REPLAY=1` or
+`RNC_DISABLE_HIZ=1`. The hosted depth switch is `RESA_NO_HIZ=1`.
+Unset the variables for normal play. Diagnostics in classic builds that
+enable script logging require `RNC_SCRIPT_LOG=1`. Writing per-command
+logs during a timed run can dominate frame time.
+
+OpenLCS reuses the prepared VC fixed clock and render pose helpers in
+uncapped gameplay. Check camera cuts, cutscenes, menus, pause, replay
+and entry into a vehicle. Count world ticks independently of GPU presents.
+Run the two windowless GPU fixtures from an x64 MSVC developer shell
+with the same Vulkan headers and loader as the base build.
+
+```powershell
+python -B tests/chapters/OcclusionDepthTests.py --base build/chapters
+python -B tests/chapters/test_vk_batch.py --base build/chapters
+python -B tests/chapters/test_scriptlogging.py
+python -B tests/chapters/test_fixedplay.py
+```
+
 ## Inspect native campaign saves
 
 ```powershell
@@ -113,8 +149,8 @@ python -B tools/story/check_campaigns.py --install build/story-game --lcs-source
 
 This checks local PC data, size limits, mission ranges and leading GOSUB
 destinations. It also checks the streamed script archive against the SA
-script table and version bytes. The native port's version predicate currently
-returns true unconditionally. The optional OpenLCS source check compares
+script table and version bytes. Use `--save KEY=FILE` to check a slot
+against the mounted script layout. The optional OpenLCS source check compares
 saved globals and door recovery bindings against the installed script.
 Use `--data KEY=ROOT` for ambiguous folders. The checker cannot determine
 whether later instructions, actor behaviour or mission objectives work.
@@ -145,4 +181,7 @@ contested windows from comparisons. Check the images and logs separately.
 These metrics describe application presentation calls. Measure
 simulation progress and visible refresh separately. The optional trace names
 `gpu_group` and `material_batch` count avoided state commands and combined
-descriptor binds. Neither indicates a reduction in geometry draw calls.
+descriptor binds. Check `geometry_batch` for direct multi-draws and
+`gpu_replay` for secondary command reuse. The pair checker compares saved
+display and graphics settings, including repeated keys, in each profile.
+It cannot verify an unsaved runtime override or a matching camera by itself.

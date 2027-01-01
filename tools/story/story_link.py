@@ -4,6 +4,7 @@ import argparse, shlex, subprocess, struct
 import shared
 import gpu
 import materialbatch
+import occlusioncore
 from check_core import verify_inputs
 from concurrent.futures import ThreadPoolExecutor
 
@@ -110,6 +111,7 @@ def generate(key, folder, lines, objs):
         for lib in ['librw/libgtasa_librw_ui.a','libgtasa_glad.a','gtasamf/core/libgtasamf_embed.a']:
             rule=next(s for s in lines if s.startswith('build '+lib+': '))
             objs += [folder/f for f in rule.split(' |')[0].split()[3:] if f.endswith('.obj')]
+        occlusioncore.hosted(args.llvm, work, shared.core, folder, objs)
     return objs
 
 def prepare():

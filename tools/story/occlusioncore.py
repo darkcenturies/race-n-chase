@@ -1,5 +1,9 @@
 """Bind native silhouette tests and reject confirmed off-corner static geometry."""
 from pathlib import Path
+import os
+import shlex
+import shutil
+import subprocess
 
 _INCLUDE = '#include "OcclusionCore.h"'
 _ADAPTER = """
@@ -128,3 +132,144 @@ def patch(key: str, root: Path) -> None:
     for path, data in changes.items():
         if path.read_bytes() != data:
             path.write_bytes(data)
+
+
+def _one(text, old, new):
+    if text.count(old) != 1:
+        raise ValueError(f"Unexpected Vulkan occlusion anchor {old!r}")
+    return text.replace(old, new)
+
+
+def shaders(core, out, *, hosted_layout=False):
+    """Compile the two shared compute stages for the active uniform layout."""
+    compiler = os.environ.get("GLSLANG_VALIDATOR") or shutil.which("glslangValidator") or (
+        Path(__file__).resolve().parents[2] / "build/unified-sa/compiler/bin/glslang.exe")
+    for stage in ("Reduce", "Cull"):
+        src = core / f"Occlusion{stage}.comp"
+        dest = out / f"Occlusion{stage}.inc"
+        cmd = [compiler, "-V", "--target-env", "vulkan1.1", "--vn", "rnc" + stage]
+        if hosted_layout:
+            cmd.append("-DHOSTED=1")
+        subprocess.run([*cmd, "-o", dest, src], check=True)
+
+
+def hosted(llvm, work, core, folder, objs):
+    """Replace only the depth kernels in hosted librw's existing indirect path."""
+    out = work / "occlusion-hosted"
+    out.mkdir(exist_ok=True)
+    shaders(core, out, hosted_layout=True)
+    lines = (folder / "build.ninja").read_text().splitlines()
+    i, = (i for i, line in enumerate(lines) if line.startswith("build librw/") and
+          "/vulkan/hosted/draw.cpp.obj: CXX_" in line)
+    words = lines[i].split()
+    slot = objs.index(folder / words[1][:-1])
+    source = Path(words[3].replace("$:", ":")).parent
+    flags = []
+    for field in lines[i+1:i+10]:
+        if not field.startswith("  "):
+            break
+        label, _, value = field.strip().partition(" = ")
+        if label in ("DEFINES", "INCLUDES", "FLAGS"):
+            flags.extend(shlex.split(value))
+
+    def read(name):
+        return (source / name).read_text(encoding="latin1")
+
+    # Preserve the port's graphics shaders, descriptor ABI and fence ownership.
+    batch = read("batch.inc")
+    if "sizeof(Model)==736" not in batch or "sizeof(VkDrawIndexedIndirectCommand)==20" not in batch:
+        raise ValueError("Check hosted indirect argument layout")
+    batch = _one(batch, '#include "batch_spv.inc"', '''#include "batch_spv.inc"
+#include "OcclusionReduce.inc"
+#include "OcclusionCull.inc"''')
+    for stage in ("Reduce", "Cull"):
+        batch = _one(batch, "module(spv_" + stage.lower() + ")", "module(rnc" + stage + ")")
+    submit = read("submit.inc")
+    submit = _one(submit, "    if(host.rate && f.processed && f.submitted) {", """    if(f.processed && f.submitted)
+        RncOcclusionResult(f.indirect()->tested, f.indirect()->rejected);
+    if(host.rate && f.processed && f.submitted) {""")
+    # Discard a depth snapshot after any non-monotone write, even if a port
+    # maps a disabled test + enabled write to ALWAYS in its state conversion.
+    draw = read("draw.cpp")
+    for state in ("now", "State()"):
+        guard = f"{state}.depthWrite && {state}.depthTest &&"
+        draw = _one(draw, guard, f"{state}.depthWrite && !{state}.depthTest) BatchResetDepth();\n    if({guard}")
+    for name, text in (("draw.cpp", '#include "OcclusionCore.h"\n' + draw),
+                       ("batch.inc", batch), ("submit.inc", submit)):
+        (out / name).write_bytes(text.encode("latin1"))
+    obj = out / "draw.cpp.obj"
+    subprocess.run([llvm / "bin/clang++.exe", *flags, "-iquote", source, "-I", core,
+                    "-c", out / "draw.cpp", "-o", obj], check=True, cwd=folder)
+    objs[slot] = obj
+
+
+def adapt(name, text):
+    """Apply before VkBatch.adapt on disposable direct librw translation units."""
+    name = Path(name).name.lower()
+    if name == "vkpipe.cpp":
+        anchor = "void\nfreeInstanceData(Geometry *geometry)"
+        text = _one(text, anchor, """void rncDepthUpload(VkBuffer,const unsigned char*,uint32,uint32);
+void rncDepthForget(VkBuffer);
+""" + anchor)
+        anchor = "updateBuffer(header->vk->valloc, offset, size, data);"
+        text = _one(text, anchor, "rncDepthForget(header->vk->vbuf); " + anchor)
+        anchor = "\tuploadVertices(header);\n}\n\nvoid\ndefaultUninstanceCB"
+        return _one(text, anchor, """    uploadVertices(header);
+    if (header->numAttribs && attribs[0].index==ATTRIB_POS && !attribs[0].offset &&
+        attribs[0].type==VK_FORMAT_R32G32B32_SFLOAT && header->totalNumVertex>0)
+        rncDepthUpload(header->vk->vbuf,verts,header->totalNumVertex,attribs[0].stride);
+}
+
+void
+defaultUninstanceCB""")
+    if name == "vkdevice.cpp":
+        text = _one(text, '#include "vkcore.h"', '''#include "vkcore.h"
+#include <float.h>
+#include <unordered_map>
+#include "OcclusionDepth.h"''')
+        anchor = "void\nvkDeferDestroyBuffer(VkBuffer buf, VmaAllocation alloc)\n{"
+        text = _one(text, anchor, '#include "OcclusionDevice.inc"\n' + anchor + "\n    rncDepthForget(buf);")
+        text = _one(text, "vkGlobals.queueFamily = i;",
+                    "vkGlobals.queueFamily = i;\n                rncComputeFamily=(qs[i].queueFlags&VK_QUEUE_COMPUTE_BIT)!=0;")
+        text = _one(text, "VKCHECK(core.begin(curFrame));",
+                    "VKCHECK(core.begin(curFrame));\n    rncDepthFrame();")
+        anchor = "destroySwapchainResources(void)\n{"
+        text = _one(text, anchor, anchor + "\n    rncSlot=nullptr;\n    rncDepth.close();")
+        anchor = "if(!sceneMode)\n\t\tVKCHECK(vmaCreateImage(vkGlobals.allocator, &ici, &aci, &depthImage"
+        text = _one(text, anchor, anchor.replace("!sceneMode", "!sceneMode && !rncSampleDepth(ici,aci)"))
+        text = _one(text, "breakLastFrame ? rpClearStore : vkGlobals.renderPass",
+                    "(rncDepth.device || breakLastFrame) ? rpClearStore : vkGlobals.renderPass")
+        anchor = "vkCmdEndRenderPass(cmd);\n\tif(passTarget)"
+        text = _one(text, anchor, "rncDepthInvalidate();\n\t" + anchor)
+        anchor = "vkCmdClearAttachments(core.frame->cmd, n, ca, 1, &cr);"
+        return _one(text, anchor, "if(ds & VK_IMAGE_ASPECT_DEPTH_BIT) rncDepthInvalidate();\n\t" + anchor)
+    if name != "vkdraw.cpp":
+        return text
+    # VkBatch calls this only after a successful append. Record the same
+    # argument slot the grouped submission (or command replay) will read.
+    anchor = "static int32 lastDrawLayout = -1;"
+    text = _one(text, anchor, """bool rncDepthConsider(VkCommandBuffer,const VkViewport&,bool,bool);
+void rncDepthGroup(VkBuffer,VkBuffer,uint32,bool);
+bool rncDepthDraw(VkCommandBuffer,VkBuffer,uint32,uint32);
+static bool rncDepthEligible;
+static void rncSubmitted(VkCommandBuffer cmd,VkBuffer vertex)
+{
+    VkBuffer args;
+    uint32 index;
+    if (RncGpuLastIndirect(cmd,&args,&index))
+        rncDepthGroup(vertex,args,index,rncDepthEligible);
+}
+#define RNC_BATCH_SUBMITTED rncSubmitted
+""" + anchor)
+    anchor = "VkShaderData *sh = currentShader->vk;"
+    text = _one(text, anchor, anchor + """
+    const bool rigid=rncMesh && indexed && count && !vkGsMode() &&
+        (sh->generic ? RncGpuRigidPosition(sh->vs) : (sh->id>=SH_DEFAULT && sh->id<=SH_DEFAULT_FL_NOAT)) &&
+        (topo==VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST || topo==VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP);
+    rncDepthEligible=rncDepthConsider(cmd,curViewport,
+        rigid && rwStateCache.ztest && rwStateCache.zwrite && !rwStateCache.blendEnable &&
+        !rwStateCache.stencilenable, !rwStateCache.ztest && rwStateCache.zwrite);""")
+    anchor = "rwvkRecordDraw(cmd, nil, VK_NULL_HANDLE, 0, first, count, indexed);"
+    return _one(text, anchor, """if (!rncDepthEligible || !boundVbuf || boundVoff ||
+        !rncDepthDraw(cmd,boundVbuf,count,first))
+        """ + anchor)

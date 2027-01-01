@@ -26,6 +26,8 @@ bool declaresRegions(const VkPipelineDynamicStateCreateInfo* info) {
 #define GPU(name) extern "C" VKAPI_ATTR void VKAPI_CALL RncGpu##name
 #define RESULT(name) extern "C" VKAPI_ATTR VkResult VKAPI_CALL RncGpu##name
 
+#include "VkBatch.inc"
+
 RESULT(CreateGraphicsPipelines)(VkDevice device,VkPipelineCache cache,uint32_t count,
         const VkGraphicsPipelineCreateInfo* infos,const VkAllocationCallbacks* allocator,VkPipeline* out) {
     for (uint32_t i=0;i<count;++i)
@@ -35,6 +37,7 @@ RESULT(CreateGraphicsPipelines)(VkDevice device,VkPipelineCache cache,uint32_t c
 RESULT(BeginCommandBuffer)(VkCommandBuffer cmd, const VkCommandBufferBeginInfo* info) {
     const auto result=vkBeginCommandBuffer(cmd,info);
     recordings.begin(cmd,result==VK_SUCCESS);
+    if (result==VK_SUCCESS) rnc::batch::begin(cmd);
     return result;
 }
 RESULT(EndCommandBuffer)(VkCommandBuffer cmd) {
@@ -42,10 +45,12 @@ RESULT(EndCommandBuffer)(VkCommandBuffer cmd) {
     return vkEndCommandBuffer(cmd);
 }
 GPU(CmdExecuteCommands)(VkCommandBuffer cmd,uint32_t count,const VkCommandBuffer* secondary) {
+    rnc::batch::context.flush(cmd);
     recordings.executed(cmd);
     vkCmdExecuteCommands(cmd,count,secondary);
 }
 GPU(CmdBindPipeline)(VkCommandBuffer cmd,VkPipelineBindPoint point,VkPipeline pipeline) {
+    rnc::batch::context.flush(cmd);
     if (point==VK_PIPELINE_BIND_POINT_GRAPHICS)
         if (auto* s=recordings.find(cmd)) s->pipeline(dynamicRegions.load(std::memory_order_relaxed));
     vkCmdBindPipeline(cmd,point,pipeline);
@@ -94,6 +99,7 @@ GPU(CmdSetStencilOp)(VkCommandBuffer cmd,VkStencilFaceFlags faces,VkStencilOp fa
 }
 #define REGION(name,field,carried,type) \
     GPU(name)(VkCommandBuffer cmd,uint32_t first,uint32_t count,const type* data) { \
+        rnc::batch::context.flush(cmd); \
         if (auto* s=recordings.find(cmd); s && first==0) { \
             const bool inherited=s->carried; \
             s->carried=false; \
