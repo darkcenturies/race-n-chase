@@ -1,0 +1,63 @@
+// Menu groups for the linked Open Beta and Demo profiles. IDs refer to existing
+// switches, including the two loose folders whose IDs come from their paths.
+// Keep membership separate from selection, priority, file order and credits.
+
+RNC_PACK_MEMBER(0, "City & Roads", "pack-beta-city", "City Map and Roads")
+RNC_PACK_MEMBER(0, "City & Roads", "beta-bagels", "Big Ass Bagels Cart")
+RNC_PACK_MEMBER(0, "City & Roads", "beta-donkey-magazine", "Donkey Does Dallas Magazine")
+RNC_PACK_MEMBER(0, "City & Roads", "beta-gold-bullion", "Bullion Run Gold Finish")
+RNC_PACK_MEMBER(0, "City & Roads", "loose-vehicle-95ef9755d7d56f0b08d4", "PETROL Street and Subway Ads")
+RNC_PACK_MEMBER(0, "City & Roads", "beta-canopy-shadows", "Tree Canopy Shadows")
+
+RNC_PACK_MEMBER(1, "Characters", "pack-beta-cast", "Story Characters")
+RNC_PACK_MEMBER(1, "Characters", "e3-player", "Claude Outfits")
+RNC_PACK_MEMBER(1, "Characters", "pack-beta-peds", "Pedestrians and Gangs")
+RNC_PACK_MEMBER(1, "Characters", "loose-vehicle-019dc8db4a8ed1b45a1b", "Colombian Cartel (Summer)")
+RNC_PACK_MEMBER(1, "Characters", "pack-beta-animations", "Character Animations")
+RNC_PACK_MEMBER(1, "Characters", "beta-player-walk", "Walk on Foot")
+
+RNC_PACK_MEMBER(2, "Vehicles", "pack-beta-vehicles", "Vehicle Models")
+RNC_PACK_MEMBER(2, "Vehicles", "e3-handling", "Vehicle Handling")
+RNC_PACK_MEMBER(2, "Vehicles", "pack-beta-finish", "Vehicle Finish")
+RNC_PACK_MEMBER(2, "Vehicles", "beta-space-paint", "Space Two-Tone Paint")
+RNC_PACK_MEMBER(2, "Vehicles", "beta-lc-plates", "Liberty City Plates")
+RNC_PACK_MEMBER(2, "Vehicles", "beta-yakuza-trim", "Yakuza Stinger Trim")
+RNC_PACK_MEMBER(2, "Vehicles", "beta-manana-horn", "Manana Mission Horn")
+RNC_PACK_MEMBER(2, "Vehicles", "beta-headlight-flares", "Headlight Lens Flares")
+
+RNC_PACK_MEMBER(3, "Combat", "beta-alpha-sidearms", "Colt and Uzi (Alpha)")
+RNC_PACK_MEMBER(3, "Combat", "extended-manual-reload", "Manual Reload")
+RNC_PACK_MEMBER(3, "Combat", "beta-shot-kick", "Weapon Recoil")
+RNC_PACK_MEMBER(3, "Combat", "beta-door-cover", "Police Car Door Cover")
+RNC_PACK_MEMBER(3, "Combat", "beta-impact-blood", "Blood Splatter")
+RNC_PACK_MEMBER(3, "Combat", "beta-detached-heads", "Detached Heads")
+
+RNC_PACK_MEMBER(4, "Missions", "pack-beta-story-cars", "Story Mission Changes")
+RNC_PACK_MEMBER(4, "Missions", "beta-credits", "End Credits (Beta)")
+RNC_PACK_MEMBER(4, "Missions", "beta-paramedic", "Paramedic (Beta)")
+RNC_PACK_MEMBER(4, "Missions", "beta-darkel", "Darkel Missions")
+RNC_PACK_MEMBER(4, "Missions", "beta-scene-skip", "Skip Dialogue and Scenes")
+
+RNC_PACK_MEMBER(5, "World & Effects", "pack-beta-world", "Weather, Water and Particles")
+RNC_PACK_MEMBER(5, "World & Effects", "e3-weather", "Sky and Lighting")
+RNC_PACK_MEMBER(5, "World & Effects", "e3-ambient-occlusion", "Ambient Occlusion (E3)")
+RNC_PACK_MEMBER(5, "World & Effects", "e3-colour-filter", "Colour Filter (E3)")
+RNC_PACK_MEMBER(5, "World & Effects", "e3-light-glows", "Light Glows (E3)")
+RNC_PACK_MEMBER(5, "World & Effects", "e3-lit-tiles", "Surface and Window Lighting")
+RNC_PACK_MEMBER(5, "World & Effects", "beta-no-camera-shake", "No Camera Shake")
+RNC_PACK_MEMBER(5, "World & Effects", "beta-no-light-streaks", "No Light Streaks")
+RNC_PACK_MEMBER(5, "World & Effects", "beta-blast-light", "Explosion Lighting")
+
+RNC_PACK_MEMBER(6, "HUD & Menus", "e3-hud", "HUD (Beta)")
+RNC_PACK_MEMBER(6, "HUD & Menus", "e3-fonts", "Cash Display Font")
+RNC_PACK_MEMBER(6, "HUD & Menus", "beta-menu-colours", "Menu Colours (Beta)")
+RNC_PACK_MEMBER(6, "HUD & Menus", "beta-blips", "Blinking Radar Blips")
+RNC_PACK_MEMBER(6, "HUD & Menus", "e3-logo", "GTA III Corner Logo")
+RNC_PACK_MEMBER(6, "HUD & Menus", "pack-beta-interface", "Pager, Portraits and Icons")
+RNC_PACK_MEMBER(6, "HUD & Menus", "pack-beta-loading", "Loading Screens and Menus")
+RNC_PACK_MEMBER(6, "HUD & Menus", "beta-pager-help", "Pager Help Messages")
+RNC_PACK_MEMBER(6, "HUD & Menus", "pack-beta-radar", "Radar")
+
+RNC_PACK_MEMBER(7, "Audio", "pack-beta-audio", "Radio and Dialogue")
+RNC_PACK_MEMBER(7, "Audio", "pack-beta-sounds", "Sound Effects")
+RNC_PACK_MEMBER(7, "Audio", "valkyrie-buskers", "Street Musicians")
