@@ -9,7 +9,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "mods/open_beta"
 MODES = {"classic": "Clean re3", "demo": "GTA III Beta", "story": "GTA III Beta Story",
-         "forever": "GTA III Forever", "milsim": "Clean re3"}
+         "forever": "GTA III Forever"}
 
 
 def put(path, data):
@@ -53,7 +53,7 @@ class ImportProbe {
         self.probe.write_bytes((self.root / self.probe.name).read_bytes())
 
     def paths(self, mode, variant="classic"):
-        parent = "Military Simulation" if mode == "milsim" else "Open Beta"
+        parent = "Open Beta"
         cache = self.install / "local" / parent
         cache.mkdir(parents=True, exist_ok=True)
         profile = Path("profiles") / MODES[mode] / variant / "userfiles"
@@ -113,7 +113,9 @@ class ImportProbe {
         self.migrate(dest, old, cache, "--prepare-only")
         self.migrate(dest, old, self.install / ".test")
         self.migrate(dest, self.paths("story")[1], cache, rejected=True)
-        self.migrate(self.paths("milsim")[0], old, cache, rejected=True)
+        retired = dest.parent / "milsim"
+        self.migrate(retired, old, cache, rejected=True)
+        self.assertFalse(retired.exists())
         self.assertFalse(dest.exists())
 
     def test_links_on_both_sides(self):

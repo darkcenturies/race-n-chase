@@ -15,6 +15,7 @@ from tools.scm_gta3 import header
 ROOT = Path(__file__).resolve().parents[1]
 
 PROBE = r"""
+#include "ModData.h"
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
@@ -22,7 +23,7 @@ PROBE = r"""
 #include <io.h>
 #define assert(condition) do { if (!(condition)) return __LINE__; } while (0)
 using uint32 = unsigned; using int32 = int; using wchar = wchar_t;
-enum { SIZE_MAIN_SCRIPT=131072, MI_SPECIAL02=27, BLIP_CHAR, BLIP_DISPLAY_BOTH,
+enum { SIZE_MAIN_SCRIPT=131072, SIZE_MISSION_SCRIPT=32768, MAX_NUM_MISSION_SCRIPTS=80, MI_SPECIAL02=27, BLIP_CHAR, BLIP_DISPLAY_BOTH,
        RADAR_TRACE_GREEN, RADAR_TRACE_RED, MUSICMODE_CUTSCENE, STREAMED_SOUND_GAME_COMPLETED };
 struct CRunningScript {
     bool m_bIsMissionScript=true, m_bMissionFlag=true;
@@ -42,7 +43,9 @@ namespace BetaDamScene {
     bool enabled=true, ready=false;
     int ticks;
     bool Enabled() { return enabled; }
-    bool Tick() { ++ticks; return ready; }
+    struct Cast { int rival; };
+    Cast Plan() { return {MI_SPECIAL02}; }
+    bool Tick(int) { ++ticks; return ready; }
     void Reset() { ready=false; }
 }
 struct CPed {
@@ -149,6 +152,8 @@ class DamMissionTest(unittest.TestCase):
             (Path(work) / "probe.cpp").write_text(PROBE, encoding="utf-8")
             command = (f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /I. '
                        f'/I"{ROOT / "src/engine/integration"}" probe.cpp')
-            subprocess.run(command, cwd=work, shell=True, check=True, creationflags=flags)
+            result = subprocess.run(command, cwd=work, shell=True, capture_output=True, creationflags=flags)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             subprocess.run([Path(work) / "probe.exe"], input=data[start:], cwd=work,
+                           env=dict(os.environ, GTA_COLLECTION_TABLE_missions=str(ROOT / "mods/open_beta/data/missions.tsv")),
                            check=True, timeout=15, creationflags=flags)

@@ -545,7 +545,7 @@ class LiveProfileTest(unittest.TestCase):
                 path = root / "collection-live" / directory
                 path.mkdir(parents=True)
                 if directory == "story-claude":
-                    (path / "skins.txt").write_text("user-probe\tCustom\tmodel\tjacket\n", encoding="ascii")
+                    (path / "skins.txt").write_text("user-probe\tCustom\tpair\tjacket\n", encoding="ascii")
                 else:
                     for suffix in ("dff", "txd"):
                         (path / f"player.{suffix}").touch()
