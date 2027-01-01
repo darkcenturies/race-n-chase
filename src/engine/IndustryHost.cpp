@@ -52,6 +52,12 @@ namespace { void RetireIndustryArcs(); }
 #include <fstream>
 extern "C" const Re3ModApi* Re3GetModApi(uint32_t) noexcept;
 namespace {
+const gta2k::IndustryPolicy& Industrial(){ return gta2k::IndustrySettings(); }
+template<class Color> RwRGBA ArcTint(const Color& c,float fade){return {c.r,c.g,c.b,uint8(c.a*fade)};}
+RwRGBA ArcGlow(bool textured,float fade){
+ const auto& c=Industrial().arcHalo;
+ return {c.r,c.g,c.b,uint8((textured?c.a:c.flat)*fade)};
+}
 struct Slot {int ref=-1;uintptr_t identity=0;uint32_t next=0,wait=0;bool attempted=false,released=false,moving=false,arcProtected=false;};
 struct PipeMotion { int model; Re3IndustryPoint from,to; float radius; };
 std::vector<PipeMotion> pipeMotion;
@@ -136,24 +142,25 @@ void ResetSounds(){
  sounds={};
 }
 bool InitSound(IndustryVoice type,LocalSound& sound){
+ const auto& hum=Industrial().audioHum;const auto& pump=Industrial().audioPump;const auto& hiss=Industrial().audioHiss;
  constexpr int sampleRate=16000;
  std::array<int16,sampleRate> pcm{};
  float low=0;
  for(int i=0;i<sampleRate;++i){
   const float t=float(i)/sampleRate*2.f*PI;
   const float noise=float(gta2k::ArcHash(i+31u)%4096u)/2048.f-1.f;
-  low+=.10f*(noise-low);
+  low+=hiss.smoothing*(noise-low);
   float amplitude=0;
   if(type==Electrical)
-   amplitude=.37f*std::sin(60*t)+.30f*std::sin(120*t)+.19f*std::sin(240*t)*(.65f+.35f*std::sin(13*t))+.09f*std::sin(480*t);
+   amplitude=hum.first*std::sin(hum.fundamental*t)+hum.second*std::sin(2*hum.fundamental*t)+hum.fourth*std::sin(4*hum.fundamental*t)*(1.f-hum.variation+hum.variation*std::sin(hum.rate*t))+hum.eighth*std::sin(8*hum.fundamental*t);
   else if(type==Pump){
-   const float stroke=.65f+.35f*std::cos(4*t);
-   amplitude=stroke*(.57f*std::sin(42*t)+.24f*std::sin(84*t)+.11f*std::sin(168*t))+.25f*low;
+   const float stroke=1.f-pump.variation+pump.variation*std::cos(pump.rate*t);
+   amplitude=stroke*(pump.first*std::sin(pump.fundamental*t)+pump.second*std::sin(2*pump.fundamental*t)+pump.fourth*std::sin(4*pump.fundamental*t))+pump.noise*low;
   }else{
-   const float envelope=type==Relief?std::min(1.f,t*3.f)*std::min(1.f,(2.f*PI-t)*.65f):.78f+.22f*std::sin(2*t);
-   amplitude=envelope*(.65f*(noise-low)+.32f*low);
+   const float envelope=type==Relief?std::min(1.f,t*hiss.attack)*std::min(1.f,(2.f*PI-t)*hiss.release):1.f-hiss.variation+hiss.variation*std::sin(hiss.rate*t);
+   amplitude=envelope*(hiss.high*(noise-low)+hiss.low*low);
   }
-  pcm[i]=int16(amplitude*15000);
+  pcm[i]=int16(std::clamp(amplitude*15000.f,-32767.f,32767.f));
  }
  alGetError();
  alGenBuffers(1,&sound.buffer);
@@ -178,7 +185,8 @@ struct SoundAt {
  }
 };
 void PlayLocalSound(IndustryVoice type,const SoundAt& at){
- constexpr float ranges[]={78.f,92.f,52.f,76.f};
+ const auto& r=Industrial().audioRange;
+ const float ranges[]={r.arc,r.pump,r.vent,r.relief};
  if(!alcGetCurrentContext())return;
  auto& sound=sounds[type];
  if(at.distance>=ranges[type]||CMenuManager::m_PrefsSfxVolume==0){
@@ -200,7 +208,7 @@ uint32_t ShockAge(CPed& ped,uint32_t now){
  return now-shocks[index].at;
 }
 const Re3IndustryService* Service(){
- if (!CollectionFeatures::Industry()) return nullptr;
+ if (!CollectionFeatures::Industry()||!Industrial().valid) return nullptr;
 
  const auto*h=Re3GetModApi(1);if(!h||!h->service)return nullptr;
  const auto*c=static_cast<const Re3CampaignService*>(h->service("gta2k-campaign",1));
@@ -231,7 +239,7 @@ void Remove(Slot&s,uint32_t kind,bool shutdown){
  if(kind<RE3_INDUSTRY_PARKED){if(auto*p=Ped(s)){CWorld::Remove(p);delete p;}}
  else if(kind<RE3_INDUSTRY_STEAM){if(auto*c=Car(s)){
   // A stolen vehicle belongs to the player. Never remove it or its occupants.
-  if(c==FindPlayerVehicle()||c->GetStatus()==STATUS_PLAYER||c->bHasBeenOwnedByPlayer||(!shutdown&&IndustryDistance(c->GetPosition(),FindPlayerCoors())<80)){s.released=true;return;}
+  if(c==FindPlayerVehicle()||c->GetStatus()==STATUS_PLAYER||c->bHasBeenOwnedByPlayer||(!shutdown&&IndustryDistance(c->GetPosition(),FindPlayerCoors())<Industrial().population.vehicle)){s.released=true;return;}
   if(auto*d=c->pDriver){CWorld::Remove(d);delete d;}
   CWorld::Remove(c);delete c;
  }}s={};
@@ -262,7 +270,7 @@ bool Spawn(Slot&s,const Re3IndustryActor&a){
   s.ref=CPools::GetPedRef(p);s.identity=uintptr_t(p);
   s.arcProtected=true;
  }
- spawnReason="spawned";s.attempted=true;s.next=a.count>1?1:0;s.wait=CTimer::GetTimeInMilliseconds()+2000;return true;
+ spawnReason="spawned";s.attempted=true;s.next=a.count>1?1:0;s.wait=CTimer::GetTimeInMilliseconds()+Industrial().populationTime.initial;return true;
 }
 void Route(Slot&s,const Re3IndustryActor&a,uint32_t now){
  if(a.kind==RE3_INDUSTRY_GUARD){
@@ -288,7 +296,7 @@ void Route(Slot&s,const Re3IndustryActor&a,uint32_t now){
   auto*p=Ped(s);if(!p||p->DyingOrDead()||p->bInVehicle)return;
   // Native threat/fall/combat/reaction animations always take priority.
   if(p->GetPedState()!=PED_IDLE&&p->GetPedState()!=PED_SEEK_POS)return;
-  if(s.moving&&IndustryDistance(p->GetPosition(),V(a.points[s.next]))<1.8f){p->ClearObjective();p->SetIdle();s.next=(s.next+1)%a.count;s.wait=now+5000;s.moving=false;}
+  if(s.moving&&IndustryDistance(p->GetPosition(),V(a.points[s.next]))<Industrial().population.arrive){p->ClearObjective();p->SetIdle();s.next=(s.next+1)%a.count;s.wait=now+Industrial().populationTime.rest;s.moving=false;}
   if(!s.moving&&int32_t(now-s.wait)>=0){p->SetObjective(OBJECTIVE_GOTO_AREA_ON_FOOT,V(a.points[s.next]),1.f);p->bUsePedNodeSeek=false;p->SetMoveState(PEDMOVE_WALK);s.moving=true;}
  }
 }
@@ -302,13 +310,14 @@ bool Re3IndustryParticle(CParticle*p,bool& remove){
  const float age=float(uint32_t(CTimer::GetTimeInMilliseconds()-plume.born))*.001f;
  if(plume.vent){
   const bool relief=plume.vent==RE3_INDUSTRY_RELIEF;
-  const float life=relief?3.25f:2.6f;
+  const auto& vent=Industrial().vent;
+  const float life=relief?vent.relief:vent.duration;
   if(age>=life){remove=true;return true;}
-  const float strength=relief?1.f:.73f;
+  const float strength=relief?1.f:vent.strength;
   const float t=age/life;
-  p->m_vecPosition=plume.origin+CVector(std::sin(plume.phase)*t*.4f,-age*strength*2.7f,age*strength*(.65f+age));
-  p->m_fSize=(.46f+age*1.18f)*strength;
-  p->m_nAlpha=uint8(199.f*std::min(age/.16f,1.f)*(1.f-t));
+  p->m_vecPosition=plume.origin+CVector(std::sin(plume.phase)*t*vent.sway,-age*strength*vent.drift,age*strength*(vent.rise+age));
+  p->m_fSize=(vent.size+age*vent.growth)*strength;
+  p->m_nAlpha=uint8(vent.alpha*std::min(age/vent.birth,1.f)*(1.f-t));
   p->m_nColorIntensity=255;
   return true;
  }
@@ -317,8 +326,8 @@ bool Re3IndustryParticle(CParticle*p,bool& remove){
  if(age>=plume.profile.life){remove=true;return true;}
  const auto sample=gta2k::SampleIndustryPlume(plume.tower,age,plume.phase,plume.profile);
  p->m_vecPosition=plume.origin+CVector(sample.x,sample.y,sample.z);
- p->m_fSize=sample.size;p->m_nAlpha=uint8(sample.alpha*gta2k::IndustryPlumeDistanceFade((TheCamera.GetPosition()-plume.origin).Magnitude()));p->m_nColorIntensity=255;
- p->m_nRotation=int(plume.phase*180.f/PI+age*4.f)%360;
+ p->m_fSize=sample.size;p->m_nAlpha=uint8(std::clamp(sample.alpha*gta2k::IndustryPlumeDistanceFade((TheCamera.GetPosition()-plume.origin).Magnitude()),0.f,255.f));p->m_nColorIntensity=255;
+ p->m_nRotation=int(plume.phase*180.f/PI+age*Industrial().plume.rotation)%360;
  return true;
 }
 namespace {
@@ -393,9 +402,9 @@ struct Re3IndustryShockShade::Data {
 };
 Re3IndustryShockShade::Re3IndustryShockShade(CPed& ped){
  const auto age=ShockAge(ped,CTimer::GetTimeInMilliseconds());
- if(age>=510||!ped.GetClump())return;
+ if(age>=Industrial().arcTime.shade||!ped.GetClump())return;
  data=new Data;
- if(arcDictionary&&(age/85)%2==0)
+ if(arcDictionary&&(age/Industrial().arcTime.flicker)%2==0)
   data->bones=RwTexDictionaryFindNamedTexture(arcDictionary,ModData::AssetName("ShockBones"));
  RpClumpForAllAtomics(ped.GetClump(),[](RpAtomic* atomic,void* context){
   auto& shade=*static_cast<Data*>(context);
@@ -475,7 +484,8 @@ Re3IndustryPipeMotion::Re3IndustryPipeMotion(CEntity& entity){
  const int model=entity.GetModelIndex();
  const auto pos=entity.GetPosition();
  const float distance2=(pos-TheCamera.GetPosition()).MagnitudeSqr();
- if(distance2>165.f*165.f)return;
+ const auto& motionPolicy=Industrial().pipe;
+ if(distance2>motionPolicy.range*motionPolicy.range)return;
  auto* atomic=reinterpret_cast<RpAtomic*>(entity.m_rwObject);
  const double elapsed=double(CTimer::GetTimeInMilliseconds())*.001;
  if(movingPipeModels.count(model)){
@@ -489,14 +499,14 @@ Re3IndustryPipeMotion::Re3IndustryPipeMotion(CEntity& entity){
   // are stable for this export, so each straight run has its own vibration.
   const auto key=uint32_t(model);
   const double phase=2.0*PI*gta2k::PlumeVariation(key);
-  const double rate=8.0+4.0*gta2k::PlumeVariation(key*6271u);
+  const double rate=motionPolicy.frequency+motionPolicy.variation*gta2k::PlumeVariation(key*6271u);
   const double angle=2.0*PI*elapsed*rate+phase;
-  matrix->pos.x+=float(.0035*std::sin(angle+.9));
-  matrix->pos.z+=float(.012*std::sin(angle)+.002*std::sin(angle*1.5));
+  matrix->pos.x+=float(motionPolicy.horizontal*std::sin(angle+motionPolicy.phase));
+  matrix->pos.z+=float(motionPolicy.vertical*std::sin(angle)+motionPolicy.overtone*std::sin(angle*motionPolicy.harmonic));
   RwFrameUpdateObjects(frame);
   return;
  }
- if(distance2>65.f*65.f||pipeMotion.empty())return;
+ if(distance2>motionPolicy.nearRange*motionPolicy.nearRange||pipeMotion.empty())return;
  auto* geometry=RpAtomicGetGeometry(atomic);
  if(!geometry||!geometry->morphTargets||!geometry->morphTargets[0].vertices)return;
  auto* vertices=geometry->morphTargets[0].vertices;
@@ -504,8 +514,8 @@ Re3IndustryPipeMotion::Re3IndustryPipeMotion(CEntity& entity){
   if(pipe.model!=model)continue;
   const float radius2=pipe.radius*pipe.radius;
   const float duration=float(CTimer::GetTimeInMilliseconds()%10000u)*.001f;
-  const float motion=.024f*(.67f*std::sin(duration*8.f*2.f*PI+pipe.from.y)+.33f*std::sin(duration*15.f*2.f*PI));
-  if(std::abs(motion)<.002f)continue;
+  const float motion=motionPolicy.bend*(motionPolicy.bass*std::sin(duration*motionPolicy.frequency*2.f*PI+pipe.from.y)+motionPolicy.treble*std::sin(duration*motionPolicy.second*2.f*PI));
+  if(std::abs(motion)<motionPolicy.minimum)continue;
   for(int j=0;j<geometry->numVertices;++j){
    const auto& vertex=vertices[j];
    // Composed pp_rt chunks have identity rotation and baked world axes.
@@ -617,28 +627,28 @@ void Re3IndustryRenderArcs(){
   Re3IndustryActor a{};if(!api->actor(api->user,i,&a)||a.kind!=RE3_INDUSTRY_ARC||a.count<2||!api->active(api->user,i,CClock::GetHours()))continue;
   const float distance=IndustryDistance(TheCamera.GetPosition(),V(a.points[0]));
   const float flash=gta2k::IndustryArcFlash(now,uint32_t(a.heading));
-  if(!flash||distance>=gta2k::IndustryArcRange)continue;
-  const float fade=std::clamp((gta2k::IndustryArcRange-distance)/35.f,0.f,1.f)*flash;
+  if(!flash||distance>=Industrial().arcGeometry.range)continue;
+  const float fade=std::clamp((Industrial().arcGeometry.range-distance)/Industrial().arcGeometry.fade,0.f,1.f)*flash;
   const auto endpoint=gta2k::IndustryArcEndpoint(now,uint32_t(a.heading),i,a.count);
   const bool strike=endpoint>=2;
   const auto end=a.points[endpoint];
   const auto points=gta2k::IndustryArcPoints(a.points[0],end,now,i);
   auto* feather=featherTexture?featherTexture->raster:nullptr;
-  Ribbon(points,gta2k::IndustryArcHalo,{46,125,255,uint8((feather?210:50)*fade)},feather);
-  if(distance<175.f && strike && (gta2k::ArcHash(i)%3)!=0){
+  Ribbon(points,Industrial().arcGeometry.halo,ArcGlow(feather!=nullptr,fade),feather);
+  if(distance<Industrial().arcBranch.range && strike && (gta2k::ArcHash(i)%3)!=0){
    auto branchEnd=V(end);
-   branchEnd.x+=1.6f+float(gta2k::ArcHash(i)%27)*.1f;
-   branchEnd.y-=2.4f;
-   branchEnd.z+=.65f;
+   branchEnd.x+=Industrial().arcBranch.x+float(gta2k::ArcHash(i)%27)*Industrial().arcBranch.step;
+   branchEnd.y-=Industrial().arcBranch.y;
+   branchEnd.z+=Industrial().arcBranch.z;
    const auto branch=gta2k::IndustryArcPoints(points[5],{branchEnd.x,branchEnd.y,branchEnd.z},now,i+103u);
-   Ribbon(branch,.22f,{128,200,255,uint8(155*fade)},nullptr);
+   Ribbon(branch,Industrial().arcBranch.width,ArcTint(Industrial().arcFork,fade),nullptr);
   }
-  Ribbon(points,.28f,{83,172,255,uint8(160*fade)},nullptr);
-  Ribbon(points,gta2k::IndustryArcCore,{225,249,255,uint8(255*fade)},nullptr);
-  const auto at=V(end)+CVector(0,0,.23f);
-  const auto right=TheCamera.GetRight()*(strike?2.f:1.2f);
-  const auto up=TheCamera.GetUp()*(strike?2.f:1.2f);
-  Quad(at-right-up,at+right-up,at+right+up,at-right+up,{100,190,255,uint8(250*fade)},arcTexture->raster);
+  Ribbon(points,Industrial().arcBranch.band,ArcTint(Industrial().arcBand,fade),nullptr);
+  Ribbon(points,Industrial().arcGeometry.core,ArcTint(Industrial().arcCore,fade),nullptr);
+  const auto at=V(end)+CVector(0,0,Industrial().arcBranch.lift);
+  const auto right=TheCamera.GetRight()*(strike?Industrial().arcBranch.strikeSize:Industrial().arcBranch.sparkSize);
+  const auto up=TheCamera.GetUp()*(strike?Industrial().arcBranch.strikeSize:Industrial().arcBranch.sparkSize);
+  Quad(at-right-up,at+right-up,at+right+up,at-right+up,ArcTint(Industrial().arcEnd,fade),arcTexture->raster);
  }
 
 }
@@ -688,13 +698,13 @@ void StrikePedestrians(const std::array<Re3IndustryPoint,9>& points,const CVecto
   if(!gta2k::IndustryArcShockReady(now,shock.at,shock.ref==ref))continue;
   const auto pos=ped->GetPosition(),delta=pos-V(points.back());
   Re3IndustryPoint contact{};
-  const bool insideStrike=strike&&delta.MagnitudeSqr2D()<gta2k::IndustryStrikeRadius*gta2k::IndustryStrikeRadius&&delta.z>-.5f&&delta.z<2.8f;
-  if(insideStrike){contact=points.back();contact.z+=.35f;}
+  const bool insideStrike=strike&&delta.MagnitudeSqr2D()<Industrial().arcGeometry.strike*Industrial().arcGeometry.strike&&delta.z>-Industrial().arcHit.below&&delta.z<Industrial().arcHit.above;
+  if(insideStrike){contact=points.back();contact.z+=Industrial().arcHit.lift;}
   else if(!gta2k::IndustryArcContact(points,{pos.x,pos.y,pos.z},contact))continue;
   if(!CWorld::GetIsLineOfSightClear(pos,V(contact),true,false,false,true,true,false))continue;
   // The native environmental hit respects armour and mission protections.
   const float before=ped->m_fHealth+ped->m_fArmour;
-  ped->InflictDamage(nullptr,WEAPONTYPE_FALL,120.f,PEDPIECE_TORSO,0);
+  ped->InflictDamage(nullptr,WEAPONTYPE_FALL,Industrial().arcHit.damage,PEDPIECE_TORSO,0);
   if(ped->m_fHealth+ped->m_fArmour<before||ped->DyingOrDead()){
    shock={ref,now};ped->Say(SOUND_PED_DAMAGE);
   }
@@ -716,7 +726,8 @@ void Re3IndustryUpdate(){
 #endif
  return;}
  LoadMovingPipeModels();
- const auto now=CTimer::GetTimeInMilliseconds();const bool populationTick=!last||uint32_t(now-last)>=200;if(populationTick)last=now;
+ const auto& cfg=Industrial();
+ const auto now=CTimer::GetTimeInMilliseconds();const bool populationTick=!last||uint32_t(now-last)>=cfg.populationTime.tick;if(populationTick)last=now;
  const auto eye=FindPlayerCoors();bool created=false;
  if(populationTick)pipeMotion.clear();
  unsigned arcLights=0,arcSparks=0;
@@ -732,10 +743,10 @@ void Re3IndustryUpdate(){
    const bool strike=endpoint>=2;
    const auto end=a.points[endpoint];
    const auto soundAt=V(a.points[strike?endpoint:a.count>2?2:1]);
-   mix[Electrical].Offer(soundAt,.38f+.42f*flash);
+   mix[Electrical].Offer(soundAt,cfg.audioGain.arc+cfg.audioGain.flash*flash);
 #ifdef RW_D3D11
-   if(!flash || (!arcTexture && cameraDistance>=gta2k::IndustryArcRange) || !api->active(api->user,i,CClock::GetHours()))continue;
-   if(cameraDistance<gta2k::IndustryArcRange)ArcTexture(now);
+   if(!flash || (!arcTexture && cameraDistance>=Industrial().arcGeometry.range) || !api->active(api->user,i,CClock::GetHours()))continue;
+   if(cameraDistance<Industrial().arcGeometry.range)ArcTexture(now);
    if(arcTexture) {
     if(!arcs) {
      arcs=std::make_shared<ArcView>();
@@ -744,16 +755,16 @@ void Re3IndustryUpdate(){
     }
     arcs->active.push_back({a.points[0],end,now,i,flash,strike});
    }
-   if(cameraDistance<gta2k::IndustryArcRange&&arcTexture){
+   if(cameraDistance<Industrial().arcGeometry.range&&arcTexture){
 #else
-   if(cameraDistance<gta2k::IndustryArcRange&&flash&&api->active(api->user,i,CClock::GetHours())&&ArcTexture(now)){
+   if(cameraDistance<Industrial().arcGeometry.range&&flash&&api->active(api->user,i,CClock::GetHours())&&ArcTexture(now)){
 #endif
     const auto at=(V(a.points[0])+V(end))*.5f;
-    if(cameraDistance<125.f&&arcLights++<8)CPointLights::AddLight(CPointLights::LIGHT_POINT,strike?V(end):at,CVector(0,0,0),21.f,.35f*flash,.65f*flash,flash,CPointLights::FOG_NONE,false);
+    if(cameraDistance<cfg.arcLight.distance&&arcLights++<cfg.arcBudget.lights)CPointLights::AddLight(CPointLights::LIGHT_POINT,strike?V(end):at,CVector(0,0,0),cfg.arcLight.radius,cfg.arcLight.red*flash,cfg.arcLight.green*flash,cfg.arcLight.blue*flash,CPointLights::FOG_NONE,false);
     // Damage only the same active jagged path that is drawn. No radius damage
     // across the yard, through walls, during the off phase, or if the raster failed.
-    const float reach=(V(end)-V(a.points[0])).Magnitude()*.5f+gta2k::IndustryStrikeRadius+3.f;
-    if(IndustryDistance(eye,at)<reach+95.f){
+    const float reach=(V(end)-V(a.points[0])).Magnitude()*.5f+Industrial().arcGeometry.strike+3.f;
+    if(IndustryDistance(eye,at)<reach+cfg.arcHit.proximity){
      if(!staffCollected){
       for(const auto& slot:slots)if(slot.arcProtected)if(auto*ped=Ped(slot))staff.insert(ped);
       staffCollected=true;
@@ -762,33 +773,33 @@ void Re3IndustryUpdate(){
      StrikeCars(points,at,reach,staff);
      StrikePedestrians(points,at,reach,strike,now,staff);
     }
-    if(cameraDistance<145.f&&int32_t(now-s.wait)>=0&&arcSparks++<10){
-     auto*p=CParticle::AddParticle(PARTICLE_SPARK_SMALL,V(end),CVector(.012f,-.008f,.025f),nullptr,.06f,CRGBA(185,225,255,255),0,0,0,180,gta2k::IndustryArcRange);
-     if(p)s.wait=now+90;
+    if(cameraDistance<cfg.arcSpark.distance&&int32_t(now-s.wait)>=0&&arcSparks++<cfg.arcBudget.sparks){
+     auto*p=CParticle::AddParticle(PARTICLE_SPARK_SMALL,V(end),CVector(cfg.arcSpark.dx,-cfg.arcSpark.dy,cfg.arcSpark.dz),nullptr,cfg.arcSpark.size,CRGBA(cfg.arcSparkColor.r,cfg.arcSparkColor.g,cfg.arcSparkColor.b,cfg.arcSparkColor.a),0,0,0,cfg.arcBudget.life,Industrial().arcGeometry.range);
+     if(p)s.wait=now+cfg.arcBudget.delay;
     }
    }continue;
   }
   if(a.kind==RE3_INDUSTRY_WARNING){
    // A short localized operational warning, not a city-wide permanent alarm.
-   const bool on=distance<70&&api->active(api->user,i,CClock::GetHours())&&now%45000<6000;
+   const bool on=distance<cfg.beacon.alarmRange&&api->active(api->user,i,CClock::GetHours())&&now%cfg.beaconTime.alarmPeriod<cfg.beaconTime.alarmOn;
    auto&w=warnings[i];
    if(!on){StopWarning(i);continue;}
    if(!AEHANDLE_IS_OK(w.AudioEntity)){w.Posn=V(a.points[0]);w.AudioId=SCRIPT_SOUND_BANK_ALARM_LOOP_S;w.AudioEntity=DMAudio.CreateLoopingScriptObject(&w);}
    continue;
   }
   if(a.kind==RE3_INDUSTRY_BEACON){
-   if(distance<200&&api->active(api->user,i,CClock::GetHours())&&(now+uint32_t(a.heading))%1000<350){
+   if(distance<cfg.beacon.distance&&api->active(api->user,i,CClock::GetHours())&&(now+uint32_t(a.heading))%cfg.beaconTime.period<cfg.beaconTime.on){
     const auto at=V(a.points[0]);auto towardCamera=TheCamera.GetPosition()-at;
-    const float length=towardCamera.Magnitude();if(length>.01f)towardCamera*=.35f/length;else towardCamera=CVector(0,0,.35f);
+    const float length=towardCamera.Magnitude();if(length>.01f)towardCamera*=cfg.beacon.offset/length;else towardCamera=CVector(0,0,cfg.beacon.offset);
     // The exported lens has collision. Place its billboard just outside that
     // shell so native line-of-sight testing does not occlude its own light.
     const auto glow=at+towardCamera;
-    CCoronas::RegisterCorona(0x50500000u+i,255,125,20,255,glow,.65f,200.f,CCoronas::TYPE_STAR,CCoronas::FLARE_NONE,CCoronas::REFLECTION_OFF,CCoronas::LOSCHECK_ON,CCoronas::STREAK_OFF,0.f);
-    CPointLights::AddLight(CPointLights::LIGHT_POINT,glow,CVector(0,0,0),7.f,1.f,.30f,.025f,CPointLights::FOG_NONE,false);
+    CCoronas::RegisterCorona(0x50500000u+i,cfg.beaconColor.r,cfg.beaconColor.g,cfg.beaconColor.b,cfg.beaconColor.a,glow,cfg.beacon.size,cfg.beacon.distance,CCoronas::TYPE_STAR,CCoronas::FLARE_NONE,CCoronas::REFLECTION_OFF,CCoronas::LOSCHECK_ON,CCoronas::STREAK_OFF,0.f);
+    CPointLights::AddLight(CPointLights::LIGHT_POINT,glow,CVector(0,0,0),cfg.beacon.radius,cfg.beacon.red,cfg.beacon.green,cfg.beacon.blue,CPointLights::FOG_NONE,false);
    }continue;
   }
   if(a.kind==RE3_INDUSTRY_VIBRATING_PIPE){
-   if(movingPipeModels.empty()&&populationTick&&a.count==2&&distance<90.f){
+   if(movingPipeModels.empty()&&populationTick&&a.count==2&&distance<cfg.pipe.activeRange){
     int model=-1;
     if(CModelInfo::GetModelInfo(a.model,&model))pipeMotion.push_back({model,a.points[0],a.points[1],a.heading});
    }
@@ -797,21 +808,21 @@ void Re3IndustryUpdate(){
   if(a.kind>=RE3_INDUSTRY_PUMP){
    const auto at=V(a.points[0]);
    if(a.kind==RE3_INDUSTRY_PUMP){
-    mix[Pump].Offer(at,.72f);
+    mix[Pump].Offer(at,cfg.audioGain.pump);
     continue;
    }
    const uint32_t clock=now+uint32_t(a.heading);
-   const uint32_t cycle=clock/12200u;
-   const uint32_t begin=2000u+gta2k::ArcHash(cycle*137u+i)%7500u;
+   const uint32_t cycle=clock/cfg.ventTime.period;
+   const uint32_t begin=cfg.ventTime.offset+gta2k::ArcHash(cycle*137u+i)%cfg.ventTime.jitter;
    const bool relief=a.kind==RE3_INDUSTRY_RELIEF;
-   if(relief&&(clock%12200u<begin||clock%12200u>=begin+1100u))continue;
-   mix[relief?Relief:Vent].Offer(at,relief?.85f:.38f);
-   if(distance<115.f&&int32_t(now-s.wait)>=0&&plumes.size()<gta2k::IndustryPlumeBudget){
+   if(relief&&(clock%cfg.ventTime.period<begin||clock%cfg.ventTime.period>=begin+cfg.ventTime.release))continue;
+   mix[relief?Relief:Vent].Offer(at,relief?cfg.audioGain.relief:cfg.audioGain.vent);
+   if(distance<cfg.vent.range&&int32_t(now-s.wait)>=0&&plumes.size()<cfg.plumeBudget.limit){
     const float phase=float((now/90+i*71)%360)*.0174533f;
-    auto* p=CParticle::AddParticle(PARTICLE_CARCOLLISION_DUST,at,CVector(0,0,0),nullptr,.32f,
-         CRGBA(235,244,248,180),0,0,0,2500,145.f);
+    auto* p=CParticle::AddParticle(PARTICLE_CARCOLLISION_DUST,at,CVector(0,0,0),nullptr,cfg.vent.initial,
+         CRGBA(cfg.ventColor.r,cfg.ventColor.g,cfg.ventColor.b,cfg.ventColor.a),0,0,0,cfg.ventTime.life,cfg.vent.draw);
     if(p)plumes[p]={at,now,phase,false,a.kind};
-    s.wait=now+(relief?120u:510u+gta2k::ArcHash(now+i)%290u);
+    s.wait=now+(relief?cfg.ventTime.reliefDelay:cfg.ventTime.ventDelay+gta2k::ArcHash(now+i)%cfg.ventTime.ventJitter);
    }
    continue;
   }
@@ -819,18 +830,18 @@ void Re3IndustryUpdate(){
    // Keep the native pool and alpha blend, but render these owned particles
    // with cloudmasked instead of the directional car-collision sprite.
    // Per-call range overrides the donor's 400 m gate without changing cars.
-   if((TheCamera.GetPosition()-V(a.points[0])).MagnitudeSqr()<gta2k::IndustryPlumeRange*gta2k::IndustryPlumeRange&&int32_t(now-s.wait)>=0){
+   if((TheCamera.GetPosition()-V(a.points[0])).MagnitudeSqr()<cfg.plume.range*cfg.plume.range&&int32_t(now-s.wait)>=0){
     const bool tower=a.kind==RE3_INDUSTRY_STEAM;
     const float phase=2.f*PI*gta2k::PlumeVariation(now+i*1109u);
     bool emitted=false;
-    for(int puff=0;puff<(tower?3:1)&&plumes.size()<gta2k::IndustryPlumeBudget;++puff){
-     const float angle=phase+puff*(2.f*PI/3.f);
-     const float radius=tower?std::clamp(a.heading,0.f,25.f)*(.25f+.7f*float((now/250+puff*7)%13)/12.f):.3f;
-     auto at=V(a.points[0])+CVector(std::cos(angle)*radius,std::sin(angle)*radius,.3f);
+    for(int puff=0;puff<(tower?int(cfg.plumeBudget.towerPuffs):1)&&plumes.size()<cfg.plumeBudget.limit;++puff){
+     const float angle=phase+puff*(2.f*PI/float(cfg.plumeBudget.towerPuffs));
+     const float radius=tower?std::clamp(a.heading,0.f,cfg.plumeSource.radius)*(cfg.plumeSource.inner+cfg.plumeSource.spread*float((now/250+puff*7)%13)/12.f):cfg.plumeSource.stackRadius;
+     auto at=V(a.points[0])+CVector(std::cos(angle)*radius,std::sin(angle)*radius,cfg.plumeSource.lift);
      const auto profile=gta2k::IndustryPlumeProfile(tower,i,now+unsigned(puff)*3011u);
      // Only owned plumes bypass tyre-smoke friction. Native allocation,
      // raster, alpha blending and removal remain shared with the game.
-     auto* particle=CParticle::AddParticle(PARTICLE_BURNINGRUBBER_SMOKE,at,CVector(0,0,0),nullptr,tower?9.f:3.f,tower?CRGBA(224,230,235,255):CRGBA(45,43,40,255),0,int((now/20+i*31)%360),0,int((profile.life+.1f)*1000.f),gta2k::IndustryPlumeRange);
+     auto* particle=CParticle::AddParticle(PARTICLE_BURNINGRUBBER_SMOKE,at,CVector(0,0,0),nullptr,tower?cfg.tower.initial:cfg.stack.initial,tower?CRGBA(cfg.towerColor.r,cfg.towerColor.g,cfg.towerColor.b,cfg.towerColor.a):CRGBA(cfg.stackColor.r,cfg.stackColor.g,cfg.stackColor.b,cfg.stackColor.a),0,int((now/20+i*31)%360),0,int((profile.life+.1f)*1000.f),cfg.plume.range);
      if(particle){particle->m_nAlpha=0;particle->m_fExpansionRate=0;plumes[particle]={at,now,angle,tower,0,profile};emitted=true;}
     }
     // The engine's FPS-independent effects gate can reject this render frame.
@@ -841,12 +852,12 @@ void Re3IndustryUpdate(){
   if(!populationTick)continue;
   // End the previous shift once the player is far enough to avoid a nearby
   // disappearing worker. The next shift owns distinct, validated slots.
-  if(s.attempted&&a.kind<RE3_INDUSTRY_PARKED&&!api->active(api->user,i,CClock::GetHours())&&distance>35){Remove(s,a.kind,false);continue;}
-  if(distance>280){Remove(s,a.kind,false);continue;}
+  if(s.attempted&&a.kind<RE3_INDUSTRY_PARKED&&!api->active(api->user,i,CClock::GetHours())&&distance>cfg.population.shift){Remove(s,a.kind,false);continue;}
+  if(distance>cfg.population.retire){Remove(s,a.kind,false);continue;}
   // Request before the spawn window, and recover slots culled by the native
   // population system. A teleport into the yard must not suppress nearby staff
   // forever merely because the player never crossed the old 45 m boundary.
-  if(!s.released&&distance<260){
+  if(!s.released&&distance<cfg.population.request){
    const int model=Model(a.model,a.kind>=RE3_INDUSTRY_PARKED);
    if(a.kind==RE3_INDUSTRY_WORKER&&model>=0&&std::string_view(a.model)==ModData::AssetName("IndustryWorker")){
     workerNearby=true;
@@ -859,8 +870,8 @@ void Re3IndustryUpdate(){
     Ready(model);
    }
   }
-  if(s.attempted&&!s.released&&!(a.kind<RE3_INDUSTRY_PARKED?bool(Ped(s)):bool(Car(s)))){s={};s.wait=now+10000;}
-  if(!s.attempted&&!s.released&&!created&&distance>8&&distance<235&&int32_t(now-s.wait)>=0){
+  if(s.attempted&&!s.released&&!(a.kind<RE3_INDUSTRY_PARKED?bool(Ped(s)):bool(Car(s)))){s={};s.wait=now+cfg.populationTime.retry;}
+  if(!s.attempted&&!s.released&&!created&&distance>cfg.population.nearSpawn&&distance<cfg.population.farSpawn&&int32_t(now-s.wait)>=0){
    if(api->active(api->user,i,CClock::GetHours())){created=Spawn(s,a);Status(i,a,spawnReason,now);}
    else Status(i,a,"outside work shift",now);
   }

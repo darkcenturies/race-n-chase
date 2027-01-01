@@ -256,6 +256,7 @@ repo|engine/src/core/BetaPress.h|src/engine/BetaPress.h
 repo|engine/src/core/CollectionBetaVegetation.inc|src/engine/CollectionBetaVegetation.inc
 repo|engine/src/core/CollectionControllerArt.h|src/engine/integration/CollectionControllerArt.h
 repo|engine/src/core/CollectionFeatures.h|src/engine/CollectionFeatures.h
+repo|engine/src/core/MenuResources.inc|src/engine/MenuResources.inc
 repo|engine/src/core/GtaLoadingBar.h|src/engine/GtaLoadingBar.h
 repo|engine/src/core/ReleaseFooter.h|src/engine/integration/ReleaseFooter.h
 repo|engine/src/core/ExtrasMenu.inc|src/engine/integration/ExtrasMenu.inc
@@ -346,6 +347,7 @@ repo|engine/src/extras/HudHost.cpp|src/engine/HudHost.cpp
 repo|engine/src/extras/HudHost.h|src/modloader/services/HudHost.h
 repo|engine/src/extras/HudPanel.h|src/engine/shared/HudPanel.h
 repo|engine/src/extras/HudService.h|src/modloader/services/HudService.h
+repo|engine/src/extras/IndustryPolicy.h|src/modloader/services/IndustryPolicy.h
 repo|engine/src/extras/IndustryArc.h|src/modloader/services/IndustryArc.h
 repo|engine/src/extras/IndustryArcDraw.inc|src/modloader/services/IndustryArcDraw.inc
 repo|engine/src/extras/IndustryHost.cpp|src/engine/IndustryHost.cpp

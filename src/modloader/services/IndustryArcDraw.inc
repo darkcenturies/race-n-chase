@@ -47,31 +47,31 @@ struct ArcDraw final : rw::scene::ImmediateStream {
     void Record(const Draw& draw) const override
     {
         const float distance=IndustryDistance(eye,V(source.start));
-        if (distance>=gta2k::IndustryArcRange) return;
-        const float fade=std::clamp((gta2k::IndustryArcRange-distance)/35.f,0.f,1.f)*source.flash;
+        if (distance>=Industrial().arcGeometry.range) return;
+        const float fade=std::clamp((Industrial().arcGeometry.range-distance)/Industrial().arcGeometry.fade,0.f,1.f)*source.flash;
         if (layer==Endpoint) {
-            const auto at=V(source.end)+CVector(0,0,.23f);
-            const float size=source.strike ? 2.f : 1.2f;
+            const auto at=V(source.end)+CVector(0,0,Industrial().arcBranch.lift);
+            const float size=source.strike?Industrial().arcBranch.strikeSize:Industrial().arcBranch.sparkSize;
             const auto h=right*size,v=up*size;
             ArcMesh mesh;
-            Quad(mesh,at-h-v,at+h-v,at+h+v,at-h+v,{100,190,255,uint8(250*fade)});
+            Quad(mesh,at-h-v,at+h-v,at+h+v,at-h+v,ArcTint(Industrial().arcEnd,fade));
             draw(mesh);
             return;
         }
         const auto points=gta2k::IndustryArcPoints(source.start,source.end,source.time,source.seed);
         if (layer==Halo) {
-            Ribbon(points,gta2k::IndustryArcHalo,{46,125,255,uint8((feathered?210:50)*fade)},draw);
+            Ribbon(points,Industrial().arcGeometry.halo,ArcGlow(feathered,fade),draw);
             return;
         }
-        if (distance<175.f && source.strike && gta2k::ArcHash(source.seed)%3!=0) {
+        if (distance<Industrial().arcBranch.range && source.strike && gta2k::ArcHash(source.seed)%3!=0) {
             auto end=source.end;
-            end.x+=1.6f+float(gta2k::ArcHash(source.seed)%27)*.1f;
-            end.y-=2.4f;
-            end.z+=.65f;
-            Ribbon(gta2k::IndustryArcPoints(points[5],end,source.time,source.seed+103u),.22f,{128,200,255,uint8(155*fade)},draw);
+            end.x+=Industrial().arcBranch.x+float(gta2k::ArcHash(source.seed)%27)*Industrial().arcBranch.step;
+            end.y-=Industrial().arcBranch.y;
+            end.z+=Industrial().arcBranch.z;
+            Ribbon(gta2k::IndustryArcPoints(points[5],end,source.time,source.seed+103u),Industrial().arcBranch.width,ArcTint(Industrial().arcFork,fade),draw);
         }
-        Ribbon(points,.28f,{83,172,255,uint8(160*fade)},draw);
-        Ribbon(points,gta2k::IndustryArcCore,{225,249,255,uint8(255*fade)},draw);
+        Ribbon(points,Industrial().arcBranch.band,ArcTint(Industrial().arcBand,fade),draw);
+        Ribbon(points,Industrial().arcGeometry.core,ArcTint(Industrial().arcCore,fade),draw);
     }
 };
 void DrawIndustryArcs(const ArcView& view)
