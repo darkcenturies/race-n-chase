@@ -1,3 +1,5 @@
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #include "RncPlayer.h"
 #include <string>
 #include <stdlib.h>
@@ -8,7 +10,9 @@ const RncPlayerContext* active;
 int run(const RncPlayerContext* ctx) {
     if (!ctx || ctx->abi != RNC_PLAYER_ABI || ctx->size < sizeof(*ctx) || active) return 1;
     // The MinGW UCRT may have initialized its environment before the MSVC host.
-    if (_putenv_s("GTASA_USER_DIR", ctx->userUtf8) || _putenv_s("GTASA_RENDERER", "vulkan")) return 1;
+    char renderer[33]{};
+    if (GetEnvironmentVariableA("GTASA_RENDERER", renderer, sizeof(renderer)) >= sizeof(renderer) ||
+        _putenv_s("GTASA_USER_DIR", ctx->userUtf8) || _putenv_s("GTASA_RENDERER", renderer)) return 1;
     active = ctx;
     char name[] = "gta_sa", flag[] = "--data";
     std::string root(ctx->dataUtf8);

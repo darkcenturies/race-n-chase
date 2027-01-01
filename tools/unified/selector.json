@@ -18,7 +18,8 @@
         "gta3",
         "re3"
       ],
-      "legacyProfile": "Clean re3",
+      "baseProfile": "Clean re3",
+      "classicView": true,
       "artId": "12100",
       "instructions": "Install the classic PC version of Grand Theft Auto III. Choose its main folder, the one containing data, models and anim. Look for data/gta3.dat inside. The Definitive Edition uses different files."
     },
@@ -37,6 +38,7 @@
     {
       "id": 3,
       "key": "sa",
+      "renderer": "vulkan",
       "label": "San Andreas",
       "folders": [
         "Grand Theft Auto San Andreas",
@@ -49,6 +51,7 @@
     {
       "id": 4,
       "key": "lcs",
+      "openFormatModule": "openlcs",
       "label": "Liberty City Stories",
       "folders": [
         "OpenLCS",

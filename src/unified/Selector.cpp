@@ -53,7 +53,7 @@ Selector readSelector(const fs::path& file) try {
         if (key.size() > 32 || key.find_first_not_of(L"abcdefghijklmnopqrstuvwxyz0123456789_-") != key.npos ||
             !keys.insert(key).second || !ids.insert(id).second)
             throw std::runtime_error("Invalid or duplicate player");
-        Title t{format(id), id, key, field(obj,L"label"), {}, {}, {}, {}, {}};
+        Title t{format(id), id, key, field(obj,L"label"), {}, {}, {}, {}, {}, {}, {}, false};
         if (obj.HasKey(L"instructions")) t.instructions = field(obj,L"instructions");
         if (obj.HasKey(L"program")) {
             t.program = field(obj,L"program");
@@ -65,7 +65,19 @@ Selector readSelector(const fs::path& file) try {
             if (t.artId.size() > 12 || t.artId.find_first_not_of(L"0123456789") != t.artId.npos)
                 throw std::runtime_error("Invalid artwork ID");
         }
-        if (obj.HasKey(L"legacyProfile")) t.legacyProfile = field(obj,L"legacyProfile");
+        if (obj.HasKey(L"baseProfile")) t.baseProfile = field(obj,L"baseProfile");
+        if (obj.HasKey(L"classicView")) t.classicView = obj.GetNamedBoolean(L"classicView");
+        if (obj.HasKey(L"openFormatModule")) {
+            t.openFormatModule = field(obj,L"openFormatModule");
+            if (t.openFormatModule.size() > 32 ||
+                t.openFormatModule.find_first_not_of(L"abcdefghijklmnopqrstuvwxyz0123456789_-") != t.openFormatModule.npos)
+                throw std::runtime_error("Invalid alternate player module");
+        }
+        if (obj.HasKey(L"renderer")) {
+            t.renderer = field(obj,L"renderer");
+            if (t.renderer.size() > 32 || t.renderer.find_first_not_of(L"abcdefghijklmnopqrstuvwxyz0123456789_-") != t.renderer.npos)
+                throw std::runtime_error("Invalid renderer setting");
+        }
         for (auto entry : obj.GetNamedArray(L"folders")) {
             std::wstring folder(entry.GetString());
             fs::path path(folder);

@@ -33,7 +33,8 @@ void env(const wchar_t* key, const fs::path& value) {
     if (_wputenv_s(key, value.c_str())) throw std::runtime_error("Cannot initialize the player environment.");
 }
 const wchar_t* adapter(const Title& t, const fs::path& data) {
-    return t.game == Game::LCS && !data.empty() && isOpenLcsData(data) ? L"openlcs" : t.key.c_str();
+    return t.game == Game::LCS && !t.openFormatModule.empty() && !data.empty() && isOpenLcsData(data)
+        ? t.openFormatModule.c_str() : t.key.c_str();
 }
 bool installed(const fs::path& root, const Title& t, const fs::path& data) {
     auto key = adapter(t, data);
@@ -104,11 +105,11 @@ int launch(const Title& t, const fs::path& data, const fs::path& plugin, bool ch
         env(L"GTA_COLLECTION_ORIGINAL", data);
         env(L"GTA_COLLECTION_USERFILES", user);
         env(L"GTA_COLLECTION_CACHE", {});
-        env(L"RNC_MOD_PROFILE", t.legacyProfile);
-        env(L"RNC_CLASSIC_VIEW", L"1");
+        env(L"RNC_MOD_PROFILE", t.baseProfile);
+        env(L"RNC_CLASSIC_VIEW", t.classicView ? L"1" : L"0");
     } else if (t.game == Game::SA) {
         env(L"GTASA_USER_DIR", user);
-        env(L"GTASA_RENDERER", L"vulkan");
+        env(L"GTASA_RENDERER", t.renderer);
     }
     // Separate players export a capability flag. No game-name test is
     // needed for relaying successful presents to the host thread.

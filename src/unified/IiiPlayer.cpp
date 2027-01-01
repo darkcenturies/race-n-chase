@@ -9,8 +9,10 @@ int run(const RncPlayerContext* ctx) {
     if (!ctx || ctx->abi != RNC_PLAYER_ABI || ctx->size < sizeof(*ctx) || active) return 1;
     if (_putenv_s("GTA_COLLECTION_ORIGINAL", ctx->dataUtf8) ||
         _putenv_s("GTA_COLLECTION_USERFILES", ctx->userUtf8) ||
-        _putenv_s("GTA_COLLECTION_CACHE", "") ||
-        _putenv_s("RNC_CLASSIC_VIEW", "1")) return 1;
+        _putenv_s("GTA_COLLECTION_CACHE", "")) return 1;
+    char view[2]{};
+    if (GetEnvironmentVariableA("RNC_CLASSIC_VIEW", view, sizeof(view)) != 1 ||
+        (view[0] != '0' && view[0] != '1') || _putenv_s("RNC_CLASSIC_VIEW", view)) return 1;
     active = ctx;
     char args[] = "";
     int status = WinMain(GetModuleHandle(nullptr), nullptr, args, SW_SHOWNORMAL);
