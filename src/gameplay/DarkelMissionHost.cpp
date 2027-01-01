@@ -191,10 +191,7 @@ void Reward(void*,int32_t job){
         StoryRewards::queuePage(job);
         return;
     }
-    if(auto* player=FindPlayerPed()){
-        if(job==0)player->GiveWeapon(WEAPONTYPE_ROCKETLAUNCHER,5);
-        if(job==1)player->GiveWeapon(WEAPONTYPE_MOLOTOV,3);
-    }
+    StoryRewards::alternateGrant(job);
 }
 Re3DarkelMissionHost host{sizeof(host),1,nullptr,Frame,Ped,Car,Surface,Sphere,Sight,Road,LoadScene,Model,LoadModel,SpawnPed,SpawnCar,Remove,BlowUp,Blip,ClearBlip,Marker,TakeInventory,RestoreInventory,Flag,Message,Sound,PlayerAction,Frenzy,Re3DarkelSceneAvailable,Re3DarkelSceneStart,Re3DarkelSceneState,Re3DarkelSceneStop,Reward};
 }

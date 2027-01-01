@@ -13,7 +13,8 @@ and resource checks still apply. The files are read once per process.
 | Table | Content |
 |---|---|
 | vehicles | Mesh signatures, paint, vehicle features, boarding and radio aliases |
-| missions | Rewards, stream routing, finale staging, motion and dialogue |
+| rewards | Job grants, refill sites and pager notices |
+| missions | Stream routing, finale staging, motion and dialogue |
 | world | Placement provider, vegetation, signs, windows and lighting |
 | interface | Corner logo layout and driving prompt keys |
 | radio | Station metadata, unlocks, vehicle presets and dial order |

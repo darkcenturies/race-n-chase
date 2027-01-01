@@ -22,6 +22,26 @@ struct PerformanceData {
     std::string turn, walkFemale, walkPlayer, idle, walkCop, aim, hurt, fall, surrender, idleFemale, cower, tired;
     float walkStart, walkSeconds, walkDistance, startFemale, departFemale, startMale, turnMale, adjustMale, departMale;
     float speedFemale, speedMale, strideFemale, strideMale;
+    float ramp, witnessHeading, witnessTurn, leadTurn, exitHeading, acceleration,
+          pivotBlendIn, pivotBlendOut, kneeFrame, fps, kneeNext, pivotWeight,
+          cyclePhase, femaleFrames, maleFrames, cycleBlend;
+    float stopStart, stopEnd, idlePeriod, copPhase, copStrides, copPeriod,
+          copSeconds, copIdle, copAim, copBreath, copRate, copRaiseStart,
+          copRaiseEnd, copLean;
+    float breathing, glancing, recoilPeak, recoilEnd, spareStart, spareEnd,
+          shootStart, shootEnd, aimStart, aimEnd, leadSample, leadSpan,
+          leadStart, leadEnd, strideStart, strideFull, strideFade, strideEnd,
+          plantTime, aimTime, aimSway, aimKick, aimLean, releaseSample,
+          releaseSpan, releaseStart, releaseEnd, aimHead;
+    float woundIdle, hurtStart, hurtSpan, hurtEnd, downStart, downEnd,
+          fallSpan, fallStart, fallBack, kneeLift, resolveTime, riseStart,
+          riseEnd, gestureSample, gestureSpan, gestureStart, gestureEnd, glance,
+          leftWeight, leftStart, leftEnd, clutchTime, clutchSway, slumpStart,
+          slumpEnd, woundedLean, woundedSway, slumpLean, woundedHead, slumpHead,
+          woundedGaze, surrenderStart, surrenderEnd, handsTime, handsSway, handsHead;
+    float witnessIdle, lookSample, lookSpan, lookStart, lookEnd, lookSway,
+          lookBody, lookHead, flinchStart, flinchFull, flinchFade, flinchEnd,
+          cowerSample, cowerSpan, cowerStart, cowerEnd, tiredPeriod, tiredWeight;
     bool valid;
 };
 static const PerformanceData& Motion()
@@ -29,6 +49,7 @@ static const PerformanceData& Motion()
     static const auto data=[]() -> PerformanceData {
         PerformanceData m{};
         bool clips=false, travel=false;
+        unsigned seen=0;
         for (const auto& row : ModData::Rows("missions")) {
             if (row.empty()) continue;
             if (row[0]=="clips") {
@@ -53,8 +74,68 @@ static const PerformanceData& Motion()
                     if (!ModData::Number(row[index++],*value) || *value<.01f || *value>120.f) return {};
                 if (m.startFemale>=m.departFemale || m.startMale>=m.turnMale || m.turnMale>=m.adjustMale || m.adjustMale>=m.departMale) return {};
                 travel=true;
+            } else if (row[0]=="pose") {
+                if (row.size()<3) return {};
+                auto read=[&](unsigned group, std::initializer_list<float*> channels) {
+                    if (row.size()!=channels.size()+2 || (seen & (1u<<group))) return false;
+                    size_t i=2;
+                    for (auto channel:channels)
+                        if (!ModData::Number(row[i++],*channel) || *channel<.0001f || *channel>120.f) return false;
+                    seen |= 1u<<group;
+                    return true;
+                };
+                if (row[1]=="turn") {
+                    if (!read(0, {&m.ramp, &m.witnessHeading, &m.witnessTurn, &m.leadTurn, &m.exitHeading,
+                        &m.acceleration, &m.pivotBlendIn, &m.pivotBlendOut, &m.kneeFrame, &m.fps,
+                        &m.kneeNext, &m.pivotWeight, &m.cyclePhase, &m.femaleFrames, &m.maleFrames,
+                        &m.cycleBlend})) return {};
+                }
+                else if (row[1]=="officer") {
+                    if (!read(1, {&m.stopStart, &m.stopEnd, &m.idlePeriod, &m.copPhase, &m.copStrides,
+                        &m.copPeriod, &m.copSeconds, &m.copIdle, &m.copAim, &m.copBreath,
+                        &m.copRate, &m.copRaiseStart, &m.copRaiseEnd, &m.copLean})) return {};
+                }
+                else if (row[1]=="lead") {
+                    if (!read(2, {&m.breathing, &m.glancing, &m.recoilPeak, &m.recoilEnd, &m.spareStart,
+                        &m.spareEnd, &m.shootStart, &m.shootEnd, &m.aimStart, &m.aimEnd,
+                        &m.leadSample, &m.leadSpan, &m.leadStart, &m.leadEnd, &m.strideStart,
+                        &m.strideFull, &m.strideFade, &m.strideEnd, &m.plantTime, &m.aimTime,
+                        &m.aimSway, &m.aimKick, &m.aimLean, &m.releaseSample, &m.releaseSpan,
+                        &m.releaseStart, &m.releaseEnd, &m.aimHead})) return {};
+                }
+                else if (row[1]=="wounded") {
+                    if (!read(3, {&m.woundIdle, &m.hurtStart, &m.hurtSpan, &m.hurtEnd, &m.downStart,
+                        &m.downEnd, &m.fallSpan, &m.fallStart, &m.fallBack, &m.kneeLift,
+                        &m.resolveTime, &m.riseStart, &m.riseEnd, &m.gestureSample, &m.gestureSpan,
+                        &m.gestureStart, &m.gestureEnd, &m.glance, &m.leftWeight, &m.leftStart,
+                        &m.leftEnd, &m.clutchTime, &m.clutchSway, &m.slumpStart, &m.slumpEnd,
+                        &m.woundedLean, &m.woundedSway, &m.slumpLean, &m.woundedHead, &m.slumpHead,
+                        &m.woundedGaze, &m.surrenderStart, &m.surrenderEnd, &m.handsTime, &m.handsSway,
+                        &m.handsHead})) return {};
+                }
+                else if (row[1]=="witness") {
+                    if (!read(4, {&m.witnessIdle, &m.lookSample, &m.lookSpan, &m.lookStart, &m.lookEnd,
+                        &m.lookSway, &m.lookBody, &m.lookHead, &m.flinchStart, &m.flinchFull,
+                        &m.flinchFade, &m.flinchEnd, &m.cowerSample, &m.cowerSpan, &m.cowerStart,
+                        &m.cowerEnd, &m.tiredPeriod, &m.tiredWeight})) return {};
+                }
+                else return {};
             }
         }
+        // Reject incomplete tracks, reversed fades, invalid frame spans and unsafe blend weights.
+        if (seen!=31 || m.ramp>=.5f || m.pivotBlendIn>=m.pivotBlendOut || m.pivotBlendOut>=1 ||
+            m.kneeFrame+1!=m.kneeNext || m.kneeNext>m.fps || m.fps<1 || m.cyclePhase>=1 ||
+            m.pivotWeight>1 || m.stopStart>=m.stopEnd || m.copRaiseStart>=m.copRaiseEnd ||
+            m.recoilPeak>=m.recoilEnd || m.spareStart>=m.spareEnd || m.shootStart>=m.shootEnd ||
+            m.aimStart>=m.aimEnd || m.leadStart>=m.leadEnd || m.strideStart>=m.strideFull ||
+            m.strideFull>m.strideFade || m.strideFade>=m.strideEnd || m.releaseStart>=m.releaseEnd ||
+            m.downStart>=m.downEnd || m.riseStart>=m.riseEnd || m.gestureStart>=m.gestureEnd ||
+            m.leftWeight>1 || m.leftStart>=m.leftEnd || m.slumpStart>=m.slumpEnd ||
+            m.surrenderStart>=m.surrenderEnd || m.lookStart>=m.lookEnd || m.lookBody>1 || m.lookHead>1 ||
+            m.flinchStart>=m.flinchFull || m.flinchFull>m.flinchFade || m.flinchFade>=m.flinchEnd ||
+            m.cowerStart>=m.cowerEnd || m.tiredWeight>1 || m.resolveTime>1 || m.fallBack>5 || m.kneeLift>5 ||
+            m.aimTime<m.aimSway+m.aimKick || m.copAim<m.copBreath || m.clutchTime<m.clutchSway ||
+            m.handsTime<m.handsSway) return {};
         m.valid=clips && travel;
         return m;
     }();
@@ -267,128 +348,136 @@ struct Body {
 
 // Two measured player walking cycles, with a soft start and stop.
 static float Advance(float t) {
+    const auto& pose=Motion();
     float u=Unit((t-Motion().walkStart)/Motion().walkSeconds);
-    float s=u<.1f ? 5.f*u*u : u>.9f ? .9f-5.f*(1.f-u)*(1.f-u) : u-.05f;
-    return Motion().walkDistance*s/.9f;
+    const float r=pose.ramp;
+    const float s=u<r ? u*u/(2.f*r) : u>1.f-r ? 1.f-r-(1.f-u)*(1.f-u)/(2.f*r) : u-r*.5f;
+    return Motion().walkDistance*s/(1.f-r);
 }
 static float DepartureHeading(float t, bool female) {
-    if (female) return -1.02f-1.86f*Ease(Motion().startFemale,Motion().departFemale,t);
-    return -HALFPI-2.08f*Ease(Motion().startMale,Motion().turnMale,t)+(HALFPI+2.08f-2.88f)*Ease(Motion().adjustMale,Motion().departMale,t);
+    const auto& pose=Motion();
+    if (female) return -pose.witnessHeading-pose.witnessTurn*Ease(Motion().startFemale,Motion().departFemale,t);
+    return -HALFPI-pose.leadTurn*Ease(Motion().startMale,Motion().turnMale,t)+(HALFPI+pose.leadTurn-pose.exitHeading)*Ease(Motion().adjustMale,Motion().departMale,t);
 }
 static float DepartureDistance(float t, bool female) {
+    const auto& pose=Motion();
     float elapsed=t-(female ? Motion().departFemale : Motion().departMale);
     if (elapsed<=0.f) return 0.f;
-    return (female ? Motion().speedFemale : Motion().speedMale)*(elapsed<.32f ? elapsed*elapsed/.64f : elapsed-.16f);
+    const float ramp=pose.acceleration;
+    return (female ? Motion().speedFemale : Motion().speedMale)*(elapsed<ramp ? elapsed*elapsed/(2.f*ramp) : elapsed-ramp*.5f);
 }
 static void Departure(Body& actor, float t, bool female) {
+    const auto& pose=Motion();
     const float u=female ? Ease(Motion().startFemale,Motion().departFemale,t) : Ease(Motion().startMale,Motion().turnMale,t);
     if (u>0.f && u<1.f) {
         // The entity supplies the turn. Remove the recorded half-turn,
         // keeping its two steps and weight transfer.
-        const float w=Ease(0.f,.12f,u)*(1.f-Ease(.87f,1.f,u));
+        const float w=Ease(0.f,pose.pivotBlendIn,u)*(1.f-Ease(pose.pivotBlendOut,1.f,u));
         Body pivot;
         pivot.Clip(Motion().turn.c_str(),u);
         // The extra 0.746 s right-leg key in the PC turn briefly straightens
         // the raised knee. Sample across it between the two regular frames.
-        if (u>22.f/30.f && u<23.f/30.f) {
-            pivot.Clip(Motion().turn.c_str(),22.f/30.f,1.f,ThighR,FootR);
-            pivot.Clip(Motion().turn.c_str(),23.f/30.f,u*30.f-22.f,ThighR,FootR);
+        if (u>pose.kneeFrame/pose.fps && u<pose.kneeNext/pose.fps) {
+            pivot.Clip(Motion().turn.c_str(),pose.kneeFrame/pose.fps,1.f,ThighR,FootR);
+            pivot.Clip(Motion().turn.c_str(),pose.kneeNext/pose.fps,u*pose.fps-pose.kneeFrame,ThighR,FootR);
         }
         CQuaternion hips;
         hips.Multiply(CQuaternion(0,0,Sin(HALFPI*u),Cos(HALFPI*u)),pivot.q[Waist]);
         actor.q[Waist]=Mix(actor.q[Waist],hips,w);
         for (int j=ThighL; j<Count; ++j) actor.q[j]=Mix(actor.q[j],pivot.q[j],w);
-        const float yaw=(female ? 1.86f : 2.08f)*u;
+        const float yaw=(female ? pose.witnessTurn : pose.leadTurn)*u;
         const auto& p=pivot.root;
         actor.root=actor.root*(1.f-w)+CVector(Cos(yaw)*p.x-Sin(yaw)*p.y,
-                   Sin(yaw)*p.x+Cos(yaw)*p.y,p.z)*(.67f*w);
+                   Sin(yaw)*p.x+Cos(yaw)*p.y,p.z)*(pose.pivotWeight*w);
     }
     const float d=DepartureDistance(t,female);
     if (d>0.f) {
         // Measured metres per stride and corresponding native cycle times.
-        const float cycle=std::fmod(d/(female ? Motion().strideFemale : Motion().strideMale)+.23f,1.f);
+        const float cycle=std::fmod(d/(female ? Motion().strideFemale : Motion().strideMale)+pose.cyclePhase,1.f);
         actor.Clip(female ? Motion().walkFemale.c_str() : Motion().walkPlayer.c_str(),
-                   cycle*((female ? 31.f : 35.f)/30.f),Ease(0.f,.23f,d));
+                   cycle*((female ? pose.femaleFrames : pose.maleFrames)/pose.fps),Ease(0.f,pose.cycleBlend,d));
         actor.root.y=0.f;
     }
 }
 static void Officer(CPed* ped, float seconds) {
+    const auto& pose=Motion();
     Body cop;
-    const float stop=Ease(3.92f,4.35f,seconds);
-    cop.Clip(Motion().idle.c_str(),std::fmod(seconds,2.8f));
-    cop.Clip(Motion().walkCop.c_str(),std::fmod(.18f+seconds*(3.25f*1.2f/4.2f),1.2f),1.f-stop);
-    cop.Clip(Motion().idle.c_str(),1.20f,stop,Waist,Mid);
+    const float stop=Ease(pose.stopStart,pose.stopEnd,seconds);
+    cop.Clip(Motion().idle.c_str(),std::fmod(seconds,pose.idlePeriod));
+    cop.Clip(Motion().walkCop.c_str(),std::fmod(pose.copPhase+seconds*(pose.copStrides*pose.copPeriod/pose.copSeconds),pose.copPeriod),1.f-stop);
+    cop.Clip(Motion().idle.c_str(),pose.copIdle,stop,Waist,Mid);
     cop.root.y=0.f;
-    cop.Clip(Motion().aim.c_str(),.538f+.003f*Sin(2.f*seconds),Ease(3.36f,4.33f,seconds),Mid);
-    cop.Lean(Mid,.17f*stop);
+    cop.Clip(Motion().aim.c_str(),pose.copAim+pose.copBreath*Sin(pose.copRate*seconds),Ease(pose.copRaiseStart,pose.copRaiseEnd,seconds),Mid);
+    cop.Lean(Mid,pose.copLean*stop);
     cop.Apply(ped,officer);
 }
 static void Pose(CPed* player, CPed* antagonist, CPed* hostage, Beat beat, float seconds, float opening, float gun) {
+    const auto& pose=Motion();
     if (beat==Decide) holdClock=opening+seconds;
     const bool shoot=beat==Shoot, spare=beat==Spare;
     const float t=beat==Approach ? seconds : holdClock+(beat==Decide ? 0.f : seconds);
     const float out=shoot || spare ? seconds : 0.f;
-    const float breath=Sin(2.4f*t), gaze=Sin(1.46f*t);
-    const float recoil=shoot ? Ease(gun,gun+.08f,out)*(1.f-Ease(gun+.08f,gun+.38f,out)) : 0.f;
-    const float release=spare ? Ease(.55f,1.94f,out) : Ease(2.4f,3.54f,out);
-    const float aim=Ease(7.8f,9.12f,t)*(1.f-release);
+    const float breath=Sin(pose.breathing*t), gaze=Sin(pose.glancing*t);
+    const float recoil=shoot ? Ease(gun,gun+pose.recoilPeak,out)*(1.f-Ease(gun+pose.recoilPeak,gun+pose.recoilEnd,out)) : 0.f;
+    const float release=spare ? Ease(pose.spareStart,pose.spareEnd,out) : Ease(pose.shootStart,pose.shootEnd,out);
+    const float aim=Ease(pose.aimStart,pose.aimEnd,t)*(1.f-release);
 
     Body shooter;
-    shooter.Clip(Motion().idle.c_str(),std::fmod(t,2.8f));
-    shooter.Performance(lead,34.f+4.f*Ease(3.9f,8.f,t),1.f);
-    const float stride=Ease(.93f,1.35f,t)*(1.f-Ease(3.82f,4.27f,t));
-    shooter.Clip(Motion().walkPlayer.c_str(),std::fmod(Advance(t)/Motion().strideMale,1.f)*(35.f/30.f),stride);
+    shooter.Clip(Motion().idle.c_str(),std::fmod(t,pose.idlePeriod));
+    shooter.Performance(lead,pose.leadSample+pose.leadSpan*Ease(pose.leadStart,pose.leadEnd,t),1.f);
+    const float stride=Ease(pose.strideStart,pose.strideFull,t)*(1.f-Ease(pose.strideFade,pose.strideEnd,t));
+    shooter.Clip(Motion().walkPlayer.c_str(),std::fmod(Advance(t)/Motion().strideMale,1.f)*(pose.maleFrames/pose.fps),stride);
     // Plant the hips before aiming. Cycling the idle here sweeps the muzzle
     // across the target even when the arm pose itself is held.
-    shooter.Clip(Motion().idle.c_str(),.482f,aim,Waist,Mid);
+    shooter.Clip(Motion().idle.c_str(),pose.plantTime,aim,Waist,Mid);
     shooter.root.y=0.f;
-    shooter.Clip(Motion().aim.c_str(),.539f+.001f*breath-.17f*recoil,aim,Mid);
-    shooter.Lean(Mid,.082f*aim);
-    shooter.Performance(lead,45.f+4.4f*Ease(1.8f,5.6f,out),release);
-    shooter.Lean(Head,.08f*aim);
+    shooter.Clip(Motion().aim.c_str(),pose.aimTime+pose.aimSway*breath-pose.aimKick*recoil,aim,Mid);
+    shooter.Lean(Mid,pose.aimLean*aim);
+    shooter.Performance(lead,pose.releaseSample+pose.releaseSpan*Ease(pose.releaseStart,pose.releaseEnd,out),release);
+    shooter.Lean(Head,pose.aimHead*aim);
     if (spare) Departure(shooter,out,false);
     shooter.Apply(player,lead);
 
     // Clutch the wound as the knees buckle. Hold the planted knees under a
     // separate upper-body performance so an indefinite decision stays alive.
     Body wounded;
-    wounded.Clip(Motion().idle.c_str(),1.20f);
-    wounded.Clip(Motion().hurt.c_str(),.33f+.99f*Ease(0.f,1.8f,t),1.f,Mid);
-    const float down=Ease(1.37f,2.68f,t);
-    const float fall=shoot ? Unit((out-gun)/1.12f) : 0.f;
-    wounded.Clip(Motion().fall.c_str(),.655f*down+1.12f*fall,down,Waist,Mid);
-    wounded.root.y=fall>0.f ? wounded.root.y-.686f : 0.f;
-    wounded.root.z+=.045f*down;
-    const float resolve=Ease(0.f,.3f,fall);
-    const float up=Ease(2.1f,3.9f,t);
-    const float gesture=38.45f+5.03f*Ease(2.4f,9.2f,t)+.25f*gaze;
+    wounded.Clip(Motion().idle.c_str(),pose.woundIdle);
+    wounded.Clip(Motion().hurt.c_str(),pose.hurtStart+pose.hurtSpan*Ease(0.f,pose.hurtEnd,t),1.f,Mid);
+    const float down=Ease(pose.downStart,pose.downEnd,t);
+    const float fall=shoot ? Unit((out-gun)/pose.fallSpan) : 0.f;
+    wounded.Clip(Motion().fall.c_str(),pose.fallStart*down+pose.fallSpan*fall,down,Waist,Mid);
+    wounded.root.y=fall>0.f ? wounded.root.y-pose.fallBack : 0.f;
+    wounded.root.z+=pose.kneeLift*down;
+    const float resolve=Ease(0.f,pose.resolveTime,fall);
+    const float up=Ease(pose.riseStart,pose.riseEnd,t);
+    const float gesture=pose.gestureSample+pose.gestureSpan*Ease(pose.gestureStart,pose.gestureEnd,t)+pose.glance*gaze;
     wounded.Performance(rival,gesture,up,Mid,ArmR);
-    wounded.Performance(rival,gesture,.83f*up*(1.f-Ease(6.6f,8.4f,t)),ArmL);
-    wounded.Clip(Motion().hurt.c_str(),1.24f+.15f*breath,up,ArmR,ArmL);
-    const float slump=spare ? Ease(1.f,3.5f,out) : 0.f;
-    wounded.Lean(Mid,.13f+.033f*breath+.33f*slump);
-    wounded.Lean(Head,-.22f*up+.15f*slump+.033f*gaze);
+    wounded.Performance(rival,gesture,pose.leftWeight*up*(1.f-Ease(pose.leftStart,pose.leftEnd,t)),ArmL);
+    wounded.Clip(Motion().hurt.c_str(),pose.clutchTime+pose.clutchSway*breath,up,ArmR,ArmL);
+    const float slump=spare ? Ease(pose.slumpStart,pose.slumpEnd,out) : 0.f;
+    wounded.Lean(Mid,pose.woundedLean+pose.woundedSway*breath+pose.slumpLean*slump);
+    wounded.Lean(Head,-pose.woundedHead*up+pose.slumpHead*slump+pose.woundedGaze*gaze);
     if (spare) {
-        const float surrender=Ease(3.1f,5.25f,out);
-        wounded.Clip(Motion().surrender.c_str(),.70f+.13f*breath,surrender,Mid);
-        wounded.Lean(Head,.21f*surrender);
+        const float surrender=Ease(pose.surrenderStart,pose.surrenderEnd,out);
+        wounded.Clip(Motion().surrender.c_str(),pose.handsTime+pose.handsSway*breath,surrender,Mid);
+        wounded.Lean(Head,pose.handsHead*surrender);
     }
-    if (shoot) wounded.Clip(Motion().fall.c_str(),.655f+1.12f*fall,resolve,Mid);
+    if (shoot) wounded.Clip(Motion().fall.c_str(),pose.fallStart+pose.fallSpan*fall,resolve,Mid);
     wounded.Apply(antagonist,rival);
 
     Body witness;
-    witness.Clip(Motion().idleFemale.c_str(),std::fmod(t,2.5f));
+    witness.Clip(Motion().idleFemale.c_str(),std::fmod(t,pose.witnessIdle));
     witness.root.y=0.f;
     // In the source take guards hold her by the arms. After the rescue
     // retain her glances and recoil, with her own free-standing arms.
-    const float look=33.66f+3.37f*Ease(.24f,8.65f,t)+.147f*gaze;
-    witness.Performance(captive,look,.49f,Mid,Head);
-    witness.Performance(captive,look,.85f,Head,ArmR);
+    const float look=pose.lookSample+pose.lookSpan*Ease(pose.lookStart,pose.lookEnd,t)+pose.lookSway*gaze;
+    witness.Performance(captive,look,pose.lookBody,Mid,Head);
+    witness.Performance(captive,look,pose.lookHead,Head,ArmR);
     if (shoot) {
-        const float flinch=Ease(.44f,.67f,out)*(1.f-Ease(1.66f,3.82f,out));
-        witness.Clip(Motion().cower.c_str(),.06f+1.43f*Ease(.45f,3.77f,out),flinch,Mid);
+        const float flinch=Ease(pose.flinchStart,pose.flinchFull,out)*(1.f-Ease(pose.flinchFade,pose.flinchEnd,out));
+        witness.Clip(Motion().cower.c_str(),pose.cowerSample+pose.cowerSpan*Ease(pose.cowerStart,pose.cowerEnd,out),flinch,Mid);
     }
-    witness.Clip(Motion().tired.c_str(),std::fmod(t,1.1f),.68f*release,Mid);
+    witness.Clip(Motion().tired.c_str(),std::fmod(t,pose.tiredPeriod),pose.tiredWeight*release,Mid);
     if (spare) Departure(witness,out,true);
     witness.Apply(hostage,captive);
 }

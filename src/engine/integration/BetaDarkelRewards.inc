@@ -10,12 +10,37 @@ struct Site {
     wchar notice[80]{};
 };
 
+static eWeaponType weapon(std::string name)
+{
+    if (name.empty() || name.size() >= 32) return WEAPONTYPE_UNARMED;
+    return CWeaponInfo::FindWeaponType(name.data());
+}
+
+static void alternateGrant(int job)
+{
+    if (!CollectionFeatures::DarkelActive() || CollectionFeatures::BetaStory()) return;
+    auto* player = FindPlayerPed();
+    if (!player) return;
+    eWeaponType item = WEAPONTYPE_UNARMED;
+    int amount = 0;
+    for (const auto& row : ModData::Rows("rewards")) {
+        if (row[0] != "grant") continue;
+        int id;
+        if (row.size() != 4 || !ModData::Integer(row[1],id) || id<0 || id>=32) return;
+        if (id != job) continue;
+        if (amount || !ModData::Integer(row[3],amount) || amount<1 || amount>9999) return;
+        item = weapon(row[2]);
+    }
+    if (item != WEAPONTYPE_UNARMED && CWeaponInfo::GetWeaponInfo(item)->m_nModelId > 0)
+        player->GiveWeapon(item,amount);
+}
+
 static std::vector<Site>& Sites()
 {
     static std::vector<Site> sites = [] {
         std::vector<Site> result;
         uint32 seen = 0;
-        for (const auto& row : ModData::Rows("missions")) {
+        for (const auto& row : ModData::Rows("rewards")) {
             if (row.size()!=8 || row[0]!="reward") continue;
             Site site{};
             int amount;
@@ -24,9 +49,8 @@ static std::vector<Site>& Sites()
                 amount<1 || amount>9999 || !ModData::Number(row[4],site.location.x) ||
                 !ModData::Number(row[5],site.location.y) || !ModData::Number(row[6],site.location.z) ||
                 !Finite(&site.location) || row[7].empty() || row[7].size()>=std::size(site.notice)) continue;
-            if (row[2]=="MAGNUM") site.item=WEAPONTYPE_MAGNUM;
-            else if (row[2]=="MINIGUN") site.item=WEAPONTYPE_MINIGUN;
-            else continue;
+            site.item = weapon(row[2]);
+            if (site.item == WEAPONTYPE_UNARMED || CPickups::ModelForWeapon(site.item) <= 0) continue;
             site.amount=unsigned(amount);
             AsciiToUnicode(row[7].c_str(),site.notice);
             result.push_back(site);

@@ -1,0 +1,6 @@
+# reward job weapon ammunition x y z notification
+reward	1	Magnum	18	1317.5	-370	15	Magnum unlocked. Collect refills at Darkel's tunnel.
+reward	0	Minigun	200	1322.5	-370	15	Minigun unlocked. Collect refills at Darkel's tunnel.
+# Immediate grants for the alternate mission provider. Job, weapon, ammunition
+grant	0	RocketLauncher	5
+grant	1	Molotov	3

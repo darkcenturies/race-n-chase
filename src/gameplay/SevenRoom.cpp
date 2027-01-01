@@ -44,6 +44,7 @@ extern int32 nSampleBankSize[MAX_SFX_BANKS];
 #endif
 #include <algorithm>
 #include <array>
+#include <initializer_list>
 #include <type_traits>
 #include "ModData.h"
 #include <cstring>
@@ -54,6 +55,7 @@ extern RwTexture *gpCollisionSmokeTex, *gpPointlightTex;
 
 namespace SevenRoom {
 namespace {
+constexpr int maxPuffsPerSide = 128;
 struct Line { int beat, actor, sample; };
 struct Scene : RoomData {
     std::string model;
@@ -66,11 +68,47 @@ Scene ReadRoom()
     Scene data{};
     int people = 0, lights = 0;
     bool booth = false, beats = false, bounds = false;
+    bool sweep = false, haze = false, beam = false, palette = false;
     for (const auto& r : ModData::Rows("room")) {
         auto number = [&](int i, float& f) { return ModData::Number(r[i], f) && std::abs(f) < 10000; };
         auto vector = [&](int i, CVector& v) { return number(i,v.x) && number(i+1,v.y) && number(i+2,v.z); };
         auto flag = [&](int i, bool& f) { f = r[i] == "1"; return f || r[i] == "0"; };
-        if (r[0] == "site" && r.size() == 11 && data.model.empty()) {
+        auto settings = [&](int& count, int limit, std::initializer_list<float*> fields) {
+            if (r.size()!=fields.size()+2 || !ModData::Integer(r[1],count) || count<=0 || count>limit) return false;
+            int i=2;
+            for (float* field : fields) if (!number(i++,*field)) return false;
+            return true;
+        };
+        if (r[0]=="sweep" && !sweep) {
+            auto& s=data.sweep;
+            if (!settings(s.periodMs,3600000,{&s.beats,&s.phaseStep,&s.xBias,&s.xRange,&s.yOffset,&s.yRange,&s.yRate,
+                    &s.base,&s.wave,&s.rate,&s.stagger,&s.ripple,&s.rippleRate,&s.accent,
+                    &s.speed[0],&s.speed[1],&s.speed[2],&s.speed[3]}) || s.beats<1) return {};
+            sweep=true;
+        } else if (r[0]=="haze" && !haze) {
+            auto& h=data.haze;
+            if (!settings(h.count,maxPuffsPerSide,{&h.lifetime,&h.phase,&h.turn,&h.bias,&h.reach,&h.decay,
+                    &h.density,&h.contrast,&h.delay,&h.x,&h.drift,&h.y,&h.depth,&h.travel,&h.sway,
+                    &h.z,&h.rise,&h.lift,&h.width,&h.growth,&h.exponent}) ||
+                h.lifetime<.001f || h.phase<0 || h.decay<0 || h.width<=0 || h.growth<0 || h.exponent<=0) return {};
+            haze=true;
+        } else if (r[0]=="beam" && !beam) {
+            auto& b=data.beam;
+            if (!settings(b.samples,256,{&b.target,&b.spread,&b.attenuation,&b.radius,&b.nearClip,
+                    &b.opacity,&b.halo,&b.distance,&b.height,&b.range,&b.projection,&b.gain,&b.length,&b.width,&b.depth}) ||
+                b.spread<0 || b.radius<=0 || b.nearClip<=0 || b.halo<=0 || b.distance<=0 || b.range<=0) return {};
+            beam=true;
+        } else if (r[0]=="palette" && r.size()==19 && !palette) {
+            int i=1;
+            for (auto* colors : {data.lampColors,data.beamColors,data.hazeColors})
+                for (int j=0; j<2; ++j)
+                    for (auto* channel : {&colors[j].r,&colors[j].g,&colors[j].b}) {
+                        int value;
+                        if (!ModData::Integer(r[i++],value) || value<0 || value>255) return {};
+                        *channel=uint8(value);
+                    }
+            palette=true;
+        } else if (r[0] == "site" && r.size() == 11 && data.model.empty()) {
             if (r[1].empty() || r[1].size() > 23 || !vector(2,data.origin) ||
                 !vector(5,data.speaker) || !vector(8,data.probe)) return {};
             data.model = r[1];
@@ -110,6 +148,7 @@ Scene ReadRoom()
 #endif
         } else return {};
     }
+    data.effects = sweep && haze && beam && palette;
     data.valid = !data.model.empty() && people == 10 && lights == 4 && booth && beats && bounds;
     return data;
 }
@@ -345,7 +384,8 @@ void Talk(int beat, float inside)
 
 void Show(uint32 now)
 {
-    time = (now % 12000)*.001f;
+    const auto& cycle=Site().sweep;
+    time = Site().effects ? (now % cycle.periodMs)*.001f : now*.001f;
     sweepTime = time;
     pulse = 0;
     const auto at = FindPlayerPed()->GetPosition() - Site().origin;
@@ -354,7 +394,7 @@ void Show(uint32 now)
 #ifdef AUDIO_OAL
     if (deck.Update(beat, inside, at)) {
         if (beat < 0) beat += 960;
-        sweepTime = std::fmod(beat, 24.f)*.5f;
+        if (Site().effects) sweepTime = std::fmod(beat,cycle.beats)*(cycle.periodMs*.001f/cycle.beats);
         pulse = std::cos(beat*tau);
         // The two performers and the guests facing the stage keep their
         // native standing animation. Leave reactions and the bar staff alone.
@@ -542,26 +582,29 @@ void Tick()
     }
 }
 
+uint8 Channel(float value) { return uint8(std::clamp(value,0.f,255.f)); }
+
 void Light(int i)
 {
+    const auto& beam=Site().beam;
     const auto& lamp = Site().lenses[i];
     const auto aim = Sweep(i, sweepTime, pulse);
     const CVector source = Site().origin + CVector(lamp.x, lamp.y, lamp.z);
-    const CVector target = Site().origin + CVector(aim.x, aim.y, .49f);
-    const uint8 r = lamp.red ? 255 : 61, g = lamp.red ? 42 : 143, b = lamp.red ? 29 : 255;
+    const CVector target = Site().origin + CVector(aim.x, aim.y, beam.target);
+    const auto [r,g,b] = Site().lampColors[lamp.red];
     const float gain = aim.power/255.f;
-    CCoronas::RegisterCorona(0xC7500000u + i, r, g, b, uint8(193*aim.power), source, .17f,
-        24.f, CCoronas::TYPE_NORMAL, CCoronas::FLARE_NONE, CCoronas::REFLECTION_OFF,
+    CCoronas::RegisterCorona(0xC7500000u + i, r, g, b, Channel(beam.opacity*aim.power), source, beam.halo,
+        beam.distance, CCoronas::TYPE_NORMAL, CCoronas::FLARE_NONE, CCoronas::REFLECTION_OFF,
         CCoronas::LOSCHECK_ON, CCoronas::STREAK_OFF, 0.f);
-    CPointLights::AddLight(CPointLights::LIGHT_POINT, target + CVector(0,0,.66f), CVector(0,0,0),
-        1.75f, r*gain, g*gain, b*gain, CPointLights::FOG_NONE, false);
+    CPointLights::AddLight(CPointLights::LIGHT_POINT, target + CVector(0,0,beam.height), CVector(0,0,0),
+        beam.range, r*gain, g*gain, b*gain, CPointLights::FOG_NONE, false);
     // Project the native soft light onto the podium and the adjacent floor.
     // These are dynamic shadow entries and must be submitted per draw.
     if (gpShadowExplosionTex) {
-        CVector above = target + CVector(0,0,.23f);
-        const float k = .50f*aim.power;
+        CVector above = target + CVector(0,0,beam.projection);
+        const float k = beam.gain*aim.power;
         CShadows::StoreShadowToBeRendered(SHADOWTYPE_ADDITIVE, gpShadowExplosionTex, &above,
-            0, .94f, .82f, 0, 255, uint8(r*k), uint8(g*k), uint8(b*k), .86f, false, 1);
+            0, beam.length, beam.width, 0, 255, Channel(r*k), Channel(g*k), Channel(b*k), beam.depth, false, 1);
     }
 }
 }
@@ -573,7 +616,7 @@ void OnEvent(std::uint32_t event)
     if (event == RE3_MOD_PROCESS) Tick();
     if (event == RE3_MOD_GAME_SHUTDOWN && active) Clear();
     if (event != RE3_MOD_RENDER_WORLD) return;
-    render = active && Classic() && Playing() && Room();
+    render = active && Classic() && Playing() && Room() && Site().effects;
     if (render)
         for (int i = 0; i < 4; ++i) Light(i);
 }
@@ -585,21 +628,23 @@ void DrawHaze()
 {
     if (!render || !gpCollisionSmokeTex) return;
     struct CloudSprite { CVector point; float radius, depth; uint8 r, g, b, a; };
-    std::array<CloudSprite, 40> sprites;
+    const auto& beam=Site().beam;
+    std::array<CloudSprite, 2*maxPuffsPerSide> sprites;
     int count = 0;
     for (int side = 0; side < 2; ++side) {
-        for (int j = 0; j < 20; ++j) {
+        const auto color=Site().hazeColors[side];
+        for (int j = 0; j < Site().haze.count; ++j) {
             const auto p = Cloud(side, j, time);
             const CVector point = Site().origin + CVector(p.x, p.y, p.z);
             sprites[count++] = {point, p.width*.5f, (point-TheCamera.GetPosition()).MagnitudeSqr(),
-                uint8(side ? 153 : 117), 117, uint8(side ? 130 : 173), uint8(p.opacity*255)};
+                color.r, color.g, color.b, Channel(p.opacity*255)};
         }
     }
-    std::sort(sprites.begin(), sprites.end(), [](const auto& a, const auto& b){ return a.depth > b.depth; });
-    auto draw = [](const CloudSprite& s) {
+    std::sort(sprites.begin(), sprites.begin()+count, [](const auto& a, const auto& b){ return a.depth > b.depth; });
+    auto draw = [&beam](const CloudSprite& s) {
         RwV3d screen;
         float w, h;
-        if (!s.a || !CSprite::CalcScreenCoors(s.point, &screen, &w, &h, true) || screen.z < .3f) return;
+        if (!s.a || !CSprite::CalcScreenCoors(s.point, &screen, &w, &h, true) || screen.z < beam.nearClip) return;
         CSprite::RenderBufferedOneXLUSprite(screen.x, screen.y, screen.z, s.radius*w, s.radius*h,
             s.r, s.g, s.b, 255, 1.f/screen.z, s.a);
     };
@@ -611,7 +656,7 @@ void DrawHaze()
     rw::SetRenderState(rw::ZTESTENABLE, TRUE);
     rw::SetRenderState(rw::ALPHATESTFUNC, rw::ALPHAALWAYS);
     RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RwTextureGetRaster(gpCollisionSmokeTex));
-    for (const auto& s : sprites) draw(s);
+    for (int i=0; i<count; ++i) draw(sprites[i]);
     CSprite::FlushSpriteBuffer();
     if (gpPointlightTex) {
         // Depth-tested samples of the same pointlight used for III's fog.
@@ -622,13 +667,14 @@ void DrawHaze()
         for (int i = 0; i < 4; ++i) {
             const auto& l = Site().lenses[i];
             const auto aim = Sweep(i, sweepTime, pulse);
-            const CVector a(l.x, l.y, l.z), ray = CVector(aim.x, aim.y, .49f) - a;
-            const float spread = .18f*ray.Magnitude();
-            for (int j = 0; j < 24; ++j) {
-                const float f = (j+.5f)/24;
-                const float k = (1.f-.58f*f)*aim.power;
-                draw({Site().origin + a + ray*f, .13f + spread*f, 0,
-                    uint8((l.red ? 15 : 4)*k), uint8((l.red ? 3 : 8)*k), uint8((l.red ? 2 : 15)*k), 255});
+            const CVector a(l.x, l.y, l.z), ray = CVector(aim.x, aim.y, beam.target) - a;
+            const auto color=Site().beamColors[l.red];
+            const float spread = beam.spread*ray.Magnitude();
+            for (int j = 0; j < beam.samples; ++j) {
+                const float f = (j+.5f)/beam.samples;
+                const float k = (1.f-beam.attenuation*f)*aim.power;
+                draw({Site().origin + a + ray*f, beam.radius + spread*f, 0,
+                    Channel(color.r*k), Channel(color.g*k), Channel(color.b*k), 255});
             }
         }
         CSprite::FlushSpriteBuffer();

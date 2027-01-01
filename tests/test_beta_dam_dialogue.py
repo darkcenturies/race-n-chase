@@ -24,7 +24,7 @@ const char* Re3UserFilesFolder() { return "story"; }
 #include "direction.inc"
 int main(int argc, char**) {
     if (argc==3) return Plan().valid && Motion().valid ? 10 : 0;
-    if (argc==4) return !Plan().valid || Plan().x!=100.f ? 11 : 0;
+    if (argc==4) return !Plan().valid || Plan().x!=100.f || !Motion().valid || Motion().aimKick!=.2f ? 11 : 0;
     if (!Motion().valid || !Plan().valid || Plan().shots[0].size()!=5 || Plan().shots[2].size()!=3) return 9;
     using namespace BetaDamDialogue;
     std::vector<int16> lines[LineCount];
@@ -81,12 +81,18 @@ class DamDialogue(unittest.TestCase):
             override = dict(os.environ, GTA_COLLECTION_TABLE_missions=str(alternative))
             original = table.read_text(encoding="utf-8")
             for case in (None, original.replace("shot\t1\t", "shot\t2\t"), original.replace("3.25", "nan"),
-                         original.replace("C1_TEX", "../outside")):
+                         original.replace("C1_TEX", "../outside"),
+                         original.replace("pose\tlead", "pose\twitness"),
+                         original.replace("\t.08\t.38\t", "\t.5\t.38\t"),
+                         original.replace("\t30.\t23.", "\t0\t23."),
+                         original.replace("\t.49\t.85", "\t.49\t1.1"),
+                         original.replace("\t.49\t.85", "\t.49\tnan")):
                 if case is not None:
                     alternative.write_text(case, encoding="utf-8")
                 subprocess.run([work / "probe.exe", "invalid", "scene"], cwd=work, check=True,
                                env=override, creationflags=flags)
-            alternative.write_text(original.replace("-1170.4", "100"), encoding="utf-8")
+            changed = original.replace("-1170.4", "100").replace("\t.001\t.17\t", "\t.001\t.2\t")
+            alternative.write_text(changed, encoding="utf-8")
             subprocess.run([work / "probe.exe", "changed", "scene", "location"], cwd=work,
                            check=True, env=override, creationflags=flags)
             target = work / "story/dam-dialogue.dat"

@@ -40,3 +40,15 @@ voice	46	4	1109
 voice	53	6	2710
 # SFX_WHITE_DOCKER_MALE_VOICE_1_CHAT_1
 voice	60	7	1402
+
+# Sweep: period ms, beats per cycle, phase step, X bias and range, Y offset, range and rate,
+# base power, wave amplitude, rate, stagger, ripple amplitude and rate, beat accent, lens speeds.
+sweep	12000	24	1.57	-.19	1.03	-1.42	.85	2	.86	.28	4	1.95	.09	12	.075	2	2	1	1
+# Haze: count per side, lifetime, phase, turn, bias, reach, decay, density, contrast, delay,
+# X, drift, Y, depth, travel, sway, Z, rise, lift, width, growth, opacity exponent.
+haze	20	6	.32	2.39	.05	2.62	2	.37	.23	.23	2.70	.96	10	.28	2.25	.52	.2513223	1.09	.28	.36	2.15	.65
+# Beam: samples, target Z, spread, attenuation, radius, near clip, halo opacity, radius and distance,
+# light height and range, projection height, gain, length, width, depth.
+beam	24	.49	.18	.58	.13	.3	193	.17	24	.66	1.75	.23	.50	.94	.82	.86
+# RGB triplets for both lens states, both beams, then left and right haze.
+palette	61	143	255	255	42	29	4	8	15	15	3	2	117	117	173	153	117	130
