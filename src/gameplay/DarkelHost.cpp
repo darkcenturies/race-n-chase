@@ -34,10 +34,10 @@ bool BetaDarkelInstalled(){
         std::error_code ec;
         const auto* base = std::getenv("GTA_COLLECTION_MOD_MENU");
         if (!base) return false;
-        const auto* table=WeaponBindings::Asset("rewardTable");
-        if (!table || !std::filesystem::is_regular_file(std::filesystem::path(base)/table,ec)) return false;
-        for (auto file : {"betadk.dat","betadk.ide","betadk.img","betadk.dir","betadk.col"})
-            if (!std::filesystem::is_regular_file(std::filesystem::path(base)/"models"/file,ec)) return false;
+        for (auto role : {"rewardTable","rewardLevel","rewardDefinitions","rewardImage","rewardIndex","rewardCollision"}) {
+            const auto* file=WeaponBindings::Asset(role);
+            if (!file || !std::filesystem::is_regular_file(std::filesystem::path(base)/file,ec)) return false;
+        }
         return true;
     }();
     return installed;

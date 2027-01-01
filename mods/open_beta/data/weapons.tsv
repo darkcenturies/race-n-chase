@@ -62,3 +62,14 @@ spark	.017	.027	.024	255	184	70	180
 spark	-.017	.017	.017	255	232	148	140
 # Fuse half width, cord and tip colours.
 cord	.009	137	113	75	255	154	38
+asset	rewardLevel	models/betadk.dat
+asset	rewardDefinitions	models/betadk.ide
+asset	rewardImage	models/betadk.img
+asset	rewardIndex	models/betadk.dir
+asset	rewardCollision	models/betadk.col
+# Inventory slot, source sprite slot, pitch, yaw, elevation, roll, width, centre x, centre y.
+icon-view	27	2	0	.76	.615	-.04	57.5	31	24
+icon-view	30	2	-.5	.67	.48	.08	61	28.5	24
+# Provider reserving switchable pose templates and bind rotations for exact KR00 tracks
+pose-owner	masks-campaign
+track-rotation	vc_python_reload	storso	a7d719e4	.695231285	.718786102	.00000191051	0

@@ -15,20 +15,31 @@ struct CollectionPose {
 std::map<CAnimBlendAssociation*,CollectionPose> collectionPoseTemplates;
 std::map<CAnimBlendAssociation*, std::unique_ptr<CAnimBlendAssociation>> collectionMovementTemplates;
 
+bool PoseProviderActive()
+{
+    const auto& owner=WeaponBindings::Get().poseOwner;
+    return !owner.empty() && CollectionFeatures::Component(owner.c_str(),false);
+}
+
 bool IsMovementClip(const std::string& name)
 {
-    return name.rfind("walk_", 0) == 0 || name.rfind("run_", 0) == 0 ||
-           name.rfind("sprint_", 0) == 0 || name == "idle_stance";
+    for (const auto& row:ModData::Rows("outfits")) {
+        if (row.size()!=3 || row[0]!="movement" || row[2].empty()) continue;
+        if ((row[1]=="prefix" && name.rfind(row[2],0)==0) || (row[1]=="clip" && name==row[2])) return true;
+    }
+    return false;
 }
 
 void PrepareCollectionMovementBank(gta2k_animation::Bytes& base, std::size_t capacity)
 {
     using namespace gta2k_animation;
-    if (base.empty() || !CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")) return;
+    if (base.empty() || !PoseProviderActive()) return;
     const wchar_t* root = _wgetenv(L"GTA_COLLECTION_MOD_MENU");
     if (!root || !*root) return;
-    const char* donor = CollectionFeatures::Component("world-behaviour", false) ? "off-ped.ifp" : "on-ped.ifp";
-    std::ifstream input(std::filesystem::path(root) / "collection-live" / ModData::MenuOwner("world-behaviour") / donor,
+    const auto& provider=ModData::MenuOwner("world-behaviour");
+    if (provider.empty()) return;
+    const char* donor = CollectionFeatures::Component(provider.c_str(), false) ? "off-ped.ifp" : "on-ped.ifp";
+    std::ifstream input(std::filesystem::path(root) / "collection-live" / provider / donor,
                         std::ios::binary | std::ios::ate);
     const auto length = input.tellg();
     if (length <= 0 || length > std::streamoff(MaxBytes)) return;
@@ -74,7 +85,7 @@ void PrepareCollectionMovementBank(gta2k_animation::Bytes& base, std::size_t cap
 
 void PrepareCollectionPoseTemplates(CAnimBlendAssocGroup* group,RpClump* clump,const char* blockName)
 {
-    if (!CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")) return;
+    if (!PoseProviderActive()) return;
     auto* block=CAnimManager::GetAnimationBlock(blockName);
     if (!block) return;
     for(int i=0;i<group->numAssociations;++i){
@@ -93,7 +104,10 @@ void PrepareCollectionPoseTemplates(CAnimBlendAssocGroup* group,RpClump* clump,c
         pose->Init(clump,alternate);
         pose->animId=original->animId;
         pose->flags=original->flags;
-        collectionPoseTemplates.emplace(original,CollectionPose{std::move(pose),!_strnicmp(name,"vc_",3)});
+        bool weapon=false;
+        for (const auto& clip:WeaponBindings::Get().clips)
+            if (!_stricmp(name,clip.target)) { weapon=true; break; }
+        collectionPoseTemplates.emplace(original,CollectionPose{std::move(pose),weapon});
     }
 }
 }
@@ -105,7 +119,8 @@ CAnimBlendAssociation* CollectionPoseTemplate(CAnimBlendAssociation* original)
         const bool alternate = iter->second.weapon ? !CollectionFeatures::WeaponEffects() : CollectionFeatures::ReclinedPoses();
         if (alternate) return iter->second.alternative.get();
     }
-    if (CollectionFeatures::WorldPedBehaviour() != CollectionFeatures::Component("world-behaviour", false)) {
+    const auto& provider=ModData::MenuOwner("world-behaviour");
+    if (!provider.empty() && CollectionFeatures::WorldPedBehaviour() != CollectionFeatures::Component(provider.c_str(), false)) {
         auto movement = collectionMovementTemplates.find(original);
         if (movement != collectionMovementTemplates.end()) return movement->second.get();
     }

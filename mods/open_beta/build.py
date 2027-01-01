@@ -76,7 +76,15 @@ TEAM = "modloader/Beta Credits/team.txt"
 TABLES = {f"engine/profiles/{name}.tsv": f"data/{name}.tsv"
           for name in ("world", "vehicles", "missions", "interface", "room", "radio", "rewards", "launcher", "features", "resources", "groups", "weapons", "scripts", "outfits", "loading")}
 MENU_GROUPS = "engine/profiles/open-beta-menu.tsv"
-REWARD_POSES = "modloader/GTA III Beta Story/Darkel Missions/files/models/betadk.ifp"
+
+def reward_bank_target():
+    paths = [line.split("\t")[2] for line in (SOURCE / "data/weapons.tsv").read_text(encoding="utf-8-sig").splitlines()
+             if line.startswith("asset\trewardBank\t") and line.count("\t") == 2]
+    require(len(paths) == 1 and paths[0].endswith(".ifp") and all(
+        part and ".." not in part and part != "." and part.isascii() and
+        all(c.isalnum() or c in "._-" for c in part) for part in paths[0].split("/")),
+        "Expected one safe relative reward animation bank")
+    return "modloader/GTA III Beta Story/Darkel Missions/files/" + paths[0]
 
 
 def reward_poses(bank):
@@ -531,7 +539,7 @@ def build(pair, base, header, root, output, source_work=None, collection=None,
             "Rebuild with the locked magazine artwork")
     extra = additions.files(collection)
     if weapon_poses is not None:
-        extra[REWARD_POSES] = reward_poses(weapon_poses)
+        extra[reward_bank_target()] = reward_poses(weapon_poses)
     require(not root.exists() and not output.exists() and output.suffix == ".zip", "Use new output paths")
     require(not output.is_relative_to(root) and not root.is_relative_to(base) and not output.is_relative_to(base),
             "Keep builds outside game data")

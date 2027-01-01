@@ -163,7 +163,9 @@ void Message(void*,uint32_t operation,const char* text,uint32_t duration,int32_t
  if(!text || std::strlen(text)>=256 || duration>600000)return;
  if(operation==RE3_DM_RESULT){
   auto* line=TheText.Get(text);
-  if(CollectionFeatures::StoryDarkel() && !std::strcmp(text,"M_PASS")){
+  const auto& rules=ModData::Rows("missions");
+  if(CollectionFeatures::StoryDarkel() && std::any_of(rules.begin(),rules.end(),
+      [text](const auto& r){return r.size()==2 && r[0]=="result-no-amount" && r[1]==text;})){
    static wchar title[128];
    size_t i=0;
    while(i<127 && line[i] && line[i]!='$' && !(line[i]=='~' && line[i+1]=='1')){title[i]=line[i];++i;}

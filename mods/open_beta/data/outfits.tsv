@@ -210,3 +210,9 @@ stock-key	$$claudeoriginal
 weapon-material	shot_all
 weapon-material	colt_all
 weapon-material	m16_all
+# Bank, clip and lower-case wrist track for live hand pose reloads
+live-pose	ped	weapon_hgun_body	srhand
+movement	prefix	walk_
+movement	prefix	run_
+movement	prefix	sprint_
+movement	clip	idle_stance

@@ -204,7 +204,7 @@ index db1db35..cada692 100644
 -	// Create all assoc groups
 +	// Share the player's sprint keys without changing any PED or IDE assignment.
 +    aGang1Animations[ANIM_STD_RUN] = aGang2Animations[ANIM_STD_RUN] =
-+        BetaLiveSprint() ? GangRunClip() : "run_gang1";
++        GangRunClip(BetaLiveSprint());
 +
 +    const auto& clips=WeaponBindings::Get().clips;
 +    for (int id=ANIM_STD_PYTHON_FIRE; id<=ANIM_STD_MINE_UNDER; ++id) {
@@ -2613,12 +2613,22 @@ index 19e3869..5f2f0cb 100644
  		if (ScriptParams[0]) {
  			CGame::playingIntro = true;
  			CStreaming::RemoveCurrentZonesModels();
-@@ -820,7 +833,7 @@ int8 CRunningScript::ProcessCommands1100To1199(int32 command)
+@@ -820,7 +833,17 @@ int8 CRunningScript::ProcessCommands1100To1199(int32 command)
  		for (int i = 0; i < KEY_LENGTH_IN_SCRIPT; i++)
  			tmp[i] = tolower(tmp[i]);
  		m_nIp += 8;
 -		LoadSplash(tmp);
-+        LoadSplash((!strncmp(tmp,"loadsc",6) || !strncmp(tmp,"splash",6) || !strncmp(tmp,"mainsc",6))?GetRandomSplashScreen():tmp);
++        {
++            bool shuffle=false;
++            for (const auto& row:ModData::Rows("loading")) {
++                if (row.size()==2 && row[0]=="script-prefix" && !row[1].empty() &&
++                    row[1].size()<=KEY_LENGTH_IN_SCRIPT && !strncmp(tmp,row[1].c_str(),row[1].size())) {
++                    shuffle=true;
++                    break;
++                }
++            }
++            LoadSplash(shuffle ? GetRandomSplashScreen() : tmp);
++        }
  		return 0;
  	case COMMAND_SET_CAR_IGNORE_LEVEL_TRANSITIONS:
  	{

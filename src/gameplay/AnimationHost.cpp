@@ -13,6 +13,10 @@
 extern bool BetaDarkelInstalled();
 extern "C" const Re3ModApi* Re3GetModApi(uint32_t) noexcept;
 namespace {
+bool SwitchablePoses(){
+    const auto& owner=WeaponBindings::Get().poseOwner;
+    return !owner.empty() && CollectionFeatures::Component(owner.c_str(),false);
+}
 const Re3AnimationService* Service(){
     const auto* host=Re3GetModApi(1);if(!host || !host->service)return nullptr;
     const auto* campaign=static_cast<const Re3CampaignService*>(host->service("gta2k-campaign",1));
@@ -27,7 +31,7 @@ struct Lease {
 };
 }
 gta2k_animation::Bytes Gta2kVehiclePoseAnimations(int file){
-    if(CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")) return {};
+    if(SwitchablePoses()) return {};
     const auto* api=Service();if(!api)return {};
     const Re3AnimationStream stream{sizeof(Re3AnimationStream),&file,Read,Rewind};
     Re3AnimationResult result{};result.size=sizeof(result);
@@ -72,37 +76,36 @@ gta2k_animation::Bytes ReadWeaponLayer(bool story) {
 
 #include "CollectionPoseClips.inc"
 
-// The first weapon bank converted a partial clip as if its missing lower
-// spine had already applied the bind-axis change. Match only that track so
-// newly converted motion and custom replacements pass through untouched.
-void RepairLegacyPythonReload(gta2k_animation::Bytes& bytes, const gta2k_animation::Dictionary& bank) {
+// A pack may rotate a specific bind track. Leave reauthored and custom keys intact.
+void RotateTrack(gta2k_animation::Bytes& bytes, const gta2k_animation::Dictionary& bank,
+                 const WeaponBindings::TrackRotation& rotation) {
     using namespace gta2k_animation;
-    const auto* clip = FindClip(bank, "vc_python_reload");
-    if (!clip || clip->tracks.count("smid")) return;
-    const auto track = clip->tracks.find("storso");
-    if (track == clip->tracks.end() || track->second.format != "KR00" || track->second.frames != 27) return;
+    const auto* clip = FindClip(bank, rotation.clip.c_str());
+    if (!clip) return;
+    const auto track = clip->tracks.find(rotation.bone);
+    if (track == clip->tracks.end() || track->second.format != "KR00") return;
     const auto& motion = clip->motion;
     const auto info = ReadChunk(bytes, motion.body, motion.end, "INFO");
     for (auto at = info.end; at < motion.end;) {
         const auto part = ReadChunk(bytes, at, motion.end, "CPAN");
         const auto bone = ReadChunk(bytes, part.body, part.end, "ANIM");
         at = part.end;
-        if (Name(bytes, bone.body, 28) != "storso") continue;
+        if (Name(bytes, bone.body, 28) != rotation.bone) continue;
         const auto keys = ReadChunk(bytes, bone.end, part.end, "KR00");
         std::uint32_t fingerprint = 2166136261u;
         for (auto i = keys.body; i < keys.end; ++i)
             fingerprint = (fingerprint ^ bytes[i]) * 16777619u;
-        if (fingerprint != 0xa7d719e4u) return;
+        if (fingerprint != rotation.fingerprint || keys.size % (5*sizeof(float)) != 0) return;
 
-        // The IFP stores inverse rotations. Apply the spine bind change on
+        // The IFP stores inverse rotations. Apply the bind change on
         // the right in file space and leave the fifth float (time) intact.
-        constexpr float x = .695231285f, y = .718786102f, z = .00000191051f;
+        const float x=rotation.x, y=rotation.y, z=rotation.z, w=rotation.w;
         for (auto i = keys.body; i < keys.end; i += 5 * sizeof(float)) {
             float q[4];
             std::memcpy(q, bytes.data() + i, sizeof(q));
             const float corrected[] = {
-                q[3]*x + q[1]*z - q[2]*y, q[3]*y + q[2]*x - q[0]*z,
-                q[3]*z + q[0]*y - q[1]*x, -q[0]*x - q[1]*y - q[2]*z
+                q[3]*x + q[1]*z - q[2]*y + q[0]*w, q[3]*y + q[2]*x - q[0]*z + q[1]*w,
+                q[3]*z + q[0]*y - q[1]*x + q[2]*w, q[3]*w - q[0]*x - q[1]*y - q[2]*z
             };
             std::memcpy(bytes.data() + i, corrected, sizeof(corrected));
         }
@@ -149,7 +152,7 @@ gta2k_animation::Bytes Gta2kWeaponPoseAnimations(int file, gta2k_animation::Byte
     if (!layer.empty()) {
         try {
             donor = Parse(layer, true);
-            RepairLegacyPythonReload(layer, donor);
+            for (const auto& rotation:WeaponBindings::Get().rotations) RotateTrack(layer,donor,rotation);
             usingWeaponLayer = donor.block == stock.block;
             for (const auto& alias : weaponClips) {
                 if (story && !alias.storyReward) continue;
@@ -184,7 +187,7 @@ gta2k_animation::Bytes Gta2kWeaponPoseAnimations(int file, gta2k_animation::Byte
         base.insert(base.end(), motion.begin(), motion.end());
         ++count;
     }
-    if(CollectionFeatures::Enabled("GTA_COLLECTION_NATIVE_GTA2000")) AddCollectionPoseClips(base,stock,count,usingWeaponLayer);
+    if(SwitchablePoses()) AddCollectionPoseClips(base,stock,count,usingWeaponLayer);
     Require(base.size() <= MaxBytes, "Merged animation dictionary exceeds size limit");
     Put32(base, 4, static_cast<uint32_t>(base.size() - 8));
     Put32(base, stock.info.body, count);

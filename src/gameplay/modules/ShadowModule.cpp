@@ -3,16 +3,10 @@
 #include "../source/DistanceLogic.h"
 #include <array>
 #include <vector>
-#include <string>
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#endif
 namespace {
 struct Slot {uint64_t entity=0,geometry=0,texture=0;int32_t model=-1;uint32_t refreshed=0,seen_frame=0;float radius=4;bool fresh=false;};
 constexpr int32_t DefaultMode=1;
-Slot slots[12];uint32_t budgetFrame=~0u,frameBuilds=0,budget=1024;int32_t mode=DefaultMode;std::filesystem::path ini;
+Slot slots[12];uint32_t budgetFrame=~0u,frameBuilds=0,budget=1024;int32_t mode=DefaultMode;
 struct Point {float x,y;};
 struct Capture {Re3ShadowPoint origin,sun;float radius,ground;int resolution=128;std::vector<uint8_t> coverage;std::vector<Point> points;int triangles=0,left=512,right=-1,top=512,bottom=-1;};
 void Triangle(Capture& c,Point a,Point b,Point d){
@@ -76,25 +70,10 @@ void Release(void*,const Re3ShadowHost* host){for(auto& slot:slots){if(slot.text
 uint32_t Limit(void*,uint32_t capacity,uint32_t player){const auto limit=(std::min)(capacity,budget);return player?limit:limit>2?limit-2:0;}
 int32_t Mode(void*){return mode;}
 uint32_t Budget(void*){return budget;}
-// A standalone collection host owns its re3.ini and leaves the campaign path empty.
-uint32_t SetMode(void*,int32_t selected){if(selected<0 || selected>2)return 0;
-#ifdef _WIN32
- const auto text=std::to_wstring(selected);if(!ini.empty() && !WritePrivateProfileStringW(L"Graphics",L"Shadows",text.c_str(),ini.c_str()))return 0;
-#endif
- mode=selected;return 1;}
+// The calling player owns preferences. This service changes the live renderer only.
+uint32_t SetMode(void*,int32_t selected){if(selected<0 || selected>2)return 0;mode=selected;return 1;}
 uint32_t Quantize(float value){if(!std::isfinite(value))value=128;return uint32_t(std::clamp(std::floor(value/64+.5f)*64,64.f,1024.f));}
-uint32_t SetBudget(void*,float selected){const auto next=Quantize(selected);
-#ifdef _WIN32
- const auto text=std::to_wstring(next);if(!ini.empty() && !WritePrivateProfileStringW(L"Graphics",L"ShadowBudget",text.c_str(),ini.c_str()))return 0;
-#endif
- budget=next;return 1;}
+uint32_t SetBudget(void*,float selected){budget=Quantize(selected);return 1;}
 const Re3ShadowService service{sizeof(service),1,nullptr,Store,Release,Limit,Mode,Budget,SetMode,SetBudget};
-}
-void CampaignShadowStart(const std::filesystem::path& root){
- ini=root/"gta-2k.ini";if(!std::filesystem::exists(ini) && std::filesystem::exists(root/"modloader/valkyrie-resources/gta-2k.ini"))ini=root/"modloader/valkyrie-resources/gta-2k.ini";
- mode=DefaultMode;budget=1024;budgetFrame=~0u;frameBuilds=0;
-#ifdef _WIN32
- mode=int(std::clamp(GetPrivateProfileIntW(L"Graphics",L"Shadows",DefaultMode,ini.c_str()),0u,2u));budget=Quantize(float(int(GetPrivateProfileIntW(L"Graphics",L"ShadowBudget",1024,ini.c_str()))));
-#endif
 }
 const Re3ShadowService* CampaignShadowApi(){return &service;}

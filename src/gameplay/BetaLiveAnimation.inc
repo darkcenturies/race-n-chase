@@ -1,15 +1,35 @@
 // Included by AnimManager.cpp after CollectionPoseTemplates.inc. Do not unload
 // PED.IFP while clumps, cutscenes or other templates can reference its storage.
-#include <array>
+#include <utility>
+#include <vector>
 
-static const char* GangRunClip()
+static const char* GangRunClip(bool sprint)
 {
+    // Capture the engine association before the first live binding.
+    static const auto original=aGang1Animations[ANIM_STD_RUN];
+    if (!sprint) return original;
     static const auto name=RncPlugin::resolve<const char*(*)()>("GangSprint","Run");
-    return name ? name() : "run_gang1";
+    const auto* clip=name ? name() : nullptr;
+    return clip && *clip ? clip : original;
 }
 namespace BetaAnimation {
+struct PoseBinding { const char *block, *clip, *bone; };
+static PoseBinding Binding()
+{
+    static const PoseBinding binding=[]() -> PoseBinding {
+        for (const auto& r:ModData::Rows("outfits")) {
+            if (r.size()!=4 || r[0]!="live-pose") continue;
+            for (int i=1;i<=3;++i)
+                if (r[i].empty() || r[i].size()>=24 ||
+                    r[i].find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_")!=std::string::npos) return {};
+            return {r[1].c_str(),r[2].c_str(),r[3].c_str()};
+        }
+        return {};
+    }();
+    return binding;
+}
 struct Choice {
-    std::array<KeyFrame, 26> hand;
+    std::vector<KeyFrame> hand;
     bool sprint;
 };
 static Choice selected;
@@ -22,6 +42,8 @@ static CAnimBlendSequence* wrist;
 static bool ReadHand(const char* root, Choice& choice)
 {
     using namespace gta2k_animation;
+    const auto binding=Binding();
+    if (!binding.block) return false;
     std::ifstream input(std::filesystem::path(root) / "anim/ped.ifp", std::ios::binary | std::ios::ate);
     const auto length = input.tellg();
     if (length <= 0 || length > std::streamoff(MaxBytes)) return false;
@@ -30,9 +52,9 @@ static bool ReadHand(const char* root, Choice& choice)
     if (!input.read(reinterpret_cast<char*>(bytes.data()), bytes.size())) return false;
     try {
         const auto bank = Parse(bytes);
-        if (bank.block != "ped") return false;
+        if (bank.block != binding.block) return false;
         for (const auto& clip : bank.clips) {
-            if (clip.name != "weapon_hgun_body") continue;
+            if (clip.name != binding.clip) continue;
             const auto& motion = clip.motion;
             ReadTracks(bytes, motion, true);
             auto at = ReadChunk(bytes, motion.body, motion.end, "INFO").end;
@@ -40,9 +62,10 @@ static bool ReadHand(const char* root, Choice& choice)
                 const auto part = ReadChunk(bytes, at, motion.end, "CPAN");
                 const auto track = ReadChunk(bytes, part.body, part.end, "ANIM");
                 at = part.end;
-                if (Name(bytes, track.body, 28) != "srhand") continue;
+                if (Name(bytes, track.body, 28) != binding.bone) continue;
                 const auto keys = ReadChunk(bytes, track.end, part.end, "KR00");
-                if (keys.size != choice.hand.size() * 20) return false;
+                if (!keys.size || keys.size % 20 || keys.size / 20 > 4096) return false;
+                choice.hand.resize(keys.size / 20);
                 float previous = 0.0f;
                 for (size_t i = 0; i < choice.hand.size(); ++i) {
                     float frame[5];
@@ -86,11 +109,13 @@ static void SwitchRun(CAnimBlendAssociation& run, bool playing)
 
 static bool Apply(const Choice& choice)
 {
-    auto* block = CAnimManager::GetAnimationBlock("ped");
+    const auto binding=Binding();
+    if (!binding.block) return false;
+    auto* block = CAnimManager::GetAnimationBlock(binding.block);
     if (!block) return false;
-    auto* pose = CAnimManager::GetAnimation("weapon_hgun_body", block);
-    auto* normal = CAnimManager::GetAnimation("run_gang1", block);
-    auto* fast = CAnimManager::GetAnimation(GangRunClip(), block);
+    auto* pose = CAnimManager::GetAnimation(binding.clip, block);
+    auto* normal = CAnimManager::GetAnimation(GangRunClip(false), block);
+    auto* fast = CAnimManager::GetAnimation(GangRunClip(true), block);
     if (!pose || !normal || !fast || normal->numSequences <= 0 ||
         normal->numSequences != fast->numSequences) return false;
     for (int i = 0; i < normal->numSequences; ++i) {
@@ -106,7 +131,7 @@ static bool Apply(const Choice& choice)
 
     CAnimBlendSequence* hand = nullptr;
     for (int i = 0; i < pose->numSequences; ++i)
-        if (!CGeneral::faststricmp(pose->sequences[i].name, "SRhand")) hand = &pose->sequences[i];
+        if (!CGeneral::faststricmp(pose->sequences[i].name, binding.bone)) hand = &pose->sequences[i];
     if (!hand || hand->type != CAnimBlendSequence::KF_ROT || hand->numFrames != int(choice.hand.size()))
         return false;
     CAnimManager::UncompressAnimation(normal);
@@ -154,8 +179,8 @@ bool BetaLiveAnimation(const char* root, bool enabled)
     pending.sprint = enabled && CollectionFeatures::FeatureEnabled("GangSprint");
     if (!ReadHand(root, pending) || (loaded && !Apply(pending))) return false;
     // At the title menu there may be no PED block yet. Retain the validated
-    // 26 keys, not a path into the launcher's temporary staging directory.
-    selected = pending;
+    // rotation keys, not a path into the launcher's temporary staging directory.
+    selected = std::move(pending);
     changed = true;
     return true;
 }
@@ -181,9 +206,11 @@ bool BetaLiveAnimationMatches(bool enabled)
     using namespace BetaAnimation;
     const bool sprint = enabled && CollectionFeatures::FeatureEnabled("GangSprint");
     if (!loaded || !changed || !wrist || !wrist->keyFrames || BetaLiveSprint() != sprint) return false;
-    auto* block = CAnimManager::GetAnimationBlock("ped");
+    const auto binding=Binding();
+    if (!binding.block) return false;
+    auto* block = CAnimManager::GetAnimationBlock(binding.block);
     if (!block) return false;
-    auto* cycle = CAnimManager::GetAnimation(sprint ? GangRunClip() : "run_gang1", block);
+    auto* cycle = CAnimManager::GetAnimation(GangRunClip(sprint), block);
     if (!cycle) return false;
     for (auto group : {ASSOCGRP_GANG1, ASSOCGRP_GANG2}) {
         auto* run = CAnimManager::GetAnimAssociation(group, ANIM_STD_RUN);

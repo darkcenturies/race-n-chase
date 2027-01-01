@@ -10,6 +10,7 @@ struct Slot {
     std::string name, icon;
     int model, base, suppressed, ammo, street, cost;
 };
+struct IconView { int base; float pitch, yaw, elevation, roll, width, x, y; };
 struct SoundAlias { int fire,reload; };
 struct Shot {
     std::string sample;
@@ -17,6 +18,11 @@ struct Shot {
     float range;
 };
 struct Site { int id; float x,y,z; };
+struct TrackRotation {
+    std::string clip, bone;
+    unsigned fingerprint;
+    float x,y,z,w;
+};
 struct Clip { const char* target; const char* original; bool storyReward; };
 struct Pose { int first, second, start, end, fire, alt, clearArm; };
 struct ChargeSettings {
@@ -53,11 +59,14 @@ struct Settings {
     std::map<int, SoundAlias> sounds;
     std::map<int, Shot> shots;
     std::map<int, Slot> slots;
+    std::map<int, IconView> icons;
     std::map<int, int> models;
     std::map<int, Pose> poses;
     std::map<std::string,std::string,std::less<>> assets;
     std::vector<Site> sites;
     std::vector<Clip> clips;
+    std::vector<TrackRotation> rotations;
+    std::string poseOwner;
     ChargeSettings charge{};
     int from = -1, to = -1;
     float crouchStart = 0, crouchEnd = 0;
@@ -173,6 +182,28 @@ inline Settings Read()
                 !Integer(r[4],p.start) || !Integer(r[5],p.end) || p.start<0 || p.end<=p.start || p.end>10000 ||
                 !Integer(r[6],p.fire) || !Integer(r[7],p.alt) || unsigned(p.fire)>10000 || unsigned(p.alt)>10000 ||
                 !Integer(r[8],p.clearArm) || unsigned(p.clearArm)>1 || !data.poses.emplace(id,p).second) return {};
+        } else if (r[0]=="pose-owner") {
+            if (r.size()!=2 || !data.poseOwner.empty() || r[1].empty() || r[1].size()>63 ||
+                r[1].find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-")!=std::string::npos) return {};
+            data.poseOwner=r[1];
+        } else if (r[0]=="track-rotation") {
+            TrackRotation rotation{};
+            if (r.size()!=8 || !word(r[1]) || !word(r[2]) || r[3].size()!=8 ||
+                !floats(4,{&rotation.x,&rotation.y,&rotation.z,&rotation.w})) return {};
+            const auto end=r[3].data()+r[3].size();
+            const auto parsed=std::from_chars(r[3].data(),end,rotation.fingerprint,16);
+            const float norm=rotation.x*rotation.x+rotation.y*rotation.y+rotation.z*rotation.z+rotation.w*rotation.w;
+            if (parsed.ec!=std::errc{} || parsed.ptr!=end || std::abs(norm-1.f)>0.001f || data.rotations.size()>=256) return {};
+            rotation.clip=r[1];
+            rotation.bone=r[2];
+            data.rotations.push_back(rotation);
+        } else if (r[0]=="icon-view") {
+            IconView icon{};
+            if (r.size()!=10 || !Integer(r[1],id) || !Integer(r[2],icon.base) || unsigned(icon.base)>12 ||
+                !Number(r[3],icon.pitch) || !Number(r[4],icon.yaw) || !Number(r[5],icon.elevation) ||
+                !Number(r[6],icon.roll) || !Number(r[7],icon.width) || icon.width<=0 || icon.width>64 ||
+                !Number(r[8],icon.x) || icon.x<0 || icon.x>64 || !Number(r[9],icon.y) || icon.y<0 || icon.y>64 ||
+                !data.icons.emplace(id,icon).second) return {};
         } else if (r[0]=="asset") {
             if (r.size()!=3 || !word(r[1]) || r[2].empty() || r[2][0]=='/' ||
                 r[2].find("..")!=std::string::npos ||
@@ -192,6 +223,7 @@ inline Settings Read()
         } else return {};
     }
     if (data.to!=-1 && !data.slots.count(data.to)) return {};
+    for (const auto& entry:data.icons) if (!data.slots.count(entry.first)) return {};
     for (auto& site:data.sites) if (!data.slots.count(site.id)) return {};
     for (auto& p:data.poses) if (!data.slots.count(p.first)) return {};
     if (data.clips.size()!=8) { data.clips.clear(); data.poses.clear(); }
@@ -214,6 +246,11 @@ inline const Slot* Lookup(int id)
     const auto& slots=Get().slots;
     auto it=slots.find(id);
     return it==slots.end() ? nullptr : &it->second;
+}
+inline const IconView* Icon(int weapon) {
+    const auto& icons=Get().icons;
+    auto it=icons.find(weapon);
+    return it==icons.end() ? nullptr : &it->second;
 }
 inline const Shot* ShotFor(int id) {
     const auto& shots=Get().shots;

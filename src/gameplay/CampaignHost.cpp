@@ -12,7 +12,7 @@ const Re3CampaignService* World(){
     return world && world->size>=RE3_CAMPAIGN_BYTES_THROUGH(text) && world->version==1?world:nullptr;
 }
 }
-void Gta2kValidateGame(){if(!World())throw std::runtime_error("The required GTA 2000 campaign mod did not load.");}
+void Gta2kValidateGame(){if(!World())throw std::runtime_error("The required campaign provider did not load.");}
 bool Gta2kWorldEnabled(){return World()!=nullptr;}
 bool Gta2kGta3dEnabled(){return Gta2kWorldEnabled();}
 bool Gta2kGta3dCampaignEnabled(){return Gta2kWorldEnabled();}
