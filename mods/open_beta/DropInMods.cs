@@ -89,15 +89,16 @@ namespace GtaCollection
             if (mount != null && images.ContainsKey(StockImage))
                 images[StockImage].UnionWith(mount.Streams.Keys);
             var datExtras = new List<string>();
-            // The separate outfit owns Catalina's matching body, face and textures.
-            bool blackCatalina = mods.Any(m => m.Id == "story-catalina-black" && m.DropInAssets.ContainsKey("cat.dff"));
+            // A preferred provider must be active and own the exact file.
+            var preferred = Collection.Outfits.Rows.Where(r => r.Length == 4 && r[0] == "prefer" &&
+                mods.Any(m => m.Id == r[1] && m.DropInAssets.ContainsKey(r[3]))).ToArray();
             foreach (Mod mod in mods)
             {
                 Collection.ValidateImagePairs(mod, mod.DropInAssets);
                 bool addsDefinitions = mod.DropInAssets.Keys.Any(path => Paths.Equals(Path.GetExtension(path), ".ide"));
                 foreach (var asset in mod.DropInAssets)
                 {
-                    if (blackCatalina && mod.Id == "beta-luigi-maria" && Paths.Equals(asset.Key, "cat.dff"))
+                    if (preferred.Any(r => mod.Id == r[2] && Paths.Equals(asset.Key, r[3])))
                         continue;
                     string name = Path.GetFileName(asset.Key);
                     string extension = Path.GetExtension(name);

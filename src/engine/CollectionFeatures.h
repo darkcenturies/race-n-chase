@@ -1,6 +1,7 @@
 #pragma once
 #include "RncPlugin.h"
 #include "TitleFeatures.h"
+#include "WeaponBindings.h"
 
 extern bool BetaSessionDemo(bool);
 namespace CollectionFeatures {
@@ -397,6 +398,12 @@ inline bool& WeaponEffects()
     static bool enabled=FeatureEnabled("WeaponEffects");
     return enabled;
 }
+
+// Never convert an inventory slot just because another campaign is absent.
+inline bool ExtendedArsenal() {
+    return !StoryDarkel() && (GenericPack(false) || WeaponEffects());
+}
+int ArsenalSlot(int weapon);
 
 inline const char*& ParticleDictionary()
 {

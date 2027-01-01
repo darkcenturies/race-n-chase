@@ -20,11 +20,11 @@ struct Cues {
         pending = true;
     }
 
-    void Update(CPed* victim)
+    void Update(CPed* victim, unsigned delayMs)
     {
         // Separate the two attacks in the mix. The Colt's loudest transient
         // lasts about 80 ms. Use game time so a pause also holds this cue.
-        if (!pending || CTimer::GetTimeInMilliseconds() - firedAt < 80u) return;
+        if (!pending || CTimer::GetTimeInMilliseconds() - firedAt < delayMs) return;
         pending = false;
         // The actor remains in the scene even if the optional head prop
         // could not spawn. Never attach a ped event to a detached object.

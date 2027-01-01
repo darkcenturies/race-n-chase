@@ -273,11 +273,8 @@ namespace GtaCollection
                 StringComparison.OrdinalIgnoreCase)).ToList();
             foreach (var file in mounted) data.AppendLine(file.Key);
             StampFiles(data, mounted.Select(p => p.Value));
-            Tree(data, Path.Combine(profile, "claude"));
+            Collection.Outfits.Stamp(data, profile, Tree);
             Tree(data, Path.Combine(profile, "skins"));
-#if PORTABLE_BETA
-            Tree(data, Path.Combine(Collection.Root, @"modloader\Characters\Claude Outfits"));
-#endif
 #if RNC_STANDALONE
             using (var hash = new SHA256Cng())
 #else

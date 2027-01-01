@@ -14,7 +14,11 @@ and resource checks still apply. The files are read once per process.
 |---|---|
 | vehicles | Mesh signatures, paint, vehicle features, boarding and radio aliases |
 | rewards | Job grants, refill sites and pager notices |
-| missions | Stream routing, finale staging, motion and dialogue |
+| missions | Mission fingerprints, progression guards, scene cues, actor setup, face animation and choices |
+| scripts | Supported script layouts and live overlay operations |
+| outfits | Character catalogs, player assets, skin labels, scene assignments and priorities |
+| weapons | Inventory bindings, pickups, prices, animations, attachment transforms and effects |
+| groups | Menu labels, membership, alternatives, linked selections and live reload operations |
 | world | Placement provider, vegetation, signs, windows and lighting |
 | interface | Corner logo layout and driving prompt keys |
 | launcher | First-run providers, selection rules, linked model sets, catalog labels and recovery settings |
@@ -35,10 +39,17 @@ changes. Deploy the tables and their readers together. A mod can select a
 reload operation, but the adapter controls writable paths. Native stream
 limits, save layouts, path checks and resource lifetime remain code.
 
-The separation is incomplete. Some menu groups, outfit and weapon bindings,
-scene rules and provider checks still use title-specific identifiers. Moving
-a binding requires following both the startup reader and the live switch.
-These source changes have not been tested or deployed.
+The linked menu has two layers. The presentation file `menu.tsv` orders
+the visible categories. The profile table `groups.tsv` maps each selection
+to installed providers and defines which variants exclude one another.
+The appearance and weapon tables assign assets to stable slots. Preserve
+saved keys, slot numbers and file format checks when changing those assets.
+Mission scripts own objectives. The interpreter still validates the layout
+before applying any scripted redirect.
+
+The active readers and their data must ship together. This migration has
+not been built, tested or deployed. The historical review below also covers
+older tools and diagnostic fixtures outside the runtime migration.
 
 ## What was checked
 

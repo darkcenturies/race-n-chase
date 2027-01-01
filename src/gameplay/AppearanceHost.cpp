@@ -5,6 +5,7 @@
 #include "AppearanceHost.h"
 #define COLLECTION_SHARED_APPEARANCES
 #include "CollectionFeatures.h"
+#include "ModData.h"
 #include "RncPlugin.h"
 const Re3AppearanceService* CollectionAppearanceService() {
     const auto* path=_wgetenv(L"GTA_COLLECTION_MOD_MENU");
@@ -362,7 +363,11 @@ bool Plan(const char* skin,bool preview,Re3AppearancePlan& plan){
     if(!api || !skin)return false;
 #ifdef COLLECTION_SHARED_APPEARANCES
     // Stock Claude stays the default in profiles without a campaign override.
-    if(!Service() && !strcmp(skin,DEFAULT_SKIN_NAME))skin="$$claudeoriginal";
+    if(!Service() && !strcmp(skin,DEFAULT_SKIN_NAME))
+        for(const auto& row:ModData::Rows("outfits"))
+            if(row.size()==2 && row[0]=="stock-key" && row[1].size()<32 && !row[1].compare(0,2,"$$")){
+                skin=row[1].c_str();break;
+            }
 #endif
     return api->plan(api->user,&resources,skin,preview,&plan);
 }
@@ -377,7 +382,8 @@ bool Re3AppearanceAvailable(const char* skin){const auto* api=SelectionService()
         if(!Plan(skin,false,plan))return false;
         // Only installed mod assets add extra choices to a stock game's list.
         if(plan.model.kind!=RE3_APPEARANCE_FILE && plan.skin_texture.kind!=RE3_APPEARANCE_FILE)return false;
-        if(!strcmp(skin,"$$claudeoriginal"))return false;
+        for(const auto& row:ModData::Rows("outfits"))
+            if(row.size()==2 && row[0]=="stock-key" && !strcmp(skin,row[1].c_str()))return false;
     }
 #endif
     return true;}
@@ -491,12 +497,13 @@ bool Re3AppearanceOpeningWeapon(RpClump* target,uint32 modelId) try {
     if(!target||!model)return false;Re3AppearancePlan plan{};
     if(!ScenePlan(RE3_APPEARANCE_SCENE_WEAPON,model->GetModelName(),nullptr,plan))return false;
     auto* source=ReadPair(plan.model,plan.model_textures);if(!source)return false;
-    // JB's replacement Yakuza hands are open and cannot grip the original
-    // M16. The COL1/COL2 right-hand atomic contains the authored hand and
-    // rifle together in the same local coordinates. Transfer that complete
-    // geometry onto the matching animated hand frame for this scene only.
-    if(!strcasecmp(CCutsceneMgr::GetCutsceneName(),"JB") &&
-       (gta2k_skin::SameName(model->GetModelName(),"col1") || gta2k_skin::SameName(model->GetModelName(),"col2")) && !IsClumpSkinned(target)){
+    // A donor can supply its complete animated hand as well as the weapon.
+    bool transferHand=false;
+    for(const auto& r:ModData::Rows("outfits"))
+        if(r.size()==8 && r[0]=="scene" && r[1]=="weapon" && r[7]=="hand" &&
+           gta2k_skin::SameName(CCutsceneMgr::GetCutsceneName(),r[2].c_str()) &&
+           gta2k_skin::SameName(model->GetModelName(),r[3].c_str())){transferHand=true;break;}
+    if(transferHand && !IsClumpSkinned(target)){
         struct Hand { RpAtomic* atomic=nullptr;unsigned count=0; } donor,recipient;
         auto find=[](RpAtomic* atomic,void* data)->RpAtomic*{
             auto& hand=*static_cast<Hand*>(data);
@@ -534,15 +541,23 @@ bool Re3AppearanceOpeningWeapon(RpClump* target,uint32 modelId) try {
 
 void Re3AppearanceAlignBankPistol(CCutsceneObject& prop)
 {
-    if(!CCutsceneMgr::IsRunning() || strcasecmp(CCutsceneMgr::GetCutsceneName(),"BET") ||
-       prop.GetModelIndex()!=MI_CUTOBJ04 || !prop.m_rwObject)return;
+    if(!CCutsceneMgr::IsRunning() || prop.GetModelIndex()!=MI_CUTOBJ04 || !prop.m_rwObject)return;
     auto* clump=prop.GetClump();
     const auto* animation=RpAnimBlendClumpGetFirstAssociation(clump);
     if(!animation || !animation->hierarchy)return;
     const auto* name=animation->hierarchy->name;
-    const bool right=gta2k_skin::SameName(name,"colt2");
-    if(!right && !gta2k_skin::SameName(name,"colt1"))return;
-    auto* gun=RpAnimBlendClumpFindFrame(clump,"colt45_lo");
+    const OutfitRow* gripRule=nullptr;
+    RwV3d offset{};
+    for(const auto& r:ModData::Rows("outfits"))
+        if(r.size()==10 && r[0]=="grip" && gta2k_skin::SameName(CCutsceneMgr::GetCutsceneName(),r[1].c_str()) &&
+           gta2k_skin::SameName(name,r[2].c_str()) && (r[6]=="left" || r[6]=="right") &&
+           SafeOutfitStem(r[3]) && SafeOutfitStem(r[4]) && SafeOutfitStem(r[5]) &&
+           ModData::Number(r[7],offset.x) && ModData::Number(r[8],offset.y) && ModData::Number(r[9],offset.z) &&
+           std::abs(offset.x)<=2.f && std::abs(offset.y)<=2.f && std::abs(offset.z)<=2.f){gripRule=&r;break;}
+    if(!gripRule)return;
+    const auto& rule=*gripRule;
+    const bool right=rule[6]=="right";
+    auto* gun=RpAnimBlendClumpFindFrame(clump,rule[3].c_str());
     if(!gun || !gun->frame)return;
     auto* parent=RwFrameGetParent(gun->frame);
     if(!parent)return;
@@ -551,8 +566,8 @@ void Re3AppearanceAlignBankPistol(CCutsceneObject& prop)
         auto* actor=CCutsceneMgr::GetCutsceneObject(i);
         if(!actor || !actor->gta2kSelectedPlayerSkin || !actor->m_rwObject)continue;
         auto* model=CModelInfo::GetModelInfo(actor->GetModelIndex());
-        if(!model || !gta2k_skin::SameName(model->GetModelName(),"cat"))continue;
-        auto* hand=RpAnimBlendClumpFindFrame(actor->GetClump(),right?"SRhand":"SLhand");
+        if(!model || !gta2k_skin::SameName(model->GetModelName(),rule[4].c_str()))continue;
+        auto* hand=RpAnimBlendClumpFindFrame(actor->GetClump(),rule[5].c_str());
         if(!hand || !hand->frame)return;
 
         // Preserve the mirrored hand-local grip from compose_bank_animation.py.
@@ -561,7 +576,7 @@ void Re3AppearanceAlignBankPistol(CCutsceneObject& prop)
         grip.right={0,right?-1.f:1.f,0};
         grip.up={1,0,0};
         grip.at={0,0,right?1.f:-1.f};
-        grip.pos=right?RwV3d{.113f,-.01612f,-.001f}:RwV3d{.110f,.023f,0};
+        grip.pos=offset;
         RwMatrixUpdate(&grip);
         rw::Matrix::mult(&world,&grip,RwFrameGetLTM(hand->frame));
         RwMatrixInvert(&inverse,RwFrameGetLTM(parent));

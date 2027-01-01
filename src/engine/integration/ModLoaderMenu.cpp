@@ -1,4 +1,5 @@
 #include "ModLoaderMenu.h"
+#include "../src/core/ModData.h"
 #include "SettingsService.h"
 #include <cstring>
 #include <initializer_list>
@@ -71,14 +72,11 @@ int Find(const Item* items, int count, const int* indices, const char* search)
 
 const char* Alternative(const char* id)
 {
-    static const char* pairs[][2] = {
-        {"loose-vehicle-b22785ceebca5a251b1f", "e3-orange-radar"},
-        {"loose-vehicle-8cb4826603cf7797e970", "e3-red-dyablo"},
-        {"pack-beta-peds", "pack-beta-early-peds"}
-    };
-    for (const auto& pair : pairs) {
-        if (!std::strcmp(id, pair[0])) return pair[1];
-        if (!std::strcmp(id, pair[1])) return pair[0];
+    if (!id) return nullptr;
+    for (const auto& pair : ModData::Rows("groups")) {
+        if (pair.size() != 10 || pair[0] != "pair") continue;
+        if (id == pair[1]) return pair[4].c_str();
+        if (id == pair[4]) return pair[1].c_str();
     }
     return nullptr;
 }

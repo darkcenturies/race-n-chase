@@ -8,7 +8,7 @@ struct BetaDamChoice {
     bool retreating = false;
     unsigned began = 0;
 
-    Result Poll(unsigned now, bool fire, bool back)
+    Result Poll(unsigned now, bool fire, bool back, unsigned holdMs)
     {
         if (!fire && !back) {
             armed = true;
@@ -21,7 +21,7 @@ struct BetaDamChoice {
                 began = now;
                 retreating = true;
             }
-            if (now - began >= 550) return WalkAway;
+            if (now - began >= holdMs) return WalkAway;
         }
         return Waiting;
     }

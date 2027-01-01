@@ -101,11 +101,6 @@ namespace GtaCollection
             }
         }
 
-        internal static void ExtractPlayer(string image,string destination)
-        {
-            ExtractActor(image, destination, "player", "player");
-        }
-
         internal static void ExtractActor(string image, string destination, string actor, string slot)
         {
             using(var source=new Image(image))
@@ -116,17 +111,18 @@ namespace GtaCollection
 
         // Read the original PC player before any profile replacements. The jacket
         // uses the generic bitmap, while the two story outfits own their TXDs.
-        internal static bool ExtractReleasePlayer(string models, string destination)
+        internal static bool ExtractReleasePlayer(string models, string destination, string stem, string[][] bodies)
         {
             string image = Path.Combine(models, "gta3.img");
-            string bitmap = Path.Combine(models, "generic", "player.bmp");
+            var main = bodies.FirstOrDefault(row => row[4] == "primary");
+            if (main == null) return false;
+            string bitmap = Path.Combine(models, "generic", main[1] + ".bmp");
             if (!File.Exists(bitmap) || !File.Exists(image) || !File.Exists(Path.ChangeExtension(image, ".dir")))
                 return false;
-            var files = new Dictionary<string, string> {
-                { "player.dff", "storyrelease.dff" },
-                { "playerp.dff", "storyrelease-p.dff" }, { "playerp.txd", "storyrelease-p.txd" },
-                { "playerx.dff", "storyrelease-x.dff" }, { "playerx.txd", "storyrelease-x.txd" }
-            };
+            var files = new Dictionary<string, string> { { main[1] + ".dff", stem + ".dff" } };
+            foreach (var row in bodies.Where(r => r[3] != "-"))
+                foreach (var ext in new[] { ".dff", ".txd" })
+                    files.Add(row[1] + ext, stem + row[3] + ext);
             using (var source = new Image(image))
             using (var hash = SHA256.Create())
             {
@@ -135,7 +131,7 @@ namespace GtaCollection
                 foreach (var file in files)
                     using (var output = new FileStream(Path.Combine(destination, file.Value), FileMode.CreateNew))
                         source.Copy(file.Key, output, hash, null);
-                File.Copy(bitmap, Path.Combine(destination, "storyrelease.bmp"));
+                File.Copy(bitmap, Path.Combine(destination, stem + ".bmp"));
                 return true;
             }
         }

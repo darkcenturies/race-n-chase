@@ -1,58 +1,83 @@
-// Only the default key uses the new set. Explicit skin keys remain owned
-// by the appearance service, including the previous default (Claude Alex).
-static RpClump* BetaClaudeBody(const char* body, bool preview)
+// The renderer owns the rig and validates the loaded clump. Stems, variants
+// and sibling conventions belong to the selected appearance catalog.
+namespace {
+using OutfitRow = std::vector<std::string>;
+static bool SafeOutfitStem(const std::string& value)
 {
-    const auto base = std::string("collection-live/e3-player/real/") + body;
-    Re3AppearancePlan actor{};
-    actor.size = sizeof(actor);
-    actor.flags = RE3_APPEARANCE_VALIDATE_TEXTURES;
-    actor.model.kind = actor.model_textures.kind = RE3_APPEARANCE_FILE;
-    actor.model.rigid = 1;
-    if (base.size()+4 >= sizeof(actor.model.path)) return nil;
-    strcpy(actor.model.path, (base + ".dff").c_str());
-    strcpy(actor.model_textures.path, (base + ".txd").c_str());
-    return CreatePlan(actor, preview);
+    return !value.empty() && value.size()<=48 &&
+        value.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")==std::string::npos;
+}
+static const OutfitRow* OutfitBody(const char* model)
+{
+    for (const auto& r : ModData::Rows("outfits"))
+        if (r.size()==5 && r[0]=="body" && SafeOutfitStem(r[1]) && r[1].size()<=27 &&
+            SafeOutfitStem(r[2]) && SafeOutfitStem(r[3]) &&
+            (model ? gta2k_skin::SameName(model,r[1].c_str()) : r[4]=="primary")) return &r;
+    return nullptr;
+}
+
+static RpClump* BetaClaudeBody(const OutfitRow& body, bool preview)
+{
+    for (const auto& r : ModData::Rows("outfits")) {
+        if (r.size()!=6 || r[0]!="player" || !SafeOutfitStem(r[3]) ||
+            !SafeOutfitStem(r[4]) || !SafeOutfitStem(r[5])) continue;
+        const auto folder = "collection-live/" + r[3] + "/";
+        auto load = [&](const std::string& base, bool rigid) -> RpClump* {
+            Re3AppearancePlan actor{};
+            actor.size=sizeof(actor);
+            actor.flags=rigid ? RE3_APPEARANCE_VALIDATE_TEXTURES : 0;
+            actor.model.kind=actor.model_textures.kind=RE3_APPEARANCE_FILE;
+            actor.model.rigid=rigid;
+            if(base.size()+4 >= sizeof(actor.model.path))return nil;
+            strcpy(actor.model.path,(base+".dff").c_str());
+            strcpy(actor.model_textures.path,(base+".txd").c_str());
+            return CreatePlan(actor,preview);
+        };
+        if (auto* chosen=load(folder+r[5]+"/"+body[2],true))return chosen;
+        // Older staged profiles contain only the original pair.
+        if (body[4]=="primary") return load(folder+r[4],false);
+    }
+    return nil;
+}
 }
 
 RpClump* CollectionBetaPlayerClump(bool preview)
 {
-    if (auto* chosen = BetaClaudeBody("player", preview)) return chosen;
-    // Older staged profiles contain just Alex's original pair.
-    Re3AppearancePlan actor{};
-    actor.size=sizeof(actor);
-    actor.model.kind=actor.model_textures.kind=RE3_APPEARANCE_FILE;
-    strcpy(actor.model.path,"collection-live/e3-player/player.dff");
-    strcpy(actor.model_textures.path,"collection-live/e3-player/player.txd");
-    return CreatePlan(actor,preview);
+    const auto* body=OutfitBody(nullptr);
+    return body ? BetaClaudeBody(*body,preview) : nil;
 }
 
-// Only the selected jacket is a preference. The streamed model name is the
-// authoritative outfit, including after loading or changing skins in prison.
 static RpClump* StoryActor(const char* skin, const char* model) try
 {
     if (!skin || !model) return nil;
-    model = CollectionFeatures::PlayerOutfit(model);
-    if (gta2k_skin::SameName(model, "player")) return Re3AppearanceCreate(skin, false);
-    const bool prison = gta2k_skin::SameName(model, "playerp");
-    if (!prison && !gta2k_skin::SameName(model, "playerx")) return nil;
+    const auto* body = OutfitBody(CollectionFeatures::PlayerOutfit(model));
+    if (!body) return nil;
+    if ((*body)[4]=="primary") return Re3AppearanceCreate(skin, false);
+    const bool prison = (*body)[4]=="head-only";
+    if (!prison && (*body)[4]!="keep-hand") return nil;
     if (CollectionFeatures::BetaPlayer() && !strcmp(skin, DEFAULT_SKIN_NAME))
-        if (auto* chosen = BetaClaudeBody(prison ? "playerp" : "playerx", false)) return chosen;
+        if (auto* chosen = BetaClaudeBody(*body, false)) return chosen;
 
     Re3AppearancePlan outfit{};
     outfit.size = sizeof(outfit);
     outfit.flags = RE3_APPEARANCE_VALIDATE_TEXTURES;
-    // Prefer a complete authored outfit, including its own texture dictionary.
     Re3AppearancePlan jacket{};
     if (Plan(skin, false, jacket) && jacket.model.kind == RE3_APPEARANCE_FILE) {
         auto path = std::filesystem::path(jacket.model.path);
         path.replace_extension();
-        // The San Andreas pack uses playerp/playerx instead of dashed
-        // suffixes. Its complete skinned outfits cannot pass the rigid reader.
-        const bool sanAndreas = gta2k_skin::SameName(skin, "$$claude1992");
-        const auto stem = path.string() + (sanAndreas ? (prison ? "p" : "x") : (prison ? "-p" : "-x"));
+        std::string suffix = (*body)[3];
+        bool rigid = true;
+        for (const auto& r : ModData::Rows("outfits"))
+            if (r.size()==5 && r[0]=="suffix" && gta2k_skin::SameName(skin,r[1].c_str()) &&
+                (*body)[1]==r[2] && SafeOutfitStem(r[3])) {
+                suffix=r[3];
+                rigid=r[4]!="skinned";
+                break;
+            }
+        const auto stem = path.string() + suffix;
         if (stem.size() + 4 < sizeof(outfit.model.path)) {
             outfit.model.kind = outfit.model_textures.kind = RE3_APPEARANCE_FILE;
-            outfit.model.rigid = sanAndreas ? 0 : 1;
+            outfit.model.rigid = rigid;
             strcpy(outfit.model.path, (stem + ".dff").c_str());
             strcpy(outfit.model_textures.path, (stem + ".txd").c_str());
             if (Present(nullptr, &outfit.model) && Present(nullptr, &outfit.model_textures))
@@ -60,14 +85,12 @@ static RpClump* StoryActor(const char* skin, const char* model) try
         }
     }
 
-    // Preserve the original scene rig. The prison body needs just the selected
-    // head. The opening uses the selected jacket with the scene's right hand.
     outfit.model.kind = outfit.model_textures.kind = RE3_APPEARANCE_ARCHIVE;
     outfit.model.rigid = 1;
     strcpy(outfit.model.path, "models/gta3");
     strcpy(outfit.model_textures.path, "models/gta3");
-    strcpy(outfit.model.entry, prison ? "playerp.dff" : "playerx.dff");
-    strcpy(outfit.model_textures.entry, prison ? "playerp.txd" : "playerx.txd");
+    strcpy(outfit.model.entry, ((*body)[1]+".dff").c_str());
+    strcpy(outfit.model_textures.entry, ((*body)[1]+".txd").c_str());
     using Owned = std::unique_ptr<RpClump, void(*)(RpClump*)>;
     Owned actor(CreatePlan(outfit, false), Re3AppearanceDestroy);
     if (!actor) return nil;

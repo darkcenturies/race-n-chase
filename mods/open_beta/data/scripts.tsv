@@ -1,0 +1,9 @@
+# Allowed live SCM layouts: role bytes variables-end object-table-end main-size mission-count
+layout	main	606553	17252	21728	108797	80
+layout	demo	1332	72	108	450	1
+# Mounted overlay and operation
+live	beta-darkel	jobs
+live	pack-beta-audio	text
+live	pack-beta-story-cars	script
+live	beta-paramedic	script
+live	iii-beta-demo	mode

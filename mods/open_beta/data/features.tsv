@@ -83,3 +83,6 @@ session	MissingFixtureLights	story
 session	ResetFollowCamera	demo
 # Follow camera reset: distance, vertical offset, pitch in degrees, zoom
 camera	2.86	0.50	1.3	1.7
+
+session	Finale	story
+session	ContactScene	story

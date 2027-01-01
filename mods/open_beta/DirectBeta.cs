@@ -159,13 +159,13 @@ namespace GtaCollection
                         BetaJobs.StageScript(root, enabled);
                         if (delivery != null) BetaJobs.StageDelivery(root, delivery);
                     }
-                    var parts = edition.IsClean ? enabled.Where(m => m.Id == "beta-pager" || m.Id == "e3-weapon-icons" ||
-                        m.Id == "e3-mission-portraits").ToList() : BetaInterfaceParts(edition, available, enabled);
+                    var parts = edition.IsClean ? enabled.Where(ResourceBindings.InterfacePart).ToList() : BetaInterfaceParts(edition, available, enabled);
                     StageBetaInterface(root, parts, enabled, handles);
                     string mode = parts.Any(enabled.Contains) ? "on" : "off";
                     foreach (string name in new[] { "hud.txd", "fonts.txd" })
                     {
-                        string winner = Path.Combine(root, @"collection-live\pack-beta-interface", mode, "models", name);
+                        if (ResourceBindings.Owner("interface").Length == 0) break;
+                        string winner = Path.Combine(root, "collection-live", ResourceBindings.Owner("interface"), mode, "models", name);
                         if (File.Exists(winner)) ReplaceFile(winner, Path.Combine(root, "models", name), sessionOnly: true);
                     }
                     string appearance = Path.Combine(session, "collection-appearance.txt");
@@ -340,38 +340,33 @@ namespace GtaCollection
             var files = new List<string>();
             bool script = false;
             string reader = DirectReader(id);
-            switch (reader ?? id)
+            switch (reader ?? Collection.ResourceBindings.Operation(id))
             {
                 case "handling": files.Add(@"data\handling.cfg"); break;
                 case "menu": files.Add(@"models\menu.txd"); break;
-                case "weather":
-                case "e3-weather": files.Add(@"data\timecyc.dat"); break;
+                case "weather": files.Add(@"data\timecyc.dat"); break;
                 case "world":
-                case "pack-beta-world":
                     files.AddRange(new[] { @"data\timecyc.dat", @"data\particle.cfg", @"data\water.dat", @"data\waterpro.dat" });
                     break;
-                case "beta-alpha-sidearms":
+                case "weapons":
                     files.AddRange(new[] { @"models\generic\weapons.dff", @"models\misc.txd" });
                     break;
-                case "animations":
-                case "pack-beta-animations": files.Add(@"anim\ped.ifp"); break;
-                case "sounds":
-                case "pack-beta-sounds": files.AddRange(new[] { @"audio\sfx.SDT", @"audio\sfx.RAW" }); break;
+                case "animations": files.Add(@"anim\ped.ifp"); break;
+                case "sounds": files.AddRange(new[] { @"audio\sfx.SDT", @"audio\sfx.RAW" }); break;
                 case "audio":
-                case "pack-beta-audio":
                     files.AddRange(new[] { @"audio\head.wav", @"audio\lips.wav", @"audio\police.wav" });
                     if (story) files.AddRange(new[] { @"audio\a3_ss.wav", @"audio\c1_tex.mp3" });
                     break;
-                case "beta-darkel": return session;
-                case "pack-beta-loading": files.Add(@"txd\loadsc0.txd"); break;
-                case "iii-beta-demo":
-                case "beta-paramedic":
+                case "jobs": return session;
+                case "loading": files.Add(@"txd\loadsc0.txd"); break;
+                case "mode":
+                case "paramedic":
                     script = true;
                     files.Add(@"data\main.scm");
                     break;
                 default: throw new InvalidDataException("No live data reader for " + id);
             }
-            if (script || (story && id == "pack-beta-audio"))
+            if (script || (story && id == Collection.ResourceBindings.Owner("audio")))
                 foreach (string language in new[] { "american", "french", "german", "italian", "spanish", "polish", "russian", "japanese" })
                 {
                     string key = @"TEXT\" + language + ".gxt";

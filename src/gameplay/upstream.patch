@@ -120,12 +120,13 @@ diff --git a/engine/src/animation/AnimManager.cpp b/engine/src/animation/AnimMan
 index db1db35..cada692 100644
 --- a/engine/src/animation/AnimManager.cpp
 +++ b/engine/src/animation/AnimManager.cpp
-@@ -1,3 +1,4 @@
+@@ -1,3 +1,5 @@
 +#include "VehiclePoseLayers.h"
++#include "WeaponBindings.h"
  #include "common.h"
  
  #include "General.h"
-@@ -10,6 +11,7 @@
+@@ -10,6 +12,7 @@
  #include "AnimBlendAssociation.h"
  #include "AnimBlendAssocGroup.h"
  #include "AnimManager.h"
@@ -133,7 +134,7 @@ index db1db35..cada692 100644
  #ifdef MODLOADER // ped.ifp
  #include "modloader.h"
  #endif
-@@ -201,6 +203,14 @@ AnimAssocDesc aStdAnimDescs[] = {
+@@ -201,6 +204,14 @@ AnimAssocDesc aStdAnimDescs[] = {
  	{ ANIM_STD_PHONE_IN, ASSOC_PARTIAL },
  	{ ANIM_STD_PHONE_OUT, ASSOC_FADEOUTWHENDONE | ASSOC_PARTIAL },
  	{ ANIM_STD_PHONE_TALK, ASSOC_REPEAT | ASSOC_DELETEFADEDOUT | ASSOC_PARTIAL },
@@ -148,22 +149,16 @@ index db1db35..cada692 100644
  };
  #ifdef PC_PLAYER_CONTROLS
  AnimAssocDesc aStdAnimDescsSide[] = {
-@@ -391,6 +401,14 @@ char const *aStdAnimations[] = {
+@@ -391,6 +402,8 @@ char const *aStdAnimations[] = {
  	"PHONE_in",
  	"PHONE_out",
  	"PHONE_talk",
-+	"vc_python_fire",
-+	"vc_python_cfire",
-+	"vc_python_reload",
-+	"vc_minigun_fire",
-+	"vc_mine_hold",
-+	"vc_mine_windup",
-+	"vc_mine_throw",
-+	"vc_mine_under",
++    // Keep the extension slots in the ABI even with no weapon pack.
++    nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
  };
  char const *aPlayerAnimations[] = {
  	"walk_player",
-@@ -592,16 +610,22 @@ CAnimManager::Initialise(void)
+@@ -592,16 +605,22 @@ CAnimManager::Initialise(void)
  //	dumpanimdata();
  }
  
@@ -186,7 +181,7 @@ index db1db35..cada692 100644
  	delete[] ms_aAnimAssocGroups;
  }
  
-@@ -678,6 +702,7 @@ CAnimBlendAssociation*
+@@ -678,6 +697,7 @@ CAnimBlendAssociation*
  CAnimManager::AddAnimation(RpClump *clump, AssocGroupId groupId, AnimationId animId)
  {
  	CAnimBlendAssociation *anim = CreateAnimAssociation(groupId, animId);
@@ -194,7 +189,7 @@ index db1db35..cada692 100644
  	CAnimBlendClumpData *clumpData = *RPANIMBLENDCLUMPDATA(clump);
  	if(anim->IsMovement()){
  		CAnimBlendAssociation *syncanim = nil;
-@@ -703,6 +728,7 @@ CAnimBlendAssociation*
+@@ -703,6 +723,7 @@ CAnimBlendAssociation*
  CAnimManager::AddAnimationAndSync(RpClump *clump, CAnimBlendAssociation *syncanim, AssocGroupId groupId, AnimationId animId)
  {
  	CAnimBlendAssociation *anim = CreateAnimAssociation(groupId, animId);
@@ -202,7 +197,7 @@ index db1db35..cada692 100644
  	CAnimBlendClumpData *clumpData = *RPANIMBLENDCLUMPDATA(clump);
  	if (anim->IsMovement() && syncanim){
  		anim->SyncAnimation(syncanim);
-@@ -768,17 +794,30 @@ CAnimManager::LoadAnimFiles(void)
+@@ -768,17 +789,35 @@ CAnimManager::LoadAnimFiles(void)
  
  	LoadAnimFile("ANIM\\PED.IFP");
  
@@ -211,6 +206,11 @@ index db1db35..cada692 100644
 +    aGang1Animations[ANIM_STD_RUN] = aGang2Animations[ANIM_STD_RUN] =
 +        BetaLiveSprint() ? GangRunClip() : "run_gang1";
 +
++    const auto& clips=WeaponBindings::Get().clips;
++    for (int id=ANIM_STD_PYTHON_FIRE; id<=ANIM_STD_MINE_UNDER; ++id) {
++        const auto index=size_t(id-ANIM_STD_PYTHON_FIRE);
++        aStdAnimations[id]=WeaponBindings::ClipsBound() && index<clips.size() ? clips[index].target : aStdAnimations[ANIM_STD_IDLE];
++    }
 +    // Create all assoc groups
  	ms_aAnimAssocGroups = new CAnimBlendAssocGroup[NUM_ANIM_ASSOC_GROUPS];
  	for(i = 0; i < NUM_ANIM_ASSOC_GROUPS; i++){
@@ -1113,7 +1113,7 @@ index 1b7fd97..99534d1 100644
  CDarkel::StartFrenzy(eWeaponType weaponType, int32 time, uint16 kill, int32 modelId0, wchar *text, int32 modelId2, int32 modelId3, int32 modelId4, bool standardSound, bool needHeadShot)
  {
  	eWeaponType fixedWeapon;
-+	if (!CollectionFeatures::StoryDarkel() && weaponType == WEAPONTYPE_M16) weaponType = WEAPONTYPE_MINIGUN;
++	weaponType = eWeaponType(CollectionFeatures::ArsenalSlot(weaponType));
  	if (weaponType == WEAPONTYPE_UZI_DRIVEBY)
  		fixedWeapon = WEAPONTYPE_UZI;
  	else
@@ -1665,35 +1665,43 @@ index cf627fa..5491c84 100644
  #else
  #define PICKUPS_SAVE_SIZE sizeof(aPickUps)
  #endif
-@@ -52,9 +59,9 @@ uint32 CPickups::StaticCamStartTime;
+@@ -52,9 +59,17 @@ uint32 CPickups::StaticCamStartTime;
  tPickupMessage CPickups::aMessages[NUMPICKUPMESSAGES];
  
  // 20 ?! Some Miami leftover? (Originally at 0x5ED8D4)
 -uint16 AmmoForWeapon[20] = { 0, 1, 45, 125, 25, 150, 300, 25, 5, 250, 5, 5, 0, 500, 0, 100, 0, 0, 0, 0 };
 -uint16 AmmoForWeapon_OnStreet[20] = { 0, 1, 9, 25, 5, 30, 60, 5, 1, 50, 1, 1, 0, 200, 0, 100, 0, 0, 0, 0 };
 -uint16 CostOfWeapon[20] = { 0, 10, 250, 800, 1500, 3000, 5000, 10000, 25000, 25000, 2000, 2000, 0, 50000, 0, 3000, 0, 0, 0, 0 };
-+uint16 AmmoForWeapon[WEAPONTYPE_TOTALWEAPONS] = { 0, 1, 45, 125, 25, 150, 300, 25, 5, 250, 5, 5, 0, 500, 0, 100, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 18, 24, 75, 200, 3, 1 };
-+uint16 AmmoForWeapon_OnStreet[WEAPONTYPE_TOTALWEAPONS] = { 0, 1, 9, 25, 5, 30, 60, 5, 1, 50, 1, 1, 0, 200, 0, 100, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 6, 12, 25, 100, 2, 1 };
-+uint16 CostOfWeapon[WEAPONTYPE_TOTALWEAPONS] = { 0, 10, 250, 800, 1500, 3000, 5000, 10000, 25000, 25000, 2000, 2000, 0, 50000, 0, 3000, 0, 0, 0, 0, 0, 0, 0, 100, 100, 0, 0, 600, 500, 850, 6000, 1200, 100 };
++uint16 AmmoForWeapon[WEAPONTYPE_TOTALWEAPONS] = { 0, 1, 45, 125, 25, 150, 300, 25, 5, 250, 5, 5, 0, 500, 0, 100, 0, 0, 0, 0 };
++uint16 AmmoForWeapon_OnStreet[WEAPONTYPE_TOTALWEAPONS] = { 0, 1, 9, 25, 5, 30, 60, 5, 1, 50, 1, 1, 0, 200, 0, 100, 0, 0, 0, 0 };
++uint16 CostOfWeapon[WEAPONTYPE_TOTALWEAPONS] = { 0, 10, 250, 800, 1500, 3000, 5000, 10000, 25000, 25000, 2000, 2000, 0, 50000, 0, 3000, 0, 0, 0, 0 };
++void ApplyWeaponPickupSettings()
++{
++    for (const auto& entry:WeaponBindings::Get().slots) {
++        AmmoForWeapon[entry.first]=uint16(entry.second.ammo);
++        AmmoForWeapon_OnStreet[entry.first]=uint16(entry.second.street);
++        CostOfWeapon[entry.first]=uint16(entry.second.cost);
++    }
++}
  
  uint8 aWeaponReds[] = { 255, 0, 128, 255, 255, 0, 255, 0, 128, 128, 255, 255, 128, 0, 255, 0 };
  uint8 aWeaponGreens[] = { 0, 255, 128, 255, 0, 255, 128, 255, 0, 255, 255, 0, 255, 0, 255, 0 };
-@@ -76,6 +83,14 @@ CPickup::Remove()
+@@ -76,6 +91,14 @@ CPickup::Remove()
  CObject *
  CPickup::GiveUsAPickUpObject(int32 handle)
  {
-+	if (!CollectionFeatures::StoryDarkel() && m_eModelIndex == MI_M16) m_eModelIndex = 5587;
++	if (m_eModelIndex == MI_M16) m_eModelIndex = CPickups::ModelForWeapon(WEAPONTYPE_M16);
 +	if (m_eModelIndex == 5582 || m_eModelIndex == 5583) return nil;
-+	if (m_eModelIndex == 5587 && !CStreaming::HasModelLoaded(5587)) {
-+		if (!CModelInfo::GetModelInfo(5587)) return nil;
-+		CStreaming::RequestModel(5587, 0);
++	if (WeaponBindings::Inventory(m_eModelIndex)>=0 && !CStreaming::HasModelLoaded(m_eModelIndex)) {
++		if (!CModelInfo::GetModelInfo(m_eModelIndex)) return nil;
++		CStreaming::RequestModel(m_eModelIndex, 0);
 +		CStreaming::LoadAllRequestedModels(false);
-+		if (!CStreaming::HasModelLoaded(5587)) return nil;
++		if (!CStreaming::HasModelLoaded(m_eModelIndex)) return nil;
 +	}
  	CObject *object;
  
  	if (handle >= 0) {
-@@ -143,6 +159,14 @@
+@@ -143,6 +167,14 @@
  bool
  CPickup::Update(CPlayerPed *player, CVehicle *vehicle, int playerId)
  {
@@ -1708,7 +1716,7 @@ index cf627fa..5491c84 100644
  	float waterLevel;
  	bool result = false;
  
-@@ -205,10 +220,10 @@ CPickup::Update(CPlayerPed *player, CVehicle *vehicle, int playerId)
+@@ -205,10 +228,10 @@ CPickup::Update(CPlayerPed *player, CVehicle *vehicle, int playerId)
  					CGarages::TriggerMessage("PU_MONY", -1, 6000, -1);
  				} else {
  					CWorld::Players[playerId].m_nMoney -= CostOfWeapon[CPickups::WeaponForModel(m_pObject->GetModelIndex())];
@@ -1717,11 +1725,11 @@ index cf627fa..5491c84 100644
  						player->GiveWeapon(CPickups::WeaponForModel(m_pObject->GetModelIndex()), AmmoForWeapon[CPickups::WeaponForModel(m_pObject->GetModelIndex())]);
  						player->m_nSelectedWepSlot = player->GetWeaponSlot(CPickups::WeaponForModel(m_pObject->GetModelIndex()));
 -						DMAudio.PlayFrontEndSound(SOUND_PICKUP_WEAPON_BOUGHT, m_pObject->GetModelIndex() - MI_GRENADE);
-+						DMAudio.PlayFrontEndSound(SOUND_PICKUP_WEAPON_BOUGHT, (m_pObject->GetModelIndex() >= 5580 && m_pObject->GetModelIndex() <= 5589 ? MI_COLT : m_pObject->GetModelIndex()) - MI_GRENADE);
++						DMAudio.PlayFrontEndSound(SOUND_PICKUP_WEAPON_BOUGHT, (WeaponBindings::Inventory(m_pObject->GetModelIndex())>=0 ? MI_COLT : m_pObject->GetModelIndex()) - MI_GRENADE);
  					}
  					result = true;
  					CWorld::Remove(m_pObject);
-@@ -220,16 +235,17 @@ CPickup::Update(CPlayerPed *player, CVehicle *vehicle, int playerId)
+@@ -220,16 +243,17 @@ CPickup::Update(CPlayerPed *player, CVehicle *vehicle, int playerId)
  				break;
  			case PICKUP_ON_STREET:
  			case PICKUP_ON_STREET_SLOW:
@@ -1733,7 +1741,7 @@ index cf627fa..5491c84 100644
  							player->m_nSelectedWepSlot = player->GetWeaponSlot(CPickups::WeaponForModel(m_pObject->GetModelIndex()));
  						}
 -						DMAudio.PlayFrontEndSound(SOUND_PICKUP_WEAPON, m_pObject->GetModelIndex() - MI_GRENADE);
-+						DMAudio.PlayFrontEndSound(SOUND_PICKUP_WEAPON, (m_pObject->GetModelIndex() >= 5580 && m_pObject->GetModelIndex() <= 5589 ? MI_COLT : m_pObject->GetModelIndex()) - MI_GRENADE);
++						DMAudio.PlayFrontEndSound(SOUND_PICKUP_WEAPON, (WeaponBindings::Inventory(m_pObject->GetModelIndex())>=0 ? MI_COLT : m_pObject->GetModelIndex()) - MI_GRENADE);
  					} else if (m_pObject->GetModelIndex() == MI_PICKUP_CAMERA && vehicle != nil) {
  						DMAudio.PlayFrontEndSound(SOUND_PICKUP_BONUS, 0);
  						CPickups::bPickUpcamActivated = true;
@@ -1741,7 +1749,7 @@ index cf627fa..5491c84 100644
  						CPickups::pPlayerVehicle = FindPlayerVehicle();
  						CPickups::StaticCamCoors = m_pObject->GetPosition();
  						CPickups::StaticCamStartTime = CTimer::GetTimeInMilliseconds();
-@@ -252,13 +268,13 @@ CPickup::Update(CPlayerPed *player, CVehicle *vehicle, int playerId)
+@@ -252,13 +276,13 @@ CPickup::Update(CPlayerPed *player, CVehicle *vehicle, int playerId)
  				break;
  			case PICKUP_ONCE:
  			case PICKUP_ONCE_TIMEOUT:
@@ -1753,11 +1761,11 @@ index cf627fa..5491c84 100644
  							player->m_nSelectedWepSlot = player->GetWeaponSlot(CPickups::WeaponForModel(m_pObject->GetModelIndex()));
  					}
 -					DMAudio.PlayFrontEndSound(SOUND_PICKUP_WEAPON, m_pObject->GetModelIndex() - MI_GRENADE);
-+					DMAudio.PlayFrontEndSound(SOUND_PICKUP_WEAPON, (m_pObject->GetModelIndex() >= 5580 && m_pObject->GetModelIndex() <= 5589 ? MI_COLT : m_pObject->GetModelIndex()) - MI_GRENADE);
++					DMAudio.PlayFrontEndSound(SOUND_PICKUP_WEAPON, (WeaponBindings::Inventory(m_pObject->GetModelIndex())>=0 ? MI_COLT : m_pObject->GetModelIndex()) - MI_GRENADE);
  				}
  				result = true;
  				Remove();
-@@ -390,8 +406,9 @@ CPickup::Update(CPlayerPed *player, CVehicle *vehicle, int playerId)
+@@ -390,8 +414,9 @@ CPickup::Update(CPlayerPed *player, CVehicle *vehicle, int playerId)
  void
  CPickups::Init(void)
  {
@@ -1768,7 +1776,7 @@ index cf627fa..5491c84 100644
  		aPickUps[i].m_eType = PICKUP_NONE;
  		aPickUps[i].m_nIndex = 1;
  		aPickUps[i].m_pObject = nil;
-@@ -418,7 +435,7 @@ CPickups::IsPickUpPickedUp(int32 pickupId)
+@@ -418,7 +443,7 @@ CPickups::IsPickUpPickedUp(int32 pickupId)
  void
  CPickups::PassTime(uint32 time)
  {
@@ -1777,7 +1785,7 @@ index cf627fa..5491c84 100644
  		if (aPickUps[i].m_eType != PICKUP_NONE) {
  			if (aPickUps[i].m_nTimer <= time)
  				aPickUps[i].m_nTimer = 0;
-@@ -482,7 +499,7 @@ CPickups::GivePlayerGoodiesWithPickUpMI(int16 modelIndex, int playerIndex)
+@@ -482,7 +507,7 @@ CPickups::GivePlayerGoodiesWithPickUpMI(int16 modelIndex, int playerIndex)
  void
  CPickups::RemoveAllFloatingPickups()
  {
@@ -1786,7 +1794,7 @@ index cf627fa..5491c84 100644
  		if (aPickUps[i].m_eType == PICKUP_FLOATINGPACKAGE || aPickUps[i].m_eType == PICKUP_FLOATINGPACKAGE_FLOATING) {
  			if (aPickUps[i].m_pObject) {
  				CWorld::Remove(aPickUps[i].m_pObject);
-@@ -515,14 +532,14 @@ CPickups::GenerateNewOne(CVector pos, uint32 modelIndex, uint8 type, uint32 quan
+@@ -515,14 +540,14 @@ CPickups::GenerateNewOne(CVector pos, uint32 modelIndex, uint8 type, uint32 quan
  	int32 slot = 0;
  
  	if (type == PICKUP_FLOATINGPACKAGE || type == PICKUP_NAUTICAL_MINE_INACTIVE) {
@@ -1803,7 +1811,7 @@ index cf627fa..5491c84 100644
  			if (aPickUps[slot].m_eType == PICKUP_NONE) {
  				bFreeFound = true;
  				break;
-@@ -531,20 +548,20 @@ CPickups::GenerateNewOne(CVector pos, uint32 modelIndex, uint8 type, uint32 quan
+@@ -531,20 +556,20 @@ CPickups::GenerateNewOne(CVector pos, uint32 modelIndex, uint8 type, uint32 quan
  	}
  
  	if (!bFreeFound) {
@@ -1829,53 +1837,53 @@ index cf627fa..5491c84 100644
  
  	aPickUps[slot].m_eType = type;
  	aPickUps[slot].m_bRemoved = false;
-@@ -589,12 +606,20 @@ CPickups::ModelForWeapon(eWeaponType weaponType)
+@@ -589,12 +614,24 @@ CPickups::ModelForWeapon(eWeaponType weaponType)
  {
  	switch (weaponType)
  	{
-+    case WEAPONTYPE_GOLFCLUB: return 5580;
-+    case WEAPONTYPE_CROWBAR: return 5581;
-+    case WEAPONTYPE_MAGNUM: return 5584;
-+    case WEAPONTYPE_SILENCEDPISTOL: return 5585;
-+    case WEAPONTYPE_SILENCEDUZI: return 5586;
-+    case WEAPONTYPE_MINIGUN: return 5587;
-+    case WEAPONTYPE_TIMEBOMB: return 5588;
-+    case WEAPONTYPE_NIGHTSTICK: return 5589;
++    case WEAPONTYPE_GOLFCLUB:
++    case WEAPONTYPE_CROWBAR:
++    case WEAPONTYPE_MAGNUM:
++    case WEAPONTYPE_SILENCEDPISTOL:
++    case WEAPONTYPE_SILENCEDUZI:
++    case WEAPONTYPE_MINIGUN:
++    case WEAPONTYPE_TIMEBOMB:
++    case WEAPONTYPE_NIGHTSTICK:
++        return Max(0,WeaponBindings::Model(weaponType));
  	case WEAPONTYPE_BASEBALLBAT: return MI_BASEBALL_BAT;
  	case WEAPONTYPE_COLT45: return MI_COLT;
  	case WEAPONTYPE_UZI: return MI_UZI;
  	case WEAPONTYPE_SHOTGUN: return MI_SHOTGUN;
  	case WEAPONTYPE_AK47: return MI_AK47;
 -	case WEAPONTYPE_M16: return MI_M16;
-+	case WEAPONTYPE_M16: return CollectionFeatures::StoryDarkel() ? MI_M16 : 5587;
++	case WEAPONTYPE_M16: {
++        const auto slot=CollectionFeatures::ArsenalSlot(WEAPONTYPE_M16);
++        return slot==WEAPONTYPE_M16 ? MI_M16 : WeaponBindings::Model(slot);
++    }
  	case WEAPONTYPE_SNIPERRIFLE: return MI_SNIPER;
  	case WEAPONTYPE_ROCKETLAUNCHER: return MI_ROCKETLAUNCHER;
  	case WEAPONTYPE_FLAMETHROWER: return MI_FLAMETHROWER;
-@@ -613,6 +638,14 @@ CPickups::WeaponForModel(int32 model)
+@@ -613,6 +650,10 @@ CPickups::WeaponForModel(int32 model)
  	{
  	case MI_GRENADE: return WEAPONTYPE_GRENADE;
  	case MI_AK47: return WEAPONTYPE_AK47;
-+    case 5580: return WEAPONTYPE_GOLFCLUB;
-+    case 5581: return WEAPONTYPE_CROWBAR;
-+    case 5584: return WEAPONTYPE_MAGNUM;
-+    case 5585: return WEAPONTYPE_SILENCEDPISTOL;
-+    case 5586: return WEAPONTYPE_SILENCEDUZI;
-+    case 5587: return WEAPONTYPE_MINIGUN;
-+    case 5588: return WEAPONTYPE_TIMEBOMB;
-+    case 5589: return WEAPONTYPE_NIGHTSTICK;
++    default: {
++        const int slot=WeaponBindings::Inventory(model);
++        return slot<0 ? WEAPONTYPE_UNARMED : eWeaponType(slot);
++    }
  	case MI_BASEBALL_BAT: return WEAPONTYPE_BASEBALLBAT;
  	case MI_COLT: return WEAPONTYPE_COLT45;
  	case MI_MOLOTOV: return WEAPONTYPE_MOLOTOV;
-@@ -621,7 +654,7 @@ CPickups::WeaponForModel(int32 model)
+@@ -621,7 +662,7 @@ CPickups::WeaponForModel(int32 model)
  	case MI_SNIPER: return WEAPONTYPE_SNIPERRIFLE;
  	case MI_UZI: return WEAPONTYPE_UZI;
  	case MI_MISSILE: return WEAPONTYPE_UNARMED;
 -	case MI_M16: return WEAPONTYPE_M16;
-+	case MI_M16: return CollectionFeatures::StoryDarkel() ? WEAPONTYPE_M16 : WEAPONTYPE_MINIGUN;
++	case MI_M16: return eWeaponType(CollectionFeatures::ArsenalSlot(WEAPONTYPE_M16));
  	case MI_FLAMETHROWER: return WEAPONTYPE_FLAMETHROWER;
  	}
  	return WEAPONTYPE_UNARMED;
-@@ -630,7 +663,7 @@ CPickups::WeaponForModel(int32 model)
+@@ -630,7 +671,7 @@ CPickups::WeaponForModel(int32 model)
  int32
  CPickups::FindColourIndexForWeaponMI(int32 model)
  {
@@ -1884,7 +1892,7 @@ index cf627fa..5491c84 100644
  }
  
  void
-@@ -644,6 +677,8 @@ CPickups::AddToCollectedPickupsArray(int32 index)
+@@ -644,6 +685,8 @@ CPickups::AddToCollectedPickupsArray(int32 index)
  void
  CPickups::Update()
  {
@@ -1893,7 +1901,7 @@ index cf627fa..5491c84 100644
  #ifdef FIX_BUGS // RIP speedrunning (solution from SA)
  	if (CReplay::IsPlayingBack())
  		return;
-@@ -664,7 +699,9 @@ CPickups::Update()
+@@ -664,7 +707,9 @@ CPickups::Update()
  		if ( (CTimer::GetTimeInMilliseconds() - StaticCamStartTime) > 750 )
  		{
  			TheCamera.SetCamPositionForFixedMode(pos, CVector(0.0f, 0.0f, 0.0f));
@@ -1903,7 +1911,7 @@ index cf627fa..5491c84 100644
  		}
  
  		if ( FindPlayerVehicle() != pPlayerVehicle || Distance(StaticCamCoors, FindPlayerCoors()) > 40.0f
-@@ -677,16 +714,16 @@ CPickups::Update()
+@@ -677,16 +722,16 @@ CPickups::Update()
  #endif
  #define PICKUPS_FRAME_SPAN (6)
  #ifdef FIX_BUGS
@@ -1923,7 +1931,7 @@ index cf627fa..5491c84 100644
  		if (aPickUps[i].m_eType != PICKUP_NONE && aPickUps[i].Update(FindPlayerPed(), FindPlayerVehicle(), CWorld::PlayerInFocus)) {
  			AddToCollectedPickupsArray(i);
  		}
-@@ -1007,9 +1044,10 @@ CPickups::RenderPickUpText()
+@@ -1007,9 +1052,10 @@ CPickups::RenderPickUpText()
  void
  CPickups::Load(uint8 *buf, uint32 size)
  {
@@ -1935,7 +1943,7 @@ index cf627fa..5491c84 100644
  #ifdef COMPATIBLE_SAVES
  		ReadSaveBuf(&aPickUps[i].m_eType, buf);
  		ReadSaveBuf(&aPickUps[i].m_bRemoved, buf);
-@@ -1042,11 +1080,12 @@ VALIDATESAVEBUF(size)
+@@ -1042,11 +1088,12 @@ VALIDATESAVEBUF(size)
  void
  CPickups::Save(uint8 *buf, uint32 *size)
  {
@@ -2185,25 +2193,11 @@ index f1c8b34..fccd8bb 100644
  		while (!ProcessOneCommand())
  			;
  		return;
-@@ -758,6 +829,23 @@ void CRunningScript::Process()
+@@ -758,6 +829,9 @@ void CRunningScript::Process()
  
  int8 CRunningScript::ProcessOneCommand()
  {
-+    if (m_nIp == 48792 && CollectionFeatures::BetaStory() && CollectionFeatures::Component("beta-darkel", false)) {
-+        const auto* code = CTheScripts::ScriptSpace;
-+        if (CTheScripts::GetSizeOfVariableSpace() > 1120 &&
-+            !memcmp(code + 48787, "\x01\x00\x02\x14\x00\xd6\x00\x04\x00\x38\x00\x02\x5c\x04\x04\x01", 16) &&
-+            !memcmp(code + 49106, "\x01\x00\x02\x14\x00\xd6\x00\x04\x00\x38\x00\x02\x60\x04\x04\x01", 16)) {
-+            auto* duplicate = CTheScripts::GetPointerToScriptVariable(1116);
-+            if (*duplicate == 0 && *CTheScripts::GetPointerToScriptVariable(1112) == 1) {
-+                // Preserve the single progression point without awarding money,
-+                // increasing the pass count or changing the repeatable Turismo.
-+                *duplicate = 1;
-+                ++CStats::ProgressMade;
-+                m_nIp = 49111;
-+            }
-+        }
-+    }
++    BetaScript::AdvanceProgress(m_nIp);
 +    Re3ScriptAreaCommandScope areaCommand(this);
 +    if(Re3GirlsCommand(this))return 1;
  	int8 retval = -1;
@@ -2314,7 +2308,7 @@ index a44b0b7..1520618 100644
  	case COMMAND_SET_CURRENT_PLAYER_WEAPON:
  	{
  		CollectParameters(&m_nIp, 2);
-+		if (!CollectionFeatures::StoryDarkel() && ScriptParams[1] == WEAPONTYPE_M16) ScriptParams[1] = WEAPONTYPE_MINIGUN;
++		ScriptParams[1] = CollectionFeatures::ArsenalSlot(ScriptParams[1]);
  		CPlayerPed* pPed = CWorld::Players[ScriptParams[0]].m_pPed;
  		for (int i = 0; i < WEAPONTYPE_TOTAL_INVENTORY_WEAPONS; i++){
  			if (pPed->m_weapons[i].m_eWeaponType == ScriptParams[1])
@@ -2322,7 +2316,7 @@ index a44b0b7..1520618 100644
  	case COMMAND_SET_CURRENT_CHAR_WEAPON:
  	{
  		CollectParameters(&m_nIp, 2);
-+		if (!CollectionFeatures::StoryDarkel() && ScriptParams[1] == WEAPONTYPE_M16) ScriptParams[1] = WEAPONTYPE_MINIGUN;
++		ScriptParams[1] = CollectionFeatures::ArsenalSlot(ScriptParams[1]);
  		CPed* pPed = CPools::GetPedPool()->GetAt(ScriptParams[0]);
  		for (int i = 0; i < WEAPONTYPE_TOTAL_INVENTORY_WEAPONS; i++) {
  			if (pPed->m_weapons[i].m_eWeaponType == ScriptParams[1])
@@ -2352,7 +2346,7 @@ index b7a46b4..f39231e 100644
  	case COMMAND_IS_CURRENT_PLAYER_WEAPON:
  	{
  		CollectParameters(&m_nIp, 2);
-+		if (!CollectionFeatures::StoryDarkel() && ScriptParams[1] == WEAPONTYPE_M16) ScriptParams[1] = WEAPONTYPE_MINIGUN;
++		ScriptParams[1] = CollectionFeatures::ArsenalSlot(ScriptParams[1]);
  		CPed* pPed = CWorld::Players[ScriptParams[0]].m_pPed;
  		script_assert(pPed);
  		UpdateCompareFlag(ScriptParams[1] == pPed->m_weapons[pPed->m_currentWeapon].m_eWeaponType);
@@ -2360,7 +2354,7 @@ index b7a46b4..f39231e 100644
  	case COMMAND_IS_CURRENT_CHAR_WEAPON:
  	{
  		CollectParameters(&m_nIp, 2);
-+		if (!CollectionFeatures::StoryDarkel() && ScriptParams[1] == WEAPONTYPE_M16) ScriptParams[1] = WEAPONTYPE_MINIGUN;
++		ScriptParams[1] = CollectionFeatures::ArsenalSlot(ScriptParams[1]);
  		CPed* pPed = CPools::GetPedPool()->GetAt(ScriptParams[0]);
  		script_assert(pPed);
  		UpdateCompareFlag(ScriptParams[1] == pPed->m_weapons[pPed->m_currentWeapon].m_eWeaponType);
@@ -2599,7 +2593,7 @@ index 19e3869..5f2f0cb 100644
  	case COMMAND_GET_AMMO_IN_PLAYER_WEAPON:
  	{
  		CollectParameters(&m_nIp, 2);
-+		if (!CollectionFeatures::StoryDarkel() && ScriptParams[1] == WEAPONTYPE_M16) ScriptParams[1] = WEAPONTYPE_MINIGUN;
++		ScriptParams[1] = CollectionFeatures::ArsenalSlot(ScriptParams[1]);
  		CPlayerPed* pPed = CWorld::Players[ScriptParams[0]].m_pPed;
  		script_assert(pPed);
  		CWeapon* pWeaponSlot = &pPed->m_weapons[ScriptParams[1]];
@@ -2607,7 +2601,7 @@ index 19e3869..5f2f0cb 100644
  	case COMMAND_GET_AMMO_IN_CHAR_WEAPON:
  	{
  		CollectParameters(&m_nIp, 2);
-+		if (!CollectionFeatures::StoryDarkel() && ScriptParams[1] == WEAPONTYPE_M16) ScriptParams[1] = WEAPONTYPE_MINIGUN;
++		ScriptParams[1] = CollectionFeatures::ArsenalSlot(ScriptParams[1]);
  		CPed* pPed = CPools::GetPedPool()->GetAt(ScriptParams[0]);
  		script_assert(pPed);
  		CWeapon* pWeaponSlot = &pPed->m_weapons[ScriptParams[1]];
@@ -3547,7 +3541,7 @@ index 44e3baf..dd295fe 100644
 +            switch (m_nCopType) {
 +            case COP_FBI: weapon = WEAPONTYPE_AK47; break;
 +            case COP_SWAT: weapon = WEAPONTYPE_UZI; break;
-+            case COP_ARMY: weapon = WEAPONTYPE_MINIGUN; break;
++            case COP_ARMY: weapon = eWeaponType(CollectionFeatures::ArsenalSlot(WEAPONTYPE_M16)); break;
 +            default: weapon = WEAPONTYPE_COLT45; break;
 +            }
 +        }
@@ -3927,7 +3921,7 @@ index ce20409..d1469ab 100644
  CPed::AddWeaponModel(int id)
  {
  	RpAtomic *atm;
-+    if (id >= 5580 && id <= 5589) {
++    if (WeaponBindings::Inventory(id)>=0) {
 +        if (!CModelInfo::GetModelInfo(id)) return;
 +        CStreaming::RequestModel(id, 0);
 +        CStreaming::LoadAllRequestedModels(false);
@@ -3958,7 +3952,7 @@ index ce20409..d1469ab 100644
  uint32
  CPed::GiveWeapon(eWeaponType weaponType, uint32 ammo)
  {
-+	if (!CollectionFeatures::StoryDarkel() && weaponType == WEAPONTYPE_M16) weaponType = WEAPONTYPE_MINIGUN;
++	weaponType = eWeaponType(CollectionFeatures::ArsenalSlot(weaponType));
 +	if (weaponType >= WEAPONTYPE_GOLFCLUB && (weaponType >= WEAPONTYPE_TOTALWEAPONS ||
 +	    CWeaponInfo::GetWeaponInfo(weaponType)->m_nModelId < 0)) return WEAPONTYPE_UNARMED;
  	CWeapon &weapon = GetWeapon(weaponType);
@@ -3968,7 +3962,7 @@ index ce20409..d1469ab 100644
  void
  CPed::SetCurrentWeapon(uint32 weaponType)
  {
-+	if (!CollectionFeatures::StoryDarkel() && weaponType == WEAPONTYPE_M16) weaponType = WEAPONTYPE_MINIGUN;
++	weaponType = eWeaponType(CollectionFeatures::ArsenalSlot(weaponType));
 +	if (m_nPedType == PEDTYPE_COP && weaponType != WEAPONTYPE_NIGHTSTICK &&
 +	    weaponType != WEAPONTYPE_UNARMED && FindPlayerPed() &&
 +	    FindPlayerPed()->m_pWanted->GetWantedLevel() == 1) return;
@@ -4269,7 +4263,7 @@ index ce20409..d1469ab 100644
  }
  
  void
-@@ -8718,7 +8830,39 @@ CPed::Load(uint8*& buf)
+@@ -8718,7 +8830,40 @@ CPed::Load(uint8*& buf)
  		m_weapons[i].Load(buf);
  	SkipSaveBuf(buf, 5);
  	CopyFromBuf(buf, m_maxWeaponTypeAllowed);
@@ -4278,7 +4272,8 @@ index ce20409..d1469ab 100644
 +    CopyFromBuf(buf, tag);
 +    const int32 legacyRifleAmmo = m_weapons[WEAPONTYPE_M16].m_eWeaponType == WEAPONTYPE_M16 ?
 +        m_weapons[WEAPONTYPE_M16].m_nAmmoTotal : -1;
-+    if (!CollectionFeatures::StoryDarkel()) m_weapons[WEAPONTYPE_M16].Initialise(WEAPONTYPE_UNARMED, 0);
++    const auto rifleSlot=eWeaponType(CollectionFeatures::ArsenalSlot(WEAPONTYPE_M16));
++    if (rifleSlot != WEAPONTYPE_M16) m_weapons[WEAPONTYPE_M16].Initialise(WEAPONTYPE_UNARMED, 0);
 +    if (tag == 0x31505741) {
 +        for (int i = WEAPONTYPE_GOLFCLUB; i < WEAPONTYPE_SILENCEDPISTOL; ++i) {
 +            m_weapons[i].Load(buf);
@@ -4305,8 +4300,8 @@ index ce20409..d1469ab 100644
 +    } else {
 +        SkipSaveBuf(buf, 158);
 +    }
-+    if (!CollectionFeatures::StoryDarkel() && legacyRifleAmmo >= 0 && CWeaponInfo::GetWeaponInfo(WEAPONTYPE_MINIGUN)->m_nModelId >= 0)
-+        GiveWeapon(WEAPONTYPE_MINIGUN, legacyRifleAmmo > 99999 ? 99999 : legacyRifleAmmo);
++    if (rifleSlot != WEAPONTYPE_M16 && legacyRifleAmmo >= 0)
++        GiveWeapon(rifleSlot, legacyRifleAmmo > 99999 ? 99999 : legacyRifleAmmo);
  }
  #undef CopyFromBuf
  #undef CopyToBuf
@@ -9253,29 +9248,33 @@ index 2e58a51..16b8768 100644
 -	"HeliCannon"
 +	"HeliCannon",
 +	"", "", "", "", "", "", "", "", "",
-+	"GolfClub", "Crowbar", "", "", "Magnum", "SilencedPistol", "SilencedUzi", "Minigun", "TimeBomb", "Nightstick"
++	"", "", "", "", "", "", "", "", "", ""
  };
  
  CWeaponInfo*
-@@ -40,6 +46,7 @@ CWeaponInfo::Initialise(void)
+@@ -40,6 +46,9 @@ CWeaponInfo::Initialise(void)
  	debug("Initialising CWeaponInfo...\n");
  	for (int i = 0; i < WEAPONTYPE_TOTALWEAPONS; i++) {
  		aWeaponInfo[i].m_eWeaponFire = WEAPON_FIRE_INSTANT_HIT;
 +        if (i >= WEAPONTYPE_GOLFCLUB || i == WEAPONTYPE_M16) aWeaponInfo[i].m_nModelId = -1;
++        if (const auto* slot=WeaponBindings::Lookup(i))
++            std::memcpy(ms_aWeaponNames[i],slot->name.c_str(),slot->name.size()+1);
  		aWeaponInfo[i].m_AnimToPlay = ANIM_STD_PUNCH;
  		aWeaponInfo[i].m_Anim2ToPlay = ANIM_STD_NUM;
  		aWeaponInfo[i].m_Flags = WEAPONFLAG_USE_GRAVITY | WEAPONFLAG_SLOWS_DOWN | WEAPONFLAG_RAND_SPEED | WEAPONFLAG_EXPANDS | WEAPONFLAG_EXPLODES;
-@@ -52,6 +59,9 @@ CWeaponInfo::Initialise(void)
+@@ -52,6 +61,11 @@ CWeaponInfo::Initialise(void)
  void
  CWeaponInfo::LoadWeaponData(void)
  {
 +    extern const char* CollectionGenericFile(bool,const char*);
++    extern void ApplyWeaponPickupSettings();
++    ApplyWeaponPickupSettings();
 +    const char* worldTable = CollectionFeatures::WorldWeaponTable();
 +    const char* variant = worldTable ? worldTable : CollectionGenericFile(false,"weapon.dat");
  	float spread, speed, lifeSpan, radius;
  	float range, fireOffsetX, fireOffsetY, fireOffsetZ;
  	float delayBetweenAnimAndFire, delayBetweenAnim2AndFire, animLoopStart, animLoopEnd;
-@@ -63,27 +73,58 @@ CWeaponInfo::LoadWeaponData(void)
+@@ -63,27 +77,59 @@ CWeaponInfo::LoadWeaponData(void)
  	CAnimBlendAssociation *animAssoc;
  	AnimationId animId;
  
@@ -9321,10 +9320,11 @@ index 2e58a51..16b8768 100644
 -	for (bp = 0; bp < buflen; ) {
 +	if (buflen <= 0) return;
 +    extern bool BetaDarkelInstalled();
-+    if (!worldTable && BetaDarkelInstalled()) {
++    const auto* rewardTable=WeaponBindings::Asset("rewardTable");
++    if (!worldTable && rewardTable && BetaDarkelInstalled()) {
 +        CFileMgr::SetDir("");
 +        char extra[512];
-+        int fd = CFileMgr::OpenFile("MODELS\\BETADK.TBL","rb");
++        int fd = CFileMgr::OpenFile(rewardTable,"rb");
 +        if (fd) {
 +            const int n = CFileMgr::Read(fd,extra,sizeof(extra));
 +            CFileMgr::CloseFile(fd);
@@ -9341,7 +9341,7 @@ index 2e58a51..16b8768 100644
  		// read file line by line
  		for (linelen = 0; work_buff[bp] != '\n' && bp < buflen; bp++) {
  			line[linelen++] = work_buff[bp];
-@@ -143,6 +184,17 @@ CWeaponInfo::LoadWeaponData(void)
+@@ -143,6 +189,17 @@ CWeaponInfo::LoadWeaponData(void)
  			return;
  
  		weaponType = FindWeaponType(weaponName);
@@ -9359,40 +9359,23 @@ index 2e58a51..16b8768 100644
  
  		animAssoc = CAnimManager::GetAnimAssociation(ASSOCGRP_STD, animToPlay);
  		animId = static_cast<AnimationId>(animAssoc->animId);
-@@ -172,6 +224,37 @@ CWeaponInfo::LoadWeaponData(void)
+@@ -172,6 +229,20 @@ CWeaponInfo::LoadWeaponData(void)
  		aWeaponInfo[weaponType].m_fAnim2FrameFire = delayBetweenAnim2AndFire / 30.0f;
  		aWeaponInfo[weaponType].m_nModelId = modelId;
  		aWeaponInfo[weaponType].m_Flags = flags;
 +        auto& info = aWeaponInfo[weaponType];
 +        if (Gta2kHasWeaponPoseAnimations()) {
-+            switch (weaponType) {
-+            case WEAPONTYPE_MAGNUM:
-+                info.m_Flags &= ~WEAPONFLAG_CANAIM_WITHARM;
-+                info.m_AnimToPlay = ANIM_STD_PYTHON_FIRE;
-+                info.m_Anim2ToPlay = ANIM_STD_PYTHON_CFIRE;
-+                info.m_fAnimLoopStart = 10 / 30.f;
-+                info.m_fAnimLoopEnd = 31 / 30.f;
-+                info.m_fAnimFrameFire = 14 / 30.f;
-+                info.m_fAnim2FrameFire = 16 / 30.f;
-+                break;
-+            case WEAPONTYPE_MINIGUN:
-+                info.m_AnimToPlay = ANIM_STD_MINIGUN_FIRE;
-+                info.m_Anim2ToPlay = ANIM_STD_NUM;
-+                info.m_fAnimLoopStart = 11 / 30.f;
-+                info.m_fAnimLoopEnd = 13 / 30.f;
-+                info.m_fAnimFrameFire = 11 / 30.f;
-+                info.m_fAnim2FrameFire = 0 / 30.f;
-+                break;
-+            case WEAPONTYPE_TIMEBOMB:
-+                info.m_AnimToPlay = ANIM_STD_MINE_WINDUP;
-+                info.m_Anim2ToPlay = ANIM_STD_MINE_THROW;
-+                info.m_fAnimLoopStart = 0 / 30.f;
-+                info.m_fAnimLoopEnd = 99 / 30.f;
-+                info.m_fAnimFrameFire = 99 / 30.f;
-+                info.m_fAnim2FrameFire = 10 / 30.f;
-+                break;
-+            default: break;
-+            }
++            const auto& poses=WeaponBindings::Get().poses;
++            auto it=poses.find(weaponType);
++            if (it==poses.end()) continue;
++            const auto& pose=it->second;
++            if (pose.clearArm) info.m_Flags &= ~WEAPONFLAG_CANAIM_WITHARM;
++            info.m_AnimToPlay=AnimationId(ANIM_STD_PYTHON_FIRE+pose.first);
++            info.m_Anim2ToPlay=pose.second<0 ? ANIM_STD_NUM : AnimationId(ANIM_STD_PYTHON_FIRE+pose.second);
++            info.m_fAnimLoopStart=pose.start/30.f;
++            info.m_fAnimLoopEnd=pose.end/30.f;
++            info.m_fAnimFrameFire=pose.fire/30.f;
++            info.m_fAnim2FrameFire=pose.alt/30.f;
 +        }
  	}
  }
@@ -9443,9 +9426,9 @@ diff --git a/engine/src/control/Script.cpp b/engine/src/control/Script.cpp
  int8 CRunningScript::ProcessOneCommand()
  {
 +    if (BetaDamMission::Step(*this)) return 1;
-     if (m_nIp == 48792 && CollectionFeatures::BetaStory() && CollectionFeatures::Component("beta-darkel", false)) {
-         const auto* code = CTheScripts::ScriptSpace;
-         if (CTheScripts::GetSizeOfVariableSpace() > 1120 &&
+     BetaScript::AdvanceProgress(m_nIp);
+     Re3ScriptAreaCommandScope areaCommand(this);
+     if(Re3GirlsCommand(this))return 1;
 diff --git a/engine/src/core/main.cpp b/engine/src/core/main.cpp
 --- a/engine/src/core/main.cpp
 +++ b/engine/src/core/main.cpp

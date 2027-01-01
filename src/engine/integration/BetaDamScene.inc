@@ -2,6 +2,7 @@
 // Every actor is a temporary double. The mission keeps its live ped handles,
 // weapons and objectives until the usual cutscene and mission cleanup.
 #include "BetaDamChoice.h"
+#include "WeaponInfo.h"
 #include "BetaDamMotion.inc"
 #include "Particle.h"
 #include "PointLights.h"
@@ -42,6 +43,12 @@ struct Direction {
     float x,y,ray,floorMin,fallback,leadX,leadY,witnessX,witnessY,witnessHeading;
     float fadeIn,fadeOut,gun,sprayEnd;
     int opening,delay,execution,mercy,exit;
+    int rival, officer, leadRounds, officerRounds, steps, impactDelay, threshold, hold, spray, jets;
+    eWeaponType weapon;
+    float lift, leadHeading, rivalHeading;
+    float arrival, travel, officerX, officerY, dx, dy, heading, rate, lx, ly, lz, radius, green;
+    float mx, my, mz, range, red, glow, blue, flash, jet;
+    float firstStep, stride, settle, rotorStart, rotorEnd;
     bool valid;
 };
 
@@ -49,7 +56,7 @@ static const Direction& Plan()
 {
     static const auto plan=[]() -> Direction {
         Direction d{};
-        bool stage=false, timing=false;
+        bool stage=false, timing=false, cast=false, arrival=false, muzzle=false, cues=false;
         for (const auto& row : ModData::Rows("missions")) {
             if (row.empty()) continue;
             size_t i=1;
@@ -59,7 +66,39 @@ static const Direction& Plan()
             auto duration=[&](int& n) {
                 return i<row.size() && ModData::Integer(row[i++],n) && n>0 && n<=120000;
             };
-            if (row[0]=="prompt") {
+            auto integer=[&](int& n,int lo,int hi) {
+                return i<row.size() && ModData::Integer(row[i++],n) && n>=lo && n<=hi;
+            };
+            if (row[0]=="cast") {
+                int weapon;
+                if (cast || row.size()!=9 || !integer(d.rival,MI_SPECIAL01,MI_SPECIAL04) ||
+                    !integer(d.officer,MI_COP,MI_ARMY) || !integer(weapon,WEAPONTYPE_COLT45,WEAPONTYPE_SNIPERRIFLE) ||
+                    !integer(d.leadRounds,1,999) || !integer(d.officerRounds,1,999) ||
+                    !number(d.lift) || !number(d.leadHeading) || !number(d.rivalHeading)) return {};
+                d.weapon=eWeaponType(weapon);
+                cast=true;
+            } else if (row[0]=="arrival") {
+                if (arrival || row.size()!=14) return {};
+                for (auto v:{&d.arrival,&d.travel,&d.officerX,&d.officerY,&d.dx,&d.dy,&d.heading,
+                             &d.rate,&d.lx,&d.ly,&d.lz,&d.radius,&d.green})
+                    if (!number(*v)) return {};
+                if (d.arrival<0 || d.travel<=0 || d.radius<=0 || d.green<0 || d.green>1) return {};
+                arrival=true;
+            } else if (row[0]=="muzzle") {
+                if (muzzle || row.size()!=12) return {};
+                for (auto v:{&d.mx,&d.my,&d.mz,&d.range,&d.red,&d.glow,&d.blue,&d.flash})
+                    if (!number(*v)) return {};
+                if (!integer(d.spray,0,64) || !number(d.jet) || !integer(d.jets,0,32) ||
+                    d.range<=0 || d.flash<0 || d.jet<0 || d.red<0 || d.glow<0 || d.blue<0) return {};
+                muzzle=true;
+            } else if (row[0]=="cues") {
+                if (cues || row.size()!=10 || !integer(d.steps,0,100) || !number(d.firstStep) ||
+                    !number(d.stride) || d.stride<=0 || !number(d.settle) || d.settle<=0 ||
+                    !number(d.rotorStart) || !number(d.rotorEnd) || d.rotorStart<0 || d.rotorStart>1 ||
+                    d.rotorEnd<0 || d.rotorEnd>1 || !integer(d.impactDelay,0,60000) ||
+                    !integer(d.threshold,0,127) || !integer(d.hold,1,60000)) return {};
+                cues=true;
+            } else if (row[0]=="prompt") {
                 if (row.size()!=3 || row[1].size()>120 || row[2].size()>120) return {};
                 d.prompt=row[1];
                 d.retreat=row[2];
@@ -95,7 +134,7 @@ static const Direction& Plan()
             }
         }
         for (const auto& track : d.shots) if (track.empty()) return {};
-        d.valid=stage && timing && !d.prompt.empty() && !d.retreat.empty();
+        d.valid=stage && timing && cast && arrival && muzzle && cues && !d.prompt.empty() && !d.retreat.empty();
         return d;
     }();
     return plan;
@@ -103,8 +142,7 @@ static const Direction& Plan()
 
 static bool Enabled()
 {
-    return CollectionFeatures::BetaStory() && !CollectionFeatures::IiiAlpha() &&
-           !CollectionFeatures::ForeverCampaign() && Plan().valid && Motion().valid && !BetaDamDialogue::Script().empty();
+    return CollectionFeatures::SessionPolicy("Finale") && Plan().valid && Motion().valid && !BetaDamDialogue::Script().empty();
 }
 
 static CVector Point(float x, float y, float z)
@@ -157,32 +195,36 @@ static void Reset()
     scene = Sequence{};
 }
 
-static bool Begin()
+static bool Begin(int witness)
 {
     auto* player = FindPlayerPed();
-    auto* maria = CPools::GetPed(*CTheScripts::GetPointerToScriptVariable(552));
+    auto* pool=CPools::GetPedPool();
+    if (!pool || witness<0 || (witness>>8)>=pool->GetSize()) return false;
+    auto* maria=pool->GetAt(witness);
     if (!player || !maria || CPools::GetPedPool()->GetNoOfFreeSpaces() < 4) return false;
-    if (!CStreaming::HasModelLoaded(MI_COLT)) {
-        CStreaming::RequestModel(MI_COLT, STREAMFLAGS_PRIORITY);
+    const auto& d=Plan();
+    const auto weaponModel=CWeaponInfo::GetWeaponInfo(d.weapon)->m_nModelId;
+    if (weaponModel<0 || weaponModel>=MODELINFOSIZE) return false;
+    if (!CStreaming::HasModelLoaded(weaponModel)) {
+        CStreaming::RequestModel(weaponModel, STREAMFLAGS_PRIORITY);
         CStreaming::LoadAllRequestedModels(false);
     }
     // Keep the entire walk north of the concrete parapet finials.
-    const auto& d=Plan();
     const float x=d.x, y=d.y;
     bool found = false;
     const float floor = CWorld::FindGroundZFor3DCoord(x, y, d.ray, &found);
-    scene.origin = CVector(x, y, found && floor > d.floorMin ? floor+1.f : d.fallback);
+    scene.origin = CVector(x, y, found && floor > d.floorMin ? floor+d.lift : d.fallback);
     scene.playerRef = CPools::GetPedRef(player);
     scene.mariaRef = CPools::GetPedRef(maria);
     scene.playerVisible = player->bIsVisible;
     scene.mariaVisible = maria->bIsVisible;
     player->bIsVisible = maria->bIsVisible = false;
     scene.leadPed = Double(player->GetModelIndex(), false, Point(d.leadX,d.leadY,0));
-    scene.wounded = Double(MI_SPECIAL02, true, scene.origin);
+    scene.wounded = Double(d.rival, true, scene.origin);
     scene.witness = Double(maria->GetModelIndex(), true, Point(d.witnessX,d.witnessY,0));
-    if (CStreaming::HasModelLoaded(MI_COLT)) {
-        scene.leadPed->GiveWeapon(WEAPONTYPE_COLT45, 1);
-        scene.leadPed->SetCurrentWeapon(WEAPONTYPE_COLT45);
+    if (CStreaming::HasModelLoaded(weaponModel)) {
+        scene.leadPed->GiveWeapon(d.weapon, d.leadRounds);
+        scene.leadPed->SetCurrentWeapon(d.weapon);
     }
     scene.imported = Load(d.opening*.001f);
     scene.dialogue.Prepare();
@@ -219,12 +261,13 @@ static void FrameShot(Beat beat, float t)
 
 static void Gunshot()
 {
+    const auto& d=Plan();
     scene.shot = true;
-    CVector muzzle = scene.leadPed->GetNodePosition(PED_HANDR) + CVector(.26f,-.014f,-.073f);
+    CVector muzzle = scene.leadPed->GetNodePosition(PED_HANDR) + CVector(d.mx,d.my,d.mz);
     const CVector still(0,0,0);
-    CPointLights::AddLight(CPointLights::LIGHT_POINT, muzzle, still, 4.f,
-                          1.f,.7f,.18f,CPointLights::FOG_NONE,false);
-    CParticle::AddParticle(PARTICLE_GUNFLASH_NOANIM, muzzle, still, nil, .16f);
+    CPointLights::AddLight(CPointLights::LIGHT_POINT, muzzle, still, d.range,
+                          d.red,d.glow,d.blue,CPointLights::FOG_NONE,false);
+    CParticle::AddParticle(PARTICLE_GUNFLASH_NOANIM, muzzle, still, nil, d.flash);
 
     // Let the authored collapse finish instead of calling SetDie, which
     // starts a second animation and would drop the actor's mission items.
@@ -241,9 +284,9 @@ static void Gunshot()
         scene.headRef = CPools::GetObjectRef(part);
         scene.wounded->bBodyPartJustCameOff = true;
         scene.wounded->m_bodyPartBleeding = PED_HEAD;
-        BetaHeadImpact::spray(part,hit,16);
+        BetaHeadImpact::spray(part,hit,d.spray);
     } else {
-        BetaHeadImpact::spray(scene.wounded,hit,16);
+        BetaHeadImpact::spray(scene.wounded,hit,d.spray);
     }
 }
 
@@ -262,8 +305,8 @@ static void HeadshotFountain(float t)
     // native effects clock and velocity without forcing Detached Heads on.
     if (!active || !ExtendedTick(FrEffects) || (ExtendedTickCounter(FrEffects) & 7) <= 3) return;
     const CVector source = actor->GetNodePosition(PED_HEAD);
-    const CVector jet = .1f * actor->GetUp();
-    for (int i=0; i<4; ++i)
+    const CVector jet = Plan().jet * actor->GetUp();
+    for (int i=0; i<Plan().jets; ++i)
         CParticle::AddParticle(PARTICLE_BLOOD_SPURT,source,jet);
 }
 
@@ -280,17 +323,17 @@ static void Perform(Beat beat, float t)
         depart(scene.leadPed, Point(d.leadX+distance,d.leadY,0), false);
         depart(scene.witness, Point(d.witnessX,d.witnessY,0), true);
     } else {
-        Place(scene.leadPed, Point(d.leadX+distance,d.leadY,0), -HALFPI);
+        Place(scene.leadPed, Point(d.leadX+distance,d.leadY,0), d.leadHeading);
         Place(scene.witness, Point(d.witnessX,d.witnessY,0), d.witnessHeading);
     }
-    Place(scene.wounded, scene.origin, HALFPI);
+    Place(scene.wounded, scene.origin, d.rivalHeading);
     Pose(scene.leadPed,scene.wounded,scene.witness,beat,t,d.opening*.001f,d.gun);
     auto& dialogue = scene.dialogue;
     const bool skip = StorySceneSkip::active;
     const auto& script=BetaDamDialogue::Script();
     for (int id=0; id<int(script.size()); ++id)
         if (script[id].beat==beat) dialogue.Cue(id,t,skip);
-    if (beat == Approach && scene.steps < 6 && distance > .22f+.5f*scene.steps) {
+    if (beat == Approach && scene.steps < d.steps && distance > d.firstStep+d.stride*scene.steps) {
         ++scene.steps;
         DMAudio.PlayOneShot(scene.leadPed->m_audioEntityId,SOUND_STEP_START,1.f);
     }
@@ -300,34 +343,34 @@ static void Perform(Beat beat, float t)
 #endif
         if (!scene.shot) Gunshot();
         HeadshotFountain(t);
-        scene.sound.Update(scene.wounded);
+        scene.sound.Update(scene.wounded,d.impactDelay);
     }
-    if (beat == Spare && t >= 2.55f) {
-        float arrival = t-2.55f;
-        const float u=Unit(arrival/4.2f);
-        CVector pos=Point(.85f+2.6f*(1.f-u),1.34f+4.5f*(1.f-u),0);
-        if (!scene.cop && CStreaming::HasModelLoaded(MI_COP) &&
+    if (beat == Spare && t >= d.arrival) {
+        float arrival = t-d.arrival;
+        const float u=Unit(arrival/d.travel);
+        CVector pos=Point(d.officerX+d.dx*(1.f-u),d.officerY+d.dy*(1.f-u),0);
+        if (!scene.cop && CStreaming::HasModelLoaded(d.officer) &&
             CPools::GetPedPool()->GetNoOfFreeSpaces() >= 1) {
-            scene.cop = Double(MI_COP,false,pos);
-            if (CStreaming::HasModelLoaded(MI_COLT)) {
-                scene.cop->GiveWeapon(WEAPONTYPE_COLT45,17);
-                scene.cop->SetCurrentWeapon(WEAPONTYPE_COLT45);
+            scene.cop = Double(d.officer,false,pos);
+            if (CStreaming::HasModelLoaded(CWeaponInfo::GetWeaponInfo(d.weapon)->m_nModelId)) {
+                scene.cop->GiveWeapon(d.weapon,d.officerRounds);
+                scene.cop->SetCurrentWeapon(d.weapon);
             }
         }
         if (scene.cop) {
-            Place(scene.cop,pos,2.6f);
+            Place(scene.cop,pos,d.heading);
             Officer(scene.cop,arrival);
         }
-        const float flash = Sin(arrival*11.f);
-        CPointLights::AddLight(CPointLights::LIGHT_POINT, Point(.6f,1.f,.9f),
-            CVector(0,0,0),5.f,Max(flash,0.f),.04f,Max(-flash,0.f),CPointLights::FOG_NONE,false);
+        const float flash = Sin(arrival*d.rate);
+        CPointLights::AddLight(CPointLights::LIGHT_POINT, Point(d.lx,d.ly,d.lz),
+            CVector(0,0,0),d.radius,Max(flash,0.f),d.green,Max(-flash,0.f),CPointLights::FOG_NONE,false);
     }
     FrameShot(beat,t);
 }
 
-static bool Tick()
+static bool Tick(int witness)
 {
-    if (scene.phase == Off && !Begin()) return true;
+    if (scene.phase == Off && !Begin(witness)) return true;
     const unsigned now = CTimer::GetTimeInMilliseconds();
     const auto& d=Plan();
     unsigned ms = now - scene.began;
@@ -343,7 +386,7 @@ static bool Tick()
         CPad actions = *CPad::GetPad(0);
         actions.DisablePlayerControls = PLAYERCONTROL_ENABLED;
         auto result = scene.input.Poll(now, actions.GetWeapon() != 0,
-                                      actions.GetPedWalkUpDown() > 56);
+                                      actions.GetPedWalkUpDown() > d.threshold, d.hold);
         if (result != BetaDamChoice::Waiting) {
             scene.phase = result == BetaDamChoice::Execute ? Execution : Mercy;
             scene.began = now;
@@ -377,9 +420,10 @@ uint8 BetaDamRotorVolume(const CHeli* heli, uint8 volume)
     if (scene.phase == BetaDamScene::Off || heli != CHeli::FindPointerToCatalinasHeli())
         return volume;
     const float t = (CTimer::GetTimeInMilliseconds()-scene.began)*.001f;
+    const auto& d=BetaDamScene::Plan();
     const float settle = scene.phase == BetaDamScene::Opening ?
-        BetaDamMotion::Ease(0.f,1.9f,t) : 1.f;
-    return uint8(volume*(.48f-.39f*settle)+.5f);
+        BetaDamMotion::Ease(0.f,d.settle,t) : 1.f;
+    return uint8(volume*(d.rotorStart+(d.rotorEnd-d.rotorStart)*settle)+.5f);
 }
 
 bool BetaDamAwaitingChoice()

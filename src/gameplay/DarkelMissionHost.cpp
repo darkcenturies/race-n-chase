@@ -202,32 +202,68 @@ const Re3DarkelMissionHost* Re3DarkelMissionNative(){return &host;}
 #include "FileMgr.h"
 namespace {
 namespace VanJob {
-constexpr uint32 offset = 361198;
-constexpr uint32 entry = 362197 - offset;
-constexpr uint32 failed = 364616 - offset;
-constexpr uint32 passed = 364633 - offset;
-using Block = std::array<uint8,364758 - offset>;
-static_assert(sizeof(Block) <= SIZE_MISSION_SCRIPT, "mission block too large");
+struct Lease {
+    int index, offset, end, entry, check, failed, passed, ped, reserve, vehicle;
+    uint32 crc;
+    int mode, area, first, limit, car;
+    int markers[2], actors[4];
+    bool Read() {
+        bool script=false, globals=false;
+        for (const auto& row:ModData::Rows("missions")) {
+            if (row.empty()) continue;
+            if (row[0]=="van") {
+                if (script || row.size()!=12) return false;
+                size_t i=1;
+                for (auto v:{&index,&offset,&end,&entry,&check,&failed,&passed})
+                    if (!ModData::Integer(row[i++],*v)) return false;
+                const auto* hex=row[i].data();
+                const auto r=std::from_chars(hex,hex+row[i].size(),crc,16);
+                if (row[i++].size()!=8 || r.ec!=std::errc{} || r.ptr!=hex+8) return false;
+                for (auto v:{&ped,&reserve,&vehicle})
+                    if (!ModData::Integer(row[i++],*v)) return false;
+                script=true;
+            } else if (row[0]=="van-locals") {
+                if (globals || row.size()!=12) return false;
+                size_t i=1;
+                for (auto v:{&mode,&area,&first,&limit,&car,&markers[0],&markers[1],
+                             &actors[0],&actors[1],&actors[2],&actors[3]})
+                    if (!ModData::Integer(row[i++],*v) || *v<8 || *v%4 || *v>SIZE_MAIN_SCRIPT) return false;
+                globals=true;
+            }
+        }
+        if (!script || !globals || index<0 || index>=MAX_NUM_MISSION_SCRIPTS-1 ||
+            index+1>=CTheScripts::NumberOfMissionScripts || offset<0 ||
+            !(offset<entry && entry<check && check<failed && failed<passed && passed<end) ||
+            end-offset>SIZE_MISSION_SCRIPT || ped<MI_PLAYER || ped>MI_LAST_PED ||
+            reserve<1 || reserve>256 || vehicle<MI_FIRST_VEHICLE || vehicle>=MODELINFOSIZE ||
+            mode>=first || area>=first || mode==area || first>=limit ||
+            limit>CTheScripts::GetSizeOfVariableSpace()) return false;
+        for (int key:{car,markers[0],markers[1],actors[0],actors[1],actors[2],actors[3]})
+            if (key<first || key>=limit) return false;
+        return true;
+    }
+} lease;
+using Block=std::vector<uint8>;
 Block program;
 CRunningScript thread;
 bool active;
-constexpr int first = 9532;
 struct Variables {
-    int32 mode, area, locals[(9632-first)/4];
+    int32 mode, area;
+    std::vector<int32> locals;
     void exchange() {
-        std::swap(mode, *CTheScripts::GetPointerToScriptVariable(48));
-        std::swap(area, *CTheScripts::GetPointerToScriptVariable(40));
-        for (size_t i=0; i<std::size(locals); ++i)
-            std::swap(locals[i], *CTheScripts::GetPointerToScriptVariable(first + int(i)*4));
+        std::swap(mode, *CTheScripts::GetPointerToScriptVariable(lease.mode));
+        std::swap(area, *CTheScripts::GetPointerToScriptVariable(lease.area));
+        for (size_t i=0; i<locals.size(); ++i)
+            std::swap(locals[i], *CTheScripts::GetPointerToScriptVariable(lease.first + int(i)*4));
     }
-    int32& at(int key) { return locals[(key-first)/4]; }
+    int32& at(int key) { return locals[(key-lease.first)/4]; }
 } vars;
 
 // Mirror the host's mission-flow scratch lease. Restore even on early return,
 // including the two shared scratch globals and all phone-job handle slots.
 struct Scope {
     Block saved;
-    Scope() {
+    Scope() : saved(program.size()) {
         auto slot = CTheScripts::ScriptSpace + SIZE_MAIN_SCRIPT;
         std::memcpy(saved.data(), slot, saved.size());
         std::memcpy(slot, program.data(), program.size());
@@ -240,13 +276,13 @@ struct Scope {
 };
 
 bool load() {
-    if(CTheScripts::MultiScriptArray[41]!=offset ||
-       CTheScripts::MultiScriptArray[42]!=offset+program.size() ||
-       CTheScripts::GetSizeOfVariableSpace()<9632) return false;
+    if(!lease.Read() || CTheScripts::MultiScriptArray[lease.index]!=lease.offset ||
+       CTheScripts::MultiScriptArray[lease.index+1]!=lease.end) return false;
+    program.resize(lease.end-lease.offset);
     const auto path = std::string(CFileMgr::GetRootDirName())+"data\\main.scm";
     auto file=std::fopen(path.c_str(),"rb");
     if(!file) return false;
-    const bool ok=std::fseek(file,offset,SEEK_SET)==0 &&
+    const bool ok=std::fseek(file,lease.offset,SEEK_SET)==0 &&
         std::fread(program.data(),1,program.size(),file)==program.size();
     std::fclose(file);
     if(!ok) return false;
@@ -255,7 +291,7 @@ bool load() {
         crc^=byte;
         for(int bit=0;bit<8;++bit) crc=(crc>>1)^((crc&1)?0xedb88320u:0);
     }
-    return ~crc==0xd1d44fa4u;
+    return ~crc==lease.crc;
 }
 }
 }
@@ -263,16 +299,18 @@ bool load() {
 bool BetaVanBegin() {
     using namespace VanJob;
     if(active || CTheScripts::bAlreadyRunningAMissionScript || !load()) return false;
-    if(!LoadModel(nullptr,10)) return false;
+    if(!LoadModel(nullptr,lease.ped)) return false;
     // STORE_CAR_PLAYER_IS_IN uses the campaign's shared StoreVehicleIndex
     // outside a mission thread. Bind our own van without changing that slot.
     auto* van=FindPlayerVehicle();
-    if(!van || van->GetModelIndex()!=MI_MRWHOOP) return false;
+    if(!van || van->GetModelIndex()!=lease.vehicle) return false;
     vars={};
-    vars.at(9568)=CPools::GetVehiclePool()->GetIndex(van);
-    for(int key : {9536,9544,9572,9576,9580,9584}) vars.at(key)=-1;
+    vars.locals.resize((lease.limit-lease.first)/4);
+    vars.at(lease.car)=CPools::GetVehiclePool()->GetIndex(van);
+    for(int key : lease.markers) vars.at(key)=-1;
+    for(int key : lease.actors) vars.at(key)=-1;
     thread.Init();
-    thread.SetIP(SIZE_MAIN_SCRIPT+entry);
+    thread.SetIP(SIZE_MAIN_SCRIPT+(lease.entry-lease.offset));
     active=true;
     return true;
 }
@@ -283,10 +321,11 @@ int BetaVanTick(uint32 now) {
     if(thread.m_nWakeTime && int32(now-thread.m_nWakeTime)<0) return 0;
     Scope scope;
     for(int n=0; n<256; ++n){
-        const uint32 ip=thread.m_nIp-SIZE_MAIN_SCRIPT;
-        if(ip==passed) return 1;
-        if(ip<entry || ip>=failed) return -1;
-        if(ip==362672-offset && (!LoadModel(nullptr,10) || Free(CPools::GetPedPool())<10)) return -1;
+        if(thread.m_nIp<SIZE_MAIN_SCRIPT || thread.m_nIp-SIZE_MAIN_SCRIPT>=program.size()) return -1;
+        const int ip=lease.offset+int(thread.m_nIp-SIZE_MAIN_SCRIPT);
+        if(ip==lease.passed) return 1;
+        if(ip<lease.entry || ip>=lease.failed) return -1;
+        if(ip==lease.check && (!LoadModel(nullptr,lease.ped) || Free(CPools::GetPedPool())<lease.reserve)) return -1;
         if(thread.ProcessOneCommand()) return 0;
     }
     return -1;
@@ -296,8 +335,8 @@ void BetaVanEnd() {
     using namespace VanJob;
     if(!active) return;
     active=false;
-    for(int key : {9536,9544}) ClearBlip(nullptr,vars.at(key));
-    for(int key : {9572,9576,9580,9584}){
+    for(int key : lease.markers) ClearBlip(nullptr,vars.at(key));
+    for(int key : lease.actors){
         if(vars.at(key)<0 || !CPools::GetPedPool()) continue;
         auto p=CPools::GetPedPool()->GetAt(vars.at(key));
         if(p) CTheScripts::CleanUpThisPed(p);

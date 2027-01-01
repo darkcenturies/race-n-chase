@@ -58,3 +58,49 @@ pose	lead	2.4	1.46	.08	.38	.55	1.94	2.4	3.54	7.8	9.12	34.	4.	3.9	8.	.93	1.35	3.8
 pose	wounded	1.20	.33	.99	1.8	1.37	2.68	1.12	.655	.686	.045	.3	2.1	3.9	38.45	5.03	2.4	9.2	.25	.83	6.6	8.4	1.24	.15	1.	3.5	.13	.033	.33	.22	.15	.033	3.1	5.25	.70	.13	.21
 # witnessIdle lookSample lookSpan lookStart lookEnd lookSway lookBody lookHead flinchStart flinchFull flinchFade flinchEnd cowerSample cowerSpan cowerStart cowerEnd tiredPeriod tiredWeight
 pose	witness	2.5	33.66	3.37	.24	8.65	.147	.49	.85	.44	.67	1.66	3.82	.06	1.43	.45	3.77	1.1	.68
+
+# Skip a duplicate progression award. Require both surrounding byte signatures.
+# entry next guard-global award-global signature-offset bytes signature-offset bytes
+progress	48792	49111	1112	1116	48787	0100021400d60004003800025c040401	49106	0100021400d600040038000260040401
+# Van mission: index offset end entry check failed passed CRC32 ped model, free slots, vehicle model
+van	41	361198	364758	362197	362672	364616	364633	d1d44fa4	10	10	113
+# Shared globals, isolated range [first,end), vehicle handle, two blips, four ped handles
+van-locals	48	40	9532	9632	9568	9536	9544	9572	9576	9580	9584
+# Finale identity: name count last-offset globals-end length FNV32 witness rescued blip time and guard handles
+finale	cat1	80	597179	17252	9374	839636ae	552	17208	17048	596	17088	17092	17132	17136	17152
+# Script-relative instruction intercepts. Redirects require the signed mission layout above.
+bypass	2340	2347
+bypass	2681	2688
+bypass	2785	2792
+bypass	3550	3557
+intercept	begin	4220	4253
+intercept	jump	4313	4326
+intercept	rescue	4707	4737
+intercept	jump	4742	5272
+intercept	black	5396
+intercept	scene	5444
+intercept	cue	6088	6695
+intercept	seek	6123	6695
+intercept	jump	6738	6762
+intercept	reset	6780
+intercept	reset	6867
+# Objective: duration, marker scale, script clock threshold, stream threshold, credits seek (ms), message
+objective	5000	3	31750	32000	66666	~g~Take out the guards and get to Maria.
+
+# Rival special model, officer model, weapon, lead and officer rounds, floor lift, lead and rival headings
+cast	27	1	2	1	17	1	-1.57079633	1.57079633
+# Officer arrival, duration, destination XY, travel XY, heading, strobe rate position XYZ range green
+arrival	2.55	4.2	.85	1.34	2.6	4.5	2.6	11	.6	1	.9	5	.04
+# Fire offset XYZ, light radius and RGB, flash size, spray count, jet speed, particle count
+muzzle	.26	-.014	-.073	4	1	.7	.18	.16	16	.1	4
+# Footsteps count/start/stride, rotor fade seconds and gains, impact delay ms, input threshold, retreat hold ms
+cues	6	.22	.5	1.9	.48	.09	80	56	550
+
+# Face rig. Sample rate, seconds, samples per envelope frame, vertex count, anchor, upper, lower, corners
+face-rig	24000	31	800	162	42	14	38	53	15
+# Rest checks (anchor X, upper Y, lower X, tolerance), hinge XY, x width, y floor/width, opening angle
+face-bind	-.046	.114	.012	.002	.026	.025	.018	.037	.069	.247
+# Noise floor, gain, attack/release, laugh at ms and duration, pitch, laugh pitch, bias, amplitude, frequency, pose threshold
+face-motion	.021	6.7	.77	.52	21400	1350	.026	.092	.052	.041	.009	.026
+# Width, expansion, arch, bend, lower/upper extent, clip bounds, depth bias, threshold, upper and lower colors
+face-mouth	.39	.085	.48	.20	.43	-.32	.015	.99	.0013	.08	14	10	12	43	22	23

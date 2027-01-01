@@ -14,11 +14,13 @@ void AddCollectionPoseClips(gta2k_animation::Bytes& base, const gta2k_animation:
         base.insert(base.end(),motion.begin(),motion.end());
         ++count;
     };
-    if (weaponLayer) for (const auto& alias : weaponClips) {
+    if (weaponLayer) for (const auto& alias : WeaponBindings::Get().clips) {
         const auto* original=FindClip(stock,alias.original);
         if(original) append(std::string("sw_")+alias.target,base,*original);
     }
-    std::ifstream input("modloader/valkyrie-reclined-occupants/anim/vehicle-poses.ifp",std::ios::binary|std::ios::ate);
+    const auto* file=WeaponBindings::Asset("vehicleBank");
+    if (!file) return;
+    std::ifstream input(file,std::ios::binary|std::ios::ate);
     if (!input) return;
     const auto length=input.tellg();
     if (length<=0 || length>std::streamoff(MaxBytes)) return;

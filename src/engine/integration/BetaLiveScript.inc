@@ -9,6 +9,7 @@
 #include <cstring>
 #include "Text.h"
 #include "Gta3Stunts.h"
+#include "ModData.h"
 extern bool CollectionVerifying();
 extern bool BetaSwitchDarkel(bool enabled);
 extern bool BetaLiveMenuScript(bool toggle, bool expectedDemo);
@@ -33,6 +34,59 @@ static uint32 Dword(const uint8* p)
     uint32 value;
     std::memcpy(&value, p, sizeof(value));
     return value;
+}
+
+// A progression redirect is safe only when both surrounding instructions match.
+static void AdvanceProgress(uint32& ip)
+{
+    struct Rule {
+        unsigned entry, next, guard, award, from, to;
+        Bytes before, after;
+    };
+    static const auto rules=[]() {
+        std::vector<Rule> out;
+        auto signature=[](const std::string& hex,Bytes& bytes) {
+            if (hex.size()<16 || hex.size()>128 || hex.size()%2) return false;
+            for (size_t i=0;i<hex.size();i+=2) {
+                unsigned v;
+                auto first=hex.data()+i;
+                auto r=std::from_chars(first,first+2,v,16);
+                if (r.ec!=std::errc{} || r.ptr!=first+2) return false;
+                bytes.push_back(uint8(v));
+            }
+            return true;
+        };
+        for (const auto& row:ModData::Rows("missions")) {
+            Rule r{};
+            if (row.size()!=9 || row[0]!="progress" || !ModData::Parse(row[1],r.entry) ||
+                !ModData::Parse(row[2],r.next) || !ModData::Parse(row[3],r.guard) ||
+                !ModData::Parse(row[4],r.award) || !ModData::Parse(row[5],r.from) ||
+                !signature(row[6],r.before) || !ModData::Parse(row[7],r.to) ||
+                !signature(row[8],r.after) || r.guard<8 || r.guard%4 || r.award<8 || r.award%4 ||
+                r.entry>=r.next || r.next>=SIZE_MAIN_SCRIPT || r.from>r.entry || r.to>r.next ||
+                r.entry-r.from>=r.before.size() || r.next-r.to>=r.after.size()) continue;
+            out.push_back(r);
+        }
+        return out;
+    }();
+    for (const auto& r:rules) {
+        if (ip!=r.entry || !CollectionFeatures::StoryDarkel()) continue;
+        const auto limit=CTheScripts::MainScriptSize;
+        const int vars=CTheScripts::GetSizeOfVariableSpace();
+        const auto* code=CTheScripts::ScriptSpace;
+        if (limit>SIZE_MAIN_SCRIPT || vars<8 || unsigned(vars)>r.from ||
+            r.guard>=unsigned(vars)-3 || r.award>=unsigned(vars)-4 ||
+            r.from+r.before.size()>limit || r.to+r.after.size()>limit ||
+            memcmp(code+r.from,r.before.data(),r.before.size()) ||
+            memcmp(code+r.to,r.after.data(),r.after.size())) continue;
+        auto* award=CTheScripts::GetPointerToScriptVariable(r.award);
+        if (!*award && *CTheScripts::GetPointerToScriptVariable(r.guard)==1) {
+            *award=1;
+            ++CStats::ProgressMade;
+            ip=r.next;
+            return;
+        }
+    }
 }
 
 // A message, pager or mission can keep a wchar pointer through a menu visit.
@@ -86,16 +140,49 @@ static bool Text(const fs::path& root, Languages& out)
 }
 
 static Bytes current, pending;
-static bool Demo(const Bytes& data) { return data.size() == 1332; }
+struct Layout {
+    unsigned size, vars, objects, mainSize, count;
+    bool demo;
+    unsigned Code() const { return objects+20+count*4; }
+    bool Running() const {
+        return CTheScripts::MainScriptSize==mainSize && CTheScripts::NumberOfMissionScripts==count;
+    }
+};
+static const std::vector<Layout>& Layouts()
+{
+    static const auto list=[]() -> std::vector<Layout> {
+        std::vector<Layout> result;
+        for (const auto& row:ModData::Rows("scripts")) {
+            if (row.empty() || row[0]!="layout") continue;
+            Layout d{};
+            if (row.size()!=7 || (row[1]!="main" && row[1]!="demo") ||
+                !ModData::Parse(row[2],d.size) || !ModData::Parse(row[3],d.vars) ||
+                !ModData::Parse(row[4],d.objects) || !ModData::Parse(row[5],d.mainSize) ||
+                !ModData::Parse(row[6],d.count) || d.size>1024*1024 || d.mainSize>=d.size ||
+                d.mainSize>SIZE_MAIN_SCRIPT || d.vars<8 || d.vars>=d.objects ||
+                d.objects>=d.mainSize || d.objects-d.vars<8 || !d.count ||
+                d.count>MAX_NUM_MISSION_SCRIPTS || d.Code()>d.mainSize) return {};
+            d.demo=row[1]=="demo";
+            for (const auto& old:result)
+                if (old.size==d.size || (old.mainSize==d.mainSize && old.count==d.count)) return {};
+            result.push_back(d);
+        }
+        return result;
+    }();
+    return list;
+}
+static const Layout* Format(const Bytes& data)
+{
+    for (const auto& d:Layouts()) if (d.size==data.size()) return &d;
+    return nullptr;
+}
+static bool Demo(const Bytes& data) { const auto* d=Format(data); return d && d->demo; }
 static bool Valid(const Bytes& data)
 {
-    // These are the two supported layouts. A user-supplied third VM cannot
-    // safely reuse either variable space or the fixed mission-offset table.
-    const bool demo = Demo(data);
-    if (!demo && data.size() != 606553) return false;
-    const auto* p = data.data();
-    const unsigned vars = demo ? 72 : 17252, objects = demo ? 108 : 21728;
-    const unsigned mainSize = demo ? 450 : 108797, count = demo ? 1 : 80;
+    const auto* d=Format(data);
+    if (!d) return false;
+    const auto* p=data.data();
+    const unsigned vars=d->vars, objects=d->objects, mainSize=d->mainSize, count=d->count;
     if (Dword(p+3) != vars || Dword(p+vars+3) != objects ||
         Dword(p+objects+3) != objects+20+count*4 ||
         Dword(p+objects+8) != mainSize || Dword(p+objects+12) > SIZE_MISSION_SCRIPT ||
@@ -111,10 +198,10 @@ static bool Valid(const Bytes& data)
 
 static bool Compatible(const Bytes& data)
 {
-    const bool demo = Demo(data);
-    const unsigned start = demo ? 72 : 17252, code = demo ? 132 : 22068;
-    return CTheScripts::MainScriptSize == (demo ? 450u : 108797u) &&
-        CTheScripts::NumberOfMissionScripts == (demo ? 1 : 80) &&
+    const auto* d=Format(data);
+    if (!d || !d->Running()) return false;
+    const unsigned start=d->vars, code=d->Code();
+    return
         !std::memcmp(data.data(), CTheScripts::ScriptSpace, 8) &&
         !std::memcmp(data.data()+start, CTheScripts::ScriptSpace+start, code-start);
 }
@@ -123,14 +210,16 @@ static bool Compatible(const Bytes& data)
 // Retain the running edition rules while a different script is queued.
 bool BetaSessionDemo(bool wanted)
 {
-    return BetaScript::pending.empty() ? wanted : CTheScripts::MainScriptSize == 450;
+    if (!BetaScript::pending.empty())
+        for (const auto& d:BetaScript::Layouts()) if (d.Running()) return d.demo;
+    return wanted;
 }
 bool BetaLiveScriptPending() { return !BetaScript::pending.empty(); }
 bool BetaLiveScriptReady()
 {
     using namespace BetaScript;
     if (!pending.empty() || current.empty() || !Compatible(current)) return false;
-    const unsigned code = Demo(current) ? 132 : 22068;
+    const unsigned code = Format(current)->Code();
     return !std::memcmp(CTheScripts::ScriptSpace+code, current.data()+code, CTheScripts::MainScriptSize-code);
 }
 
@@ -232,21 +321,23 @@ bool BetaLiveScript(const char* root, const char* id, bool enabled)
     if (!root || !id) return false;
     try {
         const fs::path dir(root);
-        if (!std::strcmp(id, "beta-darkel")) return BetaSwitchDarkel(enabled);
+        std::string operation;
+        for (const auto& row:ModData::Rows("scripts"))
+            if (row.size()==3 && row[0]=="live" && row[1]==id) { operation=row[2]; break; }
+        if (operation=="jobs") return BetaSwitchDarkel(enabled);
         Languages text;
         if (!Text(dir, text)) return false;
-        if (!std::strcmp(id, "pack-beta-audio")) {
+        if (operation=="text") {
             activeText.swap(text);
             return true;
         }
-        if (std::strcmp(id, "pack-beta-story-cars") && std::strcmp(id, "beta-paramedic") &&
-            std::strcmp(id, "iii-beta-demo")) return false;
+        if (operation!="script" && operation!="mode") return false;
         auto data = Read(dir/"data"/"main.scm", 1024*1024);
         if (!Valid(data)) return false;
         Gta3Stunts::Apply(data.data(), unsigned(data.size()));
         auto& menu = FrontEndMenuManager;
         if (!menu.m_bGameNotLoaded && !Compatible(data)) {
-            if (std::strcmp(id, "iii-beta-demo") || Demo(data) != enabled) return false;
+            if (operation!="mode" || Demo(data) != enabled) return false;
             pending.swap(data);
             nextText.swap(text);
             if (!CollectionVerifying() && menu.m_bMenuActive)
@@ -256,7 +347,7 @@ bool BetaLiveScript(const char* root, const char* id, bool enabled)
         if (!menu.m_bGameNotLoaded) {
             // Fixed-size Story changes preserve global slots, object bindings,
             // return addresses, active script lists and the current mission.
-            const unsigned start = Demo(data) ? 132 : 22068;
+            const unsigned start = Format(data)->Code();
             std::memcpy(CTheScripts::ScriptSpace+start, data.data()+start, CTheScripts::MainScriptSize-start);
         }
         current.swap(data);

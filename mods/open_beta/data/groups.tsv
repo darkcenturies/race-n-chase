@@ -1,0 +1,148 @@
+# Preset, district membership, exceptions and linked profile policy.
+preset	GTA III Beta
+district	pack-beta-city	beta-fulger-portland beta-chinatown-green beta-chinatown-terraces loose-vehicle-40340730fef489cc8a3e e3-mask-statue torrington-early-hq beta-street-newspaper e3-elevated-railway e3-silver-train
+separate-story	e3-loading-hold e3-logo
+hidden-story	iii-beta-demo pack-e3-presentation
+hidden-demo	beta-campus-heights
+skip-story	e3-startup
+optional	all	beta-no-vegetation alpha-weather story-catalina-black beta-mafia loose-vehicle-b22785ceebca5a251b1f e3-red-dyablo beta-vehicle-lighting beta-gta3d-reflections e3-effects
+optional	integrated	beta-chinatown-green beta-chinatown-terraces
+follow	pack-beta-cast	beta-joey
+follow	pack-beta-audio	beta-ps2-dialogue
+# Linked groups in display order. @district, @previews, @paint and @menu expand from the active resources.
+linked	integrated	pack-beta-city	City & Roads	pack-beta-city pack-portland-final @district beta-hepburn-corner beta-portland-finishes beta-chinatown-square beta-st-marks-terraces beta-portland-v2-props beta-terrace-market beta-bedford-avenue-e3 beta-bedford-avenue-trees beta-campus-courtyard beta-cs12 beta-campus-ground beta-campus-materials beta-campus-roofs beta-campus-south beta-campus-tower-roof beta-mixed-lighting loose-vehicle-234eb051e35f5d47fbd7 @previews
+linked	integrated	@menu	Beta Menu Colours	@provider
+linked	integrated	pack-beta-world	World Appearance	e3-particles e3-water alpha-weather
+linked	legacy	pack-beta-city	Beta Liberty City	pack-beta-city
+linked	legacy	pack-beta-vegetation	Vegetation	e3-bare-staunton beta-no-vegetation
+linked	legacy	pack-beta-world	World Appearance	e3-weather e3-colour-filter e3-light-glows e3-lit-tiles beta-no-light-streaks e3-particles e3-water alpha-weather
+linked	all	pack-beta-cast	Beta Cast	beta-luigi-maria beta-donald-love beta-eight-outfit beta-alpha-misty beta-keep-outfit story-catalina-black valkyrie-beta-tv-catalina
+linked	all	pack-beta-peds	Pedestrians	beta-gta3d-peds beta-mafia beta-zaibatsu beta-diablos beta-colombians loose-vehicle-68c5a492512f0fb647bf beta-override-fireman beta-pink-jacket beta-prerelease-fbi
+linked	all	pack-beta-animations	Character Animations	beta-sideways-hand beta-gang-sprint
+linked	all	pack-beta-vehicles	Beta Vehicles	pack-beta-vehicles pack-classic-wheels loose-vehicle-8cb4826603cf7797e970 e3-red-dyablo rc-vehicle-antennas
+linked	all	pack-beta-finish	Vehicle Finish	@paint beta-dark-glass beta-vehicle-lighting beta-gta3d-reflections
+linked	all	pack-beta-interface	Interface Artwork	e3-mission-portraits e3-weapon-icons beta-pager
+linked	all	pack-beta-radar	Radar	e3-orange-radar e3-gray-radar-rim loose-vehicle-b22785ceebca5a251b1f
+linked	all	pack-beta-audio	Radio and Dialogue	beta-radios-lite beta-police-radio
+linked	all	pack-beta-sounds	Sound Effects	beta-teaser-sounds e3-effects
+linked	story	pack-beta-loading	Loading Screens and Menus	story-blue-loading e3-loading-hold
+linked	demo	pack-beta-loading	Loading Screens and Menus	pack-e3-presentation
+linked	story	e3-logo	E3 GTA III Logo	e3-logo
+linked	story	pack-beta-story-cars	Story Mission Revisions	beta-story-cars beta-campus-heights beta-love-butler beta-luigis-girls beta-marty
+# Individual profile groups. A complete group needs all members.
+single	all	pack-beta-finish	Beta Vehicle Appearance	@paint beta-dark-glass beta-vehicle-lighting
+single	all	pack-beta-lighting	Beta Lighting	e3-light-glows e3-lit-tiles beta-no-light-streaks
+single	all	pack-beta-atmosphere	Beta Atmosphere	e3-weather e3-colour-filter
+complete	story	pack-beta-story-cars	Beta Story Cars	beta-story-cars beta-campus-heights
+single	all	pack-beta-railway	Beta Railway	e3-elevated-railway e3-silver-train
+exclude-story	e3-weapon-icons	iii-beta-demo
+single	all	pack-beta-interface	Beta Interface	e3-mission-portraits e3-weapon-icons
+single	all	pack-beta-ps2-audio	Restored PS2 Audio	beta-police-radio beta-ps2-dialogue
+single	all	pack-beta-cast	Beta Characters	beta-luigi-maria beta-donald-love
+# Pair: primary ID, label, members, alternate ID, label, members, winner, shared member, single-side label.
+pair	pack-beta-peds	Beta Pedestrians (GTA 3D)	beta-gta3d-peds	pack-beta-early-peds	Beta Pedestrians (Early)	beta-mafia beta-zaibatsu beta-diablos beta-colombians loose-vehicle-68c5a492512f0fb647bf	pack-beta-early-peds	-	Beta Pedestrians
+pair	e3-orange-radar	Beta Radar (Orange)	e3-orange-radar	loose-vehicle-b22785ceebca5a251b1f	Beta Radar (E3 Blue)	loose-vehicle-b22785ceebca5a251b1f	loose-vehicle-b22785ceebca5a251b1f	e3-gray-radar-rim	-
+pair	e3-red-dyablo	Dyablo (High Wing)	e3-red-dyablo	loose-vehicle-8cb4826603cf7797e970	Dyablo (E3)	loose-vehicle-8cb4826603cf7797e970	e3-red-dyablo	-	-
+
+# Only group unmodified previews with their verified owners.
+preview-packs	pack-beta-city pack-portland-final
+preview	loose-vehicle-af634cd05c107dc24f46	luigiclubout.dff	e10a53a8bd1e5161d6141f3e8ad21757c201518497e6d9c23e97aa141159aaa5	loose-vehicle-f29251e8cba31092c0cb	luigiclubout.dff	e10a53a8bd1e5161d6141f3e8ad21757c201518497e6d9c23e97aa141159aaa5
+preview	loose-vehicle-493c09d6b534f64d35cd	franksclbase.dff	e72974ea7c4cd53502568ac3b3c0d4902a8f9f27b29ea8705adcc35dbf606676	beta-fulger-portland	franksclbase.dff	e72974ea7c4cd53502568ac3b3c0d4902a8f9f27b29ea8705adcc35dbf606676
+preview	loose-vehicle-493c09d6b534f64d35cd	collision-overlays\data\maps\industne\industne.col	6f7f374c8a58d8569081aebd4eed7447a51bf35b231219e8560c25f1436783b3	beta-st-marks-terraces	data\maps\industne\industne.col	9a569bc95e5c16059be169883d8ce59982e3d0aad73f2935efac322c8b21e5bf
+
+# Display names for individual folders
+label	alpha-weapons	Alpha Weapons
+label	alpha-particles	Alpha Particle Effects
+label	beta-luigi-maria	Beta Characters
+label	e3-player	Beta Claude
+label	beta-pager-help	Pager Help Messages
+label	e3-weapon-icons	E3 Weapon Icons
+label	e3-red-dyablo	Dyablo (High Wing)
+label	loose-vehicle-8cb4826603cf7797e970	Dyablo (E3)
+label	loose-vehicle-571f18525be589544f1a	E3 Vehicle Paint
+label	loose-vehicle-68c5a492512f0fb647bf	E3 Police Officer
+label	pack-e3-city-details	E3 Storefront and Radar
+label	pack-gta2000-frontend	GTA 2000 Menus and Loading Screens
+label	pack-gta2000-hud	GTA 2000 HUD and Radar
+label	pack-rd-characters	Alpha Story Characters
+label	pack-beta-characters	Beta Claude and Catalina
+label	pack-beta-city	Beta Liberty City
+label	pack-beta-vehicles	Beta Vehicles
+label	pack-e3-presentation	E3 Menus and Loading Screens
+label	pack-classic-wheels	Classic Wheels and Rims
+label	pack-forever-interface	GTA Forever Interface
+label	pack-sa-characters	San Andreas Claude and Catalina
+label	valkyrie-modern-catalina	Modern Catalina
+label	valkyrie-darkel-missions	Darkel Missions
+label	valkyrie-radar-symbols	Alpha Radar Icons
+label	valkyrie-reclined-occupants	Reclined Driving Poses
+label	world-materials	GTA 2000 Paint and Building Materials
+label	world-language	GTA 2000 Text and Languages
+label	forever-skins	GTA Forever Player Skins
+label	vc-beta-wheels	VC Beta Wheels and Paint
+label	g2k-newspaper	Alpha Newspaper
+label	fusionfix-re3	FusionFix
+label	rc-vehicle-antennas	Long RC Antennas
+
+# Live switch readers, model refresh targets and direct switches
+operation	audio	pack-beta-audio
+operation	sounds	pack-beta-sounds
+operation	animations	pack-beta-animations
+operation	world	pack-beta-world
+operation	loading	pack-beta-loading
+operation	city	pack-beta-city
+operation	vehicles	pack-beta-vehicles
+operation	radar	pack-beta-radar
+operation	cast	pack-beta-cast
+operation	finish	pack-beta-finish
+operation	interface	pack-beta-interface
+operation	weather	e3-weather
+operation	script-hud	pack-beta-story-cars
+operation	weapons	beta-alpha-sidearms
+visual	beta-door-cover
+visual	beta-blast-light
+visual	beta-impact-blood
+visual	beta-detached-heads
+visual	beta-manana-horn
+visual	beta-shot-kick
+visual	beta-player-walk
+visual	e3-colour-filter
+visual	e3-light-glows
+visual	e3-lit-tiles
+visual	beta-no-light-streaks
+visual	beta-headlight-flares
+model	beta-bagels	coffee	hook
+model	beta-donkey-magazine	donkeymag	hook
+model	beta-gold-bullion	bullion	hook
+model	beta-space-paint	blista	hook
+model	beta-yakuza-trim	yakuza	hook
+model	beta-lc-plates	*	hook
+model	pack-beta-finish	*	compose
+model	beta-dark-glass	*	hook
+model	beta-vehicle-lighting	*	hook
+model	beta-gta3d-reflections	*	compose
+model	loose-vehicle-571f18525be589544f1a	*	compose
+direct	valkyrie-trainer-settings
+direct	vehicle-dynamics
+direct	rc-vehicle-antennas
+direct	fusionfix-re3
+direct	extended-manual-reload
+direct	pixelgfx
+direct	e3-player
+direct	e3-fonts
+direct	beta-blips
+direct	e3-hud
+direct	e3-logo
+direct	beta-no-camera-shake
+direct	beta-pager-help
+direct	beta-credits
+direct	beta-scene-skip
+direct	pack-beta-interface
+direct	valkyrie-buskers
+operation	blue	story-blue-loading
+operation	portraits	e3-mission-portraits
+operation	icons	e3-weapon-icons
+operation	pager	beta-pager
+operation	mode	iii-beta-demo
+operation	jobs	beta-darkel
+operation	paramedic	beta-paramedic

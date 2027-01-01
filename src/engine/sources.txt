@@ -476,9 +476,6 @@ repo|engine/src/extras/beta-navigation/ObjectiveColour.h|src/engine/shared/Objec
 repo|engine/src/extras/beta-navigation/UiPalette.h|src/engine/shared/UiPalette.h
 repo|engine/src/extras/collection-appearance/ExtendedBindPose.h|src/engine/ExtendedBindPose.h
 repo|engine/src/extras/collection-appearance/ExtendedGripMath.h|src/engine/ExtendedGripMath.h
-repo|engine/src/extras/collection-appearance/source/CatalinaOutfits.h|src/engine/shared/CatalinaOutfits.h
-repo|engine/src/extras/collection-appearance/source/ClassicSkins.h|src/engine/shared/ClassicSkins.h
-repo|engine/src/extras/collection-appearance/source/DevelopmentSkins.h|src/engine/shared/DevelopmentSkins.h
 repo|engine/src/extras/collection-appearance/source/FrontendViewport.h|src/engine/shared/FrontendViewport.h
 repo|engine/src/extras/collection-appearance/source/MenuExtrasLogic.h|src/engine/shared/MenuExtrasLogic.h
 repo|engine/src/extras/collection-appearance/source/MenuStyle.h|src/engine/shared/MenuStyle.h

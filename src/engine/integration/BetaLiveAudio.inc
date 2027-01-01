@@ -143,9 +143,9 @@ static bool Streams(const fs::path& source, const fs::path& relative, const fs::
 bool BetaLiveAudio(const std::string& id, bool enabled, const char* stagedRoot)
 {
     namespace fs = std::filesystem;
-    if (!_bSampmanInitialised || !stagedRoot || !*stagedRoot ||
+    if (id.empty() || !_bSampmanInitialised || !stagedRoot || !*stagedRoot ||
         !CollectionFeatures::LinkedBeta() ||
-        (id != "pack-beta-sounds" && id != "pack-beta-audio")) return false;
+        (id != ModData::MenuOwner("sounds") && id != ModData::MenuOwner("audio"))) return false;
     const wchar_t* profile = _wgetenv(L"GTA_COLLECTION_MOD_MENU");
     if (!profile || !*profile) return false;
     const auto source = fs::path(stagedRoot) / "audio";
@@ -154,7 +154,7 @@ bool BetaLiveAudio(const std::string& id, bool enabled, const char* stagedRoot)
     std::error_code ec;
     fs::create_directories(destination, ec);
     if (ec) return false;
-    if (id == "pack-beta-audio") return BetaAudio::Streams(source, relative, profile, enabled);
+    if (id == ModData::MenuOwner("audio")) return BetaAudio::Streams(source, relative, profile, enabled);
     for (const char* file : {"sfx.sdt", "sfx.raw"})
         if (!BetaAudio::Stage(source / file, destination / (std::string(enabled ? "on-" : "off-") + file)))
             return false;
@@ -169,7 +169,7 @@ bool BetaLiveAudioMatches(const std::string& id, bool enabled)
     if (!_bSampmanInitialised) return false;
     const auto folder = fs::path("collection-live") / id;
     const std::string prefix = enabled ? "on-" : "off-";
-    if (id == "pack-beta-audio") {
+    if (id == ModData::MenuOwner("audio")) {
         const auto& tracks=Tracks();
         const size_t count=tracks.size();
         if (!count || selected.size()!=count) return false;
@@ -182,7 +182,7 @@ bool BetaLiveAudioMatches(const std::string& id, bool enabled)
         }
         return true;
     }
-    if (id != "pack-beta-sounds" || !fpSampleDataHandle ||
+    if (id != ModData::MenuOwner("sounds") || !fpSampleDataHandle ||
         SampleManager.IsSampleBankLoaded(SFX_BANK_0) != LOADING_STATUS_LOADED) return false;
     std::ifstream table(folder / (prefix + "sfx.sdt"), std::ios::binary);
     std::ifstream audio(folder / (prefix + "sfx.raw"), std::ios::binary);

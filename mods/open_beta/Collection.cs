@@ -126,6 +126,21 @@ namespace GtaCollection
             internal static readonly string Menu = Atlas[1], MenuRow = Atlas[2];
             internal static readonly string Paint = Rows.Where(r => r.Length == 2 && r[0] == "paint-provider" &&
                 Token(r[1])).Select(r => r[1]).FirstOrDefault() ?? "";
+            static readonly string[][] Operations = ModTable("groups")
+                .Where(r => r.Length == 3 && r[0] == "operation" && ValidId(r[2])).ToArray();
+            internal static string Owner(string operation)
+            {
+                return Operations.Where(r => r[1] == operation).Select(r => r[2]).FirstOrDefault() ?? "";
+            }
+            internal static string Operation(string id)
+            {
+                return Operations.Where(r => r[2] == id).Select(r => r[1]).FirstOrDefault();
+            }
+            internal static bool InterfacePart(Mod mod)
+            {
+                var role = Operation(mod.Id);
+                return role == "pager" || role == "icons" || role == "portraits";
+            }
             internal static readonly ILookup<string, string> Hints = Rows.Where(r => r.Length == 3 && r[0] == "hint")
                 .ToLookup(r => r[1], r => r[2]);
             internal static readonly ILookup<string, string> Readers = Rows.Where(r => r.Length == 3 && r[0] == "reader")
@@ -662,7 +677,7 @@ namespace GtaCollection
                 AddTree(files, root, child, include);
         }
 
-        static readonly string[] TableNames = { "world", "vehicles", "missions", "interface", "room", "radio", "rewards", "glass", "features", "resources" };
+        static readonly string[] TableNames = { "world", "vehicles", "missions", "interface", "room", "radio", "rewards", "glass", "features", "resources", "groups", "weapons", "scripts", "outfits" };
 
         static string TablePath(string name)
         {
@@ -1307,7 +1322,7 @@ namespace GtaCollection
 
             string folder = Path.GetDirectoryName(path);
             if (Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any(p =>
-                !edition.IsBetaStory || Path.GetFileName(p) != "claude" || !Directory.Exists(p)))
+                !edition.IsBetaStory || Outfits.Folders == null || Path.GetFileName(p) != Outfits.Folders[1] || !Directory.Exists(p)))
                 throw new InvalidDataException(edition.Name + ": existing profile data without a selection.");
             var rows = seed.Element("rows").Value.Split('\n');
             byte[] data = Encoding.UTF8.GetBytes(string.Join("\r\n", rows) + "\r\n");
@@ -2297,8 +2312,8 @@ namespace GtaCollection
                         if(!stock && !configure && !nativeGta2000)
                             StageGenericModelPacks(scratch,available,originalGeneric,modFiles,dropIns,handles);
                         if (!stock && !configure && edition.IsBetaStory)
-                            StageStoryClaude(scratch, edition, handles);
-                        var betaActor = available.FirstOrDefault(m => m.Id == "e3-player");
+                            StageOutfits(scratch, edition, handles);
+                        var betaActor = available.FirstOrDefault(m => Outfits.Player != null && m.Id == Outfits.Player[1]);
                         if (!stock && !configure && betaActor != null && (direct || useBeta || active.Contains(betaActor.Id)))
                             StageBetaPlayer(scratch,betaActor,modFiles,dropIns);
                         var betaLogo = available.FirstOrDefault(m => m.Id == "e3-logo");
@@ -2663,44 +2678,76 @@ namespace GtaCollection
         // Readers may share large immutable media. Drop-in edits detach the session copy first.
         static readonly HashSet<string> MediaTypes = new HashSet<string>(
             new[] { ".img", ".dir", ".wav", ".adf", ".mp3", ".raw", ".txd" }, Paths);
-        static void StageStoryClaude(string scratch, Edition edition, List<FileStream> handles)
+        internal static class Outfits
         {
-            // Stage outfit siblings alongside the jacket, outside the custom skin scan.
-            string native = Path.Combine(scratch, "modloader");
-            string beta = Path.Combine(native, "valkyrie-beta-character-pack", "models");
-#if PORTABLE_BETA
-            string local = Path.Combine(Root, "modloader", "Characters", "Claude Outfits");
-#else
-            string local = Path.Combine(Path.GetDirectoryName(ProfilePath(edition)), "claude");
-#endif
-            string target = Path.Combine(scratch, "collection-live", "story-claude");
-            // The standalone pair ships this outfit without the GTA 2000 cast.
-            // Never mix one local file with the other family's version.
-            string jacket = Path.Combine(local, "claude-beta");
-            if (!File.Exists(jacket + ".dff") || !File.Exists(jacket + ".bmp"))
-                jacket = Path.Combine(beta, "claude-beta");
-            foreach (string stem in new[] {
-                jacket, Path.Combine(local, "fulger"),
-                Path.Combine(local, "e3-alt"), Path.Combine(local, "rounded"),
-                Path.Combine(local, "mafia"), Path.Combine(local, "mafia-p"), Path.Combine(local, "mafia-x"),
-                Path.Combine(local, "late-beta"), Path.Combine(local, "late-beta-p"), Path.Combine(local, "late-beta-x")
-            })
+            internal static readonly string[][] Rows = ModTable("outfits").ToArray();
+            internal static bool Stem(string value) { return Regex.IsMatch(value, @"\A[A-Za-z0-9_-]{1,48}\z"); }
+            static bool Relative(string value)
             {
-                string texture = stem.EndsWith("claude-beta") ? ".bmp" : ".txd";
-                var pair = new[] { stem + ".dff", stem + texture };
-                if (!pair.All(File.Exists)) continue;
-                Directory.CreateDirectory(target);
-                foreach (string file in pair)
+                return value.Length <= 128 && value.Split('/').All(token =>
+                    Regex.IsMatch(token, @"\A[A-Za-z0-9_-][A-Za-z0-9 _-]{0,47}\z") && token == token.Trim());
+            }
+            internal static readonly string[] Folders = Rows.FirstOrDefault(r => r.Length == 5 && r[0] == "folders" &&
+                ValidId(r[1]) && Relative(r[2]) && ValidId(r[3]) && ValidId(r[4]));
+            internal static readonly string[] Player = Rows.FirstOrDefault(r => r.Length == 6 && r[0] == "player" &&
+                ValidId(r[1]) && Relative(r[2]) && ValidId(r[3]) && Stem(r[4]) && Stem(r[5]));
+            internal static readonly string[][] Bodies = Rows.Where(r => r.Length == 5 && r[0] == "body" &&
+                Stem(r[1]) && Stem(r[2]) && Stem(r[3])).ToArray();
+
+            internal static void Stamp(StringBuilder data, string profile, Action<StringBuilder,string> tree)
+            {
+                foreach (var row in Rows) data.AppendLine(String.Join("\t", row));
+                if (Folders == null) return;
+                tree(data, Path.Combine(profile, Folders[1]));
+#if PORTABLE_BETA
+                tree(data, Path.Combine(Root, "modloader", Folders[2]));
+#endif
+            }
+        }
+
+        static void StageOutfits(string scratch, Edition edition, List<FileStream> handles)
+        {
+            var folders = Outfits.Folders;
+            if (folders == null) return;
+            string family = Path.Combine(scratch, "modloader", folders[3], "models");
+#if PORTABLE_BETA
+            string local = Path.Combine(Root, "modloader", folders[2]);
+#else
+            string local = Path.Combine(Path.GetDirectoryName(ProfilePath(edition)), folders[1]);
+#endif
+            string target = Path.Combine(scratch, "collection-live", folders[4]);
+            var staged = new HashSet<string>(Paths);
+            foreach (var row in Outfits.Rows.Where(r => r.Length == 6 && r[0] == "outfit" && Outfits.Stem(r[3])))
+            {
+                var suffixes = new List<string> { "" };
+                if (row[5] == "siblings") suffixes.AddRange(Outfits.Bodies.Where(r => r[3] != "-").Select(r => r[3]));
+                foreach (string suffix in suffixes)
                 {
-                    string dest = Path.Combine(target, Path.GetFileName(file));
-                    if (!LockAndLink(file, dest, handles)) File.Copy(file, dest);
+                    string name = row[3] + suffix;
+                    if (!staged.Add(name)) continue;
+                    string texture = row[4] == "-" && suffix.Length == 0 ? ".bmp" : ".txd";
+                    string stem = Path.Combine(local, name);
+                    // Never mix the local model with a different provider's texture.
+                    if (row[5] == "family" && (!File.Exists(stem + ".dff") || !File.Exists(stem + texture)))
+                        stem = Path.Combine(family, name);
+                    var pair = new[] { stem + ".dff", stem + texture };
+                    if (!pair.All(File.Exists)) continue;
+                    Directory.CreateDirectory(target);
+                    foreach (string file in pair)
+                    {
+                        string dest = Path.Combine(target, Path.GetFileName(file));
+                        if (!LockAndLink(file, dest, handles)) File.Copy(file, dest);
+                    }
                 }
             }
 
             string skins = Path.Combine(Path.GetDirectoryName(ProfilePath(edition)), "skins");
             var rows = new List<string>();
-            bool release = ArchiveReuse.ExtractReleasePlayer(Path.Combine(BasePath(edition.Engine), "models"), target);
-            if (release) rows.Add("storyrelease\tClaude (Release)\tpair\t");
+            var original = Outfits.Rows.FirstOrDefault(r => r.Length == 3 && r[0] == "release" &&
+                ValidId(r[1]) && r[1].Length <= 28 && r[2].Length > 0 && r[2].Length <= 95);
+            bool release = original != null && ArchiveReuse.ExtractReleasePlayer(Path.Combine(BasePath(edition.Engine), "models"),
+                target, original[1], Outfits.Bodies);
+            if (release) rows.Add(original[1] + "\t" + original[2] + "\tpair\t");
             var custom = Directory.Exists(skins) && (File.GetAttributes(skins) & FileAttributes.ReparsePoint) == 0
                 ? Directory.EnumerateFiles(skins) : Enumerable.Empty<string>();
             // A stable short key fits both the 32-byte skin name and the texture cache.
@@ -2714,7 +2761,7 @@ namespace GtaCollection
                 if (ext == ".txd" && !paired) continue;
                 if (ext == ".bmp" && paired && File.Exists(Path.ChangeExtension(file, ".txd"))) continue;
                 string label = Path.GetFileNameWithoutExtension(file);
-                if (release && Paths.Equals(label, "Claude (Release)")) continue;
+                if (release && Paths.Equals(label, original[2])) continue;
                 if (!Regex.IsMatch(label, @"^[A-Za-z0-9][A-Za-z0-9 _()-]{0,30}$")) continue;
                 if (Regex.IsMatch(label, @"(?:^|[ _(-])(?:prison\d*|player[px]|alpha)(?:$|[ _)-])",
                                   RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) continue;
@@ -2819,22 +2866,12 @@ namespace GtaCollection
                     entries.Add(mod.Id + "\t" + (active.Contains(mod.Id) ? "1" : "0") + "\t" + relative);
                 }
             }
-            // Player Setup opens these models directly. Classic streaming must never
-            // substitute its playerp or cutscene heads just because the pack is staged.
-            ReserveAppearanceAssets(scratch, "valkyrie-sa-characters", "models");
-            if (edition.IsBetaStory)
-            {
-                // Inactive scene packs are staged for the menu. The classic loader
-                // would otherwise mount cat, cath and BET over the selected actors.
-                if (!active.Contains("g2k-sa-catalina"))
-                    ReserveAppearanceAssets(scratch, "valkyrie-sa-characters", "anim");
-                foreach (string family in new[] { "valkyrie-modern-catalina", "valkyrie-alpha-bank" })
-                    if (!active.Contains(family))
-                    {
-                        ReserveAppearanceAssets(scratch, family, "models");
-                        ReserveAppearanceAssets(scratch, family, "anim");
-                    }
-            }
+            // Staged preview assets should not replace the active scene actors.
+            foreach (var r in Outfits.Rows)
+                if (r.Length == 5 && r[0] == "reserve" && (r[1] == "*" || r[1] == edition.Name) &&
+                    ValidId(r[2]) && (r[3] == "models" || r[3] == "anim") &&
+                    (r[4] == "*" || (ValidId(r[4]) && !active.Contains(r[4]))))
+                    ReserveAppearanceAssets(scratch, r[2], r[3]);
             File.WriteAllLines(Path.Combine(scratch, "collection-appearance.txt"), entries);
         }
 
@@ -2931,39 +2968,40 @@ namespace GtaCollection
                                     bool inPlace = false)
         {
             const string dat = @"data\default.dat";
-            const string image = @"models\iiibeta\claude.img";
+            var rule = Outfits.Player;
+            if (rule == null || actor.Id != rule[1]) return;
+            string image = Path.Combine("models", rule[2].Replace('/', '\\') + ".img");
             string source = Path.Combine(actor.AssetRoot,image), index = Path.ChangeExtension(source,".dir");
             if (!File.Exists(source) || !File.Exists(index)) return;
             foreach(string key in new[]{dat,image,Path.ChangeExtension(image,".dir")}){
                 string winner;
                 if(overlays.TryGetValue(key,out winner) && !Paths.Equals(winner,Path.Combine(actor.AssetRoot,key)))return;
             }
-            if(dropIns.Any(m => m.DropInAssets.Keys.Any(k => new[] {"default.dat","player.dff","player.txd","claude.img","claude.dir"}.Contains(Path.GetFileName(k),Paths))))return;
-            if(!ArchiveReuse.MemberNames(source).SetEquals(new[]{"player.dff","player.txd"}))return;
-            string directory=Path.Combine(root,"collection-live","e3-player");
+            var pair = new[] { rule[4]+".dff", rule[4]+".txd" };
+            var reserved = new HashSet<string>(pair, Paths) { Path.GetFileName(dat), Path.GetFileName(image), Path.GetFileName(index) };
+            if(dropIns.Any(m => m.DropInAssets.Keys.Any(k => reserved.Contains(Path.GetFileName(k)))))return;
+            if(!ArchiveReuse.MemberNames(source).SetEquals(pair))return;
+            string directory=Path.Combine(root,"collection-live",rule[3]);
             Directory.CreateDirectory(directory);
             if (inPlace)
             {
                 BetaSession.CheckTree(directory);
-                File.Delete(Path.Combine(directory,"player.dff"));
-                File.Delete(Path.Combine(directory,"player.txd"));
+                foreach(var file in pair) File.Delete(Path.Combine(directory,file));
             }
-            ArchiveReuse.ExtractPlayer(source,directory);
-            // Keep the original Alex model selectable. Only use complete, paired sets.
-            string real=Path.Combine(Path.GetDirectoryName(actor.AssetRoot),"assets","real");
+            ArchiveReuse.ExtractActor(source,directory,rule[4],rule[4]);
+            string real=Path.Combine(Path.GetDirectoryName(actor.AssetRoot),"assets",rule[5]);
             if(Directory.Exists(real)){
-                string target=Path.Combine(directory,"real");
+                string target=Path.Combine(directory,rule[5]);
                 Directory.CreateDirectory(target);
-                foreach(string model in new[]{"player","playerh","playerp","playerx"})
+                foreach(string model in Outfits.Bodies.Select(r => r[2]).Distinct(Paths))
                     foreach(string suffix in new[]{".dff",".txd"})
                         ReplaceFile(Path.Combine(real,model+suffix),Path.Combine(target,model+suffix),sessionOnly:true);
             }
-            if (inPlace) return; // Classic reads the original DEFAULT.DAT through DataPath.
-            // Keep the stock player template resident for other skins.
+            if (inPlace) return;
             string level=Path.Combine(root,dat);
             var encoding=System.Text.Encoding.GetEncoding(28591);
             var lines=File.ReadAllLines(level,encoding);
-            var retained=lines.Where(l=>!Paths.Equals(l.Trim(),@"CDIMAGE MODELS\IIIBETA\CLAUDE.IMG")).ToArray();
+            var retained=lines.Where(l=>!Paths.Equals(l.Trim(),"CDIMAGE " + image)).ToArray();
             if(retained.Length!=lines.Length){
                 File.Delete(level);
                 File.WriteAllLines(level,retained,encoding);
@@ -3009,7 +3047,8 @@ namespace GtaCollection
             if (blue == null || dropIns.SelectMany(m => m.DropInAssets.Keys).Any(key =>
                     Path.GetFileName(key).StartsWith("loadsc", StringComparison.OrdinalIgnoreCase))) return;
             var slots = Enumerable.Range(1, 25).Where(i => i != 24).Select(i => @"txd\loadsc" + i + ".txd").ToArray();
-            string dir = Path.Combine(root, "collection-live", "pack-beta-loading", active ? "off" : "on");
+            if (ResourceBindings.Owner("loading").Length == 0) return;
+            string dir = Path.Combine(root, "collection-live", ResourceBindings.Owner("loading"), active ? "off" : "on");
 #if PORTABLE_BETA
             // Portable editions generate the pictures from the player's files.
             if (!active)
@@ -3044,8 +3083,7 @@ namespace GtaCollection
         // all available interface parts only when no choice has been saved.
         static List<Mod> BetaInterfaceParts(Edition edition, List<Mod> available, List<Mod> enabled)
         {
-            var parts = available.Where(m => m.Id == "beta-pager" || m.Id == "e3-weapon-icons" ||
-                m.Id == "e3-mission-portraits").ToList();
+            var parts = available.Where(ResourceBindings.InterfacePart).ToList();
             var selected = parts.Where(enabled.Contains).ToList();
             if (selected.Count != 0 || parts.Count == 0) return selected;
             var paused = PortableBeta.PausedParts(edition);
@@ -3057,11 +3095,12 @@ namespace GtaCollection
         {
             string original = Path.Combine(scratch, @"models\hud.txd");
             string fonts = Path.Combine(scratch, @"models\fonts.txd");
-            bool pager = parts.Any(m => m.Id == "beta-pager");
-            var portraits = parts.FirstOrDefault(m => m.Id == "e3-mission-portraits");
-            var weapons = parts.FirstOrDefault(m => m.Id == "e3-weapon-icons");
+            bool pager = parts.Any(m => m.Id == ResourceBindings.Owner("pager"));
+            var portraits = parts.FirstOrDefault(m => m.Id == ResourceBindings.Owner("portraits"));
+            var weapons = parts.FirstOrDefault(m => m.Id == ResourceBindings.Owner("icons"));
             if (!File.Exists(original) || (pager && !File.Exists(fonts))) return;
-            string root = Path.Combine(scratch, @"collection-live\pack-beta-interface");
+            if (ResourceBindings.Owner("interface").Length == 0) return;
+            string root = Path.Combine(scratch, "collection-live", ResourceBindings.Owner("interface"));
             foreach (bool on in new[] { false, true })
             {
                 string stage = Path.Combine(root, on ? "on" : "off");
@@ -3140,10 +3179,10 @@ namespace GtaCollection
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 if (!MatchesStagedFile(pager[1], path)) ReplaceFile(pager[1], path, sessionOnly:true);
             }
-            var actor = available.FirstOrDefault(m => m.Id == "e3-player");
+            var actor = available.FirstOrDefault(m => Outfits.Player != null && m.Id == Outfits.Player[1]);
             if (actor != null)
             {
-                BetaAssets.CheckedPath(scratch, "collection-live/e3-player");
+                BetaAssets.CheckedPath(scratch, "collection-live/" + Outfits.Player[3]);
                 StageBetaPlayer(scratch, actor, new Dictionary<string,string>(Paths), new List<Mod>(), true);
             }
         }

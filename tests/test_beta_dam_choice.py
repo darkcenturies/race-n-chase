@@ -15,23 +15,23 @@ class DamChoice(unittest.TestCase):
 int main() {
     using C = BetaDamChoice;
     C choose;
-    assert(choose.Poll(0, true, false) == C::Waiting);
-    assert(choose.Poll(9999, true, false) == C::Waiting);
-    assert(choose.Poll(10000, false, false) == C::Waiting);
-    assert(choose.Poll(10100, true, true) == C::Waiting);
-    assert(choose.Poll(10200, true, false) == C::Waiting);
-    assert(choose.Poll(10300, false, false) == C::Waiting);
-    assert(choose.Poll(10400, true, false) == C::Execute);
+    assert(choose.Poll(0, true, false, 550) == C::Waiting);
+    assert(choose.Poll(9999, true, false, 550) == C::Waiting);
+    assert(choose.Poll(10000, false, false, 550) == C::Waiting);
+    assert(choose.Poll(10100, true, true, 550) == C::Waiting);
+    assert(choose.Poll(10200, true, false, 550) == C::Waiting);
+    assert(choose.Poll(10300, false, false, 550) == C::Waiting);
+    assert(choose.Poll(10400, true, false, 550) == C::Execute);
     choose = {};
-    assert(choose.Poll(0, false, true) == C::Waiting);
-    assert(choose.Poll(900, false, true) == C::Waiting);
-    assert(choose.Poll(1000, false, false) == C::Waiting);
-    assert(choose.Poll(1200, false, true) == C::Waiting);
-    assert(choose.Poll(1749, false, true) == C::Waiting);
-    assert(choose.Poll(1750, false, false) == C::Waiting);
-    assert(choose.Poll(3600000, false, false) == C::Waiting);
-    assert(choose.Poll(3600200, false, true) == C::Waiting);
-    assert(choose.Poll(3600750, false, true) == C::WalkAway);
+    assert(choose.Poll(0, false, true, 550) == C::Waiting);
+    assert(choose.Poll(900, false, true, 550) == C::Waiting);
+    assert(choose.Poll(1000, false, false, 550) == C::Waiting);
+    assert(choose.Poll(1200, false, true, 550) == C::Waiting);
+    assert(choose.Poll(1749, false, true, 550) == C::Waiting);
+    assert(choose.Poll(1750, false, false, 550) == C::Waiting);
+    assert(choose.Poll(3600000, false, false, 550) == C::Waiting);
+    assert(choose.Poll(3600200, false, true, 550) == C::Waiting);
+    assert(choose.Poll(3600750, false, true, 550) == C::WalkAway);
 }
 """
         inc = Path(__file__).resolve().parents[1] / "src/engine/integration"

@@ -1,5 +1,6 @@
 """Player Setup shows file dates only for imported bitmaps."""
 from pathlib import Path
+import os
 import shutil
 import subprocess
 import tempfile
@@ -29,7 +30,7 @@ class PlayerSetupDateTests(unittest.TestCase):
         policy = host[begin:host.index("\n}", begin) + 2]
         fixture = '#include "SkinPresentation.h"\n#include <cassert>\n' + policy + r"""
 int main() {
-    for (const auto& skin : gta2k_skin::SkinPresentations)
+    for (const auto& skin : gta2k_skin::SkinPresentations())
         assert(!Re3PlayerSetupShowFileDate(skin.key));
     assert(!Re3PlayerSetupShowFileDate("PlAyA2"));
     assert(Re3PlayerSetupShowFileDate("playa2-custom"));
@@ -40,6 +41,7 @@ int main() {
         with tempfile.TemporaryDirectory() as work:
             path = Path(work)
             (path / "test.cpp").write_text(fixture, encoding="ascii")
-            subprocess.run(["cl", "/nologo", "/EHsc", "/std:c++17", f"/I{include}", "test.cpp"],
+            subprocess.run(["cl", "/nologo", "/EHsc", "/std:c++17", f"/I{include}", f"/I{SRC / 'engine/integration'}", "test.cpp"],
                            cwd=path, check=True)
-            subprocess.run([path / "test.exe"], cwd=path, check=True)
+            subprocess.run([path / "test.exe"], cwd=path, check=True,
+                           env=dict(os.environ, GTA_COLLECTION_TABLE_outfits=str(SRC.parent / "mods/open_beta/data/outfits.tsv")))

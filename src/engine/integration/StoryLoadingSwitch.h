@@ -19,7 +19,7 @@ inline bool Numbered(const char* name)
 
 inline bool BlueAtLaunch()
 {
-    return CollectionFeatures::Component("story-blue-loading", false);
+    return CollectionFeatures::Component(ModData::MenuOwner("blue").c_str(), false);
 }
 
 inline std::filesystem::path alternate;
@@ -31,7 +31,8 @@ inline bool Select(const std::filesystem::path& root, bool blue)
     if (!CollectionFeatures::BetaStory() || CollectionFeatures::BetaLoading()) return false;
     std::filesystem::path folder;
     if (blue != BlueAtLaunch()) {
-        folder = root / "collection-live/pack-beta-loading" / (blue ? "on" : "off");
+        if (ModData::MenuOwner("loading").empty()) return false;
+        folder = root / "collection-live" / ModData::MenuOwner("loading") / (blue ? "on" : "off");
         std::error_code error;
         for (int i = 1; i <= 25; ++i) {
             if (i == 24) continue;

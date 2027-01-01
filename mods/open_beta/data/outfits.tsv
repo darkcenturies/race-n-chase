@@ -1,0 +1,208 @@
+# Appearance catalog. Paths are relative to the owning profile, modloader or session.
+# folders: profile folder, portable modloader folder, optional model family, session folder
+folders	claude	Characters/Claude Outfits	valkyrie-beta-character-pack	story-claude
+# outfit: saved key, label, file stem, TXD texture (- means BMP), optional sibling or fallback
+outfit	$$storybeta	Claude (Beta 1)	claude-beta	-	family
+outfit	$$storye3	Claude (Beta 2)	e3-alt	playa5	-
+outfit	$$storyfulger	Claude (Beta 3)	fulger	Blucombats	-
+outfit	$$storyround	Claude (Beta 4)	rounded	playa5	-
+outfit	$$storymafia	Claude (Beta 5)	mafia	playprison	siblings
+outfit	$$storylate	Claude (Late Beta)	late-beta	playafat_128	siblings
+release	storyrelease	Claude (Release)
+# provider, archive below models, staged family, original pair, replacement folder
+player	e3-player	iiibeta/claude	e3-player	player	real
+alternate	$$storyalex	Claude (Alex)	playa5
+# script slot, replacement file stem, sibling suffix, geometry strategy
+body	player	player	-	primary
+body	playerh	playerh	-	head
+body	playerp	playerp	-p	head-only
+body	playerx	playerx	-x	keep-hand
+suffix	$$claude1992	playerp	p	skinned
+suffix	$$claude1992	playerx	x	skinned
+# Suppress duplicate files only when the preferred provider actually supplies them
+prefer	story-catalina-black	beta-luigi-maria	cat.dff
+hide	$$claudealpha
+hide	$$claudealphav2
+hide	$$claudebeta
+hide	$$storyv2
+hide	$$claudeprison
+hide	$$rdclaude
+hide	$$catprison
+fallback	$$claudealphav2
+fallback	$$claudealpha
+# operation, scene, model, selected key or donor stem, source, rig, validation
+scene	head	BET	miguel	miguel	modloader/valkyrie-opening-masks/models	loose	pair
+scene	player	*	cat	$$catrobber	plan	-	-
+scene	player	*	cat_bet	$$catrobber	plan	-	-
+scene	default	*	cat	$$catrobber	plan	-	-
+scene	default	*	cat_bet	$$catrobber	plan	-	-
+scene	player	BET	playerx	$$rdrobber	plan	-	-
+scene	player	JB	playerp	$$rdclaude	plan	-	-
+scene	player	*	player	@selected	plan	-	-
+scene	player	*	playerp	@selected	plan	-	-
+scene	player	*	playerx	@selected	plan	-	-
+scene	accomplice	JB	col1	gang07	modloader/valkyrie-base/shared/models/gta3d	loose	textures
+scene	accomplice	JB	col2	gang08	modloader/valkyrie-base/shared/models/gta3d	loose	textures
+scene	weapon	JB	col1	col1	modloader/valkyrie-base/world/models/campaign	loose	hand
+scene	weapon	JB	col2	col2	modloader/valkyrie-base/world/models/campaign	loose	hand
+scene	accomplice	BET	colrob	robber	modloader/valkyrie-base/world/models/campaign	rigid	pair
+scene	accomplice	BET	miguel	robber	modloader/valkyrie-base/world/models/campaign	rigid	pair
+scene	weapon	BET	playerx	playerx	modloader/valkyrie-base/world/models/campaign	rigid	pair
+scene	weapon	BET	colrob	colrob	modloader/valkyrie-base/world/models/campaign	loose	pair
+# scene, prop animation, frame, actor, hand, handedness, hand-local grip
+grip	BET	colt2	colt45_lo	cat	SRhand	right	0.113	-0.01612	-0.001
+grip	BET	colt1	colt45_lo	cat	SLhand	left	0.110	0.023	0
+# Skin picker ordering, labels, colours and hidden save aliases
+colour	GTAIII	255	255	0
+colour	GTA1	235	121	91
+colour	London	117	196	143
+colour	Advance	104	170	229
+colour	ChinatownWars	194	145	226
+colour	Custom	190	195	205
+label	$$""	Claude	GTAIII
+label	$$claudeoriginal	Claude (Original)	GTAIII
+label	playa2	Claude (Alternate)	GTAIII
+label	$$claudeprison	Claude (Prison)	GTAIII
+label	$$claudebeta	Claude (Beta)	GTAIII
+label	$$claudealpha	Claude (Alpha)	GTAIII
+label	$$claudealphav2	Claude	GTAIII
+label	$$claudehoodie1	Claude (Hoodie 1)	GTAIII
+label	$$claudehoodie2	Claude (Hoodie 2)	GTAIII
+label	$$claudejacket1	Claude (Jacket 1)	GTAIII
+label	$$claudejacket2	Claude (Jacket 2)	GTAIII
+label	$$claudehawaiian	Claude (Hawaiian)	GTAIII
+label	$$claudesweater	Claude (Sweater)	GTAIII
+label	$$claudesuit	Claude (Suit)	GTAIII
+label	$$claudedive	Claude (Dive)	GTAIII
+label	$$claude1992	Claude (1992)	GTAIII
+label	$$novy	Tom Novy	GTAIII
+label	$$rdclaude	Claude (Prison Alpha)	GTAIII
+label	$$rdrobber	Robber (Alpha)	GTAIII
+label	$$rdbriefcase	Robber (Briefcase)	GTAIII
+label	$$mariaalpha	Maria (Alpha)	GTAIII
+label	$$rdluigi	Luigi (Alpha)	GTAIII
+label	$$catglasses	Catalina (Glasses)	GTAIII
+label	$$catrobber	Catalina	GTAIII
+label	$$catalina	Catalina (Original)	GTAIII
+label	$$catalinabeta	Catalina (Beta)	GTAIII
+label	$$catmodern	Catalina (Modern)	GTAIII
+label	$$catalina2001	Catalina (1992)	GTAIII
+label	$$catprison	Catalina (Prison 1)	GTAIII
+label	$$catalternate	Catalina (Alternate)	GTAIII
+label	$$catoutfit01	Catalina (Jacket 1)	GTAIII
+label	$$catoutfit02	Catalina (Jacket 2)	GTAIII
+label	$$catoutfit03	Catalina (Jacket 3)	GTAIII
+label	$$catoutfit04	Catalina (Jacket 4)	GTAIII
+label	$$catoutfit05	Catalina (Jacket 5)	GTAIII
+label	$$catoutfit06	Catalina (Jacket 6)	GTAIII
+label	$$catoutfit07	Catalina (Jacket 7)	GTAIII
+label	$$catoutfit08	Catalina (Jacket 8)	GTAIII
+label	$$catoutfit09	Catalina (Prison 2)	GTAIII
+label	$$catoutfit10	Catalina (Jacket 9)	GTAIII
+label	$$catoutfit11	Catalina (Jacket 10)	GTAIII
+label	$$catoutfit12	Catalina (Jacket 11)	GTAIII
+label	$$catoutfit13	Catalina (Jacket 12)	GTAIII
+label	$$2d_bubba	Bubba	GTA1
+label	$$2d_divine	Divine	GTA1
+label	$$2d_katie	Katie	GTA1
+label	$$2d_kivlov	Kivlov	GTA1
+label	$$2d_mikki	Mikki	GTA1
+label	$$2d_travis	Travis	GTA1
+label	$$2d_troy	Troy	GTA1
+label	$$2d_ulryka	Ulryka	GTA1
+label	$$2d_charles	Charles Jones	London
+label	$$2d_johnny	Johnny Hawthorn	London
+label	$$2d_maurice	Maurice Caine	London
+label	$$2d_mick	Mick Casey	London
+label	$$2d_rodney	Rodney Morash	London
+label	$$2d_sid	Sid Vacant	London
+label	$$2d_winston	Winston Henry	London
+label	$$2d_wolfie	Wolfie Vilans	London
+label	$$2d_mike	Mike	Advance
+label	$$2d_huang	Huang Lee	ChinatownWars
+hidden	$$2d_gbc
+hidden	$$claudealphav2
+hidden	$$rdrobber
+hidden	$$rdbriefcase
+hidden	$$mariaalpha
+hidden	$$rdluigi
+# skin: key, enabled provider (? allows missing, | legacy fallback), model, model TXD, skin asset (= shares TXD), texture, flags, root, replace, fallback, preview pitch, optional head stem
+skin	$$catprison	valkyrie-catalina-outfits	valkyrie-catalina-outfits/catalina-prison.dff	valkyrie-catalina-outfits/catalina-prison.txd	=	blackcombats	named,disarm	2d-ped	blackcombats	-	20	-
+skin	$$catalternate	valkyrie-catalina-outfits	valkyrie-catalina-outfits/catalina-alternate.dff	valkyrie-catalina-outfits/catalina-alternate.txd	=	blackcombats	named,disarm	2d-ped	blackcombats	-	20	-
+skin	$$catoutfit01	valkyrie-catalina-outfits	valkyrie-catalina-outfits/catalina-outfit.dff	valkyrie-catalina-outfits/catalina-outfit.txd	valkyrie-catalina-outfits/blackcombats.bmp	blackcombats	named,disarm	2d-ped	blackcombats	-	20	-
+skin	$$catoutfit02	valkyrie-catalina-outfits	valkyrie-catalina-outfits/catalina-outfit.dff	valkyrie-catalina-outfits/catalina-outfit.txd	valkyrie-catalina-outfits/blackcombats2.bmp	blackcombats	named,disarm	2d-ped	blackcombats	-	20	-
+skin	$$catoutfit03	valkyrie-catalina-outfits	valkyrie-catalina-outfits/catalina-outfit.dff	valkyrie-catalina-outfits/catalina-outfit.txd	valkyrie-catalina-outfits/blackcombats3.bmp	blackcombats	named,disarm	2d-ped	blackcombats	-	20	-
+skin	$$catoutfit04	valkyrie-catalina-outfits	valkyrie-catalina-outfits/catalina-outfit.dff	valkyrie-catalina-outfits/catalina-outfit.txd	valkyrie-catalina-outfits/blackcombats4.bmp	blackcombats	named,disarm	2d-ped	blackcombats	-	20	-
+skin	$$catoutfit05	valkyrie-catalina-outfits	valkyrie-catalina-outfits/catalina-outfit.dff	valkyrie-catalina-outfits/catalina-outfit.txd	valkyrie-catalina-outfits/blackcombats5.bmp	blackcombats	named,disarm	2d-ped	blackcombats	-	20	-
+skin	$$catoutfit06	valkyrie-catalina-outfits	valkyrie-catalina-outfits/catalina-outfit.dff	valkyrie-catalina-outfits/catalina-outfit.txd	valkyrie-catalina-outfits/blackcombats6.bmp	blackcombats	named,disarm	2d-ped	blackcombats	-	20	-
+skin	$$catoutfit07	valkyrie-catalina-outfits	valkyrie-catalina-outfits/catalina-outfit.dff	valkyrie-catalina-outfits/catalina-outfit.txd	valkyrie-catalina-outfits/blackcombats7.bmp	blackcombats	named,disarm	2d-ped	blackcombats	-	20	-
+skin	$$catoutfit08	valkyrie-catalina-outfits	valkyrie-catalina-outfits/catalina-outfit.dff	valkyrie-catalina-outfits/catalina-outfit.txd	valkyrie-catalina-outfits/blackcombats8.bmp	blackcombats	named,disarm	2d-ped	blackcombats	-	20	-
+skin	$$catoutfit09	valkyrie-catalina-outfits	valkyrie-catalina-outfits/catalina-outfit.dff	valkyrie-catalina-outfits/catalina-outfit.txd	valkyrie-catalina-outfits/blackcombats9.bmp	blackcombats	named,disarm	2d-ped	blackcombats	-	20	-
+skin	$$catoutfit10	valkyrie-catalina-outfits	valkyrie-catalina-outfits/catalina-outfit.dff	valkyrie-catalina-outfits/catalina-outfit.txd	valkyrie-catalina-outfits/blackcombats10.bmp	blackcombats	named,disarm	2d-ped	blackcombats	-	20	-
+skin	$$catoutfit11	valkyrie-catalina-outfits	valkyrie-catalina-outfits/catalina-outfit.dff	valkyrie-catalina-outfits/catalina-outfit.txd	valkyrie-catalina-outfits/blackcombats11.bmp	blackcombats	named,disarm	2d-ped	blackcombats	-	20	-
+skin	$$catoutfit12	valkyrie-catalina-outfits	valkyrie-catalina-outfits/catalina-outfit.dff	valkyrie-catalina-outfits/catalina-outfit.txd	valkyrie-catalina-outfits/blackcombats12.bmp	blackcombats	named,disarm	2d-ped	blackcombats	-	20	-
+skin	$$catoutfit13	valkyrie-catalina-outfits	valkyrie-catalina-outfits/catalina-outfit.dff	valkyrie-catalina-outfits/catalina-outfit.txd	valkyrie-catalina-outfits/blackcombats13.bmp	blackcombats	named,disarm	2d-ped	blackcombats	-	20	-
+skin	$$claudealpha	-	valkyrie-development-claude/claude-alpha.dff	valkyrie-development-claude/claude-alpha.txd	=	player128_8bit	-	-	-	-	-	-
+skin	$$claudealphav2	-	valkyrie-development-claude/claude-alpha-version-2.dff	-	valkyrie-development-claude/claude-alpha-version-2.bmp	-	uniform	-	-	-	-	valkyrie-development-claude/claude-alpha
+skin	$$claudehoodie1	-	valkyrie-development-claude/claude-concept-hoodie-1.dff	-	valkyrie-development-claude/claude-concept-hoodie-1.bmp	-	uniform	-	-	-	-	-
+skin	$$claudehoodie2	-	valkyrie-development-claude/claude-concept-hoodie-2.dff	-	valkyrie-development-claude/claude-concept-hoodie-2.bmp	-	uniform	-	-	-	-	-
+skin	$$claudejacket1	-	valkyrie-development-claude/claude-concept-jacket-1.dff	-	valkyrie-development-claude/claude-concept-jacket-1.bmp	-	uniform	-	-	-	-	-
+skin	$$claudejacket2	-	valkyrie-development-claude/claude-concept-jacket-2.dff	-	valkyrie-development-claude/claude-concept-jacket-2.bmp	-	uniform	-	-	-	-	-
+skin	$$claudehawaiian	-	valkyrie-development-claude/claude-concept-hawaiian.dff	-	valkyrie-development-claude/claude-concept-hawaiian.bmp	-	uniform	-	-	-	-	-
+skin	$$claudesweater	-	valkyrie-development-claude/claude-concept-sweater.dff	-	valkyrie-development-claude/claude-concept-sweater.bmp	-	uniform	-	-	-	-	-
+skin	$$claudesuit	-	valkyrie-development-claude/claude-concept-suit.dff	-	valkyrie-development-claude/claude-concept-suit.bmp	-	uniform	-	-	-	-	-
+skin	$$claudedive	-	valkyrie-development-claude/claude-concept-dive.dff	-	valkyrie-development-claude/claude-concept-dive.bmp	-	uniform	-	-	-	-	-
+skin	$$2d_bubba	valkyrie-gta1-protagonists	valkyrie-gta1-protagonists/g1-bubba.dff	valkyrie-gta1-protagonists/g1-bubba.txd	=	bubba	uniform,prefer	-	-	-	-	-
+skin	$$2d_bubba	valkyrie-classic-skins	valkyrie-classic-skins/2d-player.dff	valkyrie-classic-skins/2d-bubba.txd	=	player	uniform	-	-	-	-	-
+skin	$$2d_divine	valkyrie-gta1-protagonists	valkyrie-gta1-protagonists/g1-divine.dff	valkyrie-gta1-protagonists/g1-divine.txd	=	divine	uniform,prefer	-	-	-	-	-
+skin	$$2d_divine	valkyrie-classic-skins	valkyrie-classic-skins/2d-player.dff	valkyrie-classic-skins/2d-divine.txd	=	player	uniform	-	-	-	-	-
+skin	$$2d_katie	valkyrie-classic-skins	valkyrie-classic-skins/2d-player.dff	valkyrie-classic-skins/2d-katie.txd	=	player	uniform	-	-	-	-	-
+skin	$$2d_kivlov	valkyrie-gta1-protagonists	valkyrie-gta1-protagonists/g1-kivlov.dff	valkyrie-gta1-protagonists/g1-kivlov.txd	=	kivlov	uniform,prefer	-	-	-	-	-
+skin	$$2d_kivlov	valkyrie-classic-skins	valkyrie-classic-skins/2d-player.dff	valkyrie-classic-skins/2d-kivlov.txd	=	player	uniform	-	-	-	-	-
+skin	$$2d_mikki	valkyrie-gta1-protagonists	valkyrie-gta1-protagonists/g1-mikki.dff	valkyrie-gta1-protagonists/g1-mikki.txd	=	mikki	uniform,prefer	-	-	-	-	-
+skin	$$2d_mikki	valkyrie-classic-skins	valkyrie-classic-skins/2d-player.dff	valkyrie-classic-skins/2d-mikki.txd	=	player	uniform	-	-	-	-	-
+skin	$$2d_travis	valkyrie-gta1-protagonists	valkyrie-gta1-protagonists/g1-travis.dff	valkyrie-gta1-protagonists/g1-travis.txd	=	travis	uniform,prefer	-	-	-	-	-
+skin	$$2d_travis	valkyrie-classic-skins	valkyrie-classic-skins/2d-player.dff	valkyrie-classic-skins/2d-travis.txd	=	player	uniform	-	-	-	-	-
+skin	$$2d_troy	valkyrie-gta1-protagonists	valkyrie-gta1-protagonists/g1-troy.dff	valkyrie-gta1-protagonists/g1-troy.txd	=	troy	uniform,prefer	-	-	-	-	-
+skin	$$2d_troy	valkyrie-classic-skins	valkyrie-classic-skins/2d-player.dff	valkyrie-classic-skins/2d-troy.txd	=	player	uniform	-	-	-	-	-
+skin	$$2d_ulryka	valkyrie-gta1-protagonists	valkyrie-gta1-protagonists/g1-ulryka.dff	valkyrie-gta1-protagonists/g1-ulryka.txd	=	ulryka	uniform,prefer	-	-	-	-	-
+skin	$$2d_ulryka	valkyrie-classic-skins	valkyrie-classic-skins/2d-player.dff	valkyrie-classic-skins/2d-ulryka.txd	=	player	uniform	-	-	-	-	-
+skin	$$2d_gbc	valkyrie-classic-skins	valkyrie-classic-skins/2d-player.dff	valkyrie-classic-skins/2d-gbc.txd	=	player	uniform	-	-	-	-	-
+skin	$$2d_huang	valkyrie-classic-skins	valkyrie-classic-skins/2d-player.dff	valkyrie-classic-skins/2d-huang.txd	=	player	uniform	-	-	-	-	-
+skin	$$2d_mike	valkyrie-classic-skins	valkyrie-classic-skins/2d-player.dff	valkyrie-classic-skins/2d-mike.txd	=	player	uniform	-	-	-	-	-
+skin	$$2d_charles	valkyrie-classic-skins	valkyrie-classic-skins/2d-player.dff	valkyrie-classic-skins/2d-kivlov.txd	=	player	uniform	-	-	-	-	-
+skin	$$2d_johnny	valkyrie-classic-skins	valkyrie-classic-skins/2d-player.dff	valkyrie-classic-skins/2d-divine.txd	=	player	uniform	-	-	-	-	-
+skin	$$2d_maurice	valkyrie-classic-skins	valkyrie-classic-skins/2d-player.dff	valkyrie-classic-skins/2d-bubba.txd	=	player	uniform	-	-	-	-	-
+skin	$$2d_mick	valkyrie-classic-skins	valkyrie-classic-skins/2d-player.dff	valkyrie-classic-skins/2d-ulryka.txd	=	player	uniform	-	-	-	-	-
+skin	$$2d_rodney	valkyrie-classic-skins	valkyrie-classic-skins/2d-player.dff	valkyrie-classic-skins/2d-troy.txd	=	player	uniform	-	-	-	-	-
+skin	$$2d_sid	valkyrie-classic-skins	valkyrie-classic-skins/2d-player.dff	valkyrie-classic-skins/2d-travis.txd	=	player	uniform	-	-	-	-	-
+skin	$$2d_winston	valkyrie-classic-skins	valkyrie-classic-skins/2d-player.dff	valkyrie-classic-skins/2d-katie.txd	=	player	uniform	-	-	-	-	-
+skin	$$2d_wolfie	valkyrie-classic-skins	valkyrie-classic-skins/2d-player.dff	valkyrie-classic-skins/2d-mikki.txd	=	player	uniform	-	-	-	-	-
+skin	$$catmodern	valkyrie-modern-catalina	valkyrie-modern-catalina/cat.dff	valkyrie-modern-catalina/cat.txd	=	cat	-	gta2k_hq_cat	-	-	-	-
+skin	$$catalina2001	g2k-sa-catalina|valkyrie-sa-characters	valkyrie-sa-characters/cat.dff	valkyrie-sa-characters/cat.txd	=	cat	-	gta2k_hq_cat	-	-	0	-
+skin	$$claude1992	valkyrie-sa-characters	valkyrie-sa-characters/player.dff	valkyrie-sa-characters/player.txd	valkyrie-sa-characters/generic/player.bmp	cat	uniform	gta2k_hq_player	-	-	-	-
+skin	$$rdrobber	-	romaniandavid-alpha-assets/robber-alpha.rwmodel	romaniandavid-alpha-assets/robber-alpha.rwtexture	=	robber1	rigid,validate,disarm	-	-	-	-	-
+skin	$$rdbriefcase	-	romaniandavid-alpha-assets/robber-briefcase.rwmodel	romaniandavid-alpha-assets/robber-briefcase.rwtexture	=	robber1	rigid,validate	-	-	-	-	-
+skin	$$rdclaude	-	romaniandavid-alpha-assets/claude-alpha.rwmodel	romaniandavid-alpha-assets/claude-alpha.rwtexture	=	face-test	rigid,validate	-	-	-	-	-
+skin	$$catglasses	-	romaniandavid-alpha-assets/catalina-glasses.rwmodel	romaniandavid-alpha-assets/catalina-glasses.rwtexture	=	cat128	rigid,validate	-	-	-	0	-
+skin	$$rdluigi	-	romaniandavid-alpha-assets/luigi-alpha.rwmodel	romaniandavid-alpha-assets/luigi-alpha.rwtexture	=	template64_2	rigid,validate	-	-	-	-	-
+skin	$$mariaalpha	-	romaniandavid-alpha-assets/maria-alpha.rwmodel	romaniandavid-alpha-assets/maria-alpha.rwtexture	=	maria128	rigid,validate	-	-	-	-	-
+skin	$$catrobber	?valkyrie-alpha-bank	valkyrie-alpha-bank/catalina-robber.dff	valkyrie-alpha-bank/catalina-robber.txd	=	alpha_native_chest	empty	-	-	-	0	-
+skin	$$catalina	-	@/cat.dff	@/cat.txd	=	cat128	rigid,validate	-	-	-	0	-
+skin	$$catalinabeta	g2k-beta-catalina|valkyrie-beta-character-pack	valkyrie-beta-character-pack/catalina-beta.dff	@/cat.txd	=	cat128	rigid,validate	-	-	-	0	-
+skin	$$claudebeta	valkyrie-beta-character-pack	valkyrie-beta-character-pack/claude-beta.dff	-	valkyrie-beta-character-pack/claude-beta.bmp	-	rigid,uniform	-	-	-	-	-
+skin	$$novy	-	@/novy.dff	-	@/novy.txd	Novy	rigid,uniform	-	-	novy	-	-
+skin	$$claudeprison	-	@/playerp.dff	-	@/playerp.txd	playa_prison	rigid,uniform	-	-	-	-	-
+skin	$$""	-	@/player.dff	-	@generic/player.bmp	-	rigid,uniform	-	-	-	-	-
+skin	$$claudeoriginal	-	@/player.dff	-	@generic/player.bmp	-	rigid,uniform	-	-	-	-	-
+# Keep inactive models available to previews without allowing classic streaming to override the active character.
+reserve	*	valkyrie-sa-characters	models	*
+reserve	GTA III Beta Story	valkyrie-sa-characters	anim	g2k-sa-catalina
+reserve	GTA III Beta Story	valkyrie-modern-catalina	models	valkyrie-modern-catalina
+reserve	GTA III Beta Story	valkyrie-modern-catalina	anim	valkyrie-modern-catalina
+reserve	GTA III Beta Story	valkyrie-alpha-bank	models	valkyrie-alpha-bank
+reserve	GTA III Beta Story	valkyrie-alpha-bank	anim	valkyrie-alpha-bank
+stock-key	$$claudeoriginal
+weapon-material	shot_all
+weapon-material	colt_all
+weapon-material	m16_all

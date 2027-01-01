@@ -533,13 +533,13 @@ class LiveProfileTest(unittest.TestCase):
                     path.write_text(body, encoding="latin1")
             self.assertIn("BetaPlayer() && skin && !strcmp(skin,DEFAULT_SKIN_NAME)", files["extras/AppearanceHost.cpp"])
             actor = files["extras/CollectionBetaPlayer.inc"]
-            self.assertIn('BetaClaudeBody("player", preview)', actor)
-            self.assertIn('BetaClaudeBody(prison ? "playerp" : "playerx", false)', actor)
+            self.assertIn('BetaClaudeBody(*body,preview)', actor)
+            self.assertIn('BetaClaudeBody(*body, false)', actor)
             self.assertIn("player.SetPlayerSkin(saved.c_str())", actor)
             self.assertIn("BetaVerifyClaude()", files["core/CollectionModMenu.cpp"])
             (catalogue / "check.cpp").write_text(CLAUDE_PROBE, encoding="ascii")
             cmd = (f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /I"{repo / "src/engine/shared"}" '
-                   'check.cpp /TP val/AppearancePolicy.inc val/PreviewPolicy.inc')
+                   f'/I"{repo / "src/engine/integration"}" check.cpp /TP val/AppearancePolicy.inc val/PreviewPolicy.inc')
             subprocess.run(cmd, check=True, cwd=catalogue, shell=True, creationflags=flags)
             for directory in ("e3-player", "e3-player/real", "story-claude"):
                 path = root / "collection-live" / directory
@@ -552,7 +552,8 @@ class LiveProfileTest(unittest.TestCase):
             if not models.is_dir() and "OPEN_BETA_ROOT" not in os.environ:
                 self.skipTest("Set OPEN_BETA_ROOT to a resolved profile or an extracted 1.0 package")
             for mode in ("demo", "story", "other"):
-                env = dict(os.environ, GTA_COLLECTION_BETA_STORY=str(int(mode == "story")),
+                env = dict(os.environ, GTA_COLLECTION_TABLE_outfits=str(SOURCE / "data/outfits.tsv"),
+                           GTA_COLLECTION_BETA_STORY=str(int(mode == "story")),
                            GTA_COLLECTION_III_BETA=str(int(mode == "demo")))
                 subprocess.run([catalogue / "check.exe", mode, models], cwd=root, env=env,
                                check=True, timeout=10, creationflags=flags)
@@ -568,7 +569,7 @@ class LiveProfileTest(unittest.TestCase):
             build_profile_library(binary, integrated=True)
             tables = binary / "engine/profiles"
             tables.mkdir(parents=True, exist_ok=True)
-            for name in ("launcher.tsv", "resources.tsv"):
+            for name in ("launcher.tsv", "resources.tsv", "groups.tsv", "weapons.tsv", "scripts.tsv", "outfits.tsv"):
                 (tables / name).write_bytes((SOURCE / "data" / name).read_bytes())
             probe = binary / "Probe.cs"
             probe.write_text(PROFILE_PROBE, encoding="ascii")
@@ -645,7 +646,7 @@ class LiveEngineTest(unittest.TestCase):
             self.skipTest("C++ tools unavailable")
         with TemporaryDirectory() as temp:
             root = Path(temp)
-            for header in ("CollectionFeatures.h", "RncPlugin.h", "TitleFeatures.h", "ModText.h", "ModData.h"):
+            for header in ("CollectionFeatures.h", "RncPlugin.h", "TitleFeatures.h", "ModText.h", "ModData.h", "WeaponBindings.h"):
                 (root / header).write_text(self.files["core/" + header], encoding="latin1")
             (root / "E3LogoFade.h").write_text(self.files["renderer/E3LogoFade.h"], encoding="latin1")
             (root / "publish.cpp").write_text(r'''
@@ -788,17 +789,18 @@ int main() {
 
     def test_story_rewards_use_their_own_fire_and_reload_animations(self):
         host = self.files["extras/AnimationHost.cpp"]
-        self.assertIn('path(root) / "models/betadk.ifp"', host)
+        table = source("data/weapons.tsv").splitlines()
+        self.assertIn("asset\trewardBank\tmodels/betadk.ifp", table)
+        self.assertIn('WeaponBindings::Asset("rewardBank")', host)
         self.assertIn("CollectionFeatures::BetaStory() || CollectionFeatures::WeaponEffects()", host)
-        names = re.findall(r'\{ "(vc_\w+)", "\w+", true \}', host)
+        names = [row.split("\t")[1] for row in table if row.startswith("clip\t") and row.endswith("\t1")]
         self.assertEqual(names, ["vc_python_fire", "vc_python_cfire", "vc_python_reload", "vc_minigun_fire"])
         self.assertNotIn("vc_python", self.files["animation/BetaLiveAnimation.inc"])
         info = self.files["weapons/WeaponInfo.cpp"].split("if (Gta2kHasWeaponPoseAnimations())", 1)[1]
-        magnum, minigun = info.split("case WEAPONTYPE_MAGNUM:", 1)[1].split("case WEAPONTYPE_MINIGUN:", 1)
-        self.assertIn("~WEAPONFLAG_CANAIM_WITHARM", magnum)
-        self.assertIn("m_AnimToPlay = ANIM_STD_PYTHON_FIRE", magnum)
-        self.assertIn("m_Anim2ToPlay = ANIM_STD_PYTHON_CFIRE", magnum)
-        self.assertIn("m_AnimToPlay = ANIM_STD_MINIGUN_FIRE", minigun)
+        self.assertIn("WeaponBindings::Get().poses", info)
+        self.assertIn("~WEAPONFLAG_CANAIM_WITHARM", info)
+        self.assertIn("pose 27 0 1 10 31 14 16 1".replace(" ", "\t"), table)
+        self.assertIn("pose 30 3 -1 11 13 11 0 0".replace(" ", "\t"), table)
         self.assertIn("ANIM_STD_PYTHON_FIRE ? ANIM_STD_PYTHON_RELOAD", self.files["extras/AlphaWeaponHost.cpp"])
         fight = self.files["peds/PedFight.cpp"]
         self.assertIn("GetAssociation(GetClump(), ANIM_STD_PYTHON_RELOAD)", fight)

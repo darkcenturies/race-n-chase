@@ -63,7 +63,7 @@ function(rnc_add_engine)
                 /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll
                 /reference:Microsoft.CSharp.dll /reference:System.Xml.Linq.dll
                 "/out:${module}" ${csc_sources}
-        DEPENDS ${sources} "${profile}/menu-labels.xml" VERBATIM)
+        DEPENDS ${sources} VERBATIM)
     # Minimal Build Tools installations lack the CLR import library.
     add_custom_command(OUTPUT "${output}/mscoree.lib"
         COMMAND "${CMAKE_AR}" /nologo /machine:x64 "/def:${profile}/mscoree.def"
@@ -74,6 +74,6 @@ function(rnc_add_engine)
     target_compile_definitions(re3 PRIVATE RNC_STANDALONE)
     target_link_directories(re3 PRIVATE "${output}")
     target_link_options(re3 PRIVATE /LTCG /INCREMENTAL:NO
-        "${module}" "/ASSEMBLYRESOURCE:${profile}/menu-labels.xml,menu-labels.xml")
-    set_property(TARGET re3 APPEND PROPERTY LINK_DEPENDS "${module}" "${profile}/menu-labels.xml")
+        "${module}")
+    set_property(TARGET re3 APPEND PROPERTY LINK_DEPENDS "${module}")
 endfunction()

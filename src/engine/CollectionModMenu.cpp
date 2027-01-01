@@ -152,22 +152,18 @@ static bool RequiresDepthTexture(const std::string& id)
 #ifndef RNC_UNIFIED
     if (id == "pixelgfx") return true;
 #endif
-    return id == "e3-ambient-occlusion";
+    return id == CollectionFeatures::FeatureOwner("BetaAmbientOcclusion");
 }
 static bool BetaSimpleSwitch(const std::string& id)
 {
-    static const std::string direct[] = {
-        "valkyrie-trainer-settings", "vehicle-dynamics", "rc-vehicle-antennas",
-        "fusionfix-re3", "extended-manual-reload",
-#ifndef RNC_UNIFIED
-        "pixelgfx",
+#ifdef RNC_UNIFIED
+    if (id == "pixelgfx") return false;
 #endif
-        "e3-player",
-        "e3-fonts", "beta-blips", "e3-hud", "e3-logo", "beta-menu-colours",
-        "beta-no-camera-shake", "beta-pager-help", "beta-credits", "beta-scene-skip",
-        "pack-beta-interface", "valkyrie-buskers"
-    };
-    return std::find(std::begin(direct),std::end(direct),id)!=std::end(direct);
+    for (const auto& r : ModData::Rows("groups"))
+        if (r.size()==2 && r[0]=="direct" && r[1]==id) return true;
+    for (const auto& r : ModData::Rows("resources"))
+        if (r.size()==3 && r[0]=="menu-provider" && r[2]==id) return true;
+    return false;
 }
 #include "BetaLive.inc"
 #endif
@@ -672,7 +668,8 @@ bool ReloadBetaHandling(bool enabled)
 
 bool InterfaceParts(bool& weapons, bool& pager)
 {
-    const auto root = std::filesystem::path(profile.root) / "collection-live/pack-beta-interface";
+    if (ModData::MenuOwner("interface").empty()) return false;
+    const auto root = std::filesystem::path(profile.root) / "collection-live" / ModData::MenuOwner("interface");
     std::ifstream input(root / "parts");
     char icons, glyphs;
     if (!(input >> icons >> glyphs) || (icons != '0' && icons != '1') || (glyphs != '0' && glyphs != '1')) return false;
@@ -685,7 +682,7 @@ bool ApplyBetaInterface(const re3mod::CollectionMod& mod)
 {
     bool weapons, pager;
     if (!InterfaceParts(weapons, pager)) return false;
-    const auto root = std::filesystem::path(profile.root) / "collection-live/pack-beta-interface";
+    const auto root = std::filesystem::path(profile.root) / "collection-live" / ModData::MenuOwner("interface");
     const auto target = root / (mod.enabled ? "on" : "off") / "models";
     const auto previous = root / (mod.applied ? "on" : "off") / "models";
     auto fonts = [](const std::filesystem::path& models) {
@@ -809,8 +806,8 @@ void ApplySwitch(re3mod::CollectionMod& mod)
     if(mod.enabled && !RncPlugin::available(mod.id.c_str())) return;
     if(BetaLive::supported(mod.id)) {
         if(BetaLive::apply(mod.id,mod.enabled)) {
-            if(mod.id=="pack-beta-cast") SkinSwitches()=AppearanceSwitches();
-            if(mod.id!="iii-beta-demo" || !BetaLiveScriptPending())mod.applied=mod.enabled;
+            if(mod.id==ModData::MenuOwner("cast")) SkinSwitches()=AppearanceSwitches();
+            if(mod.id!=ModData::MenuOwner("mode") || !BetaLiveScriptPending())mod.applied=mod.enabled;
         }
         return;
     }
@@ -1015,10 +1012,10 @@ void ApplySwitch(re3mod::CollectionMod& mod)
         CollectionFeatures::BetaCredits() = mod.enabled;
     else if (mod.id == CollectionFeatures::FeatureOwner("BetaSceneSkip"))
         CollectionFeatures::BetaSceneSkip() = mod.enabled;
-    else if (mod.id == "pack-beta-loading") {
+    else if (mod.id == ModData::MenuOwner("loading")) {
         if (!StoryLoadingSwitch::Select(profile.root, mod.enabled)) return;
     }
-    else if (mod.id == "pack-beta-interface") {
+    else if (mod.id == ModData::MenuOwner("interface")) {
         if (!ApplyBetaInterface(mod)) return;
     }
 #ifdef COLLECTION_PIXEL_SWITCH

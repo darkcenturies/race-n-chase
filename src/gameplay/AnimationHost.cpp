@@ -39,17 +39,6 @@ gta2k_animation::Bytes Gta2kVehiclePoseAnimations(int file){
     return {result.bytes,result.bytes+result.count};
 }
 namespace {
-struct ClipAlias { const char* target; const char* original; bool storyReward = false; };
-constexpr ClipAlias weaponClips[] = {
-    { "vc_python_fire", "weapon_hgun_body", true },
-    { "vc_python_cfire", "rblock_cshoot", true },
-    { "vc_python_reload", "weapon_hgun_rload", true },
-    { "vc_minigun_fire", "weapon_pump", true },
-    { "vc_mine_hold", "idle_stance" },
-    { "vc_mine_windup", "weapon_start_throw" },
-    { "vc_mine_throw", "weapon_throw" },
-    { "vc_mine_under", "weapon_throwu" },
-};
 const gta2k_animation::Clip* FindClip(const gta2k_animation::Dictionary& bank, const char* name) {
     for (const auto& clip : bank.clips)
         if (clip.name == name) return &clip;
@@ -64,9 +53,13 @@ gta2k_animation::Bytes ReadWeaponLayer(bool story) {
         // are toggled on later. Its own bank contains no mine animations.
         const auto* root = _wgetenv(L"GTA_COLLECTION_MOD_MENU");
         if (!root || !*root || !BetaDarkelInstalled()) return {};
-        path = std::filesystem::path(root) / "models/betadk.ifp";
+        const auto* bank=WeaponBindings::Asset("rewardBank");
+        if (!bank) return {};
+        path = std::filesystem::path(root) / bank;
     } else {
-        path = Gta2kUpstateFile("anim/alpha-weapon-poses.ifp");
+        const auto* bank=WeaponBindings::Asset("arsenalBank");
+        if (!bank || !CollectionFeatures::ExtendedArsenal()) return {};
+        path = Gta2kUpstateFile(bank);
     }
     std::ifstream file(path, std::ios::binary | std::ios::ate);
     const auto size = file.tellg();
@@ -127,6 +120,7 @@ bool Gta2kHasWeaponPoseAnimations() {
 gta2k_animation::Bytes Gta2kWeaponPoseAnimations(int file, gta2k_animation::Bytes base) {
     using namespace gta2k_animation;
     usingWeaponLayer = false;
+    WeaponBindings::ClipsBound()=false;
     if (base.empty()) {
         if (!Rewind(&file)) return {};
         unsigned char header[8];
@@ -149,7 +143,8 @@ gta2k_animation::Bytes Gta2kWeaponPoseAnimations(int file, gta2k_animation::Byte
 
     const auto stock = Parse(base);
     const bool story = CollectionFeatures::BetaStory();
-    auto layer = ReadWeaponLayer(story);
+    const auto& weaponClips=WeaponBindings::Get().clips;
+    auto layer = weaponClips.empty() ? Bytes{} : ReadWeaponLayer(story);
     Dictionary donor;
     if (!layer.empty()) {
         try {
@@ -163,6 +158,13 @@ gta2k_animation::Bytes Gta2kWeaponPoseAnimations(int file, gta2k_animation::Byte
             }
         } catch (const std::runtime_error&) {
             usingWeaponLayer = false;
+        }
+    }
+    for (const auto& alias : weaponClips) {
+        if (FindClip(stock,alias.target) || (usingWeaponLayer && (!story || alias.storyReward))) continue;
+        if (!FindClip(stock,alias.original)) {
+            usingWeaponLayer = false;
+            return base;
         }
     }
     auto count = static_cast<uint32_t>(stock.clips.size());
@@ -186,6 +188,7 @@ gta2k_animation::Bytes Gta2kWeaponPoseAnimations(int file, gta2k_animation::Byte
     Require(base.size() <= MaxBytes, "Merged animation dictionary exceeds size limit");
     Put32(base, 4, static_cast<uint32_t>(base.size() - 8));
     Put32(base, stock.info.body, count);
+    WeaponBindings::ClipsBound()=!weaponClips.empty();
     return base;
 }
 

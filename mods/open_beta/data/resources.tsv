@@ -5,6 +5,10 @@ table	rewards	*
 table	glass	*
 table	features	*
 table	resources	*
+table	groups	*
+table	weapons	*
+table	scripts	*
+table	outfits	*
 table	vehicles	GTA III Beta
 table	missions	GTA III Beta
 table	interface	GTA III Beta

@@ -34,6 +34,13 @@
 #include <string>
 #include <map>
 
+int CollectionFeatures::ArsenalSlot(int weapon) {
+    const auto& settings = WeaponBindings::Get();
+    if (weapon != settings.from || settings.to<0 || !ExtendedArsenal()) return weapon;
+    const int model=CWeaponInfo::GetWeaponInfo(eWeaponType(settings.to))->m_nModelId;
+    return WeaponBindings::Matches(model,settings.to) && CModelInfo::GetModelInfo(model) ? settings.to : weapon;
+}
+
 namespace {
 struct MinigunSpin { gta2k_minigun::Spin motion; uint32 last=0; };
 std::map<CPed*,MinigunSpin> minigunSpins;
@@ -43,16 +50,16 @@ struct WeaponSite {
     unsigned ammo;
     int pickup = -1;
 };
-std::array<WeaponSite, 8> sites{{
-    {WEAPONTYPE_GOLFCLUB, {882.f,-425.f,18.f}, 1},
-    {WEAPONTYPE_CROWBAR, {918.f,-425.f,18.f}, 1},
-    {WEAPONTYPE_NIGHTSTICK, {934.f,-425.f,18.f}, 1},
-    {WEAPONTYPE_MAGNUM, {961.f,-425.f,18.f}, 18},
-    {WEAPONTYPE_SILENCEDPISTOL, {895.f,-425.f,18.f}, 24},
-    {WEAPONTYPE_SILENCEDUZI, {907.f,-425.f,18.f}, 75},
-    {WEAPONTYPE_MINIGUN, {973.f,-425.f,18.f}, 200},
-    {WEAPONTYPE_TIMEBOMB, {986.f,-425.f,18.f}, 3},
-}};
+std::vector<WeaponSite>& Sites() {
+    static auto sites=[] {
+        std::vector<WeaponSite> result;
+        for (const auto& site:WeaponBindings::Get().sites)
+            result.push_back({eWeaponType(site.id),CVector(site.x,site.y,site.z),
+                              unsigned(WeaponBindings::Lookup(site.id)->ammo)});
+        return result;
+    }();
+    return sites;
+}
 struct Charge {
     int object = -1;
     int vehicle = -1;
@@ -63,37 +70,31 @@ struct Charge {
     uint32 detonateAt = 0;
     uint32 nextSparkAt = 0;
 };
-constexpr uint32 TimeBombFuseMs = 5000;
-constexpr float TimeBombRadius = 20.f;
-constexpr uint32 FuseSparkIntervalMs = 65;
+const WeaponBindings::ChargeSettings& Tuning() { return WeaponBindings::Get().charge; }
 std::array<Charge, 8> charges{};
 
 CVector FusePoint(float remaining) {
-    // The campaign mine's top is 0.059 m above its model origin.
-    return CVector(.065f * remaining * remaining, 0.f, .058f + .15f * remaining);
+    return CVector(Tuning().bend * remaining * remaining, 0.f, Tuning().height + Tuning().length * remaining);
 }
 
 float FuseRemaining(const Charge& charge, uint32 now) {
-    return Clamp(float(int32(charge.detonateAt - now)) / TimeBombFuseMs, 0.f, 1.f);
+    return Clamp(float(int32(charge.detonateAt - now)) / Tuning().fuse, 0.f, 1.f);
 }
 
 void EmitFuseSparks(CObject& bomb, float remaining, uint32 now) {
     const auto& matrix = bomb.GetMatrix();
     const auto tip = matrix * FusePoint(remaining);
-    const float angle = float((now / FuseSparkIntervalMs) % 16) * (TWOPI / 16.f);
-    const auto outward = matrix.GetRight() * (.017f * Cos(angle)) +
-                         matrix.GetForward() * (.017f * Sin(angle));
-    CParticle::AddParticle(PARTICLE_SPARK_SMALL, tip,
-                           outward + matrix.GetUp() * .027f, nullptr, .024f,
-                           RwRGBA{255, 184, 70, 255}, 0, 0, 0, 180);
-    CParticle::AddParticle(PARTICLE_SPARK_SMALL, tip,
-                           -outward + matrix.GetUp() * .017f, nullptr, .017f,
-                           RwRGBA{255, 232, 148, 255}, 0, 0, 0, 140);
+    const float angle = float((now / Tuning().interval) % 16) * (TWOPI / 16.f);
+    const auto outward = matrix.GetRight() * Cos(angle) + matrix.GetForward() * Sin(angle);
+    for (const auto& spark:WeaponBindings::Get().sparks)
+        CParticle::AddParticle(PARTICLE_SPARK_SMALL, tip,
+            outward*spark.side + matrix.GetUp()*spark.lift, nullptr, spark.size,
+            RwRGBA{spark.red,spark.green,spark.blue,255}, 0, 0, 0, spark.lifetime);
 }
 
 uint32 nextScan = 0;
 bool Available(int model) {
-    if (model < 5580 || model > 5589) return false;
+    if (WeaponBindings::Inventory(model) < 0) return false;
     const auto* info = CModelInfo::GetModelInfo(model);
     return info && CModelInfo::GetColModel(model);
 }
@@ -139,8 +140,7 @@ void StickCharge(Charge& charge, CMatrix& matrix, const CColPoint& hit, CEntity&
     matrix.GetRight() = right;
     matrix.GetForward() = CrossProduct(normal, right);
     matrix.GetUp() = normal;
-    // The campaign mine's base is 0.119 m below its origin.
-    matrix.SetTranslateOnly(hit.point + normal * .122f);
+    matrix.SetTranslateOnly(hit.point + normal * Tuning().contact);
 
     charge.stuck = true;
     if (surface.IsVehicle())
@@ -176,7 +176,7 @@ void UpdateCharge(Charge& charge, CObject& object) {
         StickCharge(charge, next, hit, *surface);
     } else {
         charge.velocity.z -= GRAVITY * step;
-        next.RotateX(.18f * step);
+        next.RotateX(Tuning().spin * step);
         next.SetTranslateOnly(end);
     }
     MoveCharge(object, next);
@@ -229,14 +229,17 @@ AnimationId Re3ViceCityGunCrouch(AnimationId alternate) {
 }
 
 void Re3ViceCityCrouchLoop(float& start, float& end) {
-    start = 14 / 30.f;
-    end = 37 / 30.f;
+    const auto& data=WeaponBindings::Get();
+    if (data.crouchEnd>data.crouchStart) {
+        start = data.crouchStart / 30.f;
+        end = data.crouchEnd / 30.f;
+    }
 }
 
 void Re3AlphaWeaponRemoved(CPed& ped) { minigunSpins.erase(&ped); }
 
 void Re3UpdateHeldWeaponPose(CPed& ped) {
-    if (ped.m_wepModelID != 5587 || !ped.m_pWeaponModel) return;
+    if (!WeaponBindings::Matches(ped.m_wepModelID,WEAPONTYPE_MINIGUN) || !ped.m_pWeaponModel) return;
     auto& state = minigunSpins[&ped];
     const uint32 now = CTimer::GetTimeInMilliseconds();
     if (state.last == now) return;
@@ -251,8 +254,9 @@ void Re3VisitAlphaWeapon(CPed& ped, void (*visit)(RpAtomic*, void*), void* user)
     if (!atomic) return;
     auto* geometry = RpAtomicGetGeometry(atomic);
     using namespace gta2k_minigun;
-    if (ped.m_wepModelID != 5587 || !geometry ||
-        RpGeometryGetNumVertices(geometry) != BodyVertices + RotorVertices ||
+    const auto& spec=WeaponBindings::Get().rotor;
+    if (!WeaponBindings::Matches(ped.m_wepModelID,WEAPONTYPE_MINIGUN) || !geometry ||
+        !spec.count || RpGeometryGetNumVertices(geometry) != spec.body + spec.count ||
         geometry->numMorphTargets != 1) {
         visit(atomic, user);
         return;
@@ -268,26 +272,33 @@ void Re3VisitAlphaWeapon(CPed& ped, void (*visit)(RpAtomic*, void*), void* user)
     struct RotorScope {
         RpGeometry* geometry;
         RwV3d *vertices, *normals;
-        std::array<RwV3d,RotorVertices> oldVertices, oldNormals;
-        RotorScope(RpGeometry* g,RwV3d* v,RwV3d* n,float angle)
-            :geometry(g),vertices(v+BodyVertices),normals(n+BodyVertices) {
-            std::copy_n(vertices,RotorVertices,oldVertices.begin());
-            std::copy_n(normals,RotorVertices,oldNormals.begin());
+        // A per-call inline buffer keeps ordinary draws allocation-free.
+        // Larger custom meshes use scratch storage with the same lifetime.
+        std::array<RwV3d,512> local;
+        std::vector<RwV3d> extra;
+        RwV3d* saved;
+        int count;
+        RotorScope(RpGeometry* g,RwV3d* v,RwV3d* n,float angle,const WeaponBindings::Rotor& spec)
+            :geometry(g),vertices(v+spec.body),normals(n+spec.body),count(spec.count) {
+            if (size_t(2*count)>local.size()) extra.resize(2*count);
+            saved=extra.empty() ? local.data() : extra.data();
+            std::copy_n(vertices,count,saved);
+            std::copy_n(normals,count,saved+count);
             RpGeometryLock(geometry,rpGEOMETRYLOCKVERTICES|rpGEOMETRYLOCKNORMALS);
-            for(unsigned i=0;i<RotorVertices;++i) {
-                const auto p=Rotate({vertices[i].x,vertices[i].y,vertices[i].z},angle,true);
-                const auto n=Rotate({normals[i].x,normals[i].y,normals[i].z},angle,false);
+            for(int i=0;i<spec.count;++i) {
+                const auto p=Rotate({vertices[i].x,vertices[i].y,vertices[i].z},angle,true,spec);
+                const auto n=Rotate({normals[i].x,normals[i].y,normals[i].z},angle,false,spec);
                 vertices[i]={p[0],p[1],p[2]};normals[i]={n[0],n[1],n[2]};
             }
             RpGeometryUnlock(geometry);
         }
         ~RotorScope() {
             RpGeometryLock(geometry,rpGEOMETRYLOCKVERTICES|rpGEOMETRYLOCKNORMALS);
-            std::copy(oldVertices.begin(),oldVertices.end(),vertices);
-            std::copy(oldNormals.begin(),oldNormals.end(),normals);
+            std::copy_n(saved,count,vertices);
+            std::copy_n(saved+count,count,normals);
             RpGeometryUnlock(geometry);
         }
-    } rotor(geometry,vertices,normals,angle);
+    } rotor(geometry,vertices,normals,angle,spec);
     visit(atomic, user);
 }
 
@@ -325,7 +336,7 @@ void Re3UpdateMineCarry(CPlayerPed& ped) {
     if (!clump || !Gta2kHasWeaponPoseAnimations()) return;
     auto* carry = RpAnimBlendClumpGetAssociation(clump, ANIM_STD_MINE_HOLD);
     const bool holding = ped.GetWeapon()->m_eWeaponType == WEAPONTYPE_TIMEBOMB &&
-        ped.m_wepModelID == 5588 && !ped.bInVehicle && ped.bIsStanding &&
+        WeaponBindings::Matches(ped.m_wepModelID,WEAPONTYPE_TIMEBOMB) && !ped.bInVehicle && ped.bIsStanding &&
         !ped.bIsDucking && !ped.bIsInTheAir && !ped.bIsLanding && ped.IsPedInControl() &&
         (ped.m_nPedState == PED_IDLE || ped.m_nPedState == PED_NONE || ped.m_nPedState == PED_SEEK_POS ||
          ped.m_nPedState == PED_SEEK_ENTITY) && ped.m_nMoveState != PEDMOVE_SPRINT;
@@ -344,13 +355,15 @@ void Re3UpdateMineCarry(CPlayerPed& ped) {
 }
 
 Re3MinigunGripScope::Re3MinigunGripScope(CPed& ped) {
-    if (ped.m_wepModelID != 5587 || ped.bInVehicle || ped.bIsInTheAir || ped.bIsLanding ||
+    if (!WeaponBindings::Matches(ped.m_wepModelID,WEAPONTYPE_MINIGUN) || ped.bInVehicle || ped.bIsInTheAir || ped.bIsLanding ||
         !ped.IsPedInControl() || !ped.GetClump())
         return;
 
     auto* clump = ped.GetClump();
+    const auto& g=WeaponBindings::Get().carry;
+    if (!g.turn) return;
     const auto* fire = RpAnimBlendClumpGetAssociation(clump, ANIM_STD_MINIGUN_FIRE);
-    if (Gta2kHasWeaponPoseAnimations() && fire && fire->blendAmount > .5f)
+    if (Gta2kHasWeaponPoseAnimations() && fire && fire->blendAmount > g.blend)
         return;
     hierarchy = IsClumpSkinned(clump) ? GetAnimHierarchyFromSkinClump(clump) : nullptr;
     if (IsClumpSkinned(clump) && !hierarchy)
@@ -383,20 +396,20 @@ Re3MinigunGripScope::Re3MinigunGripScope(CPed& ped) {
     const auto right = ped.GetRight();
     const auto up = ped.GetUp();
     const float facing = DotProduct(old[2].right, forward);
-    const RwV3d handle{.32f, .15f, .085f};
+    const RwV3d handle{g.x,g.y,g.z};
     RwV3d support;
     RwV3dTransformPoints(&support, &handle, 1, &old[2]);
     const float reach = (CVector(old[4].pos) - old[3].pos).Magnitude() +
                         (CVector(old[5].pos) - old[4].pos).Magnitude();
     const float excess = (CVector(support) - old[3].pos).Magnitude() - reach;
-    const float carry = Max(Clamp((.84f - facing) / .35f, 0.f, 1.f),
-                            Clamp((excess + .015f) / .12f, 0.f, 1.f));
+    const float carry = Max(Clamp((g.facing - facing) / g.turn, 0.f, 1.f),
+                            Clamp((excess + g.reach) / g.extension, 0.f, 1.f));
     if (carry > 0.f) {
-        const CVector hip = CVector(old[0].pos) + right * -.14f + forward * .12f - up * .32f;
+        const CVector hip = CVector(old[0].pos) + right * g.side + forward * g.forward + up * g.height;
         const auto wrist = old[2].pos * (1.f - carry) + hip * carry;
         if (!FitArm(old, posed, wrist))
             return;
-        CVector axis = old[2].right * (1.f - carry) + (forward - right * .30f) * carry;
+        CVector axis = old[2].right * (1.f - carry) + (forward - right * g.angle) * carry;
         axis.Normalise();
         CVector side = CrossProduct(up, axis);
         side.Normalise();
@@ -463,20 +476,7 @@ Re3MinigunGripScope::~Re3MinigunGripScope() {
 }
 
 bool Re3AlphaWeaponHandOffset(int model, CMatrix& offset) {
-    if (model == 5587) {
-        // Rigid and skinned peds both need the separately rendered atomic.
-        offset.SetUnity();
-    } else if (model == 5581) {
-        // Put the straight shaft through the grip, with the hook away from the wrist.
-        offset.SetRotateY(PI + DEGTORAD(12.f));
-        offset.SetTranslateOnly(CVector(.075f, .020f, .040f) -
-                                Multiply3x3(offset, CVector(-.010f, 0.f, .49f)));
-    } else if (model == 5588) {
-        Gta2kMineHandOffset(offset);
-    } else {
-        return false;
-    }
-    return true;
+    return Re3WeaponGrip(model,offset);
 }
 
 static bool HeldWeaponTransform(CPed& ped, int model, CMatrix& result) {
@@ -504,34 +504,35 @@ static bool HeldWeaponTransform(CPed& ped, int model, CMatrix& result) {
 }
 
 void Re3MinigunShot(CWeapon& weapon, CEntity& shooter, const CVector& source) {
+    const auto& settings=WeaponBindings::Get();
+    const auto& fx=settings.muzzle;
+    if (!fx.range) return;
     CVector muzzle = source, axis = shooter.GetForward();
     if (shooter.IsPed()) {
         auto& ped = static_cast<CPed&>(shooter);
         Re3MinigunGripScope grip(ped);
         CMatrix held;
-        if (ped.m_wepModelID == 5587 && HeldWeaponTransform(ped, ped.m_wepModelID, held)) {
-            const auto& a = gta2k_minigun::Axis;
+        if (settings.rotor.count && WeaponBindings::Matches(ped.m_wepModelID,WEAPONTYPE_MINIGUN) && HeldWeaponTransform(ped, ped.m_wepModelID, held)) {
+            const auto& a = settings.rotor.axis;
             axis = Multiply3x3(held, CVector(a[0], a[1], a[2]));
             axis.Normalise();
             muzzle = held * weapon.GetInfo()->m_vecFireOffset;
         }
     }
 
-    // The receiver starts 0.77 units behind the tip. Clear its right edge
-    // before handing the case to the usual shell physics and bounce sounds.
     CVector right(axis.y, -axis.x, 0.f);
     if (right.MagnitudeSqr() < .0001f) right = shooter.GetRight();
     right.Normalise2D();
-    const CVector port = muzzle - axis * .80f + right * .15f;
-    weapon.AddGunshell(&shooter, port, CVector2D(right.x, right.y), .025f);
+    const CVector port = muzzle - axis * fx.rear + right * fx.side;
+    weapon.AddGunshell(&shooter, port, CVector2D(right.x, right.y), fx.shell);
 
     const CVector still(0.f, 0.f, 0.f);
-    CPointLights::AddLight(CPointLights::LIGHT_POINT, muzzle, still, 5.f,
-                           1.f, .8f, 0.f, CPointLights::FOG_NONE, false);
-    CParticle::AddParticle(PARTICLE_GUNFLASH_NOANIM, muzzle, still, nil, .14f);
-    CParticle::AddParticle(PARTICLE_GUNFLASH_NOANIM, muzzle + axis * .10f, still, nil, .10f);
-    CParticle::AddParticle(PARTICLE_GUNFLASH_NOANIM, muzzle + axis * .19f, still, nil, .06f);
-    CParticle::AddParticle(PARTICLE_GUNSMOKE2, muzzle, axis * .15f);
+    CPointLights::AddLight(CPointLights::LIGHT_POINT, muzzle, still, fx.range,
+                           fx.red, fx.green, fx.blue, CPointLights::FOG_NONE, false);
+    CParticle::AddParticle(PARTICLE_GUNFLASH_NOANIM, muzzle, still, nil, fx.first);
+    CParticle::AddParticle(PARTICLE_GUNFLASH_NOANIM, muzzle + axis * fx.middleOffset, still, nil, fx.middle);
+    CParticle::AddParticle(PARTICLE_GUNFLASH_NOANIM, muzzle + axis * fx.endOffset, still, nil, fx.end);
+    CParticle::AddParticle(PARTICLE_GUNSMOKE2, muzzle, axis * fx.smoke);
 }
 
 bool Re3ThrowTimeBomb(CEntity* owner, const CVector& source, float power) {
@@ -541,7 +542,7 @@ bool Re3ThrowTimeBomb(CEntity* owner, const CVector& source, float power) {
     auto slot = charges.begin();
     for (; slot != charges.end() && Object(*slot); ++slot) {}
     const int model = CWeaponInfo::GetWeaponInfo(WEAPONTYPE_TIMEBOMB)->m_nModelId;
-    if (slot == charges.end() || !FreeObject() || !Load(model)) return false;
+    if (!Tuning().fuse || slot == charges.end() || !FreeObject() || !Load(model)) return false;
 
     auto* object = new CObject(model, true);
     if (!object) return false;
@@ -553,12 +554,12 @@ bool Re3ThrowTimeBomb(CEntity* owner, const CVector& source, float power) {
     object->bAffectedByGravity = false;
     object->bExplosionProof = true;
     object->SetIsStatic(true);
-    const float throwStrength = .22f * power + .15f;
+    const float throwStrength = Tuning().power * power + Tuning().speed;
     *slot = {};
     slot->object = CPools::GetObjectRef(object);
     slot->velocity = player->GetForward() * throwStrength + player->GetMoveSpeed();
-    slot->velocity.z += (.4f * power + .4f) * throwStrength;
-    slot->detonateAt = now + TimeBombFuseMs;
+    slot->velocity.z += (Tuning().lift * power + Tuning().rise) * throwStrength;
+    slot->detonateAt = now + Tuning().fuse;
     slot->nextSparkAt = now;
 
     auto& release = object->GetMatrix();
@@ -592,7 +593,8 @@ bool Re3TimeBombFusePoints(CObject& object, CVector (&points)[2][12]) {
 
     // Two crossed strips give the short cord some thickness from any view.
     constexpr int segments = 5;
-    constexpr float halfWidth = .009f;
+    const float halfWidth = WeaponBindings::Get().cord.width;
+    if (!halfWidth) return false;
     for (int strip = 0; strip < 2; ++strip) {
         const auto span = strip ? CVector(0.f, halfWidth, 0.f) : CVector(halfWidth, 0.f, 0.f);
         for (int i = 0; i <= segments; ++i) {
@@ -609,14 +611,15 @@ void Re3RenderTimeBombFuse(CObject& object) {
     CVector points[2][12];
     if (!Re3TimeBombFusePoints(object, points)) return;
     constexpr int segments = 5;
+    const auto& colour=WeaponBindings::Get().cord;
     RwIm3DVertex vertices[2][12]{};
     for (int strip = 0; strip < 2; ++strip) {
         for (int i = 0; i < 12; ++i) {
             const auto p = object.GetMatrix() * points[strip][i];
             auto& vertex = vertices[strip][i];
             RwIm3DVertexSetPos(&vertex, p.x, p.y, p.z);
-            if (i >= 10) RwIm3DVertexSetRGBA(&vertex, 255, 154, 38, 255);
-            else RwIm3DVertexSetRGBA(&vertex, 137, 113, 75, 255);
+            if (i >= 10) RwIm3DVertexSetRGBA(&vertex, colour.tipRed, colour.tipGreen, colour.tipBlue, 255);
+            else RwIm3DVertexSetRGBA(&vertex, colour.red, colour.green, colour.blue, 255);
         }
     }
     void* raster = nullptr;
@@ -648,17 +651,17 @@ void Re3UpdateAlphaWeapons() {
         UpdateCharge(charge, *object);
         if (int32(now - charge.detonateAt) >= 0) {
             if (CExplosion::AddExplosion(nullptr, player, EXPLOSION_MINE,
-                                         object->GetPosition(), 0, TimeBombRadius))
+                                         object->GetPosition(), 0, Tuning().radius))
                 Remove(charge);
         } else if (int32(now - charge.nextSparkAt) >= 0) {
             EmitFuseSparks(*object, FuseRemaining(charge, now), now);
-            charge.nextSparkAt = now + FuseSparkIntervalMs;
+            charge.nextSparkAt = now + Tuning().interval;
         }
     }
-    if (CollectionFeatures::StoryDarkel()) return;
+    if (!CollectionFeatures::ExtendedArsenal()) return;
     if (int32(now-nextScan) < 0) return;
     nextScan = now + 1000;
-    for (auto& site : sites) {
+    for (auto& site : Sites()) {
         const int pickupIndex = CPickups::GetActualPickupIndex(site.pickup);
         if (pickupIndex >= 0 && CPickups::aPickUps[pickupIndex].m_eType != PICKUP_NONE) continue;
         site.pickup = -1;
@@ -682,7 +685,7 @@ void Re3UpdateAlphaWeapons() {
 void Re3ResetAlphaWeapons() {
     minigunSpins.clear();
     for (auto& charge : charges) Remove(charge);
-    for (auto& site : sites) {
+    for (auto& site : Sites()) {
         if (site.pickup >= 0 && CPickups::GetActualPickupIndex(site.pickup) >= 0)
             CPickups::RemovePickUp(site.pickup);
         site.pickup = -1;
@@ -691,38 +694,22 @@ void Re3ResetAlphaWeapons() {
 }
 
 bool Re3AlphaWeaponSuppressed(int weapon) {
-    return weapon == WEAPONTYPE_SILENCEDPISTOL || weapon == WEAPONTYPE_SILENCEDUZI;
+    auto slot=WeaponBindings::Lookup(weapon);
+    return slot && slot->suppressed;
 }
 
 int Re3AlphaWeaponIconBase(int weapon) {
-    switch (weapon) {
-    case WEAPONTYPE_GOLFCLUB:
-    case WEAPONTYPE_CROWBAR:
-    case WEAPONTYPE_NIGHTSTICK: return WEAPONTYPE_BASEBALLBAT;
-    case WEAPONTYPE_MAGNUM:
-    case WEAPONTYPE_SILENCEDPISTOL: return WEAPONTYPE_COLT45;
-    case WEAPONTYPE_SILENCEDUZI: return WEAPONTYPE_UZI;
-    case WEAPONTYPE_MINIGUN: return WEAPONTYPE_M16;
-    case WEAPONTYPE_TIMEBOMB: return WEAPONTYPE_GRENADE;
-    default: return weapon;
-    }
+    auto slot=WeaponBindings::Lookup(weapon);
+    return slot ? slot->base : weapon;
 }
 const char* Re3AlphaWeaponIconName(int weapon) {
-    switch (weapon) {
-    case WEAPONTYPE_GOLFCLUB: return "aw_golf";
-    case WEAPONTYPE_CROWBAR: return "aw_crowbar";
-    case WEAPONTYPE_NIGHTSTICK: return "aw_nightstick";
-    case WEAPONTYPE_TIMEBOMB: return "aw_timebomb";
-    case WEAPONTYPE_MAGNUM: return "aw_magnum";
-    case WEAPONTYPE_SILENCEDPISTOL: return "aw_silpistol";
-    case WEAPONTYPE_SILENCEDUZI: return "aw_siluzi";
-    case WEAPONTYPE_MINIGUN: return "aw_minigun";
-    default: return nullptr;
-    }
+    auto slot=WeaponBindings::Lookup(weapon);
+    return slot ? slot->icon.c_str() : nullptr;
 }
 const char* Re3AlphaWeaponIconFile() {
-    if(!CollectionFeatures::WeaponEffects())return nullptr;
+    const auto* bank=WeaponBindings::Asset("iconBank");
+    if (!CollectionFeatures::WeaponEffects() || !bank) return nullptr;
     static std::string file;
-    file = Gta2kUpstateFile("models/alpha-weapon-icons.txd");
+    file = Gta2kUpstateFile(bank);
     return file.c_str();
 }

@@ -71,19 +71,10 @@ namespace GtaCollection
             }
         }
 
-        static readonly Dictionary<string, string> Labels = LoadLabels();
-
-        static Dictionary<string, string> LoadLabels()
-        {
-            using (var stream = typeof(CollectionModProfile).Assembly.GetManifestResourceStream("menu-labels.xml"))
-                return stream == null ? new Dictionary<string, string>() : XElement.Load(stream).Elements("mod")
-                    .ToDictionary(e => (string)e.Attribute("id"), e => (string)e.Attribute("name"));
-        }
-
         static string DisplayName(Mod mod)
         {
             string label;
-            return Labels.TryGetValue(mod.PackId ?? mod.Id, out label) ? label : mod.PackName ?? mod.Name;
+            return Groups.Labels.TryGetValue(mod.PackId ?? mod.Id, out label) ? label : mod.PackName ?? mod.Name;
         }
 
         // These are menu groups, not physical folders. Installers, the engine and
@@ -125,42 +116,56 @@ namespace GtaCollection
             }
         }
 
-        const string City = "pack-beta-city";
         internal static string MenuColours { get { return Collection.ResourceBindings.MenuRow; } }
-        const string Heights = "beta-campus-heights";
-        static readonly HashSet<string> CityParts = new HashSet<string> {
-            "beta-fulger-portland", "beta-chinatown-green", "beta-chinatown-terraces",
-            "loose-vehicle-40340730fef489cc8a3e", // Ammu-Nation frontage
-            "e3-mask-statue", "torrington-early-hq", "beta-street-newspaper",
-            "e3-elevated-railway", "e3-silver-train"
-        };
 
-        // Extend the district pack only in the menu. Keep the individual file
-        // owners for load priority, saved selections and external prerequisites.
+        static class Groups
+        {
+            internal static readonly string[][] Rows = Collection.ModTable("groups").ToArray();
+            internal static readonly Dictionary<string, string> Labels = Rows.Where(r => r.Length == 3 && r[0] == "label")
+                .ToDictionary(r => r[1], r => r[2]);
+#if INTEGRATED_BETA
+            const string Layout = "integrated";
+#else
+            const string Layout = "legacy";
+#endif
+            internal static bool Applies(Edition edition)
+            {
+                return Rows.Any(r => r.Length == 2 && r[0] == "preset" && r[1] == edition.ContentPreset);
+            }
+            internal static bool Matches(string scope, Edition edition)
+            {
+                return scope == "all" || scope == Layout || scope == (edition.IsBetaStory ? "story" : "demo");
+            }
+            internal static HashSet<string> Parts(string kind)
+            {
+                return new HashSet<string>(Rows.Where(r => r.Length == 2 && r[0] == kind).SelectMany(r => r[1].Split(' ')));
+            }
+            internal static readonly string[] District = Rows.FirstOrDefault(r => r.Length == 3 && r[0] == "district");
+            internal static readonly HashSet<string> Optional = new HashSet<string>(Rows.Where(r => r.Length == 3 &&
+                r[0] == "optional" && (r[1] == "all" || r[1] == Layout)).SelectMany(r => r[2].Split(' ')));
+            internal static readonly ILookup<string, string> Followers = Rows.Where(r => r.Length == 3 && r[0] == "follow")
+                .ToLookup(r => r[1], r => r[2]);
+        }
+
         static Func<Mod, string> MenuPack(Edition edition, List<Mod> mods)
         {
-            if (edition.ContentPreset != "GTA III Beta" ||
-                !mods.Any(m => m.PackId == City && m.Scope == edition.ContentPreset))
+            var district = Groups.District;
+            if (!Groups.Applies(edition) || district == null ||
+                !mods.Any(m => m.PackId == district[1] && m.Scope == edition.ContentPreset))
                 return m => m.PackId;
-            // Story uses its blue screens with the shared loading delay. Leaving
-            // the delay in the Demo-only pack makes that row vanish when disabled.
-            return m => edition.IsBetaStory && (m.Id == "e3-loading-hold" || m.Id == "e3-logo") ? m.Id :
-                m.PackId ?? (m.Scope == edition.ContentPreset && CityParts.Contains(m.Id) ? City : null);
+            var parts = new HashSet<string>(district[2].Split(' '));
+            var separate = Groups.Parts("separate-story");
+            return m => edition.IsBetaStory && separate.Contains(m.Id) ? m.Id :
+                m.PackId ?? (m.Scope == edition.ContentPreset && parts.Contains(m.Id) ? district[1] : null);
         }
 
 #if RNC_STANDALONE
-        // Two early drop-ins now ship inside the district files. Keep the original
-        // folders and priorities for Retail, downgrades and user-edited libraries.
-        // Only absorb a preview if all its owners are selected (or paused) with it.
         static IEnumerable<string> CityPreviews(Edition edition, List<Mod> mods, HashSet<string> selected)
         {
-            const string tunnel = "loose-vehicle-af634cd05c107dc24f46";
-            const string garage = "loose-vehicle-493c09d6b534f64d35cd";
-            const string tiles = "e10a53a8bd1e5161d6141f3e8ad21757c201518497e6d9c23e97aa141159aaa5";
-            const string shutter = "e72974ea7c4cd53502568ac3b3c0d4902a8f9f27b29ea8705adcc35dbf606676";
-            const string collision = @"data\maps\industne\industne.col";
+            var packs = Groups.Parts("preview-packs");
+            var rules = Groups.Rows.Where(r => r.Length == 7 && r[0] == "preview").ToLookup(r => r[1]);
             HashSet<string> paused = null;
-            foreach (var preview in mods.Where(m => m.RootFolder && (m.Id == tunnel || m.Id == garage)))
+            foreach (var preview in mods.Where(m => m.RootFolder && rules.Contains(m.Id)))
             {
                 if (preview.Priority == 0 || preview.DropInAssets == null) continue;
                 bool enabled = selected.Contains(preview.Id);
@@ -170,22 +175,12 @@ namespace GtaCollection
                     if (!paused.Contains(preview.Id)) continue;
                 }
                 Func<string, Mod> owner = id => mods.FirstOrDefault(m => m.Id == id && m.Priority != 0 &&
-                    m.Scope == edition.ContentPreset && (m.PackId == City || m.PackId == "pack-portland-final") &&
+                    m.Scope == edition.ContentPreset && packs.Contains(m.PackId) &&
                     enabled == selected.Contains(id) && (enabled || paused.Contains(id)));
-                if (preview.Id == tunnel && preview.DropInAssets.Count == 1 &&
-                    MatchesAsset(preview, "luigiclubout.dff", tiles) &&
-                    MatchesAsset(owner("loose-vehicle-f29251e8cba31092c0cb"), "luigiclubout.dff", tiles))
-                    yield return tunnel;
-                // Verify both the separate preview record and the merged district
-                // archive containing it. A modified archive keeps its own switch.
-                if (preview.Id == garage && preview.DropInAssets.Count == 2 &&
-                    MatchesAsset(preview, "franksclbase.dff", shutter) &&
-                    MatchesAsset(owner("beta-fulger-portland"), "franksclbase.dff", shutter) &&
-                    MatchesAsset(preview, @"collision-overlays\" + collision,
-                        "6f7f374c8a58d8569081aebd4eed7447a51bf35b231219e8560c25f1436783b3") &&
-                    MatchesAsset(owner("beta-st-marks-terraces"), collision,
-                        "9a569bc95e5c16059be169883d8ce59982e3d0aad73f2935efac322c8b21e5bf"))
-                    yield return garage;
+                var required = rules[preview.Id];
+                if (preview.DropInAssets.Count == required.Select(r => r[2]).Distinct(StringComparer.OrdinalIgnoreCase).Count() &&
+                    required.All(r => MatchesAsset(preview, r[2], r[3]) && MatchesAsset(owner(r[4]), r[5], r[6])))
+                    yield return preview.Id;
             }
         }
 
@@ -219,53 +214,18 @@ namespace GtaCollection
                 packs.Add(new BetaPack { Id = id, Name = name, Members = parts });
                 claimed.UnionWith(parts.Select(m => m.Id));
             };
-#if INTEGRATED_BETA
-            // Merge menu ownership only. Keep the individual file priorities,
-            // prerequisites and paused subset for both profiles. Mixed Lighting
-            // contains City geometry, including the Oicho-Kabu replacement.
-#if RNC_STANDALONE
-            var previews = String.Join(" ", CityPreviews(edition, mods, selected));
-#else
-            const string previews = "";
-#endif
-            add(City, "City & Roads", City + " pack-portland-final " + String.Join(" ", CityParts) +
-                " beta-hepburn-corner beta-portland-finishes beta-chinatown-square beta-st-marks-terraces" +
-                " beta-portland-v2-props beta-terrace-market beta-bedford-avenue-e3 beta-bedford-avenue-trees" +
-                " beta-campus-courtyard beta-cs12 beta-campus-ground beta-campus-materials beta-campus-roofs" +
-                " beta-campus-south beta-campus-tower-roof beta-mixed-lighting loose-vehicle-234eb051e35f5d47fbd7 " + previews);
-            if (MenuColours.Length != 0) add(MenuColours, "Beta Menu Colours", Collection.BetaMenuColours);
-            // The integrated player can change the timecycle and each visual
-            // effect independently. Leave them unclaimed for the individual
-            // rows below. Keep older, optional Early Weather choices intact.
-            add("pack-beta-world", "World Appearance", "e3-particles e3-water alpha-weather");
-#else
-            add(City, "Beta Liberty City", City);
-            add("pack-beta-vegetation", "Vegetation", "e3-bare-staunton beta-no-vegetation");
-            add("pack-beta-world", "World Appearance", "e3-weather e3-colour-filter e3-light-glows " +
-                "e3-lit-tiles beta-no-light-streaks e3-particles e3-water alpha-weather");
-#endif
-            add("pack-beta-cast", "Beta Cast", Collection.BetaCast + " " + Collection.DonaldLove +
-                " beta-eight-outfit beta-alpha-misty beta-keep-outfit story-catalina-black valkyrie-beta-tv-catalina" +
-                (edition.IsBetaStory ? " beta-joey" : ""));
-            add("pack-beta-peds", "Pedestrians", "beta-gta3d-peds beta-mafia beta-zaibatsu beta-diablos " +
-                "beta-colombians loose-vehicle-68c5a492512f0fb647bf beta-override-fireman beta-pink-jacket beta-prerelease-fbi");
-            add("pack-beta-animations", "Character Animations", "beta-sideways-hand beta-gang-sprint");
-            add("pack-beta-vehicles", "Beta Vehicles", "pack-beta-vehicles pack-classic-wheels " +
-                "loose-vehicle-8cb4826603cf7797e970 e3-red-dyablo rc-vehicle-antennas");
-            add("pack-beta-finish", "Vehicle Finish", Collection.E3Paint +
-                " beta-dark-glass beta-vehicle-lighting beta-gta3d-reflections");
-            add("pack-beta-interface", "Interface Artwork", "e3-mission-portraits e3-weapon-icons beta-pager");
-            add("pack-beta-radar", "Radar", "e3-orange-radar e3-gray-radar-rim loose-vehicle-b22785ceebca5a251b1f");
-            add("pack-beta-audio", "Radio and Dialogue", "beta-radios-lite beta-police-radio" +
-                (edition.IsBetaStory ? " beta-ps2-dialogue" : ""));
-            add("pack-beta-sounds", "Sound Effects", "beta-teaser-sounds e3-effects");
-            add("pack-beta-loading", "Loading Screens and Menus",
-                edition.IsBetaStory ? "story-blue-loading e3-loading-hold" : "pack-e3-presentation");
-            if (edition.IsBetaStory)
+            var hidden = Groups.Parts("hidden-story");
+            foreach (var row in Groups.Rows.Where(r => r.Length == 5 && r[0] == "linked" && Groups.Matches(r[1], edition)))
             {
-                add("e3-logo", "E3 GTA III Logo", "e3-logo");
-                add("pack-beta-story-cars", "Story Mission Revisions",
-                    "beta-story-cars beta-campus-heights beta-love-butler beta-luigis-girls beta-marty");
+                string id = row[2] == "@menu" ? MenuColours : row[2];
+                if (String.IsNullOrEmpty(id)) continue;
+                string keys = row[4].Replace("@paint", Collection.E3Paint).Replace("@provider", Collection.BetaMenuColours)
+                    .Replace("@district", Groups.District == null ? "" : Groups.District[2]);
+#if RNC_STANDALONE
+                if (keys.Contains("@previews")) keys = keys.Replace("@previews", String.Join(" ", CityPreviews(edition, mods, selected)));
+#endif
+                if (edition.IsBetaStory) keys += " " + String.Join(" ", Groups.Followers[id]);
+                add(id, row[3], keys);
             }
 
             // Keep individual live switch IDs. Show added mods and enabled overrides
@@ -275,7 +235,7 @@ namespace GtaCollection
                 var first = group.First();
                 if (!group.Any(m => selected.Contains(m.Id)) &&
                     ((first.Scope != edition.ContentPreset && first.Scope != edition.Name && first.Scope != "shared") ||
-                     (edition.IsBetaStory && (group.Key == "iii-beta-demo" || group.Key == "pack-e3-presentation"))))
+                     (edition.IsBetaStory && hidden.Contains(group.Key))))
                     continue;
                 packs.Add(new BetaPack { Id = group.Key, Name = DisplayName(first), Members = group.ToArray() });
             }
@@ -284,20 +244,11 @@ namespace GtaCollection
 
         // First enable on an installation without a saved choice. Never enable
         // competing variants, an optional delay or extra vehicle effects together.
-        static readonly HashSet<string> OptionalParts = new HashSet<string> {
-#if INTEGRATED_BETA
-            "beta-chinatown-green", "beta-chinatown-terraces",
-#endif
-            "beta-no-vegetation", "alpha-weather", "story-catalina-black", "beta-mafia",
-            "loose-vehicle-b22785ceebca5a251b1f", "e3-red-dyablo", "beta-vehicle-lighting",
-            "beta-gta3d-reflections", "e3-effects"
-        };
-
         static IEnumerable<string> RestoreParts(string[] ids, HashSet<string> paused)
         {
             var restore = ids.Where(paused.Contains).ToArray();
             if (restore.Length != 0) return restore;
-            var defaults = ids.Where(id => !OptionalParts.Contains(id)).ToArray();
+            var defaults = ids.Where(id => !Groups.Optional.Contains(id)).ToArray();
             return defaults.Length != 0 ? defaults : ids.Take(1);
         }
 
@@ -324,14 +275,12 @@ namespace GtaCollection
                         selected.ExceptWith(ids);
                     }
                     if (enable) paused.ExceptWith(ids);
-                    // These two Story-only additions follow their shared switch
-                    // even when Demo cannot discover the Story script files.
                     if (preview || edition.IsBetaStory) continue;
-                    string extra = pack.Id == "pack-beta-cast" ? "beta-joey" :
-                        pack.Id == "pack-beta-audio" ? "beta-ps2-dialogue" : null;
-                    if (extra == null) continue;
-                    if (enable && storyPaused.Remove(extra)) story.Add(extra);
-                    if (!enable && story.Remove(extra)) storyPaused.Add(extra);
+                    foreach (string extra in Groups.Followers[pack.Id])
+                    {
+                        if (enable && storyPaused.Remove(extra)) story.Add(extra);
+                        if (!enable && story.Remove(extra)) storyPaused.Add(extra);
+                    }
                 }
                 Collection.Resolve(edition, mods, selected);
             };
@@ -342,58 +291,33 @@ namespace GtaCollection
         static List<BetaPack> BetaPacks(Edition edition, List<Mod> mods, Func<Mod, string> menuPack)
         {
             var packs = new List<BetaPack>();
-            if (edition.ContentPreset != "GTA III Beta") return packs;
+            if (!Groups.Applies(edition)) return packs;
             var available = mods.Where(m => menuPack(m) == null && (m.Scope == edition.ContentPreset ||
                 m.Scope == edition.Name || m.Scope == "shared")).ToDictionary(m => m.Id);
-            Action<string, string, string> add = (id, name, members) =>
+            Func<string, Mod[]> parts = keys => keys.Replace("@paint", Collection.E3Paint).Split(' ')
+                .Where(available.ContainsKey).Select(key => available[key]).ToArray();
+            foreach (var row in Groups.Rows)
             {
-                var parts = members.Split(' ').Where(available.ContainsKey).Select(key => available[key]).ToArray();
-                if (parts.Length != 0)
-                    packs.Add(new BetaPack { Id = "pack-beta-" + id, Name = name, Members = parts, Alternative = new Mod[0] });
-            };
-            add("finish", "Beta Vehicle Appearance", Collection.E3Paint + " beta-dark-glass beta-vehicle-lighting");
-            add("lighting", "Beta Lighting", "e3-light-glows e3-lit-tiles beta-no-light-streaks");
-            add("atmosphere", "Beta Atmosphere", "e3-weather e3-colour-filter");
-            // This is a whole Story mission script, not campus map geometry.
-            if (edition.IsBetaStory && available.ContainsKey("beta-story-cars") && available.ContainsKey(Heights))
-                add("story-cars", "Beta Story Cars", "beta-story-cars " + Heights);
-            add("railway", "Beta Railway", "e3-elevated-railway e3-silver-train");
-            // Some Story installs still have Demo-only icons. Leave those
-            // outside the group so switching portraits cannot request the mission.
-            // Keep Basic Money Font and Beta HUD separate from each other and the icon pack.
-            bool demoIcons = edition.IsBetaStory && available.ContainsKey("e3-weapon-icons") &&
-                available["e3-weapon-icons"].Needs == "iii-beta-demo";
-            add("interface", "Beta Interface", "e3-mission-portraits" + (demoIcons ? "" : " e3-weapon-icons"));
-            add("ps2-audio", "Restored PS2 Audio", "beta-police-radio beta-ps2-dialogue");
-            add("cast", "Beta Characters", Collection.BetaCast + " " + Collection.DonaldLove);
-
-            const string officer = "loose-vehicle-68c5a492512f0fb647bf";
-            const string blue = "loose-vehicle-b22785ceebca5a251b1f";
-            const string orange = "e3-orange-radar";
-            const string wingless = "loose-vehicle-8cb4826603cf7797e970";
-            string gangs = "beta-mafia beta-zaibatsu beta-diablos beta-colombians " + officer;
-            var early = gangs.Split(' ').Where(available.ContainsKey).Select(id => available[id]).ToArray();
-            if (available.ContainsKey("beta-gta3d-peds") && early.Length != 0)
-                packs.Add(new BetaPack {
-                    Id = "pack-beta-peds", Name = "Beta Pedestrians (GTA 3D)",
-                    Members = new[] { available["beta-gta3d-peds"] },
-                    Other = "pack-beta-early-peds", OtherName = "Beta Pedestrians (Early)",
-                    Alternative = early, Secondary = "pack-beta-early-peds"
-                });
-            else add("peds", "Beta Pedestrians", gangs + " beta-gta3d-peds");
-
-            // These exact two IDs drive the native radar exclusion rule.
-            if (available.ContainsKey(orange) && available.ContainsKey(blue))
-                packs.Add(new BetaPack {
-                    Id = orange, Name = "Beta Radar (Orange)", Members = new[] { available[orange] },
-                    Other = blue, Secondary = blue, OtherName = "Beta Radar (E3 Blue)", Alternative = new[] { available[blue] },
-                    Common = available.ContainsKey("e3-gray-radar-rim") ? "e3-gray-radar-rim" : null
-                });
-            if (available.ContainsKey("e3-red-dyablo") && available.ContainsKey(wingless))
-                packs.Add(new BetaPack {
-                    Id = "e3-red-dyablo", Name = "Dyablo (High Wing)", Members = new[] { available["e3-red-dyablo"] },
-                    Other = wingless, Secondary = "e3-red-dyablo", OtherName = "Dyablo (E3)", Alternative = new[] { available[wingless] }
-                });
+                if (row.Length == 5 && (row[0] == "single" || row[0] == "complete") && Groups.Matches(row[1], edition))
+                {
+                    var members = parts(row[4]);
+                    if (edition.IsBetaStory)
+                        members = members.Where(m => !Groups.Rows.Any(r => r.Length == 3 && r[0] == "exclude-story" &&
+                            m.Id == r[1] && m.Needs == r[2])).ToArray();
+                    if (members.Length == 0 || (row[0] == "complete" && members.Length != row[4].Split(' ').Length)) continue;
+                    packs.Add(new BetaPack { Id = row[2], Name = row[3], Members = members, Alternative = new Mod[0] });
+                }
+                if (row.Length != 10 || row[0] != "pair") continue;
+                var first = parts(row[3]);
+                var second = parts(row[6]);
+                if (first.Length != 0 && second.Length != 0)
+                    packs.Add(new BetaPack { Id = row[1], Name = row[2], Members = first, Other = row[4],
+                        OtherName = row[5], Alternative = second, Secondary = row[7],
+                        Common = available.ContainsKey(row[8]) ? row[8] : null });
+                else if (row[9] != "-" && first.Length + second.Length != 0)
+                    packs.Add(new BetaPack { Id = row[1], Name = row[9], Members = first.Concat(second).ToArray(),
+                        Alternative = new Mod[0] });
+            }
             foreach (var pack in packs)
                 foreach (string id in new[] { pack.Id, pack.Other })
                     if (id != null && id.StartsWith("pack-", StringComparison.Ordinal) &&
@@ -405,7 +329,7 @@ namespace GtaCollection
         static bool OptionalUi(System.Xml.Linq.XElement row)
         {
             string id = (string)row.Attribute("id");
-            return id == "e3-fonts" || id == "e3-hud";
+            return Collection.Launcher.Optional(id);
         }
 
         internal static void Stage(string scratch, Edition edition, List<Mod> mods, LaunchProfile selected,
@@ -438,7 +362,7 @@ namespace GtaCollection
             {
                 Edition preset = Collection.Editions[i];
 #if PORTABLE_BETA
-                if (preset.ContentPreset != "GTA III Beta") continue;
+                if (!Groups.Applies(preset)) continue;
 #endif
                 // An edition can be installed on its own. Uninstalled editions have no badges.
                 var available = preset.Engine == edition.Engine ? mods : known.Where(m => m.Scope == "shared" || m.Scope == preset.Name || m.Scope == preset.ContentPreset).ToList();
@@ -480,9 +404,10 @@ namespace GtaCollection
                 if (current != null) active.Add(current);
             }
             Func<Mod, string> key = m => owners.ContainsKey(m.Id) ? owners[m.Id] : menuPack(m) ?? m.Id;
+            var hidden = Groups.Parts("hidden-demo");
             var switches = mods.Where(m => linked ? owners.ContainsKey(m.Id) : !common.Contains(m.Id) &&
-                (edition.ContentPreset != "GTA III Beta" || edition.IsBetaStory ||
-                 m.Id != Heights || selected.Mods.Contains(m.Id))).GroupBy(key);
+                (!Groups.Applies(edition) || edition.IsBetaStory ||
+                 !hidden.Contains(m.Id) || selected.Mods.Contains(m.Id))).GroupBy(key);
             Func<IGrouping<string, Mod>, string> title = g => labels.ContainsKey(g.Key) ? labels[g.Key] :
                 DisplayName(g.FirstOrDefault(m => m.PackId == g.Key) ?? g.First());
             foreach (var group in switches.OrderBy(title, StringComparer.OrdinalIgnoreCase))
@@ -619,6 +544,7 @@ namespace GtaCollection
                 if (!preview) foreach (var edit in updated) edit.Key.Priority = edit.Value;
                 return previous;
             }
+            var skipStory = Groups.Parts("skip-story");
             foreach (var group in available.GroupBy(menuPack).Where(g => g.Key != null))
             {
                 bool enabled = candidate.Mods.Remove(group.Key);
@@ -630,7 +556,7 @@ namespace GtaCollection
                     candidate.Mods.UnionWith(members.Where(previous.Mods.Contains));
                 else
                     // Story can use the loading screens without bypassing its frontend.
-                    candidate.Mods.UnionWith(members.Where(id => !edition.IsBetaStory || id != "e3-startup"));
+                    candidate.Mods.UnionWith(members.Where(id => !edition.IsBetaStory || !skipStory.Contains(id)));
             }
             foreach (var pack in BetaPacks(edition, available, menuPack))
                 pack.Expand(candidate.Mods, previous.Mods);

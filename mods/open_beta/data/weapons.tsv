@@ -1,0 +1,56 @@
+# Add-on inventory slots use the existing save ABI. Values are tab separated.
+# weapon slot name model icon baseSlot suppressed ammo streetAmmo cost
+weapon	23	GolfClub	5580	aw_golf	1	0	1	1	100
+weapon	24	Crowbar	5581	aw_crowbar	1	0	1	1	100
+weapon	27	Magnum	5584	aw_magnum	2	0	18	6	600
+weapon	28	SilencedPistol	5585	aw_silpistol	2	1	24	12	500
+weapon	29	SilencedUzi	5586	aw_siluzi	3	1	75	25	850
+weapon	30	Minigun	5587	aw_minigun	6	0	200	100	6000
+weapon	31	TimeBomb	5588	aw_timebomb	11	0	3	2	1200
+weapon	32	Nightstick	5589	aw_nightstick	1	0	1	1	100
+# Rifle substitution and pickups belong to the extended arsenal only.
+replace	6	30
+pickup	23	882	-425	18
+pickup	24	918	-425	18
+pickup	32	934	-425	18
+pickup	27	961	-425	18
+pickup	28	895	-425	18
+pickup	29	907	-425	18
+pickup	30	973	-425	18
+pickup	31	986	-425	18
+# Clip order is the standard animation extension ABI. Last field marks reward bank membership.
+clip	vc_python_fire	weapon_hgun_body	1
+clip	vc_python_cfire	rblock_cshoot	1
+clip	vc_python_reload	weapon_hgun_rload	1
+clip	vc_minigun_fire	weapon_pump	1
+clip	vc_mine_hold	idle_stance	0
+clip	vc_mine_windup	weapon_start_throw	0
+clip	vc_mine_throw	weapon_throw	0
+clip	vc_mine_under	weapon_throwu	0
+# pose slot primaryClip secondaryClip (-1 for none) loopStart loopEnd fire altFire clearArmAim
+pose	27	0	1	10	31	14	16	1
+pose	30	3	-1	11	13	11	0	0
+pose	31	5	6	0	99	99	10	0
+crouch	14	37
+asset	rewardBank	models/betadk.ifp
+asset	rewardTable	models/betadk.tbl
+asset	arsenalBank	anim/alpha-weapon-poses.ifp
+asset	iconBank	models/alpha-weapon-icons.txd
+asset	vehicleBank	modloader/valkyrie-reclined-occupants/anim/vehicle-poses.ifp
+# Fuse milliseconds, radius, spark interval, pivot offset, fuse geometry, spin, launch and lift.
+charge	5000	20	65	.122	.065	.058	.15	.18	.22	.15	.4	.4
+# Attachment basis (right, forward, up), then position in wrist space.
+grip	24	-0.978147601	0	0.207911691	0	1	0	-0.207911691	0	-0.978147601	0.167095252	0.02	0.521371441
+grip	30	1	0	0	0	1	0	0	0	1	0	0	0
+grip	31	-1	0	0	0	0	1	0	1	0	.080	.112	-.192
+# Support handle, facing and reach blends, hip offset, carry angle, fire blend.
+carry	.32	.15	.085	.84	.35	.015	.12	-.14	.12	-.32	.30	.5
+# Receiver and rotor vertex counts, pivot, axis, spin speed, acceleration, braking.
+rotor	802	252	.829	-.001	.226	.87248859	-.06975989	.48362922	18	90	36
+# Ejection port and shell, light range and RGB, three flash sizes and offsets, smoke speed.
+muzzle	.80	.15	.025	5	1	.8	0	.14	.10	.10	.19	.06	.15
+# Spark sideways speed, lift, size, RGB, lifetime in ms.
+spark	.017	.027	.024	255	184	70	180
+spark	-.017	.017	.017	255	232	148	140
+# Fuse half width, cord and tip colours.
+cord	.009	137	113	75	255	154	38

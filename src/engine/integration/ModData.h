@@ -33,6 +33,22 @@ inline const Table& Rows(const std::string& id)
     }
     return table;
 }
+// Only identifiers may be used for live resource subdirectories.
+inline const std::string& MenuOwner(const std::string& role)
+{
+    static const auto owners = [] {
+        std::map<std::string,std::string> result;
+        for (const auto& row : Rows("groups")) {
+            if (row.size()!=3 || row[0]!="operation" || row[2].empty() ||
+                row[2].find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-")!=std::string::npos) continue;
+            result.emplace(row[1],row[2]);
+        }
+        return result;
+    }();
+    static const std::string missing;
+    const auto it=owners.find(role);
+    return it==owners.end() ? missing : it->second;
+}
 template<class T> inline bool Parse(const std::string& s, T& out)
 {
     T value{};

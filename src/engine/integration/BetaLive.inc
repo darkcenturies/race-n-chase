@@ -52,34 +52,39 @@ namespace fs=std::filesystem;
 static unsigned transactions;
 static std::string observed;
 static bool visual(const std::string& id) {
-    return id=="beta-door-cover" || id=="beta-blast-light" || id=="beta-impact-blood" || id=="beta-detached-heads" ||
-           id=="beta-manana-horn" || id=="beta-shot-kick" || id=="beta-player-walk" || id=="e3-colour-filter" || id=="e3-light-glows" ||
-           id=="e3-lit-tiles" || id=="beta-no-light-streaks" || id=="beta-headlight-flares";
+    for (const auto& r : ModData::Rows("groups"))
+        if (r.size()==2 && r[0]=="visual" && id==r[1]) return true;
+    return false;
 }
-// A model hook can change its output while all file hashes stay the same.
-// Include these slots in the normal stream refresh even on a priority tie.
-static const char* modelTarget(const std::string& id) {
-    if(id=="beta-bagels")return "coffee";
-    if(id=="beta-donkey-magazine")return "donkeymag";
-    if(id=="beta-gold-bullion")return "bullion";
-    if(id=="beta-space-paint")return "blista";
-    if(id=="beta-yakuza-trim")return "yakuza";
-    if(id=="beta-lc-plates" || id=="pack-beta-finish" || id=="beta-dark-glass" ||
-       id=="beta-vehicle-lighting" || id=="beta-gta3d-reflections" ||
-       id=="loose-vehicle-571f18525be589544f1a")return "*";
+static const char* modelTarget(const std::string& id, bool hooksOnly=false) {
+    for (const auto& r : ModData::Rows("groups"))
+        if (r.size()==4 && r[0]=="model" && id==r[1] && (!hooksOnly || r[3]=="hook"))
+            return r[2].c_str();
     return nullptr;
 }
 static bool modelChange(const std::string& id) { return modelTarget(id)!=nullptr; }
 static bool modelChangeMatches(const std::string& id,bool enabled) {
     using namespace CollectionFeatures;
-    if(id=="pack-beta-finish")
-        return (Component("loose-vehicle-571f18525be589544f1a",false) || Component("beta-dark-glass",false) ||
-                Component("beta-vehicle-lighting",false) || Component("beta-gta3d-reflections",false))==enabled;
+    if(id==ModData::MenuOwner("finish")) {
+        for(const auto& r:ModData::Rows("groups")) {
+            if(r.size()!=5 || r[0]!="linked" || r[2]!=id)continue;
+            std::istringstream members(r[4]);
+            std::string key;
+            while(members>>key) {
+                if(key=="@paint")
+                    for(const auto& row:ModData::Rows("resources"))
+                        if(row.size()==2 && row[0]=="paint-provider"){key=row[1];break;}
+                if(Component(key.c_str(),false))return enabled;
+            }
+            return !enabled;
+        }
+        return false;
+    }
     return Component(id.c_str(),false)==enabled;
 }
 static bool supported(const std::string& id) {
     return betaComposer && !BetaSimpleSwitch(id) &&
-           !(id=="pack-beta-loading" && CollectionFeatures::BetaStory());
+           !(id==ModData::MenuOwner("loading") && CollectionFeatures::BetaStory());
 }
 // Verification of the complete shipped preset. Custom partial selections can
 // still use the ordinary switch without these full-preset expectations.
@@ -100,15 +105,19 @@ static bool cityMatches(bool enabled) {
         static_cast<CSimpleModelInfo*>(garden)->m_lodDistances[0]==(enabled?180.f:100.f) &&
         casino->GetNum2dEffects()==(enabled?25:37) && garden->GetNum2dEffects()==(enabled?0:6);
 }
+static bool isScript(const std::string& id) {
+    for(const auto& r:ModData::Rows("scripts"))
+        if(r.size()==3 && r[0]=="live" && r[1]==id && r[2]!="text")return true;
+    return false;
+}
 static bool apply(const std::string& id,bool enabled) try {
     using namespace CollectionFeatures;
     observed.clear();
     BetaStream::edits=BetaStream::collisions=BetaStream::placements=0;
-    const bool hookOnly=modelChange(id) && id!="pack-beta-finish" &&
-        id!="loose-vehicle-571f18525be589544f1a" && id!="beta-gta3d-reflections" &&
+    const bool hookOnly=modelTarget(id,true) &&
         (!Enabled("GTA_COLLECTION_CLASSIC") || BetaStream::generation);
-    if(visual(id) || id=="e3-ambient-occlusion" || hookOnly){
-        if(id=="e3-ambient-occlusion" && enabled &&
+    if(visual(id) || id==CollectionFeatures::FeatureOwner("BetaAmbientOcclusion") || hookOnly){
+        if(id==CollectionFeatures::FeatureOwner("BetaAmbientOcclusion") && enabled &&
            (FrontEndMenuManager.m_nPrefsMSAALevel || !CollectionBetaAoSupported()))return false;
         // These effects have no file overlay. Publish only this key, then
         // change the draw path without rebuilding the map and audio mounts.
@@ -122,7 +131,7 @@ static bool apply(const std::string& id,bool enabled) try {
         if(!enabled && pos!=std::string::npos)next.erase(pos,token.size()-1);
         if(_putenv_s(key,next.c_str()))return false;
         InvalidateProfile();
-        if(id=="e3-ambient-occlusion")BetaAmbientOcclusion()=enabled;
+        if(id==CollectionFeatures::FeatureOwner("BetaAmbientOcclusion"))BetaAmbientOcclusion()=enabled;
         else if(hookOnly){
             if(!modelChangeMatches(id,enabled) || !BetaStream::refreshHook(modelTarget(id))){
                 _putenv_s(key,before.c_str());
@@ -192,10 +201,10 @@ static bool apply(const std::string& id,bool enabled) try {
     auto refreshLoading=[&]() {
         if(!sync("txd/loadsc0.txd","collection-live/beta-options/loadsc0.txd"))return false;
         betaLoadingOverride=true;
-        BetaPause()=Component("e3-startup",false);
-        BetaLoading()=Component("e3-loading",false);
-        BetaLogo()=Component("e3-logo",false);
-        LongerLoadingScreens()=Component("e3-loading-hold",false);
+        BetaPause()=Component(FeatureOwner("BetaPause"),false);
+        BetaLoading()=Component(FeatureOwner("BetaLoading"),false);
+        BetaLogo()=Component(FeatureOwner("BetaLogo"),false);
+        LongerLoadingScreens()=Component(FeatureOwner("LongerLoadingScreens"),false);
         return true;
     };
     auto refreshHud=[&]() {
@@ -203,33 +212,33 @@ static bool apply(const std::string& id,bool enabled) try {
         return sync("models/hud.txd",target) && CollectionReloadHud(target,false);
     };
     bool ok=false;
-    if(id=="beta-alpha-sidearms") {
+    if(id==ModData::MenuOwner("weapons")) {
         if(playing)ok=BetaStream::refreshWeapons(root);
         else {
             BetaStream::pendingWeapons=root;
             ok=true;
         }
-    }else if(id=="pack-beta-audio" || id=="pack-beta-sounds") {
+    }else if(id==ModData::MenuOwner("audio") || id==ModData::MenuOwner("sounds")) {
         ok=BetaLiveAudio(id,enabled,path);
-        if(ok && BetaStory() && id=="pack-beta-audio")ok=BetaLiveScript(path,id.c_str(),enabled);
-    }else if(id=="pack-beta-animations"){
+        if(ok && BetaStory() && id==ModData::MenuOwner("audio"))ok=BetaLiveScript(path,id.c_str(),enabled);
+    }else if(id==ModData::MenuOwner("animations")){
         ok=BetaLiveAnimation(path,enabled);
-    }else if(id=="iii-beta-demo" || id=="beta-paramedic" || id=="beta-darkel" || id=="pack-beta-story-cars"){
+    }else if(isScript(id)){
         ok=BetaLiveScript(path,id.c_str(),enabled);
-        if(ok && id=="pack-beta-story-cars"){
+        if(ok && id==ModData::MenuOwner("script-hud")){
             for(auto* mode : {"on","off"}) {
                 const auto file=std::string(mode)+"/models/hud.txd";
-                if(!sync(("collection-live/pack-beta-interface/"+file).c_str(),
+                if(!sync(("collection-live/"+ModData::MenuOwner("interface")+"/"+file).c_str(),
                          ("collection-live/beta-options/"+file).c_str()))return false;
             }
             betaHudOverride=true;
             ok=refreshHud();
         }
-    }else if(id=="pack-beta-loading"){
+    }else if(id==ModData::MenuOwner("loading")){
         ok=refreshLoading() && (BetaLoading()||BetaLogo()||BetaPause()||LongerLoadingScreens())==enabled;
-    }else if(id=="e3-weather"){
+    }else if(id==ModData::MenuOwner("weather")){
         ok=refreshTimecycle();
-    }else if(id=="pack-beta-world"){
+    }else if(id==ModData::MenuOwner("world")){
         ok=refreshWorld();
     }else{
         // Ungrouped Classic entries and loose folders can affect several readers.
@@ -238,11 +247,11 @@ static bool apply(const std::string& id,bool enabled) try {
         std::ifstream hints(root/"collection-readers.txt");
         std::string reader;
         while(hints>>reader)readers.insert(reader);
-        const bool radar=id=="pack-beta-radar" || readers.count("radar");
-        const bool vehicle=id=="pack-beta-vehicles" || readers.count("vehicles");
-        const bool city=id=="pack-beta-city" || readers.count("city");
+        const bool radar=id==ModData::MenuOwner("radar") || readers.count("radar");
+        const bool vehicle=id==ModData::MenuOwner("vehicles") || readers.count("vehicles");
+        const bool city=id==ModData::MenuOwner("city") || readers.count("city");
         if(vehicle)VehicleAntennas()=Component("rc-vehicle-antennas",false);
-        if(id=="pack-beta-cast" || readers.count("cast")){
+        if(id==ModData::MenuOwner("cast") || readers.count("cast")){
             const auto owners=root/"collection-appearance.txt";
             if(!fs::is_regular_file(owners))return false;
             if(fs::file_size(owners)>0 && !sync("collection-appearance.txt"))return false;
@@ -266,8 +275,8 @@ static bool apply(const std::string& id,bool enabled) try {
             const char* target="collection-live/beta-options/models/fonts.txd";
             if(!sync("models/fonts.txd",target) || !CollectionReloadFonts(target,false,false,false) ||
                !refreshHud())return false;
-            BetaWeaponHud()=Component("e3-weapon-icons",false);
-            BetaPager()=Component("beta-pager",false);
+            BetaWeaponHud()=Component(FeatureOwner("BetaWeaponHud"),false);
+            BetaPager()=Component(FeatureOwner("BetaPager"),false);
         }
         if(readers.count("world")) {
             if(!refreshWorld())return false;
@@ -278,10 +287,10 @@ static bool apply(const std::string& id,bool enabled) try {
             if(playing){if(!BetaStream::refreshWeapons(root))return false;}
             else BetaStream::pendingWeapons=root;
         }
-        if(readers.count("audio") && !BetaLiveAudio("pack-beta-audio",enabled,path))return false;
-        if(readers.count("sounds") && !BetaLiveAudio("pack-beta-sounds",enabled,path))return false;
+        if(readers.count("audio") && !BetaLiveAudio(ModData::MenuOwner("audio"),enabled,path))return false;
+        if(readers.count("sounds") && !BetaLiveAudio(ModData::MenuOwner("sounds"),enabled,path))return false;
         if(((city && BetaStory()) || readers.count("script")) &&
-           !BetaLiveScript(path,"pack-beta-story-cars",enabled))return false;
+           !BetaLiveScript(path,ModData::MenuOwner("script-hud").c_str(),enabled))return false;
         ok=readers.count("direct") || BetaStream::select(root,city,vehicle,radar,modelTarget(id));
     }
     CFileMgr::SetDir("");
