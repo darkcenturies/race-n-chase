@@ -17,6 +17,9 @@ PROBE = r"""
 #include <vector>
 using uint32 = unsigned;
 using int16 = short;
+// Bounds from the PC ModelIndices and WeaponType enums for this isolated reader.
+enum { MI_COP=1, MI_ARMY=4, MI_SPECIAL01=26, MI_SPECIAL04=29 };
+enum eWeaponType { WEAPONTYPE_COLT45=2, WEAPONTYPE_SNIPERRIFLE=7 };
 const char* Re3UserFilesFolder() { return "story"; }
 #include "ModData.h"
 #include "reader.inc"
@@ -73,8 +76,9 @@ class DamDialogue(unittest.TestCase):
             (work / "direction.inc").write_text(direction, encoding="utf-8")
             (work / "reader.inc").write_text(reader, encoding="utf-8")
             (work / "probe.cpp").write_text(PROBE, encoding="utf-8")
-            command = f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /I"{headers}" probe.cpp'
-            subprocess.run(command, cwd=work, shell=True, check=True, creationflags=flags)
+            command = f'call "{setup}" && cl /nologo /EHsc /std:c++17 /I"{headers}" probe.cpp'
+            result = subprocess.run(command, cwd=work, shell=True, capture_output=True, creationflags=flags)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             table = ROOT / "mods/open_beta/data/missions.tsv"
             env = dict(os.environ, GTA_COLLECTION_TABLE_missions=str(table))
             alternative = work / "other.tsv"

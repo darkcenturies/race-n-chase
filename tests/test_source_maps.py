@@ -1,5 +1,7 @@
 """Keep native source files connected to the player, pack or QA build."""
 from pathlib import Path
+import ast
+import re
 import unittest
 
 
@@ -31,7 +33,8 @@ class SourceMapTests(unittest.TestCase):
         for owner, files in {
             "cmake/NativeVulkan.cmake": ["src/rendering/vulkan/Msvc.h"],
             "src/unified/CMakeLists.txt": ["Host.cpp", "IiiPlayer.cpp", "GameData.cpp", "Discovery.cpp", "mods/PluginHost.cpp"],
-            "src/unified/Host.cpp": ["GameData.h", "RncPlayer.h", "mods/PluginHost.h"],
+            "src/unified/Host.cpp": ["GameData.h", "RncPlayer.h"],
+            "src/unified/mods/PluginHost.cpp": ["mods/PluginHost.h"],
             "src/unified/mods/PluginHost.h": ["mods/RncPluginApi.h"],
             "tools/unified/prepare_sa.py": ["SaPlayer.cpp"],
             "tools/unified/stories/CMakeLists.txt": ["stories/StoriesPlayer.cpp"],
@@ -43,6 +46,40 @@ class SourceMapTests(unittest.TestCase):
                 self.assertIn(path.name, definition)
                 self.assertTrue(path.is_file())
                 inputs.add(path)
+        # Follow the optional chapter and selector targets and their local
+        # includes. Every discovered input must lead back to a build edge.
+        trees = [ROOT / "src" / name for name in ("chapters", "unified")]
+        for tree in trees:
+            for cmake in tree.rglob("CMakeLists.txt"):
+                code = re.sub(r"#.*", "", cmake.read_text(encoding="utf-8"))
+                for item in re.findall(r'[\w./-]+\.cpp\b', code):
+                    path = (cmake.parent / item).resolve()
+                    if path.is_file() and any(path.is_relative_to(t) for t in trees):
+                        inputs.add(path)
+        for owner, name in (("tools/story/story_link.py", "chapters/NativeStory.cpp"),
+                            ("src/unified/iii.patch", "unified/WorldStep.inc")):
+            self.assertIn(Path(name).name, (ROOT / owner).read_text())
+            inputs.add(ROOT / "src" / name)
+        core = ROOT / "src/chapters/core"
+        recipe = ast.parse((ROOT / "tools/story/shared.py").read_text())
+        systems, = (ast.literal_eval(node.value) for node in recipe.body
+                    if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "systems"
+                                                          for t in node.targets))
+        for module in systems:
+            path = (core / (module + ".cpp")).resolve()
+            self.assertTrue(path.is_file() and any(path.is_relative_to(t) for t in trees), path)
+            inputs.add(path)
+        pending = [path for path in inputs if any(path.is_relative_to(t) for t in trees)]
+        while pending:
+            path = pending.pop()
+            for item in re.findall(r'^\s*#\s*include\s+"([^"]+)"', path.read_text(encoding="utf-8"), re.M):
+                for base in (path.parent, *trees):
+                    header = (base / item).resolve()
+                    if header.is_file() and any(header.is_relative_to(t) for t in trees):
+                        if header not in inputs:
+                            inputs.add(header)
+                            pending.append(header)
+                        break
         for folder in ("src", "mods/open_beta/native"):
             for path in (ROOT / folder).rglob("*"):
                 if path.suffix in {".cpp", ".h", ".hpp", ".inc"}:

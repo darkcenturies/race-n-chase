@@ -2053,14 +2053,13 @@ index f1c8b34..fccd8bb 100644
  	for (int i = 0; i < MAX_UPSIDEDOWN_CAR_CHECKS; i++){
  		CVehicle* v = CPools::GetVehiclePool()->GetAt(m_sCars[i].m_nVehicleIndex);
  		if (v){
-@@ -503,17 +515,51 @@ int CTheScripts::ScriptToLoad = 0;
+@@ -503,17 +515,33 @@ int CTheScripts::ScriptToLoad = 0;
  int CTheScripts::OpenScript()
  {
  	CFileMgr::ChangeDir("\\");
 +	if (CollectionFeatures::IiiDemo())
 +		return CFileMgr::OpenFile("data\\main.scm", "rb");
  	switch (ScriptToLoad) {
-+#ifdef LIBERTY_EX // LibertyExtended folder - scm
 +#ifdef MODLOADER // main.scm
 +	case 0: return ModLoader_MainScm("data\\main.scm", "rb");
 +#else
@@ -2068,28 +2067,11 @@ index f1c8b34..fccd8bb 100644
 +#endif
  	case 1: return CFileMgr::OpenFile("data\\main_freeroam.scm", "rb");
  	case 2: return CFileMgr::OpenFile("data\\main_d.scm", "rb");
-+#else
-+#ifdef MODLOADER // main.scm
-+	case 0: return ModLoader_MainScm("data\\main.scm", "rb");
-+#else
-+	case 0: return CFileMgr::OpenFile("data\\main.scm", "rb");
-+#endif
-+	case 1: return CFileMgr::OpenFile("data\\main_freeroam.scm", "rb");
-+	case 2: return CFileMgr::OpenFile("data\\main_d.scm", "rb");
-+#endif
  	}
-+#ifdef LIBERTY_EX // LibertyExtended folder - scm
 +#ifdef MODLOADER // main.scm
 +	return ModLoader_MainScm("data\\main.scm", "rb");
 +#else
  	return CFileMgr::OpenFile("data\\main.scm", "rb");
-+#endif
-+#else
-+#ifdef MODLOADER // main.scm
-+	return ModLoader_MainScm("data\\main.scm", "rb");
-+#else
-+	return CFileMgr::OpenFile("data\\main.scm", "rb");
-+#endif
 +#endif
  }
  #endif
@@ -2105,7 +2087,7 @@ index f1c8b34..fccd8bb 100644
  	for (int i = 0; i < SIZE_SCRIPT_SPACE; i++)
  		ScriptSpace[i] = 0;
  	pActiveScripts = pIdleScripts = nil;
-@@ -532,11 +578,31 @@ void CTheScripts::Init()
+@@ -532,11 +560,31 @@ void CTheScripts::Init()
  	if(CPad::GetPad(0)->GetChar('D')) ScriptToLoad = 2;
  
  	int mainf = OpenScript();
@@ -2138,7 +2120,7 @@ index f1c8b34..fccd8bb 100644
  	CFileMgr::CloseFile(mainf);
  	CFileMgr::SetDir("");
  	StoreVehicleIndex = -1;
-@@ -567,9 +633,10 @@ void CTheScripts::Init()
+@@ -567,9 +615,10 @@ void CTheScripts::Init()
  	LargestMissionScriptSize = 0;
  	MainScriptSize = 0;
  	ReadMultiScriptFileOffsetsFromScript();
@@ -2150,7 +2132,7 @@ index f1c8b34..fccd8bb 100644
  	DelayMakingPlayerUnsafeThisTime = 1;
  	NumScriptDebugLines = 0;
  	for (int i = 0; i < MAX_NUM_SCRIPT_SPHERES; i++){
-@@ -607,6 +674,7 @@ void CTheScripts::Init()
+@@ -607,6 +656,7 @@ void CTheScripts::Init()
  
  void CRunningScript::RemoveScriptFromList(CRunningScript** ppScript)
  {
@@ -2158,7 +2140,7 @@ index f1c8b34..fccd8bb 100644
  	if (prev)
  		prev->next = next;
  	else
-@@ -632,6 +700,8 @@ CRunningScript* CTheScripts::StartNewScript(uint32 ip)
+@@ -632,6 +682,8 @@ CRunningScript* CTheScripts::StartNewScript(uint32 ip)
  	pNew->Init();
  	pNew->SetIP(ip);
  	pNew->AddScriptToList(&pActiveScripts);
@@ -2167,7 +2149,7 @@ index f1c8b34..fccd8bb 100644
  	return pNew;
  }
  
-@@ -641,7 +711,7 @@ void CTheScripts::Process()
+@@ -641,7 +693,7 @@ void CTheScripts::Process()
  		return;
  	CommandsExecuted = 0;
  	ScriptsUpdated = 0;
@@ -2176,7 +2158,7 @@ index f1c8b34..fccd8bb 100644
  	UpsideDownCars.UpdateTimers();
  	StuckCars.Process();
  	DrawScriptSpheres();
-@@ -712,7 +782,7 @@ void CTheScripts::Process()
+@@ -712,7 +764,7 @@ void CTheScripts::Process()
  		script->Process();
  		script = next;
  	}
@@ -2185,7 +2167,7 @@ index f1c8b34..fccd8bb 100644
  
  #ifdef USE_ADVANCED_SCRIPT_DEBUG_OUTPUT
  	LogAfterScriptProcessing();
-@@ -739,6 +809,7 @@ void CRunningScript::Process()
+@@ -739,6 +791,7 @@ void CRunningScript::Process()
  	if (m_bMissionFlag && CTheScripts::FailCurrentMission == 1 && m_nStackPointer == 1)
  		SetIP(m_anStack[--m_nStackPointer]);
  	if (CTimer::GetTimeInMilliseconds() >= m_nWakeTime){
@@ -2193,7 +2175,7 @@ index f1c8b34..fccd8bb 100644
  		while (!ProcessOneCommand())
  			;
  		return;
-@@ -758,6 +829,9 @@ void CRunningScript::Process()
+@@ -758,6 +811,9 @@ void CRunningScript::Process()
  
  int8 CRunningScript::ProcessOneCommand()
  {
@@ -2203,7 +2185,7 @@ index f1c8b34..fccd8bb 100644
  	int8 retval = -1;
  	++CTheScripts::CommandsExecuted;
  	int32 command = (uint16)CTheScripts::Read2BytesFromScript(&m_nIp);
-@@ -1854,6 +1943,7 @@ int8 CRunningScript::ProcessCommands100To199(int32 command)
+@@ -1854,6 +1925,7 @@ int8 CRunningScript::ProcessCommands100To199(int32 command)
  		ped->bRespondsToThreats = false;
  		ped->bAllowMedicsToReviveMe = false;
  		CVector pos = *(CVector*)&ScriptParams[2];
@@ -2211,7 +2193,7 @@ index f1c8b34..fccd8bb 100644
  		if (pos.z <= MAP_Z_LOW_LIMIT)
  			pos.z = CWorld::FindGroundZForCoord(pos.x, pos.y);
  		pos.z += 1.0f;
-@@ -2088,6 +2178,7 @@ int8 CRunningScript::ProcessCommands100To199(int32 command)
+@@ -2088,6 +2160,7 @@ int8 CRunningScript::ProcessCommands100To199(int32 command)
  			if (!CModelInfo::IsBikeModel(ScriptParams[0]))
  				car = new CAutomobile(ScriptParams[0], MISSION_VEHICLE);
  			CVector pos = *(CVector*)&ScriptParams[1];
@@ -2219,7 +2201,7 @@ index f1c8b34..fccd8bb 100644
  			if (pos.z <= MAP_Z_LOW_LIMIT)
  				pos.z = CWorld::FindGroundZForCoord(pos.x, pos.y);
  			pos.z += car->GetDistanceFromCentreOfMassToBaseOfModel();
-@@ -2311,6 +2399,7 @@ int8 CRunningScript::ProcessCommands100To199(int32 command)
+@@ -2311,6 +2381,7 @@ int8 CRunningScript::ProcessCommands100To199(int32 command)
  		return 0;
  	case COMMAND_PRINT_BIG:
  	{
@@ -2227,7 +2209,7 @@ index f1c8b34..fccd8bb 100644
  		wchar* key = TheText.Get((char*)&CTheScripts::ScriptSpace[m_nIp]);
  #ifdef MISSION_REPLAY
  		if (strcmp((char*)&CTheScripts::ScriptSpace[m_nIp], "M_FAIL") == 0 && CanAllowMissionReplay())
-@@ -2318,30 +2407,37 @@ int8 CRunningScript::ProcessCommands100To199(int32 command)
+@@ -2318,30 +2389,37 @@ int8 CRunningScript::ProcessCommands100To199(int32 command)
  #endif
  		m_nIp += KEY_LENGTH_IN_SCRIPT;
  		CollectParameters(&m_nIp, 2);
@@ -2266,7 +2248,7 @@ index f1c8b34..fccd8bb 100644
  		CMessages::AddMessageSoon(key, ScriptParams[0], ScriptParams[1]);
  		return 0;
  	}
-@@ -2355,6 +2451,7 @@ int8 CRunningScript::ProcessCommands100To199(int32 command)
+@@ -2355,6 +2433,7 @@ int8 CRunningScript::ProcessCommands100To199(int32 command)
  		return 0;
  	case COMMAND_SET_TIME_OF_DAY:
  		CollectParameters(&m_nIp, 2);

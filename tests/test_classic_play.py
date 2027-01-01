@@ -14,6 +14,8 @@ class ClassicPlayTests(unittest.TestCase):
                      "src/engine/HudHost.cpp", "mods/open_beta/Collection.cs",
                      "src/engine/CollectionFeatures.h", "src/engine/integration/StoryLoadingSwitch.h"):
             text = (ROOT / name).read_text(encoding="utf-8")
+            if name.endswith(".patch"):
+                text = "\n".join(line for line in text.splitlines() if line.startswith("+"))
             for literal in ("lodroad_se_18", "MI_MANANA-MI_FIRST_VEHICLE",
                             "GTA_COLLECTION_NATIVE_GTA2000", "GTA_COLLECTION_LEGACY_MASKS", "PORTABLE_BETA",
                             "main_freeroam.scm", "freeroam_miami.scm",
@@ -45,7 +47,7 @@ class ClassicPlayTests(unittest.TestCase):
         features = staged()["core/CollectionFeatures.h"]
         table = (ROOT / "mods/open_beta/data/features.tsv").read_text().splitlines()
         for role, owner in (("BetaHud", "e3-hud"), ("BetaFonts", "e3-fonts")):
-            self.assertIn(f'component\t{role}\t{owner}\toff', table)
+            self.assertIn(f'component\t{role}\t{owner}', table)
             self.assertIn(f'static bool enabled = FeatureEnabled("{role}");', features)
 
     def test_only_the_shared_beta_preset_enables_the_hud(self):

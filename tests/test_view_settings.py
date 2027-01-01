@@ -15,6 +15,7 @@ class ViewSettingsTest(unittest.TestCase):
         begin = engine.index("float Re3ResetDisplayRanges()")
         defaults = engine[begin:engine.index("\n}", begin) + 2]
         fixture = r"""
+bool BetaSessionDemo(bool wanted) { return wanted; }
 #include "SpatialHost.h"
 #include "DistanceControls.h"
 #include "Re3ModApi.h"

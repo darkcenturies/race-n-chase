@@ -70,6 +70,7 @@ class SetupTests(unittest.TestCase):
             root.mkdir()
             from tools.open_beta.build import stage_profile_inputs
             stage_profile_inputs(root)
+            (root / "race-n-chase.ini").write_bytes((SOURCE / "race-n-chase.ini").read_bytes())
             library = root.parent / "library"
             for name in ("data/main.scm", "data/gta3.dat", "models/gta3.img", "models/gta3.dir", "anim/ped.ifp",
                          "TEXT/american.gxt", "audio/sfx.raw"):
@@ -83,7 +84,7 @@ class SetupTests(unittest.TestCase):
                             "New-Item -ItemType Junction -Path ../library/alias "
                             "-Target (Resolve-Path '../library/Clean re3').Path | Out-Null"], cwd=root, check=True)
             recipe = '<assets><source path="data/main.scm" sha="' + digest(source / "data/main.scm") + '"/></assets>'
-            (root / "engine").mkdir(parents=True)
+            (root / "engine").mkdir(parents=True, exist_ok=True)
             (root / "engine/recipes.gz").write_bytes(gzip.compress(recipe.encode()))
             probe = root / "StageTest.cs"
             probe.write_text(r"""
@@ -223,7 +224,10 @@ class StageTest {
         string control = File.ReadAllText("race-n-chase.ini");
         if (File.ReadAllText("cache/profiles/GTA III.path").Trim() != original ||
             original != Path.GetFullPath(@"..\retail") || Directory.Exists("GTA III") ||
-            !control.Contains("Race'n'Chase") || !control.Contains("DataPath=" + original)) return 6;
+            !control.Contains("Race'n'Chase") || !control.Contains("DataPath=" + original)) {
+            Console.Error.WriteLine("Unexpected setup state: " + original + " / " + control);
+            return 6;
+        }
         if (FirstLaunch.Original("cache", null, choose, recipes, null, progress) != original || prompts != 1 ||
             starts < 2 || finishes != 2) return 7;
         File.WriteAllText("race-n-chase.ini", control.Replace("DataPath=" + original, "DataPath=X:\\missing\\missing"));
@@ -401,7 +405,7 @@ class ProfileProbe {
             (retail / "fixture.dat").write_bytes(b"fixture")
             mods = root / "modloader"
             mods.mkdir()
-            (root / "engine").mkdir(parents=True)
+            (root / "engine").mkdir(parents=True, exist_ok=True)
             from tools.open_beta.build import stage_profile_inputs
             stage_profile_inputs(root)
             (root / "engine/Beta-defaults.ini").write_bytes(preset((SOURCE / "profiles/Beta.ini").read_bytes()))
@@ -541,6 +545,8 @@ ConvertTo-Json -InputObject $links -Compress"""
         compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
+            from tools.open_beta.build import stage_profile_inputs
+            stage_profile_inputs(root)
             build_profile_library(root, integrated=True, standalone=True)
             probe = root / "MountProbe.cs"
             probe.write_text(r"""
@@ -606,6 +612,10 @@ class MountProbe {
     }
 
     static int Main() {
+        try { return Verify(); }
+        catch (Exception e) { Console.Error.WriteLine(e); return 99; }
+    }
+    static int Verify() {
         var root = Directory.CreateDirectory(Collection.Root).FullName;
         CheckModelBatches(root);
         var folder = Path.Combine(root, "fixture");

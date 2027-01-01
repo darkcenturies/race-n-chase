@@ -615,10 +615,10 @@ namespace GtaCollection
         internal static void MigrateSaves(string target, string profileSaves, string cache)
         {
             string mode = Path.GetFileName(target);
-            if (!new[] { "classic", "demo", "story", "forever", "milsim" }.Contains(mode) ||
+            if (!new[] { "classic", "demo", "story", "forever" }.Contains(mode) ||
                 !String.Equals(target, BetaAssets.CheckedPath(Root, "userfiles/" + mode), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Invalid portable save folder.");
-            if (new[] { ".test", ".test-milsim" }.Contains(Path.GetFileName(cache), StringComparer.OrdinalIgnoreCase) ||
+            if (String.Equals(".test", Path.GetFileName(cache), StringComparison.OrdinalIgnoreCase) ||
                 Environment.GetCommandLineArgs().LastOrDefault() == "--prepare-only") return;
             Plain(cache);
             string profile = Path.GetDirectoryName(profileSaves);
@@ -626,7 +626,7 @@ namespace GtaCollection
             string edition = Path.GetFileName(Path.GetDirectoryName(profile));
             string expected = mode == "demo" ? "GTA III Beta" : mode == "story" ? "GTA III Beta Story" :
                               mode == "forever" ? "GTA III Forever" : "Clean re3";
-            string cacheName = mode == "milsim" ? "Military Simulation" : "Open Beta";
+            const string cacheName = "Open Beta";
             string relative = "profiles/" + edition + "/" + variant + "/userfiles";
             string source = BetaAssets.CheckedPath(cache, relative);
             if (edition != expected || Path.GetFileName(cache) != cacheName ||

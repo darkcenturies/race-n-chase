@@ -105,7 +105,7 @@ def stage_profile_inputs(destination):
     """Provide launcher fixtures with the same profile rules as a packaged host."""
     profiles = destination / "engine/profiles"
     profiles.mkdir(parents=True, exist_ok=True)
-    for name in ("launcher", "resources", "groups", "world"):
+    for name in ("launcher", "resources", "groups", "world", "scripts", "features", "outfits", "weapons", "missions", "radio", "interface", "loading", "vehicles", "room", "rewards"):
         path = f"{name}.tsv"
         (profiles / path).write_bytes((SOURCE / "data" / path).read_bytes())
 

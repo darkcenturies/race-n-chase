@@ -746,7 +746,8 @@ int main() {
         self.assertIn("BetaLiveAnimation(path,enabled)", live)
         self.assertIn("BetaAudio::Selected(nFile)", self.files["audio/sampman_oal.cpp"])
         banks = self.files["audio/CollectionSoundBanks.inc"]
-        self.assertIn("collection-live/pack-beta-sounds", banks)
+        self.assertIn('ModData::MenuOwner(beta ? "sounds" : "world-sounds")', banks)
+        self.assertIn("operation\tsounds\tpack-beta-sounds", source("data/groups.tsv"))
         self.assertIn("if (enabled && !beta)", banks)
         self.assertLess(banks.index("CollectionReadSamples(table.get()"), banks.index("channel.Stop()"))
         audio = self.files["audio/BetaLiveAudio.inc"]
@@ -839,8 +840,9 @@ int main() {
         self.assertNotIn("core/VerifySlots.inc", self.files)
         self.assertIn("BetaLiveCapture(file.c_str())", self.menu)
         menu = re.sub(r"\s+", "", self.menu)
-        self.assertIn('if(mod.id!="iii-beta-demo"||!BetaLiveScriptPending())mod.applied=mod.enabled;', menu)
-        self.assertIn("Applies on New Game", self.menu)
+        self.assertIn('if(mod.id!=ModData::MenuOwner("mode")||!BetaLiveScriptPending())mod.applied=mod.enabled;', menu)
+        self.assertIn('ModData::Caption("pending")', self.menu)
+        self.assertIn("caption\tpending\tApplies on New Game", source("data/groups.tsv"))
         self.assertIn("!BetaLiveScriptReady())returnfalse;entry.applied=entry.enabled;", menu)
         self.assertIn("NEW_GAME", self.menu)
 
@@ -860,7 +862,7 @@ int main() {
         self.assertIn("BetaLive::cityMatches(entry.enabled)", smoke)
         self.assertIn("BetaLiveAudioMatches(", smoke)
         self.assertIn("BetaLiveAnimationMatches(", smoke)
-        self.assertLess(smoke.index("BetaVerifyClaude()"), smoke.index('flag("e3-player"'))
+        self.assertLess(smoke.index("BetaVerifyClaude()"), smoke.index('flag(CollectionFeatures::FeatureOwner("BetaPlayer")'))
         windows = self.files["skel/win/win.cpp"]
         self.assertEqual(windows.count("CollectionFeatures::StartInGame()"), 4)
         self.assertNotIn("CollectionFeatures::IiiDemo()", windows)

@@ -29,7 +29,7 @@ class MenuKeyTests(unittest.TestCase):
             for linked in (False, True):
                 args = [Path(temp) / "ControlCaptions.exe"] + (["linked"] if linked else [])
                 env = dict(os.environ, GTA_COLLECTION_LINKED_PROFILE=str(int(linked)),
-                           GTA_COLLECTION_TABLE_features=str(root / "mods/open_beta/data/features.tsv")))
+                           GTA_COLLECTION_TABLE_features=str(root / "mods/open_beta/data/features.tsv"))
                 subprocess.run(args, cwd=temp, env=env, check=True, timeout=15, creationflags=flags)
 
     def test_partial_dictionary_contains_every_menu_control(self):
