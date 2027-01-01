@@ -198,8 +198,25 @@ def check_map_files(root, manifest, files):
                 "Missing or mismatched map file " + path)
 
 
+CLUB_MODEL = "modloader/GTA III Beta/Beta Liberty City/Hepburn Heights and Red Light District/files/luigiclubout.dff"
+CLUB_TILED = "e10a53a8bd1e5161d6141f3e8ad21757c201518497e6d9c23e97aa141159aaa5"
+
+
+def club_passage(collection, archive):
+    """Keep the corrected walls on the district exterior, including its E3 sign."""
+    baseline = json.loads((HERE / "manifest.json").read_bytes())
+    require(sha(archive.read(CLUB_MODEL)) == baseline[CLUB_MODEL], "Unexpected club exterior")
+    mesh = (collection / "luigiclubout.dff").read_bytes()
+    require(sha(mesh) == CLUB_TILED, "Unexpected tiled club exterior")
+    return mesh
+
+
 def check_models(root, manifest, recipes):
-    check_map_files(root, manifest, {taxi.MODEL: taxi.OUTPUT})
+    check_map_files(root, manifest, {taxi.MODEL: taxi.OUTPUT, CLUB_MODEL: CLUB_TILED})
+    club = destination(CLUB_MODEL, layout()).casefold()
+    require(not any(row.get("path", "").casefold() == CLUB_MODEL.casefold()
+                    or row.get("install", "").casefold() == club for row in recipes.findall("file")),
+            "Conflicting club exterior recipe")
     routes = layout()
     for path in garage.INPUTS:
         require(not (root / destination(path, routes)).exists() and
@@ -499,6 +516,7 @@ def build(pair, base, header, root, output, source_work=None, collection=None,
         work = Path(temp)
         frontage = bedford(collection)
         replacements = mansion(collection, archive)
+        replacements[CLUB_MODEL] = club_passage(collection, archive)
         replacements[BEDFORD + COURT] = frontage.pop(BEDFORD + COURT)
         extra.update(frontage)
         stage(archive, base, root, work, compiled, player, extra, qa=qa,
