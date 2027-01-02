@@ -45,6 +45,7 @@ def main():
         env = os.environ.copy()
         env.pop("RNC_DISABLE_HUD_CACHE", None)
         env.pop("RNC_DISABLE_HUD_LAYERS", None)
+        env.pop("RNC_DISABLE_PARTICLE_REPLAY", None)
         subprocess.run([exe], cwd=out, check=True, env=env)
 
 

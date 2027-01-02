@@ -1,13 +1,16 @@
 #pragma once
 #include "HudLayer.h"
+#include "ParticleGpu.h"
 #include <cstdlib>
 #include <vulkan/vulkan.h>
 
 namespace rnc { namespace hud {
 class Vulkan {
+    static constexpr unsigned particleBase=Table<>::capacity+Layer<>::capacity;
     struct Slot {
         Table<> table;
         Layer<> layer;
+        particle::Replay<> particles;
         VkBuffer buffer=VK_NULL_HANDLE;
         VkDeviceMemory memory=VK_NULL_HANDLE;
         unsigned char* mapped=nullptr;
@@ -21,12 +24,13 @@ class Vulkan {
             memory=VK_NULL_HANDLE;
             table.reset();
             layer.reset();
+            particles.reset();
             failed=false;
         }
         bool create(VkPhysicalDevice physical,VkDevice device) {
             VkBufferCreateInfo info{};
             info.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-            info.size=table.capacity+layer.capacity;
+            info.size=particleBase+particles.capacity;
             info.usage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
             if(vkCreateBuffer(device,&info,nullptr,&buffer)!=VK_SUCCESS) {
                 buffer=VK_NULL_HANDLE;
@@ -88,6 +92,7 @@ public:
             current=&slots[index];
             current->table.begin();
             current->layer.begin();
+            current->particles.begin();
         }
     }
     static constexpr unsigned vertexBase=Table<>::capacity;
@@ -107,6 +112,22 @@ public:
         const auto call=current->layer.emit(current->mapped+vertexBase,packet,sameState);
         if(call.issue)
             vkCmdDrawIndexedIndirect(cmd,current->buffer,vertexBase+call.offset,1,sizeof(Command));
+    }
+    bool sprites(const void* vertices,unsigned count,particle::Layout layout,
+                 particle::Packet& packet,VkBuffer& buffer) {
+        static const bool off=disabled("RNC_DISABLE_PARTICLE_REPLAY");
+        if(off || !count || count%6 || !available() ||
+           !current->particles.stage(current->mapped+particleBase,vertices,count,layout,packet)) return false;
+        packet.vertices+=particleBase;
+        packet.indices+=particleBase;
+        packet.arguments+=particleBase;
+        buffer=current->buffer;
+        barrier();
+        return true;
+    }
+    static void replay(VkCommandBuffer cmd,VkBuffer buffer,const particle::Packet& packet) {
+        static_assert(sizeof(particle::Command)==sizeof(VkDrawIndexedIndirectCommand), "Indirect packet ABI");
+        vkCmdDrawIndexedIndirect(cmd,buffer,packet.arguments,1,sizeof(particle::Command));
     }
     void close() {
         for(auto& slot:slots) slot.destroy(logical);

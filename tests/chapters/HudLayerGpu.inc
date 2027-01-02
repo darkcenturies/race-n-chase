@@ -2,7 +2,8 @@
 #include "HudVert.inc"
 #include "HudFrag.inc"
 
-static void rasterTest(VkPhysicalDevice physical,VkDevice device,Vulkan& cache) {
+enum class Pass { Hud, Screen, World };
+static void rasterPass(VkPhysicalDevice physical,VkDevice device,Vulkan& cache,Pass mode) {
     constexpr unsigned size=32;
     VkQueue queue{};
     vkGetDeviceQueue(device,0,0,&queue);
@@ -101,6 +102,11 @@ static void rasterTest(VkPhysicalDevice physical,VkDevice device,Vulkan& cache) 
                                                    stage(hudFrag,VK_SHADER_STAGE_FRAGMENT_BIT)};
     VkVertexInputBindingDescription binding{0,28,VK_VERTEX_INPUT_RATE_VERTEX};
     VkVertexInputAttributeDescription attrs[]={{0,0,VK_FORMAT_R32G32_SFLOAT,0},{1,0,VK_FORMAT_R8G8B8A8_UNORM,16}};
+    if(mode==Pass::World) {
+        binding.stride=36;
+        attrs[1].offset=24;
+        attrs[1].format=VK_FORMAT_B8G8R8A8_UNORM;
+    }
     VkPipelineVertexInputStateCreateInfo vi{};
     vi.sType=VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
     vi.vertexBindingDescriptionCount=1;
@@ -174,6 +180,32 @@ static void rasterTest(VkPhysicalDevice physical,VkDevice device,Vulkan& cache) 
             struct Vertex { float x,y,z,w; uint32_t color; float u,v; };
             Vertex vertices[]={{x,-1,0,1,rgba,0,0},{right,-1,0,1,rgba,0,0},
                                {right,1,0,1,rgba,0,0},{x,1,0,1,rgba,0,0}};
+            if(mode!=Pass::Hud) {
+                using rnc::particle::Layout;
+                rnc::particle::Packet packet{};
+                VkBuffer buffer{};
+                if(mode==Pass::Screen) {
+                    const Vertex list[]={vertices[0],vertices[1],vertices[2],vertices[3],vertices[0],vertices[2]};
+                    CHECK(cache.sprites(list,6,Layout::Screen,packet,buffer));
+                } else {
+                    struct World { float x,y,z,nx,ny,nz; uint32_t color; float u,v; };
+                    World list[6]{};
+                    const unsigned corner[]={0,2,1,2,0,3};
+                    for(unsigned i=0;i<6;++i) {
+                        list[i].x=vertices[corner[i]].x;
+                        list[i].y=vertices[corner[i]].y;
+                        list[i].nx=float(i+frame);
+                        list[i].color=(rgba&0xff00ff00u)|((rgba&255u)<<16)|((rgba>>16)&255u);
+                    }
+                    CHECK(cache.sprites(list,6,Layout::World,packet,buffer));
+                }
+                copies+=packet.changed;
+                const VkDeviceSize offset=packet.vertices;
+                vkCmdBindVertexBuffers(cmd,0,1,&buffer,&offset);
+                vkCmdBindIndexBuffer(cmd,buffer,packet.indices,VK_INDEX_TYPE_UINT16);
+                Vulkan::replay(cmd,buffer,packet);
+                return;
+            }
             Packet packet{};
             VkBuffer buffer{};
             CHECK(cache.stage({vertices,sizeof(vertices),nullptr,0,Format::Raw},Primitive::Fan,packet,buffer,
@@ -220,7 +252,8 @@ static void rasterTest(VkPhysicalDevice physical,VkDevice device,Vulkan& cache) 
         }
     }
     CHECK(copies==8);
-    std::puts("6 frames, 6144 checked pixels, 18 ordered quads, 8 uploads");
+    std::printf("%s: 6 frames, 6144 checked pixels, 18 ordered quads, 8 uploads\n",
+                mode==Pass::Hud ? "HUD" : mode==Pass::Screen ? "Screen particles" : "World particles");
     cache.close();
     vkDestroyCommandPool(device,pool,nullptr);
     vkDestroyPipeline(device,pipe,nullptr);
@@ -234,4 +267,10 @@ static void rasterTest(VkPhysicalDevice physical,VkDevice device,Vulkan& cache) 
     vkUnmapMemory(device,readMem);
     vkDestroyBuffer(device,read,nullptr);
     vkFreeMemory(device,readMem,nullptr);
+}
+
+static void rasterTest(VkPhysicalDevice physical,VkDevice device,Vulkan& cache) {
+    rasterPass(physical,device,cache,Pass::Hud);
+    rasterPass(physical,device,cache,Pass::Screen);
+    rasterPass(physical,device,cache,Pass::World);
 }

@@ -254,7 +254,10 @@ def direct_input(t):
         t, count = re.subn(pattern, replacement, t)
         if count != 1:
             raise ValueError(f"Unexpected DirectInput acquisition path for {device}")
-    return once(t, "// If input is lost then acquire and keep trying", "// Retry on the next focused picture.")
+    t = once(t, "// If input is lost then acquire and keep trying", "// Retry on the next focused picture.")
+    t = once(t, "case WM_ACTIVATEAPP:", "case WM_ACTIVATEAPP:\n        RncRawStop();")
+    t = once(t, "void _InputShutdown()\n{", "void _InputShutdown()\n{\n    RncRawStop();")
+    return '#include "RawMouse.h"\n' + t
 
 
 def native(t):
@@ -262,13 +265,102 @@ def native(t):
     # picture. Discard its old picture delta on a camera or focus reset too.
     for tag in ("void CPad::ClearMouseHistory()\n{", "void CPad::Clear(bool bResetPlayerControls)\n{"):
         t = once(t, tag, tag + "\n    MouseXThisFrame = MouseYThisFrame = 0.0f;")
-    return t
+    tag = "void CPad::UpdateMouse()\n{"
+    t = once(t, tag, tag + """
+    rnc::live::mouse().reset();
+    if (!IsForegroundApp() || FrontEndMenuManager.m_bMenuActive) RncRawStop();""")
+    tag = "if ( PSGLOBAL(mouse) == nil || FAILED(_InputGetMouseState(&state)) )"
+    t = once(t, tag + "\n\t\treturn;", tag + """ {
+        RncRawStop();
+        return;
+    }
+    if (!FrontEndMenuManager.m_bMenuActive) {
+        RncRawStep(PSGLOBAL(window), state.lX, state.lY, 1);
+        rnc::live::mouse().read();
+    }""")
+    return '#include "RawMouse.h"\n#include "LiveInput.h"\n' + t
+
+
+def native_camera(t):
+    # Derive the two sensitivities from the selected upstream camera equations.
+    # This camera already consumes the full DirectInput step on every picture.
+    for car in (False, True):
+        start = t.index("CCam::Process_Follow" + ("Car_SA(" if car else "PedWithMouse("))
+        body = t[start:t.index("\n}", start)]
+        gains = []
+        for axis, offset, stick in (("x", "Beta", "LookLeftRight"), ("y", "Alpha", "LookUpDown")):
+            if car:
+                var = "mouse" + axis.upper()
+                scale, = re.findall("float " + var + r" = pad->GetMouse" + axis.upper() + r"ThisFrame\(\) \* ([^;]+);", body)
+                factor, = re.findall(r"float \w+SpeedFromStick[XY] = " + axis + r"Movement \* ([^;]+);", body)
+                expr = re.findall(axis + "Movement = " + var + r" (\* FOV [^;]+);", body)
+                gains.append([f"({scale} {value}) * {factor}" for value in expr])
+            else:
+                scale, = re.findall(stick + r" = ([^;]+)\*Mouse" + axis.upper() + ";", body)
+                expr = re.findall(offset + "Offset = " + stick + r" (\* TheCamera\.[^;]+);", body)
+                gains.append([scale + " " + value.split(" * (UseMouse")[0] for value in expr])
+        horizontal, vertical = gains
+        tag = ("float mouseX = pad->GetMouseXThisFrame() * m_fMultiHori;" if car else
+               "float MouseY = CPad::GetPad(0)->GetMouseYThisFrame();")
+        allowed = ("CVehicle::m_bDisableMouseSteering && !TheCamera.m_bJustCameOutOfGarage" if car else
+                   "!CPad::GetPad(0)->ArePlayerControlsDisabled()")
+        patch = tag + """
+    if (&TheCamera.Cams[TheCamera.ActiveCam] == this && %s) {
+#ifdef EX_CONTROL
+        const auto gain = rnc::live::pairOf(float(%s),float(%s));
+#else
+        const auto gain = rnc::live::pairOf(float(%s),float(%s));
+#endif
+        rnc::live::mouse().follow(this,gain,{0,0});
+    }""" % (allowed, horizontal[0], vertical[0], horizontal[-1], vertical[-1])
+        t = once(t, body, once(body, tag, patch))
+    return '#include "LiveInput.h"\n' + t
+
+
+def native_picture(t):
+    # Only late packets can move this temporary view. Nothing is added to
+    # native mouse state. Restore before the next game update, even on goto.
+    tag = '\t\tCPointLights::InitPerFrame();\n\n\t\tPUSH_MEMID(MEMID_RENDERLIST);'
+    t = once(t, tag, """        struct PictureMouse {
+            RwFrame* frame = nullptr;
+            RwMatrix saved;
+            ~PictureMouse() {
+                if (!frame) return;
+                *RwFrameGetMatrix(frame) = saved;
+                RwFrameUpdateObjects(frame);
+            }
+        } preview;
+        const auto& active = TheCamera.Cams[TheCamera.ActiveCam];
+        const auto& mouse = rnc::live::mouse();
+        if (mouse.owner == &active && Scene.camera && !FrontEndMenuManager.m_bMenuActive &&
+            !CTimer::GetIsPaused() && !CCutsceneMgr::IsCutsceneProcessing() &&
+            !TheCamera.Get_Just_Switched_Status() && CCamera::m_bUseMouse3rdPerson &&
+            !CPad::GetPad(0)->ArePlayerControlsDisabled() && CDraw::FadeValue == 0) {
+            rnc::live::Pair unread = {};
+            RncRawPreview(&unread.x,&unread.y);
+            if (MousePointerStateHelper.bInvertHorizontally) unread.x = -unread.x;
+            if (MousePointerStateHelper.bInvertVertically) unread.y = -unread.y;
+            auto* frame = RwCameraGetFrame(Scene.camera);
+            auto& m = *RwFrameGetMatrix(frame);
+            preview.saved = m;
+            if (rnc::live::orbit(m.right,m.at,m.up,m.pos,active.m_cvecTargetCoorsForFudgeInter,
+                                 active.Source,RwCameraGetNearClipPlane(Scene.camera),
+                                 mouse.correction(&active,1.0f,unread))) {
+                preview.frame = frame;
+                RwMatrixUpdate(&m);
+                RwFrameUpdateObjects(frame);
+            }
+        }
+""" + tag)
+    return '#include "RawMouse.h"\n#include "LiveInput.h"\n' + t
 
 
 def patch(key: str, root: Path):
     src = root / "src"
     if key == "iii":
         adapt(src / "core/Pad.cpp", native)
+        adapt(src / "core/Cam.cpp", native_camera)
+        adapt(src / "core/main.cpp", native_picture)
         adapt(src / "skel/win/win.cpp", direct_input)
     elif key == "sa":
         folder = src / "Game/Core"

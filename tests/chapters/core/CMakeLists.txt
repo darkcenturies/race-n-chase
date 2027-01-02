@@ -20,7 +20,7 @@ target_include_directories(rnc_core_CampaignCore PRIVATE "${core}")
 target_compile_features(rnc_core_CampaignCore PRIVATE cxx_std_20)
 add_test(NAME rnc_core_CampaignCore COMMAND rnc_core_CampaignCore)
 
-foreach(module IN ITEMS MaterialBatch GpuState RetainedReplay LiveInput HudCache TexturePolicy FrameTree RawMouse DrawBounds ShadowSlots)
+foreach(module IN ITEMS MaterialBatch GpuState RetainedReplay LiveInput HudCache TexturePolicy FrameTree RawMouse DrawBounds ShadowSlots ParticleGpu)
     set(test_name rnc_core_${module})
     add_executable(${test_name} "../${module}Tests.cpp")
     target_include_directories(${test_name} PRIVATE "${core}")

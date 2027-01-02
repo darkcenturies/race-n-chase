@@ -197,9 +197,11 @@ def hosted(llvm, work, core, folder, objs):
     import retainedreplay
     import hudcache
     import drawbounds
+    import particlegpu
     batch, submit, commands = retainedreplay.adapt(batch, submit, read("commands.inc"))
     draw, submit = hudcache.hosted(draw, submit)
     draw = drawbounds.hosted(draw)
+    draw = particlegpu.hosted(draw)
     for name, text in (("draw.cpp", '#include "OcclusionCore.h"\n#include "RetainedReplay.h"\n' + draw),
                        ("batch.inc", batch), ("submit.inc", submit), ("commands.inc", commands)):
         (out / name).write_bytes(text.encode("latin1"))

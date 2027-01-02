@@ -6,6 +6,7 @@ import subprocess
 
 import display
 import drawbounds
+import particlegpu
 import frametree
 import hudcache
 import textures
@@ -79,6 +80,7 @@ def compile_member(llvm, core, folder, out, native, name):
     text = textures.direct(name, text)
     text = hudcache.direct(name, text)
     text = drawbounds.direct(name, text)
+    text = particlegpu.direct(name, text)
     src.write_bytes(text.encode("latin1"))
     subprocess.run(compile_cmd, check=True, cwd=folder)
     return obj
