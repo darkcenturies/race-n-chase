@@ -17,6 +17,7 @@
 #include "ScriptStart.h"
 #ifdef RNC_STORY_RUNTIME
 #include "core/ModCore.h"
+#include "core/Display.h"
 #endif
 
 
@@ -174,6 +175,9 @@ int BeginChapter() {
             else throw std::runtime_error("Expected --chapter KEY [--data PATH] [--check]");
         }
         auto root = install();
+#ifdef RNC_STORY_RUNTIME
+        if (!check) RncDisplayLoad((root/L"display.ini").c_str());
+#endif
         auto catalog = readCatalog(root);
         if (key.empty() && !path.empty()) throw std::runtime_error("Specify a chapter for explicit data");
         if (check && key.empty()) {

@@ -159,6 +159,18 @@ def _math(text, sa, matrix):
     text = '#include "ModernCpuMath.h"\n' + text
     pos = "GetTranslate()" if sa else "GetPosition()"
     if matrix:
+        source, target = ("m", "output") if sa else ("src", "dst")
+
+        def invert(old):
+            body = f"""
+    rnc_cpu::invert({target}, {target}.{pos}, {source}, {source}.{pos});
+    return {target};"""
+            if "#ifndef FIX_BUGS" in old:
+                # The non-fixed build deliberately writes matrix flag lanes.
+                body = "\n#ifdef FIX_BUGS" + body + "\n#else" + old + "\n#endif"
+            return body
+
+        text = _body(text, f"Invert(const CMatrix &{source}, CMatrix &{target})", invert)
         return _body(text, "operator*(const CMatrix &m1, const CMatrix &m2)", lambda _: f"""
     CMatrix out;
     rnc_cpu::compose(out, out.{pos}, m1, m1.{pos}, m2, m2.{pos});
@@ -169,8 +181,165 @@ def _math(text, sa, matrix):
     args = f"(const CMatrix &{m}, const CVector &{v})"
     text = _body(text, "Multiply3x3" + args,
                  lambda _: f"\n    return rnc_cpu::vector<CVector>(rnc_cpu::transform({m}, {v}));")
+    text = _body(text, f"Multiply3x3(const CVector &{v}, const CMatrix &{m})",
+                 lambda _: f"\n    return rnc_cpu::vector<CVector>(rnc_cpu::Rows({m}).multiply({v}, false));")
     return _body(text, "operator*" + args,
                  lambda _: f"\n    return rnc_cpu::point({m}, {m}.{pos}, {v});")
+
+
+def _quaternion(text, sa):
+    text = '#include "ModernCpuMath.h"\n' + text
+    old = ("\n        ".join(f"{c} = fBeta * quatStart.{c} + fAlpha * quatEnd.{c};" for c in "xyzw")
+           if sa else "*this = w1 * q1 + w2 * q2;")
+    args = "quatStart, quatEnd, fBeta, fAlpha" if sa else "q1, q2, w1, w2"
+    return _once(text, old, f"rnc_cpu::blendQuaternion(*this, {args});")
+
+
+def _sight(text, sa):
+    # Keep filtering, nearest-hit order and the tail in the native loop.
+    if sa:
+        loop = "for (int32 i = 0; i < pColData->m_nNoOfTriangles; i++)\n    {"
+        count, array = "pColData->m_nNoOfTriangles", "pColData->m_pTrianglePlaneArray"
+        ends, height = "lineTransform.m_vecStart, lineTransform.m_vecEnd", "p.GetNormalOffset()"
+    else:
+        loop = "for(i = 0; i < model.numTriangles; i++){"
+        count, array = "model.numTriangles", "model.trianglePlanes"
+        ends, height = "newline.p0, newline.p1", "p.dist"
+    for method in ("Test", "Process"):
+        start = text.index("CCollision::" + method + "LineOfSight(")
+        end = text.index("\n}", start)
+        site = text.rindex(loop, start, end)
+        if method + "LineTriangle(" not in text[site:end]:
+            raise ValueError("Check sight line candidates")
+        replacement = f"""{{
+    unsigned rncSkip = 0;
+    {loop}
+        if ((i & 3) == 0)
+            rncSkip = {count} - i < 4 ? 0 : rnc_cpu::separatedPlanes(
+                {ends}, {array} + i, RncPlaneOffset);
+        if (rncSkip & (1u << (i & 3))) continue;"""
+        close = text.index("\n    }" if sa else "\n\t}", site) + (6 if sa else 3)
+        text = text[:site] + replacement + text[site+len(loop):close] + "\n    }" + text[close:]
+    method = text.index("CCollision::TestLineOfSight(")
+    start = text.rindex("\n", 0, method)+1
+    if not sa:
+        start = text.rindex("\n", 0, start-1)+1
+    return text[:start] + f"static inline float RncPlaneOffset(const CColTrianglePlane& p) {{ return {height}; }}\n" + text[start:]
+
+
+def _collision(text, sa):
+    text = '#include "ModernCpuMath.h"\n' + text
+    vec, previous, sqrt, a, b = (
+        ("vec", "fDistanceSqr", "CMaths::Sqrt", "sphereA.m_fRadius", "sphereB.m_fRadius") if sa
+        else ("dist", "mindistsq", "Sqrt", "s1.radius", "s2.radius"))
+    distance = ("float fMagnitude" if sa else "float d") + f" = {vec}.Magnitude() - {b};"
+    text = _once(text, distance, f"""const float separationSq = rnc_cpu::lengthSquared({vec});
+    if (rnc_cpu::separated(separationSq, {a}, {b}, {previous})) return false;
+    """ + distance.replace(f"{vec}.Magnitude()", f"{sqrt}(separationSq)"))
+    delta = "sphereA.m_vecCentre - sphereB.m_vecCentre" if sa else "s1.center - s2.center"
+    text = _once(text, f"return ({delta}).MagnitudeSqr() <", f"return rnc_cpu::lengthSquared({delta}) <")
+
+    def line(body):
+        direction, offset, c, start = (
+            ("vecDirection", "vec", "sphere.m_vecCentre", "line.m_vecStart") if sa
+            else ("v01", "v0c", "sph.center", "line.p0"))
+        dot = f"DotProduct({direction}, {offset})"
+        pos = body.rindex("\n", 0, body.index(dot))
+        center = f"CVECTORHACK({c})" if "CVECTORHACK(" in body else c
+        for i, expr in enumerate((dot, f"{center}.MagnitudeSqr()", f"DotProduct({c}, {start})",
+                                  f"{start}.MagnitudeSqr()")):
+            body = _once(body, expr, f"ray.value[{i}]")
+        return body[:pos] + f"""
+    const auto ray = rnc_cpu::dots<CVector>({direction}, {offset}, {center}, {center},
+                                            {center}, {start}, {start}, {start});""" + body[pos:]
+
+    sphere = "sphere" if sa else "sph"
+    text = _body(text, f"CCollision::TestLineSphere(const CColLine &line, const CColSphere &{sphere})", line)
+    if not sa:
+        old = ("CVector2D c(DotProduct(vec1, vac), DotProduct(vec2, vac));\n"
+               "\tCVector2D s(DotProduct(vec1, vas), DotProduct(vec2, vas));")
+        if text.count(old) != 2:
+            raise ValueError("Check sphere/triangle coordinate projections")
+        return text.replace(old, """const auto uv = rnc_cpu::dots(vec1, vac, vec2, vac, vec1, vas, vec2, vas);
+    CVector2D c(uv.value[0], uv.value[1]);
+    CVector2D s(uv.value[2], uv.value[3]);""")
+
+    # Test and Process use opposite operand order. Preserve the chapter's
+    # coordinate convention and keep its edge, corner and surface tests.
+    for reverse in (False, True):
+        x, y = ("vecAxisA, vec", "vecAxisB, vec") if reverse else ("vec, vecAxisA", "vec, vecAxisB")
+        ordered = ("vecAxisA, edge, vecAxisB, edge, vecAxisA, vec, vecAxisB, vec" if reverse else
+                   "edge, vecAxisA, edge, vecAxisB, vec, vecAxisA, vec, vecAxisB")
+        text = _once(text, f"""CVector vec = vec3 - vec1;
+    float fCoorVec2A = DotProduct({x});
+    float fCoorVec2B = DotProduct({y});
+
+    vec = sphere.m_vecCentre - vec1;
+    float fCoorPointA = DotProduct({x});
+    float fCoorPointB = DotProduct({y});""", f"""CVector edge = vec3 - vec1;
+    CVector vec = sphere.m_vecCentre - vec1;
+    const auto uv = rnc_cpu::dots({ordered});
+    float fCoorVec2A = uv.value[0];
+    float fCoorVec2B = uv.value[1];
+    float fCoorPointA = uv.value[2];
+    float fCoorPointB = uv.value[3];""")
+    return _sight(text, sa)
+
+
+def _references(text, sa):
+    capacity = "NUM_REFERENCES" if sa else "NUMREFERENCES"
+    anchor = f"CReference CReferences::aRefs[{capacity}];"
+    text = _once(text, anchor, anchor + f"""
+#include "ModernCpu.h"
+typedef rnc_cpu::ReferenceReserve<CReference, {capacity}> RncReferenceReserve;
+static RncReferenceReserve referenceReserve;""")
+    text = _body(text, "CReferences::Init(" + ("" if sa else "void") + ")",
+                 lambda old: "\n    referenceReserve.reset();" + old)
+    # Keep SA's emergency scan when both the free list and reserve run dry.
+    # Classic previously dropped the registration with no scan on exhaustion.
+    anchor = "CEntity *pEntity;" if sa else "ref = CReferences::pEmptyList;"
+    refill = f"""if (!CReferences::pEmptyList) {{
+        CReference* extra = referenceReserve.take();
+        if (extra) {{
+            extra->{'pNext' if sa else 'next'} = 0;
+            CReferences::pEmptyList = extra;
+        }}
+    }}
+    """
+    text = _body(text, "CEntity::RegisterReference(CEntity **" + ("ppAddress)" if sa else "pent)"),
+                 lambda old: _once(old, anchor, refill + anchor))
+    if not sa:
+        text += """
+static RncReferenceReserve savedReferences;
+void RncStoreReferenceReserve() { savedReferences = referenceReserve; }
+void RncRestoreReferenceReserve() { referenceReserve = savedReferences; }
+"""
+    address = "&" if sa else ""
+    return text + f"""
+void RncPruneReferenceSlice()
+{{
+    const unsigned phase = referenceReserve.advance();
+    rnc_cpu::pruneSlice({address}CPools::GetPedPool(), phase);
+    rnc_cpu::pruneSlice({address}CPools::GetVehiclePool(), phase);
+    rnc_cpu::pruneSlice({address}CPools::GetObjectPool(), phase);
+}}
+"""
+
+
+def _replay(text):
+    # The classic replay snapshot keeps raw links into the reference array.
+    # Copy the auxiliary slots and cursor alongside it at both boundaries.
+    for action, anchor in (("Store", "pEmptyReferences = CReferences::pEmptyList;"),
+                           ("Restore", "CReferences::pEmptyList = pEmptyReferences;")):
+        name = f"Rnc{action}ReferenceReserve"
+        text = _once(text, anchor, anchor + f"\n    extern void {name}();\n    {name}();")
+    return text
+
+
+def _world(text, sa):
+    old = ("// Every 64 frames\n    if (EVERY_N_FRAMES(64))\n        " if sa else
+           "if(!(CTimer::GetFrameCounter() & 63)) ") + "CReferences::PruneAllReferencesInWorld();"
+    return _once(text, old, "extern void RncPruneReferenceSlice();\n    RncPruneReferenceSlice();")
 
 
 def _check_registrations(src):
@@ -205,3 +374,12 @@ def patch(key: str, root: Path) -> None:
     maths = src / ("Maths" if sa else "math")
     _edit(maths / "Matrix.cpp", lambda s: _math(s, sa, True), "rnc_cpu::compose(")
     _edit(maths / "Vector.cpp", lambda s: _math(s, sa, False), "rnc_cpu::cross(")
+    _edit(maths / "Quaternion.cpp", lambda s: _quaternion(s, sa), "rnc_cpu::blendQuaternion(")
+    _edit(src / ("Collision" if sa else "collision") / "Collision.cpp",
+          lambda s: _collision(s, sa), "rnc_cpu::separated(")
+    core = src / ("Core" if sa else "core")
+    _edit(core / ("references.cpp" if sa else "References.cpp"),
+          lambda s: _references(s, sa), "RncPruneReferenceSlice(")
+    _edit(core / "World.cpp", lambda s: _world(s, sa), "RncPruneReferenceSlice(")
+    if not sa:
+        _edit(src / "control/Replay.cpp", _replay, "RncStoreReferenceReserve(")

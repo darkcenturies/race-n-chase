@@ -3,6 +3,7 @@
 #include <vulkan/vulkan.h>
 #include <atomic>
 #include "GpuState.h"
+#include "Display.h"
 #include "CoreTrace.h"
 
 namespace {
@@ -130,6 +131,9 @@ RESULT(QueueSubmit)(VkQueue queue,uint32_t count,const VkSubmitInfo* work,VkFenc
     return vkQueueSubmit(queue,count,work,fence);
 }
 RESULT(QueuePresentKHR)(VkQueue queue,const VkPresentInfoKHR* frame) {
+#ifdef RNC_STORY_RUNTIME
+    RncDisplayWait();
+#endif
     RncCoreHit(13);
     return vkQueuePresentKHR(queue,frame);
 }

@@ -3,6 +3,9 @@
 #include <windows.h>
 #include <rw.h>
 #include "Explore.h"
+#ifdef RNC_STORY_RUNTIME
+#include "core/Display.h"
+#endif
 #include "ScriptStart.h"
 #include "Campaign.h"
 #include "Models.h"
@@ -68,6 +71,9 @@ HWND window(Input& input,const Chapter& chapter,const std::wstring& controls) {
     SetWindowLongPtrW(handle,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(&input));
     RAWINPUTDEVICE mouse{1,2,0,handle};
     RegisterRawInputDevices(&mouse,1,sizeof(mouse));
+#ifdef RNC_STORY_RUNTIME
+    RncDisplayAttach(handle,0);
+#endif
     ShowWindow(handle,SW_SHOW);
     return handle;
 }
@@ -242,8 +248,15 @@ int explore(const Campaign& campaign, const std::wstring& controls) {
         std::fprintf(stderr,"Script start unavailable: %s\n",error.what());
     }
     Input input;
-    const auto& cfg=campaign.source.chapter.explore;
+    auto cfg=campaign.source.chapter.explore;
     auto hwnd=window(input,campaign.source.chapter,controls);
+#ifdef RNC_STORY_RUNTIME
+    RECT client{};
+    if (RncDisplayDesktop() && GetClientRect(hwnd,&client) && client.right>0 && client.bottom>0) {
+        cfg.width=client.right;
+        cfg.height=client.bottom;
+    }
+#endif
     if (!rw::Engine::init()) throw std::runtime_error("Renderer initialization failed");
     rw::registerMeshPlugin();
     rw::registerNativeDataPlugin();

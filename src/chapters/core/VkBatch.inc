@@ -55,17 +55,19 @@ struct Slot {
     Buffer geometry,models,arguments,poses;
     std::unordered_map<VkBuffer,Shape> shapes;
     size_t vertexBytes{},indices{};
-    uint32_t poseCount{};
+    rnc::replay::Palette<poseBytes,maxPoses> palette;
     bool full{};
-    std::vector<Segment> replay;
-    uint32_t submitted{},written{},next{};
+    rnc::replay::Cache<Segment,capacity> replay;
+    uint32_t submitted{},written{};
     std::vector<VkDescriptorImageInfo> images;
     std::array<uint32_t,imageCount*2> buckets{};
 
     // The direct renderer begins a primary only after Core::wait (including
     // mid-frame readback). Never recycle a range during the recording.
     void restart() {
-        submitted=written=next=poseCount=0;
+        submitted=written=0;
+        palette.restart();
+        replay.restart();
         images.clear();
         buckets.fill(0);
         if (full) {
@@ -145,7 +147,7 @@ struct Context {
     bool setup(const RncGpuProgram&);
     bool allocate(Slot&);
     VkPipeline pipeline(const RncGpuPipeline&);
-    void emit(VkCommandBuffer,const VkViewport&,const VkRect2D&);
+    void emit(VkCommandBuffer,const VkViewport&,const VkRect2D&,size_t,size_t);
     void flush(VkCommandBuffer);
     void close();
 };
@@ -323,7 +325,7 @@ void Context::close() {
     *this={};
 }
 
-void Context::emit(VkCommandBuffer cmd,const VkViewport& vp,const VkRect2D& sc) {
+void Context::emit(VkCommandBuffer cmd,const VkViewport& vp,const VkRect2D& sc,size_t first,size_t end) {
     auto& f=*frame;
     const VkDeviceSize zero=0;
     vkCmdSetViewport(cmd,0,1,&vp);
@@ -332,7 +334,8 @@ void Context::emit(VkCommandBuffer cmd,const VkViewport& vp,const VkRect2D& sc) 
     vkCmdBindIndexBuffer(cmd,f.geometry.buffer,0,VK_INDEX_TYPE_UINT16);
     vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,layout,0,1,&f.set,0,nullptr);
     VkPipeline bound{};
-    for (const auto& run:pending.items) {
+    for (size_t i=first;i<end;++i) {
+        const auto& run=pending.items[i];
         if (bound!=run.pipeline) vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,bound=run.pipeline);
         vkCmdDrawIndexedIndirect(cmd,f.arguments.buffer,run.first*sizeof(VkDrawIndexedIndirectCommand),
                                  run.count,sizeof(VkDrawIndexedIndirectCommand));
@@ -358,17 +361,22 @@ void Context::flush(VkCommandBuffer cmd) {
     auto& state=*recordings.find(cmd);
     const auto vp=state.viewport.value;
     const auto sc=state.scissor.value;
-    bool executed=false;
-    const auto draws=f.submitted-pending.items.front().first;
-    if (mixed && f.pool && draws>=4 && f.next<256) {
-        if (f.next==f.replay.size()) f.replay.emplace_back();
-        auto& segment=f.replay[f.next++];
-        if (!segment.key.matches(pass,vp,sc,pending)) {
-            segment.key={pass,vp,sc,pending.items};
-            segment.valid=false;
-        } else {
-            const bool hit=segment.valid;
-            if (!hit) {
+    size_t covered=0;
+    if (mixed && f.pool) {
+        covered=f.replay.submit(pending.items,4,
+            [&](Segment& segment) -> std::vector<Run>& {
+                auto& key=segment.key;
+                if (!key.matches(pass,vp,sc)) {
+                    segment.valid=false;
+                    key.pass=pass;
+                    key.viewport=vp;
+                    key.scissor=sc;
+                    key.runs.clear();
+                }
+                return key.runs;
+            },
+            [](const Run& a,const Run& b) { return a==b; },
+            [&](Segment& segment,size_t first,size_t end) {
                 VkCommandBufferAllocateInfo alloc{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
                 alloc.commandPool=f.pool;
                 alloc.level=VK_COMMAND_BUFFER_LEVEL_SECONDARY;
@@ -380,24 +388,21 @@ void Context::flush(VkCommandBuffer cmd) {
                 begin.pInheritanceInfo=&inherit;
                 const auto ready=segment.cmd ? vkResetCommandBuffer(segment.cmd,0)
                                              : vkAllocateCommandBuffers(device,&alloc,&segment.cmd);
-                if (!ready && !vkBeginCommandBuffer(segment.cmd,&begin)) {
-                    emit(segment.cmd,vp,sc);
-                    segment.valid=vkEndCommandBuffer(segment.cmd)==VK_SUCCESS;
-                }
-            }
-            if (segment.valid) {
+                if (ready || vkBeginCommandBuffer(segment.cmd,&begin)) return false;
+                emit(segment.cmd,vp,sc,first,end);
+                return vkEndCommandBuffer(segment.cmd)==VK_SUCCESS;
+            },
+            [&](Segment& segment,bool hit,uint32_t) {
                 vkCmdExecuteCommands(cmd,1,&segment.cmd);
                 RncCoreHit(hit ? 29 : 28);
-                executed=true;
-            }
-        }
+            });
     }
-    if (!executed) emit(cmd,vp,sc);
+    if (covered<pending.items.size()) emit(cmd,vp,sc,covered,pending.items.size());
     pending.items.clear();
     // A secondary invalidates primary bindings. Re-establish the region even
     // when the next operation is another batch, an overlay or a partial change.
     state.begin(cmd);
-    if (executed) {
+    if (covered) {
         vkCmdSetViewport(cmd,0,1,&vp);
         vkCmdSetScissor(cmd,0,1,&sc);
     }
@@ -495,12 +500,14 @@ extern "C" bool RncGpuBatchMesh(VkCommandBuffer cmd,const RncGpuMesh* mesh,const
         return false;
     }
     Shape shape;
-    if (pipe->skin && (!b.skinVS || !material->bones || pipe->program || f.poseCount>=maxPoses)) return false;
+    if (pipe->skin && (!b.skinVS || !material->bones || pipe->program)) return false;
     if (!f.pack(*mesh,pipe->skin!=0,shape)) return false;
     const auto pipeline=b.pipeline(*pipe);
     if (!pipeline) return false;
     const uint32_t texture=f.texture(material->image);
     if (texture>=imageCount) return false;
+    unsigned pose=0;
+    if (pipe->skin && !f.palette.append(f.poses.data,material->bones,pose)) return false;
     const auto index=f.submitted++;
     auto& model=static_cast<Model*>(f.models.data)[index];
     if (pipe->program) {
@@ -513,12 +520,7 @@ extern "C" bool RncGpuBatchMesh(VkCommandBuffer cmd,const RncGpuMesh* mesh,const
     model.texture=texture;
     model.lighting=material->lighting;
     model.alphaTest=material->alphaTest;
-    model.pose=0;
-    if (pipe->skin) {
-        // Fresh matrices even when the mesh or secondary commands are retained.
-        model.pose=f.poseCount;
-        std::memcpy(static_cast<unsigned char*>(f.poses.data)+poseBytes*f.poseCount++,material->bones,poseBytes);
-    }
+    model.pose=pose;
     static_cast<VkDrawIndexedIndirectCommand*>(f.arguments.data)[index]=
         {count,1,shape.first+first,int32_t(shape.base),index};
     b.pending.append(pipeline,index,b.maxDraws);
@@ -600,8 +602,9 @@ GPU(DestroyRenderPass)(VkDevice device,VkRenderPass pass,const VkAllocationCallb
     auto& b=rnc::batch::context;
     if (b.device==device) {
         // Direct renderer waits idle before tearing down its passes.
-        for (auto& f:b.frames) for (auto& segment:f.replay)
+        for (auto& f:b.frames) f.replay.visit([&](auto& segment) {
             if (segment.key.pass==pass) { segment.valid=false; segment.key={}; }
+        });
         std::erase_if(b.pipelines,[&](const auto& p) {
             if (p.pass!=pass) return false;
             if (p.handle) vkDestroyPipeline(device,p.handle,nullptr);

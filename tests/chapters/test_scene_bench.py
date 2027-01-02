@@ -82,6 +82,18 @@ class SceneBenchTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     bench.summarize(run)
 
+    def test_shared_display_changes(self):
+        left, right = self.fixture("a"), self.fixture("b")
+        for root in (left, right):
+            path = root / "game/display.ini"
+            path.write_text("[Display]\nWindow=Desktop\nFrameLimit=165\nAdaptiveAF=0\n")
+        bench.compare([("test", left, right)])
+        for k,v in (("FrameLimit","0"), ("Window","Chapter"), ("AdaptiveAF","8")):
+            with self.subTest(key=k):
+                path.write_text((left / "game/display.ini").read_text()+f"{k}={v}\n")
+                with self.assertRaisesRegex(ValueError, "recorded_settings"):
+                    bench.compare([("test", left, right)])
+
     def test_changed_draw_distance(self):
         left, right = self.fixture("a"), self.fixture("b")
         for root in (left, right):

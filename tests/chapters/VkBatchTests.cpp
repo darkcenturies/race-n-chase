@@ -202,6 +202,17 @@ int main() try {
             uint32_t slot=0;
             CHECK(RncGpuLastIndirect(cmd,&args,&slot) && args && slot==i);
         }
+        // Add then remove an unstable tail on both frame slots. The first
+        // four draws should replay, the fifth must use live data or disappear.
+        const bool extra=frame==4 || frame==5;
+        if (extra) {
+            object[12]=-scene[28];
+            object[13]=0;
+            pipe.skin=0;
+            mesh.vertex=read.buffer;
+            draw[12]=draw[13]=draw[14]=1;
+            CHECK(RncGpuBatchMesh(cmd,&mesh,&material,&pipe,&shader,0,6));
+        }
         CHECK(RncGpuBeforeDirect(cmd));
         CHECK(!RncGpuBeforeDirect(cmd));
         RncGpuCmdEndRenderPass(cmd);
@@ -224,6 +235,7 @@ int main() try {
         submit.pCommandBuffers=&cmd;
         VK(vkQueueSubmit(queue,1,&submit,VK_NULL_HANDLE));
         VK(vkQueueWaitIdle(queue));
+        CHECK(static_cast<uint32_t*>(read.data)[32+32*64]==(extra ? ~0u : 0u));
         for (unsigned i=0;i<4;++i) {
             unsigned pixel=(16+(i&1)*32)+(16+(i>>1)*32)*64;
             const auto* pixels=static_cast<uint32_t*>(read.data);
@@ -236,7 +248,7 @@ int main() try {
     }
     printf("Meshes %u, recorded multi-draws %u, secondary recordings %u, replays %u\n",
            hits[26],hits[27],hits[28],hits[29]);
-    CHECK(hits[26]==32 && hits[27]>0);
+    CHECK(hits[26]==34 && hits[27]>0);
     if (context.mixed) CHECK(hits[28]==2 && hits[29]==4);
     else CHECK(!hits[28] && !hits[29]);
     second.close(device);

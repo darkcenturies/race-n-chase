@@ -1,0 +1,113 @@
+#pragma once
+#include "HudCache.h"
+#include <cstdlib>
+#include <vulkan/vulkan.h>
+
+namespace rnc { namespace hud {
+class Vulkan {
+    struct Slot {
+        Table<> table;
+        VkBuffer buffer=VK_NULL_HANDLE;
+        VkDeviceMemory memory=VK_NULL_HANDLE;
+        unsigned char* mapped=nullptr;
+        bool failed=false;
+        void destroy(VkDevice device) {
+            if(mapped) vkUnmapMemory(device,memory);
+            if(buffer) vkDestroyBuffer(device,buffer,nullptr);
+            if(memory) vkFreeMemory(device,memory,nullptr);
+            mapped=nullptr;
+            buffer=VK_NULL_HANDLE;
+            memory=VK_NULL_HANDLE;
+            table.reset();
+            failed=false;
+        }
+        bool create(VkPhysicalDevice physical,VkDevice device) {
+            VkBufferCreateInfo info{};
+            info.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+            info.size=table.capacity;
+            info.usage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
+            if(vkCreateBuffer(device,&info,nullptr,&buffer)!=VK_SUCCESS) {
+                buffer=VK_NULL_HANDLE;
+                return false;
+            }
+            VkMemoryRequirements req{};
+            vkGetBufferMemoryRequirements(device,buffer,&req);
+            VkPhysicalDeviceMemoryProperties props{};
+            vkGetPhysicalDeviceMemoryProperties(physical,&props);
+            constexpr auto flags=VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+            for(unsigned type=0;type<props.memoryTypeCount;++type) {
+                if(!(req.memoryTypeBits&(1u<<type)) || (props.memoryTypes[type].propertyFlags&flags)!=flags) continue;
+                VkMemoryAllocateInfo alloc{};
+                alloc.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+                alloc.allocationSize=req.size;
+                alloc.memoryTypeIndex=type;
+                if(vkAllocateMemory(device,&alloc,nullptr,&memory)!=VK_SUCCESS) {
+                    memory=VK_NULL_HANDLE;
+                    continue;
+                }
+                if(vkBindBufferMemory(device,buffer,memory,0)!=VK_SUCCESS) return false;
+                void* ptr=nullptr;
+                if(vkMapMemory(device,memory,0,req.size,0,&ptr)!=VK_SUCCESS) return false;
+                mapped=static_cast<unsigned char*>(ptr);
+                return true;
+            }
+            return false;
+        }
+    };
+    Slot slots[2];
+    Slot* current=nullptr;
+    VkPhysicalDevice physicalDevice=VK_NULL_HANDLE;
+    VkDevice logical=VK_NULL_HANDLE;
+public:
+    void begin(unsigned index,VkPhysicalDevice physical,VkDevice device) {
+#ifdef _MSC_VER
+        static const bool off=[] {
+            size_t count=0;
+            return !getenv_s(&count,nullptr,0,"RNC_DISABLE_HUD_CACHE") && count!=0;
+        }();
+#else
+        static const bool off=std::getenv("RNC_DISABLE_HUD_CACHE")!=nullptr;
+#endif
+        physicalDevice=physical;
+        logical=device;
+        current=nullptr;
+        if(!off && index<2 && !slots[index].failed) {
+            current=&slots[index];
+            current->table.begin();
+        }
+    }
+    void close() {
+        for(auto& slot:slots) slot.destroy(logical);
+        current=nullptr;
+    }
+    Result find(const Bytes& data,VkBuffer& buffer,VkDeviceSize& offset,void*& mapped) {
+        if(!current) return Result::Bypass;
+        unsigned index=0;
+        auto found=current->table.find(data,index);
+        if(found==Result::Bypass) return found;
+        if(!current->mapped && !current->create(physicalDevice,logical)) {
+            current->destroy(logical);
+            current->failed=true;
+            current=nullptr;
+            return Result::Bypass;
+        }
+        buffer=current->buffer;
+        offset=index;
+        mapped=current->mapped+index;
+        return found;
+    }
+    void commit(VkDeviceSize offset) { current->table.commit(unsigned(offset)); }
+    bool raw(const Bytes& data,VkBuffer& buffer,VkDeviceSize& offset) {
+        void* mapped=nullptr;
+        const auto found=find(data,buffer,offset,mapped);
+        if(found==Result::Bypass) return false;
+        if(found==Result::Upload) {
+            std::memcpy(mapped,data.vertices,size_t(data.size));
+            if(data.indexSize)
+                std::memcpy(static_cast<unsigned char*>(mapped)+data.size,data.indices,size_t(data.indexSize));
+            commit(offset);
+        }
+        return true;
+    }
+};
+}}

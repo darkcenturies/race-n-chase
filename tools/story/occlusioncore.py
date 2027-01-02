@@ -154,7 +154,7 @@ def shaders(core, out, *, hosted_layout=False):
 
 
 def hosted(llvm, work, core, folder, objs):
-    """Replace only the depth kernels in hosted librw's existing indirect path."""
+    """Replace the depth kernels and replay cache in hosted librw's existing indirect path."""
     out = work / "occlusion-hosted"
     out.mkdir(exist_ok=True)
     shaders(core, out, hosted_layout=True)
@@ -194,8 +194,12 @@ def hosted(llvm, work, core, folder, objs):
     for state in ("now", "State()"):
         guard = f"{state}.depthWrite && {state}.depthTest &&"
         draw = _one(draw, guard, f"{state}.depthWrite && !{state}.depthTest) BatchResetDepth();\n    if({guard}")
-    for name, text in (("draw.cpp", '#include "OcclusionCore.h"\n' + draw),
-                       ("batch.inc", batch), ("submit.inc", submit)):
+    import retainedreplay
+    import hudcache
+    batch, submit, commands = retainedreplay.adapt(batch, submit, read("commands.inc"))
+    draw, submit = hudcache.hosted(draw, submit)
+    for name, text in (("draw.cpp", '#include "OcclusionCore.h"\n#include "RetainedReplay.h"\n' + draw),
+                       ("batch.inc", batch), ("submit.inc", submit), ("commands.inc", commands)):
         (out / name).write_bytes(text.encode("latin1"))
     obj = out / "draw.cpp.obj"
     subprocess.run([llvm / "bin/clang++.exe", *flags, "-iquote", source, "-I", core,

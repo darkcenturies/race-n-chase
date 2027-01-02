@@ -1,6 +1,7 @@
 #include "ModernCpu.h"
 #include "ModernCpuMath.h"
 #include <bit>
+#include <cmath>
 #include <initializer_list>
 #include <cstdio>
 #include <cstdlib>
@@ -146,6 +147,70 @@ Vec transform(const Matrix& m, Vec v) {
             m.right.z*v.x + m.forward.z*v.y + m.up.z*v.z};
 }
 
+float dot(Vec a, Vec b) {
+    return a.x*b.x + a.y*b.y + a.z*b.z;
+}
+
+void collisions() {
+    CHECK(!rnc_cpu::separated(4.f, 1.f, 1.f, 1.f));
+    CHECK(!rnc_cpu::separated(std::nextafter(4.f, 5.f), 1.f, 1.f, 1.f));
+    CHECK(rnc_cpu::separated(5.f, 1.f, 1.f, 1.f));
+    CHECK(rnc_cpu::separated(0.f, 1.f, 1.f, 0.f));
+    CHECK(!rnc_cpu::separated(123.f, -1.f, 1.f, 1.f));
+    for (int i = 0; i < 100000; ++i) {
+        const float a = (nextValue() % 10000) / 87.f;
+        const float b = (nextValue() % 10000) / 63.f;
+        const float limit = (nextValue() % 30000) / 8.f;
+        const float sum = a + b;
+        const float gap = i % 2 ? sum * sum : (nextValue() % 100000) / 3.f;
+        const float sq = std::nextafter(gap, i % 3 ? 0.f : 100000.f);
+        float distance = std::sqrt(sq) - b;
+        if (distance < 0.f) distance = 0.f;
+        if (distance < a && distance * distance < limit) {
+            CHECK(!rnc_cpu::separated(sq, a, b, limit));
+        }
+    }
+}
+
+void references() {
+    struct Entity {
+        int visits;
+        void PruneReferences() { ++visits; }
+    };
+    struct Pool {
+        Entity entities[257];
+        int count;
+        int GetSize() const { return count; }
+        Entity* GetSlot(int i) {
+            CHECK(i >= 0 && i < count);
+            return (i % 5 == 0) ? nullptr : entities + i;
+        }
+    };
+    rnc_cpu::pruneSlice<Pool>(nullptr, 42);
+    for (int size = 0; size <= 257; ++size) {
+        Pool pool{};
+        pool.count = size;
+        for (unsigned i = 0; i < 128; ++i) rnc_cpu::pruneSlice(&pool, i);
+        for (int i = 0; i < 257; ++i)
+            CHECK(pool.entities[i].visits == ((i < size && i % 5) ? 2 : 0));
+    }
+    struct Ref { Ref* next; int value; };
+    rnc_cpu::ReferenceReserve<Ref, 2> pool{};
+    Ref* a = pool.take();
+    Ref* b = pool.take();
+    CHECK(a && b && a != b && !pool.take());
+    a->next = b;
+    b->value = 42;
+    CHECK(pool.advance() == 0);
+    auto snapshot = pool;
+    pool.reset();
+    CHECK(pool.take() == a && pool.advance() == 0);
+    a->next = nullptr;
+    b->value = 0;
+    pool = snapshot;
+    CHECK(!pool.take() && a->next == b && b->value == 42 && pool.advance() == 1);
+}
+
 void math() {
     auto scalar = [] { return (static_cast<int>(nextValue() % 100000) - 50000) / 139.f; };
     auto vec = [&] { return Vec{scalar(), scalar(), scalar()}; };
@@ -153,6 +218,18 @@ void math() {
     for (int i = 0; i < 10000; ++i) {
         const Matrix a = matrix(), b = matrix();
         const Vec u = a.right, v = b.forward;
+        struct Plane {
+            Vec n;
+            float offset;
+            void GetNormal(Vec& result) const { result=n; }
+        };
+        Plane planes[]={{a.up,scalar()},{v,dot(v,u)},{a.forward,scalar()},{b.right,scalar()}};
+        const auto mask=rnc_cpu::separatedPlanes(u,v,planes,[](const Plane& p){return p.offset;});
+        for (int j=0;j<4;++j) {
+            const auto& p=planes[j];
+            const float product=(dot(p.n,u)-p.offset)*(dot(p.n,v)-p.offset);
+            CHECK(((mask>>j)&1u)==unsigned(product>0));
+        }
         const Vec cross{u.y*v.z - u.z*v.y, u.z*v.x - u.x*v.z, u.x*v.y - u.y*v.x};
         CHECK(rnc_cpu::cross(u, v) == cross);
         Matrix out = matrix();
@@ -164,6 +241,33 @@ void math() {
         const Vec expected{t.x + a.position.x, t.y + a.position.y, t.z + a.position.z};
         CHECK(out.position == expected);
         CHECK(out.flags == 1 && out.type == 2 && out.padding == 3 && out.tail == 4);
+        const auto d = rnc_cpu::dots(a.right, b.forward, a.up, a.right, a.position,
+                                     b.position, b.up, b.up);
+        CHECK(d.value[0] == dot(a.right, b.forward));
+        CHECK(d.value[1] == dot(a.up, a.right));
+        CHECK(d.value[2] == dot(a.position, b.position));
+        CHECK(d.value[3] == dot(b.up, b.up));
+        CHECK(rnc_cpu::lengthSquared(a.up) == dot(a.up, a.up));
+        struct Quaternion { float x,y,z,w; };
+        Quaternion q{u.x,u.y,u.z,a.position.x}, r{v.x,v.y,v.z,b.position.y};
+        const float w1 = a.up.x, w2 = b.up.y;
+        const float w = w1*q.w + w2*r.w;
+        rnc_cpu::blendQuaternion(q, q, r, w1, w2);
+        CHECK(q.x == w1*u.x + w2*v.x && q.y == w1*u.y + w2*v.y &&
+              q.z == w1*u.z + w2*v.z && q.w == w);
+        const Vec transposed{dot(a.right,v),dot(a.forward,v),dot(a.up,v)};
+        CHECK(rnc_cpu::vector<Vec>(rnc_cpu::Rows(a).multiply(v, false)) == transposed);
+        const Vec translation{-dot(a.right,a.position), -dot(a.forward,a.position), -dot(a.up,a.position)};
+        rnc_cpu::invert(out, out.position, a, a.position);
+        CHECK(out.position == translation);
+        CHECK((out.right == Vec{a.right.x, a.forward.x, a.up.x}));
+        CHECK((out.forward == Vec{a.right.y, a.forward.y, a.up.y}));
+        CHECK((out.up == Vec{a.right.z, a.forward.z, a.up.z}));
+        CHECK(out.flags == 1 && out.type == 2 && out.padding == 3 && out.tail == 4);
+        Matrix same = a;
+        rnc_cpu::invert(same, same.position, same, same.position);
+        CHECK(same.position == out.position && same.right == out.right &&
+              same.forward == out.forward && same.up == out.up);
     }
 }
 }
@@ -171,4 +275,6 @@ void math() {
 int main() {
     resources();
     math();
+    references();
+    collisions();
 }

@@ -101,11 +101,15 @@ def frames(root, header, shots):
 
 def graphics_settings(profile):
     """Compare the recorded INI values. Preserve repeated keys and their sections."""
-    keys = set(("width height depth resolution windowed vsync verticalsync framerate "
+    keys = set(("width height depth resolution windowed window adaptiveaf vsync verticalsync framerate "
                 "framepacing framelimit framelimiter multisampling trails drawdistance "
                 "drawdistancetofog renderer hudwidescreen").split())
     result = {}
-    for path in sorted(profile.rglob("*.ini")):
+    paths = sorted(profile.rglob("*.ini"))
+    shared = profile.parent.parent / "display.ini"
+    if shared.is_file():
+        paths.append(shared)
+    for path in paths:
         section = ""
         for line in path.read_text(encoding="latin1").splitlines():
             line = line.strip()
@@ -115,7 +119,8 @@ def graphics_settings(profile):
             key, eq, value = line.partition("=")
             key = key.strip().casefold()
             if eq and key in keys:
-                name = f"{path.relative_to(profile).as_posix()} [{section}] {key}"
+                source = "@shared/display.ini" if path == shared else path.relative_to(profile).as_posix()
+                name = f"{source} [{section}] {key}"
                 result.setdefault(name, []).append(value.strip())
     return result
 

@@ -1,6 +1,18 @@
-"""Link the local x64 chapter sources. No game executables or modules are inputs."""
+"""Link the local x64 chapter sources. No game executables or modules are inputs.
+
+Optimization reference for the native CPU, input, traversal, replay, texture
+and pacing implementations: ModernCore by Softik Inquisitor
+https://github.com/xKumorio/ModernCore/tree/b1cdce83f73170d929cbd6026470e92dedb84d4b
+Copyright (c) 2026 Softik Inquisitor (https://t.me/softik_inquisitor)
+CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/
+The x64 paths use chapter source bindings and Vulkan in place of ASI hooks
+and Direct3D. stage.py carries the upstream notice with the runtime.
+"""
 from pathlib import Path
 import argparse, shlex, subprocess, struct
+import display
+import liveinput
+import textures
 import shared
 import gpu
 import materialbatch
@@ -74,6 +86,9 @@ def generate(key, folder, lines, objs):
     scratch.mkdir(exist_ok=True,parents=True)
     jobs=[]
     changes=shared.prepare(key,source,scratch)
+    if key=='sa':
+        changes.update(display.platform(source, scratch))
+        liveinput.platform(scratch)
     for i,s in enumerate(lines):
         if not s.startswith('build ') or '.obj: CXX_' not in s: continue
         fields=s.split()
@@ -91,6 +106,8 @@ def generate(key, folder, lines, objs):
         for field in lines[i+1:i+10]:
             if not field.startswith('  '): break
             label,_,value=field.strip().partition(' = ')
+            if label=='INCLUDES':
+                value=value.replace(chr(92), '/')
             if label in ('DEFINES','INCLUDES','FLAGS'):flags.extend(shlex.split(value,posix=True))
         if key=='openlcs':
             # Recompile against the same headers as VC, including the
@@ -112,6 +129,12 @@ def generate(key, folder, lines, objs):
             rule=next(s for s in lines if s.startswith('build '+lib+': '))
             objs += [folder/f for f in rule.split(' |')[0].split()[3:] if f.endswith('.obj')]
         occlusioncore.hosted(args.llvm, work, shared.core, folder, objs)
+        textures.hosted(args.llvm, work, shared.core, folder, objs)
+        slot, = (i for i, obj in enumerate(objs) if obj.name=="frame.cpp.obj" and
+                 obj.is_relative_to(folder/"librw"))
+        target=work/"hosted-frames"
+        target.mkdir(exist_ok=True)
+        objs[slot]=materialbatch.compile_member(args.llvm,shared.core,folder,target,False,"frame.cpp")
     return objs
 
 def prepare():
@@ -179,7 +202,13 @@ def link():
     for path in additions:
         if not path.is_file():raise RuntimeError(path)
     inputs=shared.build_msvc(args.base,work,cmds[1:])
-    additions.extend(shared.compile_core(work, next((args.base/'deps/rnc-librw-vulkan').glob('*/src/vulkan/ext/include'))))
+    rw, = (args.base/'deps/rnc-librw-vulkan').glob('*/src/vulkan/ext/include')
+    sdl, = (args.base/'deps/rnc-sdl').glob('*/include')
+    run('cl.exe','/nologo','/c','/MT','/EHsc','/utf-8','/std:c++20','/O2','/Zc:char8_t-','/DRNC_STORY_RUNTIME',
+        '/DNDEBUG','/DRW_GL3','/DRW_VULKAN','/DLIBRW_SDL2','/I'+str(rw.parents[3]),'/I'+str(sdl),
+        '/I'+str(folder/'stories'),'/I'+str(folder/'stream'),'/Fo'+str(work/'Explore.obj'),folder/'Explore.cpp')
+    libs=f'"{work/"Explore.obj"}" '+libs
+    additions.extend(shared.compile_core(work, rw, sdl))
     rsp=work/'native.rsp'
     rsp.write_text('/errorlimit:0 /subsystem:windows /machine:x64 /opt:ref /opt:icf /manifest:embed /nologo /out:"'+str(work/'reGTA.exe')+'"\n'+
        '\n'.join(inputs)+'\nbcrypt.lib LIBCMT.LIB LIBCPMT.LIB /nodefaultlib:libvcruntime.lib VCRUNTIME.LIB /nodefaultlib:libucrt.lib UCRT.LIB OLDNAMES.LIB legacy_stdio_definitions.lib /alternatename:__imp__setjmp=__imp___intrinsic_setjmp /alternatename:strcasecmp=_stricmp /alternatename:strncasecmp=_strnicmp /alternatename:stat64i32=_stat64i32 /alternatename:stat64=_stat64 /alternatename:fstat64=_fstat64 /alternatename:lseek64=_lseeki64 /alternatename:__ms_fwprintf=fwprintf\nRE3.DIR\\RELEASE\\WIN.RES\n'+libs+'\n'+
@@ -191,9 +220,11 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--base',type=Path,required=True)
     parser.add_argument('--llvm',type=Path,required=True)
-    work.mkdir(parents=True,exist_ok=True)
+    parser.add_argument('--work',type=Path,default=work)
     parser.add_argument('--relink',action='store_true')
     args=parser.parse_args()
     args.base=args.base.resolve()
+    work=args.work.resolve()
+    work.mkdir(parents=True,exist_ok=True)
     if not args.relink:prepare()
     link()

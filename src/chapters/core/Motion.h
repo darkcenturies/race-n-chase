@@ -5,9 +5,20 @@ typedef struct RncMotionVector {
     float x, y, z;
 } RncMotionVector;
 
+// A parent transform detached from the chapter's matrix layout and lifetime.
+typedef struct RncMotionFrame {
+    RncMotionVector right, forward, up, position;
+} RncMotionFrame;
+
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+// Sample a position in the moving parent's space. The caller validates
+// identity, continuity and cuts. Failure leaves the existing draw pose alone.
+int RncMotionAttached(RncMotionVector* result, RncMotionVector from, RncMotionVector to,
+                      const RncMotionFrame* last, const RncMotionFrame* next,
+                      const RncMotionFrame* displayed, float alpha);
 
 float RncMotionGravity(float verticalSpeed, float acceleration, float step);
 void RncMotionIntegrate(RncMotionVector* position, RncMotionVector speed, float step);

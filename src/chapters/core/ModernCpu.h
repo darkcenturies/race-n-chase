@@ -56,3 +56,37 @@ inline uint32_t RncModelNameKey(const char* name, unsigned limit) {
     }
     return value;
 }
+
+// Incremental pool reclamation, following ModernCore's ref_pool_fix.cpp.
+// Spread the native 64-tick periodic pass across simulation steps. The
+// caller owns the phase and always supplies the current pool after reload.
+namespace rnc_cpu {
+const unsigned referenceSlices = 64;
+
+// Keep addresses stable across allocations and in-memory replay restores.
+// One extra native pool is sufficient to absorb a full sweep's worth of
+// stale slots. Existing free lists service all releases, including extras.
+template<class Ref, unsigned Capacity>
+struct ReferenceReserve {
+    Ref slots[Capacity];
+    unsigned used, phase;
+
+    void reset() { used = phase = 0; }
+    Ref* take() { return used < Capacity ? &slots[used++] : 0; }
+    unsigned advance() { return phase++ % referenceSlices; }
+};
+
+template<class Pool>
+inline void pruneSlice(Pool* pool, unsigned phase) {
+    if (!pool) return;
+    const int size = pool->GetSize();
+    if (size <= 0) return;
+    const uint64_t slots = static_cast<uint64_t>(size);
+    phase %= referenceSlices;
+    const int high = size - static_cast<int>(slots * phase / referenceSlices);
+    const int low = size - static_cast<int>(slots * (phase + 1) / referenceSlices);
+    for (int i = high; i > low; --i) {
+        if (auto* entity = pool->GetSlot(i - 1)) entity->PruneReferences();
+    }
+}
+}

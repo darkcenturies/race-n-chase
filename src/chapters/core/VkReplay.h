@@ -1,5 +1,6 @@
 #pragma once
 #include "VkBatch.h"
+#include "RetainedReplay.h"
 #include <vector>
 #include <cstring>
 
@@ -77,9 +78,9 @@ struct ReplayKey {
     VkViewport viewport{};
     VkRect2D scissor{};
     std::vector<Run> runs;
-    bool matches(VkRenderPass p,const VkViewport& v,const VkRect2D& s,const Runs& next) const {
+    bool matches(VkRenderPass p,const VkViewport& v,const VkRect2D& s) const {
         return pass==p && !std::memcmp(&v,&viewport,sizeof(v)) &&
-            !std::memcmp(&s,&scissor,sizeof(s)) && runs==next.items;
+            !std::memcmp(&s,&scissor,sizeof(s));
     }
 };
 }

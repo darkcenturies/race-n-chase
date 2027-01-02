@@ -4,6 +4,10 @@ import re
 import shlex
 import subprocess
 
+import display
+import frametree
+import hudcache
+import textures
 import VkBatch
 import occlusioncore
 
@@ -31,7 +35,7 @@ def adapt(text):
     return '#include "MaterialBatch.h"\nextern "C" void RncMaterialCombined();\n' + text
 
 
-def _member(llvm, core, folder, out, native, name):
+def compile_member(llvm, core, folder, out, native, name):
     src = out / name
     if native:
         log = folder / "librw.dir/Release/librw.tlog/CL.command.1.tlog"
@@ -56,16 +60,23 @@ def _member(llvm, core, folder, out, native, name):
         for field in lines[i+1:i+10]:
             if not field.startswith("  "): break
             key, _, value = field.strip().partition(" = ")
+            if key == "INCLUDES": value = value.replace(chr(92), "/")
             if key in ("DEFINES", "FLAGS", "INCLUDES"): flags.extend(shlex.split(value))
         obj = out / (name+".obj")
         compile_cmd = [llvm/"bin/clang++.exe",*flags,"-iquote",orig.parent,"-I",core,"-I",out,"-c",src,"-o",obj]
     text = orig.read_text(encoding="latin1")
+    if name == "frame.cpp":
+        text = frametree.adapt(text)
     if name == "vkdraw.cpp":
         text = adapt(text)
-    if name not in ("vkraster.cpp", "vkshader.cpp"):
+    if name not in ("vkraster.cpp", "vkshader.cpp", "frame.cpp", "vkimmed.cpp"):
         text = occlusioncore.adapt(name, text)
-    if name != "vkdevice.cpp":
+    if name == "vkdevice.cpp":
+        text = display.direct(text, native)
+    else:
         text = VkBatch.adapt(name, text, orig.parent)
+    text = textures.direct(name, text)
+    text = hudcache.direct(name, text)
     src.write_bytes(text.encode("latin1"))
     subprocess.run(compile_cmd, check=True, cwd=folder)
     return obj
@@ -77,8 +88,8 @@ def prepare(llvm, work, core, folder, archive, native):
     out = work / ("material-msvc" if native else "material-llvm")
     out.mkdir(exist_ok=True)
     occlusioncore.shaders(core, out)
-    objects = [_member(llvm, core, folder, out, native, name)
-               for name in ("vkdevice.cpp", "vkpipe.cpp", "vkdraw.cpp", "vkraster.cpp", "vkshader.cpp")]
+    objects = [compile_member(llvm, core, folder, out, native, name)
+               for name in ("frame.cpp", "vkdevice.cpp", "vkpipe.cpp", "vkdraw.cpp", "vkraster.cpp", "vkshader.cpp", "vkimmed.cpp")]
     ar = llvm/"bin/llvm-ar.exe"
     def members(lib):
         return subprocess.check_output([ar,"t",lib],text=True).splitlines()

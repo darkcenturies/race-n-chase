@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 
 REQUIRED = set("""
+    RncMotionAttached RncDisplayDesktop RncDisplayLimit RncDisplaySync
     RncSimulate RncRunScripts RncRunUntilYield RncScriptReady RncWheelStep
     RncGameTimeAdvance RncGameTimeMinutesUntil RncGameTimeInRange
     RncGameTimePhase RncGameTimeBlend RncVisibilitySphere
@@ -110,11 +111,12 @@ if __name__ == "__main__":
     from story_link import work, games, symbols
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("logs", nargs="*", type=Path)
+    parser.add_argument("--work", type=Path, default=work)
     parser.add_argument("--report", type=Path, action="append", default=[])
     for backend in ("direct", "hosted"):
         parser.add_argument("--" + backend, type=Path, action="append", default=[])
     args = parser.parse_intermixed_args()
-    verify_inputs(work, ("iii", *games), symbols)
+    verify_inputs(args.work.resolve(), ("iii", *games), symbols)
     for path in args.logs:
         verify_log(path)
     for backend in ("direct", "hosted"):

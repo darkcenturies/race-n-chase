@@ -45,9 +45,23 @@ def patch(key: str, root: Path) -> None:
             raise ValueError(f"{path}: missing visibility header")
         text = text[:anchor.end()] + adapter + text[anchor.end():]
         if not index:
+            head = "queue.GetFirst()" if sa else "&queue.head"
+            extra = """
+#include "AlphaReserve.h"
+static RncAlphaReserve<RncAlphaLink> rncAlphaReserve;
+static RncAlphaLink* RncAlphaInsert(CLinkList<CVisibilityPlugins::AlphaObjectInfo>& queue,
+                                   const CVisibilityPlugins::AlphaObjectInfo& item) {
+    return rncAlphaReserve.insert(queue, HEAD, item);
+}
+""".replace("HEAD", head)
+            text = text.replace(adapter, adapter + extra, 1)
+            shutdown = "m_alphaList.Shutdown();"
+            if text.count(shutdown) != 1:
+                raise ValueError(f"{path}: unexpected alpha teardown")
+            text = text.replace(shutdown, "rncAlphaReserve.release();\n    " + shutdown)
             text, count = re.subn(
-                r"^([ \t]*[^/\n \t][^\n]*?(?:m_alpha\w*List|list))\.InsertSorted\((item|info)\)",
-                r"\1.Insert(\2)", text, flags=re.M)
+                r"^([ \t]*[^/\n \t][^\n]*?)(m_alpha\w*List|list)\.InsertSorted\((item|info)\)",
+                r"\1RncAlphaInsert(\2, \3)", text, flags=re.M)
             if count != producers:
                 raise ValueError(f"{path}: unexpected alpha submissions ({count})")
 

@@ -4,6 +4,8 @@ import re
 import shutil
 import subprocess
 
+import display
+import liveinput
 import contactcore
 import pedcore
 import occlusioncore
@@ -28,7 +30,7 @@ import scripts_sa
 core = Path(__file__).resolve().parents[2] / "src/chapters/core"
 systems = ("SimulationLoop", "GameTime", "Motion", "Visibility", "RenderCore", "StreamingCore", "RouteCore", "VehicleCore",
            "ContactCore", "PedCore", "OcclusionCore", "SceneCore", "ModernCpu",
-           "VulkanCommands", "ModCore", "../../unified/mods/Profile", "../../unified/mods/PluginHost")
+           "Display", "VulkanCommands", "ModCore", "../../unified/mods/Profile", "../../unified/mods/PluginHost")
 
 
 def prepare(key, source, scratch):
@@ -42,8 +44,8 @@ def prepare(key, source, scratch):
         pairs.append((path, dest))
     if key != "iii":
         (scripts_sa if key == "sa" else scripts_classic).patch(scratch)
-    for system in (loop, gametime, motion, visibility, rendercore, streamingcore, modcore, routecore, vehiclecore,
-                   contactcore, pedcore, occlusioncore, scenecore, sectorcore, campaigncore, moderncpu, fixedplay, scriptlogging):
+    for system in (loop, gametime, visibility, rendercore, streamingcore, modcore, routecore, vehiclecore,
+                   contactcore, pedcore, occlusioncore, scenecore, sectorcore, campaigncore, moderncpu, fixedplay, motion, scriptlogging, display, liveinput):
         system.patch(key, scratch)
     return {path: dest for path, dest in pairs if path.read_bytes() != dest.read_bytes()}
 
@@ -74,13 +76,13 @@ def build_msvc(base, work, inputs):
     return inputs
 
 
-def compile_core(work, vulkan):
+def compile_core(work, vulkan, sdl):
     objects = []
     for module in systems:
         output = work / (Path(module).name + ".obj")
         subprocess.run(["cl.exe", "/nologo", "/c", "/MT", "/EHsc", "/utf-8", "/std:c++20",
                         "/O2", "/fp:precise", "/DNDEBUG", "/DRNC_CORE_TRACE", "/DRNC_STORY_RUNTIME",
-                        "/Zc:char8_t-", "/I" + str(vulkan),
+                        "/Zc:char8_t-", "/I" + str(vulkan), "/I" + str(sdl),
                         "/Fo" + str(output), core / (module + ".cpp")], check=True)
         objects.append(output)
     return objects

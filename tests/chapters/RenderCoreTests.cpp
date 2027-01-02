@@ -1,4 +1,5 @@
 #include "RenderCore.h"
+#include "AlphaReserve.h"
 #include <algorithm>
 #include <cstdlib>
 #include <limits>
@@ -71,7 +72,52 @@ void compare(const std::vector<float>& depths) {
 }
 }
 
+struct Node {
+    Node *prev, *next;
+    int item;
+    void Insert(Node* n) {
+        n->prev=this; n->next=next; next->prev=n; next=n;
+    }
+    void Remove() { prev->next=next; next->prev=prev; }
+};
+
+struct Queue {
+    Node head{}, free{};
+    Queue() {
+        head.next=head.prev=&head;
+        free.next=free.prev=&free;
+    }
+    Node* Insert(int item) {
+        Node* n=free.next;
+        if (n==&free) return nullptr;
+        n->Remove(); n->item=item; head.Insert(n);
+        return n;
+    }
+    void Remove(Node* n) { n->Remove(); free.Insert(n); }
+};
+
+static void growth() {
+    Queue a,b;
+    RncAlphaReserve<Node,4,2> reserve{};
+    for (int pass=0;pass<2;++pass) {
+        Node* first=reserve.insert(a,&a.head,11);
+        check(first && first->item==11);
+        for (int i=0;i<3;++i) check(reserve.insert(a,&a.head,i)!=nullptr);
+        check(reserve.insert(b,&b.head,22)!=nullptr);
+        check(!reserve.insert(a,&a.head,9));
+        check(first->item==11);
+        a.Remove(first);
+        check(reserve.insert(a,&a.head,77)==first);
+        reserve.release();
+        for (Queue* q : {&a,&b}) {
+            check(q->head.next==&q->head && q->head.prev==&q->head);
+            check(q->free.next==&q->free && q->free.prev==&q->free);
+        }
+    }
+}
+
 int main() {
+    growth();
     const float inf = std::numeric_limits<float>::infinity();
     compare({});
     compare({0});
