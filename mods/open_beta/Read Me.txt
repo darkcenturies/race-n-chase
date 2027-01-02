@@ -1,6 +1,6 @@
 RACE'N'CHASE
 ============
-Windows x64  |  Open Beta 1.1-R3
+Windows x64  |  Open Beta 1.1-R4
 
 When reporting a bug, include the version shown at the bottom of the
 Options menu and tell us whether you chose Open Beta, Demo or Retail.
@@ -146,7 +146,7 @@ UPDATING RACE'N'CHASE
 Download Race'n'Chase Updater from the latest stable release.
 https://github.com/darkcenturies/race-n-chase/releases/latest
 
-You can update directly from 1.1-R2, 1.1 or 1.1-RC1 to 1.1-R3. Leave Include
+You can update directly from 1.1-R3, 1.1-R2, 1.1 or 1.1-RC1 to 1.1-R4. Leave Include
 release candidates off in Settings to get only stable updates.
 
 The updater checks your installation and shows the download size.

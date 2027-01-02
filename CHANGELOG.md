@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.1-R4
+
+- Fixed Chaperone getting stuck after parking the limousine by adding the missing stairs at Salvatore's mansion.
+
 ## 1.1-R3
 
 - Moved three hidden packages in Bedford Point and Liberty Campus. Existing saves move only uncollected packages.

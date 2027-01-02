@@ -278,8 +278,8 @@ def mansion(collection, archive):
     # of the released sector differs from the editable map and must survive.
     start, size = 183484, 5616
     collision = original[:start] + record + original[start + size:]
-    require(sha(mesh) == "e72974ea7c4cd53502568ac3b3c0d4902a8f9f27b29ea8705adcc35dbf606676"
-            and sha(collision) == "9a569bc95e5c16059be169883d8ce59982e3d0aad73f2935efac322c8b21e5bf",
+    require(sha(mesh) == "556e045004b82d7e9a2573464cae256b64d4434b003ef586cae283bb24a588fb"
+            and sha(collision) == "7518fb582c8d846aa1c37049da3b4cb8c556aeb762c0adb974dedbad12f55e2d",
             "Unexpected mansion export")
     return {model: mesh, sector: collision}
 
