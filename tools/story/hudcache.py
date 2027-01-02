@@ -1,4 +1,4 @@
-"""Retain small immediate uploads, always rebinding current shading and textures."""
+"""Retain HUD geometry, merge adjacent compatible draws and bind live shading."""
 
 
 def _once(src, anchor, replacement):
@@ -12,9 +12,14 @@ def direct(name, text):
         text = _once(text, '#include "vkcore.h"', '#include "vkcore.h"\n#include "HudVulkan.h"')
         text = _once(text, "static int curFrame;", """static int curFrame;
 static rnc::hud::Vulkan rncImmediate;
+rnc::hud::Vulkan& rncHud() { return rncImmediate; }
 static_assert(VK_NUM_FRAMES==2, "Check immediate buffer lifetime");""")
         key = "VKCHECK(core.begin(curFrame));"
         text = _once(text, key, key + "\n    rncImmediate.begin(curFrame,vkGlobals.physDevice,vkGlobals.device);")
+        for key in ("endPass(bool final)", "submitCmds(bool endOfFrame, bool present)",
+                    "clearCameraPass(Camera *cam, RGBA *col, uint32 mode)"):
+            key += "\n{"
+            text = _once(text, key, key + "\n    rncImmediate.barrier();")
         key = "static void\nensureCmd(void)"
         text = _once(text, key, """bool rncImmediateGeometry(const void* vertices, uint64_t bytes, const void* indices,
                           uint64_t indexBytes, VkBuffer& buf, VkDeviceSize& offset)
@@ -25,10 +30,24 @@ static_assert(VK_NUM_FRAMES==2, "Check immediate buffer lifetime");""")
 
 """ + key)
         return _once(text, "\tcloseIm2D();", "\tcloseIm2D();\n    rncImmediate.close();")
+    if name == "vkdraw.cpp":
+        text = _once(text, '#include "vkborrow.h"', '#include "vkborrow.h"\n#include "HudVulkan.h"')
+        key = "static VkPipeline boundPipeline;"
+        text = _once(text, key, key + "\nrnc::hud::Vulkan& rncHud();")
+        for key in ("vkResetDrawState(void)", "vkSetViewportRect(int x, int y, int w, int h)"):
+            key += "\n{"
+            text = _once(text, key, key + "\n    rncHud().barrier();")
+        key = "static int32 lastDrawLayout = -1;"
+        text = _once(text, key, '#include "HudDirect.inc"\n' + key)
+        key = "vkDraw(VkPrimitiveTopology topo, int32 layout, uint32 count, uint32 first, bool indexed)\n{"
+        text = _once(text, key, key + "\n    if (!rncScreenPending) rncHud().barrier();")
+        key = "if (!rncDepthEligible || !boundVbuf || boundVoff ||"
+        return _once(text, key, "if (rncScreenPending) rncEmitLayer(cmd);\n    else " + key)
     if name != "vkimmed.cpp":
         return text
     key = "static int32 im2dLayout, im3dLayout;"
     text = _once(text, key, key + """
+bool rncLayer2D(VkPrimitiveTopology,int32,const void*,int32,const void*,int32);
 bool rncImmediateGeometry(const void*,uint64_t,const void*,uint64_t,VkBuffer&,VkDeviceSize&);
 static bool rncImmediate2D(const void* vertices,uint64_t size,const void* indices,uint64_t indexSize)
 {
@@ -38,6 +57,14 @@ static bool rncImmediate2D(const void* vertices,uint64_t size,const void* indice
     vkSetVertexBuffers(buffer,offset,indices ? buffer : VK_NULL_HANDLE,indices ? offset+size : 0);
     return true;
 }""")
+    for args in ("nil, 0", "indices, numIndices"):
+        key = f"uploadIm2D(vertices, numVertices, {args});"
+        text = _once(text, key, f"""if (!im2dOverrideShader) {{
+        im2dShader->use();
+        im2DSetXform();
+        if (rncLayer2D(primTypeMap[primType],im2dLayout,vertices,numVertices,{args})) return;
+    }}
+    """ + key)
     key = "VkBuffer vbuf, ibuf = VK_NULL_HANDLE;"
     text = _once(text, key, """if(rncImmediate2D(vertices,uint64_t(numVertices)*sizeof(Im2DVertex),
                       indices,uint64_t(numIndices)*2)) return;
@@ -70,6 +97,17 @@ static RwvkScreenBlock rncLastBlock;
     submit = _once(submit, key, key + """
     rncImmediate.close();
     rncHaveBlock=false;""")
+    key = "void BatchFlush() {"
+    submit = _once(submit, key, key + "\n    rncImmediate.barrier();")
+    key = "void DrawMesh(const RwvkMesh *draw, uint32_t changed)\n{"
+    draw = _once(draw, key, key + "\n    rncImmediate.barrier();")
+    key = "void DrawScreen(const RwvkScreen *draw)\n{\n    BatchFlush();"
+    draw = _once(draw, key, """#include "HudHosted.inc"
+void DrawScreen(const RwvkScreen *draw)
+{
+    // An open screen run cannot coexist with a queued mesh. DrawMesh,
+    // target changes, clears and viewport changes terminate it.
+    if (!rncImmediate.joinable()) BatchFlush();""")
     begin = draw.index("    const RwvkSlice block = Allocate(sizeof(draw->block)")
     end = draw.index("    const RwvkSlice slice = Allocate(VkDeviceSize(vertices)", begin)
     draw = draw[:begin] + """    Cmd(); // Acquire this frame before querying either cache.
@@ -77,6 +115,8 @@ static RwvkScreenBlock rncLastBlock;
 """ + draw[begin:end] + """        memcpy(&rncLastBlock,&draw->block,sizeof(draw->block));
         rncHaveBlock=true;
     }
+    if (rncDrawLayer(draw)) return;
+    rncImmediate.barrier();
     if (screenProgram && draw->primitive>=1 && draw->primitive<=5 &&
         draw->vertexCount<=UINT32_MAX/RWVK_SCREEN_VERTEX && draw->indexCount<=UINT32_MAX/2) {
         VkBuffer buffer;

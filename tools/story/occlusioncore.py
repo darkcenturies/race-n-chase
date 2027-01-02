@@ -196,8 +196,10 @@ def hosted(llvm, work, core, folder, objs):
         draw = _one(draw, guard, f"{state}.depthWrite && !{state}.depthTest) BatchResetDepth();\n    if({guard}")
     import retainedreplay
     import hudcache
+    import drawbounds
     batch, submit, commands = retainedreplay.adapt(batch, submit, read("commands.inc"))
     draw, submit = hudcache.hosted(draw, submit)
+    draw = drawbounds.hosted(draw)
     for name, text in (("draw.cpp", '#include "OcclusionCore.h"\n#include "RetainedReplay.h"\n' + draw),
                        ("batch.inc", batch), ("submit.inc", submit), ("commands.inc", commands)):
         (out / name).write_bytes(text.encode("latin1"))

@@ -1,5 +1,5 @@
 #pragma once
-#include "HudCache.h"
+#include "HudLayer.h"
 #include <cstdlib>
 #include <vulkan/vulkan.h>
 
@@ -7,6 +7,7 @@ namespace rnc { namespace hud {
 class Vulkan {
     struct Slot {
         Table<> table;
+        Layer<> layer;
         VkBuffer buffer=VK_NULL_HANDLE;
         VkDeviceMemory memory=VK_NULL_HANDLE;
         unsigned char* mapped=nullptr;
@@ -19,13 +20,14 @@ class Vulkan {
             buffer=VK_NULL_HANDLE;
             memory=VK_NULL_HANDLE;
             table.reset();
+            layer.reset();
             failed=false;
         }
         bool create(VkPhysicalDevice physical,VkDevice device) {
             VkBufferCreateInfo info{};
             info.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-            info.size=table.capacity;
-            info.usage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
+            info.size=table.capacity+layer.capacity;
+            info.usage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
             if(vkCreateBuffer(device,&info,nullptr,&buffer)!=VK_SUCCESS) {
                 buffer=VK_NULL_HANDLE;
                 return false;
@@ -58,23 +60,53 @@ class Vulkan {
     Slot* current=nullptr;
     VkPhysicalDevice physicalDevice=VK_NULL_HANDLE;
     VkDevice logical=VK_NULL_HANDLE;
+    bool available() {
+        if(!current) return false;
+        if(!current->mapped && !current->create(physicalDevice,logical)) {
+            current->destroy(logical);
+            current->failed=true;
+            current=nullptr;
+            return false;
+        }
+        return true;
+    }
+    static bool disabled(const char* key) {
+#ifdef _MSC_VER
+        size_t count=0;
+        return !getenv_s(&count,nullptr,0,key) && count!=0;
+#else
+        return std::getenv(key)!=nullptr;
+#endif
+    }
 public:
     void begin(unsigned index,VkPhysicalDevice physical,VkDevice device) {
-#ifdef _MSC_VER
-        static const bool off=[] {
-            size_t count=0;
-            return !getenv_s(&count,nullptr,0,"RNC_DISABLE_HUD_CACHE") && count!=0;
-        }();
-#else
-        static const bool off=std::getenv("RNC_DISABLE_HUD_CACHE")!=nullptr;
-#endif
+        static const bool off=disabled("RNC_DISABLE_HUD_CACHE");
         physicalDevice=physical;
         logical=device;
         current=nullptr;
         if(!off && index<2 && !slots[index].failed) {
             current=&slots[index];
             current->table.begin();
+            current->layer.begin();
         }
+    }
+    static constexpr unsigned vertexBase=Table<>::capacity;
+    static constexpr unsigned indexBase=vertexBase+Layer<>::indexBase;
+    bool joinable() const { return current && current->layer.joinable(); }
+    void barrier() { if(current) current->layer.barrier(); }
+    template<class Convert>
+    bool stage(const Bytes& data,Primitive primitive,Packet& packet,VkBuffer& buffer,Convert convert) {
+        static const bool off=disabled("RNC_DISABLE_HUD_LAYERS");
+        if(off || !available() || !current->layer.stage(current->mapped+vertexBase,data,primitive,packet,convert))
+            return false;
+        buffer=current->buffer;
+        return true;
+    }
+    void emit(VkCommandBuffer cmd, Packet packet,bool sameState) {
+        static_assert(sizeof(Command)==sizeof(VkDrawIndexedIndirectCommand), "Vulkan argument layout");
+        const auto call=current->layer.emit(current->mapped+vertexBase,packet,sameState);
+        if(call.issue)
+            vkCmdDrawIndexedIndirect(cmd,current->buffer,vertexBase+call.offset,1,sizeof(Command));
     }
     void close() {
         for(auto& slot:slots) slot.destroy(logical);
@@ -85,12 +117,7 @@ public:
         unsigned index=0;
         auto found=current->table.find(data,index);
         if(found==Result::Bypass) return found;
-        if(!current->mapped && !current->create(physicalDevice,logical)) {
-            current->destroy(logical);
-            current->failed=true;
-            current=nullptr;
-            return Result::Bypass;
-        }
+        if(!available()) return Result::Bypass;
         buffer=current->buffer;
         offset=index;
         mapped=current->mapped+index;

@@ -6,6 +6,8 @@ import subprocess
 
 import display
 import liveinput
+import particles
+import shadowslots
 import contactcore
 import pedcore
 import occlusioncore
@@ -30,7 +32,7 @@ import scripts_sa
 core = Path(__file__).resolve().parents[2] / "src/chapters/core"
 systems = ("SimulationLoop", "GameTime", "Motion", "Visibility", "RenderCore", "StreamingCore", "RouteCore", "VehicleCore",
            "ContactCore", "PedCore", "OcclusionCore", "SceneCore", "ModernCpu",
-           "Display", "VulkanCommands", "ModCore", "../../unified/mods/Profile", "../../unified/mods/PluginHost")
+           "Display", "RawMouse", "ParticleReplay", "VulkanCommands", "ModCore", "../../unified/mods/Profile", "../../unified/mods/PluginHost")
 
 
 def prepare(key, source, scratch):
@@ -45,7 +47,7 @@ def prepare(key, source, scratch):
     if key != "iii":
         (scripts_sa if key == "sa" else scripts_classic).patch(scratch)
     for system in (loop, gametime, visibility, rendercore, streamingcore, modcore, routecore, vehiclecore,
-                   contactcore, pedcore, occlusioncore, scenecore, sectorcore, campaigncore, moderncpu, fixedplay, motion, scriptlogging, display, liveinput):
+                   contactcore, pedcore, occlusioncore, scenecore, sectorcore, campaigncore, moderncpu, fixedplay, motion, scriptlogging, display, liveinput, particles, shadowslots):
         system.patch(key, scratch)
     return {path: dest for path, dest in pairs if path.read_bytes() != dest.read_bytes()}
 

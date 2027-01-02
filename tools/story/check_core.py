@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 REQUIRED = set("""
-    RncMotionAttached RncDisplayDesktop RncDisplayLimit RncDisplaySync
+    RncParticleSample RncMotionAttached RncDisplayDesktop RncDisplayLimit RncDisplaySync
     RncSimulate RncRunScripts RncRunUntilYield RncScriptReady RncWheelStep
     RncGameTimeAdvance RncGameTimeMinutesUntil RncGameTimeInRange
     RncGameTimePhase RncGameTimeBlend RncVisibilitySphere
@@ -23,6 +23,7 @@ REQUIRED = set("""
     RncPedTargetSide RncPedWalkTask RncPedWanderLink
     RncPedHeadingDelta RncPedSteer RncPedSort RncOcclusionCorner RncSceneBuild RncModelFind RncModelInsert RncSectorBegin RncSectorCommit
 """.split())
+RAW_MOTION = {"RncRawStep", "RncRawPreview", "RncRawStop"}
 EVENTS = ("simulation", "scripts", "dispatch", "motion", "wheel", "clock", "visibility",
           "render", "stream", "mods", "gpu_draw", "gpu_submit", "gpu_present", "vehicle", "routes",
           "contact", "ped", "cull", "scene", "scene_replay", "gpu_group")
@@ -31,6 +32,7 @@ EVENTS = ("simulation", "scripts", "dispatch", "motion", "wheel", "clock", "visi
 def verify_inputs(work, chapters, symbols):
     refs = {chapter: set() for chapter in chapters}
     defs = Counter()
+    tracked = REQUIRED | RAW_MOTION
     hosted = set()
     for file in ("native.rsp", "inputs.rsp"):
         for arg in (work / file).read_text().splitlines():
@@ -44,7 +46,7 @@ def verify_inputs(work, chapters, symbols):
                 if owner == "sa" and section == 0:
                     hosted.add(raw)
                 name = raw.decode("ascii", "ignore")
-                if name not in REQUIRED:
+                if name not in tracked:
                     continue
                 if section > 0:
                     if obj.parent != work:
@@ -53,10 +55,11 @@ def verify_inputs(work, chapters, symbols):
                 elif section == 0 and owner in refs:
                     refs[owner].add(name)
     gpu.validate(hosted, "sa")
-    if defs != Counter(REQUIRED):
+    if defs != Counter(tracked):
         raise ValueError(f"Expected a single definition for each shared operation, got {defs}")
     for name, calls in refs.items():
-        missing = REQUIRED - calls
+        expected = REQUIRED if name == "iii" else tracked
+        missing = expected - calls
         if missing:
             raise ValueError(f"{name} missing shared operations {sorted(missing)}")
         print(f"{name}: {len(calls)} shared operations linked")

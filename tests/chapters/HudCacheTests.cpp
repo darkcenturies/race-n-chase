@@ -1,4 +1,4 @@
-#include "HudCache.h"
+#include "HudLayer.h"
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
@@ -55,7 +55,80 @@ static void tableTests() {
     CHECK(!Bytes({vertices,112,indices,12,Format::Raw}).valid(123));
 }
 
+static void layerTests() {
+    Layer<16,24,4> layer;
+    unsigned char mapped[decltype(layer)::capacity]{};
+    unsigned vertices[28]={1,2,3};
+    unsigned short idx[6]={0,1,2,2,1,3};
+    Bytes quad{vertices,sizeof(vertices),nullptr,0,Format::Raw};
+    Bytes indexed{vertices,sizeof(vertices),idx,sizeof(idx),Format::Raw};
+    unsigned copies=0;
+    auto convert=[&](void* target,const void* source,unsigned n){
+        ++copies;
+        std::memcpy(target,source,n*28);
+        return true;
+    };
+    auto cmd=[&](unsigned off) {
+        Command c{};
+        std::memcpy(&c,mapped+off,sizeof(c));
+        return c;
+    };
+    for(unsigned frame=0;frame<4;++frame) {
+        layer.begin();
+        CHECK(!layer.joinable());
+        Packet p{};
+        CHECK(layer.stage(mapped,quad,Primitive::Fan,p,convert));
+        auto a=layer.emit(mapped,p,true);
+        CHECK(a.issue && cmd(a.offset).count==6 && cmd(a.offset).first==0);
+        CHECK(layer.stage(mapped,quad,Primitive::Strip,p,convert));
+        auto b=layer.emit(mapped,p,true);
+        CHECK(!b.issue && a.offset==b.offset && cmd(a.offset).count==12 && cmd(a.offset).instances==1);
+        CHECK(layer.stage(mapped,indexed,Primitive::List,p,convert));
+        auto c=layer.emit(mapped,p,false);
+        CHECK(c.issue && c.offset!=a.offset && cmd(c.offset).first==12 && cmd(c.offset).count==6);
+        layer.barrier();
+        CHECK(!layer.joinable());
+        CHECK(layer.stage(mapped,quad,Primitive::Fan,p,convert));
+        auto d=layer.emit(mapped,p,true);
+        CHECK(d.issue && d.offset!=c.offset && cmd(c.offset).count==6 && cmd(d.offset).first==18);
+        const uint16_t expected[]={0,1,2,0,2,3,4,5,6,6,5,7,8,9,10,10,9,11,12,13,14,12,14,15};
+        CHECK(!std::memcmp(mapped+layer.indexBase,expected,sizeof(expected)));
+        CHECK(!layer.stage(mapped,quad,Primitive::Fan,p,convert));
+        CHECK(copies==4);
+    }
+    layer.begin();
+    Packet p{};
+    vertices[22]^=1;
+    CHECK(layer.stage(mapped,quad,Primitive::Fan,p,convert) && copies==5);
+    CHECK(!std::memcmp(mapped,vertices,sizeof(vertices)));
+    idx[2]=4;
+    CHECK(!layer.stage(mapped,indexed,Primitive::List,p,convert));
+    CHECK(!layer.stage(mapped,quad,Primitive::List,p,convert));
+    idx[2]=3;
+    CHECK(layer.stage(mapped,indexed,Primitive::List,p,convert) && p.first==6);
+    layer.begin();
+    CHECK(layer.stage(mapped,quad,Primitive::Fan,p,convert));
+    idx[0]=1;
+    CHECK(layer.stage(mapped,indexed,Primitive::List,p,convert));
+    uint16_t updated{};
+    std::memcpy(&updated,mapped+layer.indexBase+12,sizeof(updated));
+    CHECK(updated==5 && copies==6);
+    layer.begin();
+    quad.format=Format::Screen;
+    CHECK(!layer.stage(mapped,quad,Primitive::Fan,p,[](void* dst,const void*,unsigned) {
+        std::memset(dst,0,4); return false;
+    }));
+    quad.format=Format::Raw;
+    CHECK(layer.stage(mapped,quad,Primitive::Fan,p,convert) && copies==7);
+    CHECK(!std::memcmp(mapped,vertices,sizeof(vertices)));
+    layer.reset();
+    CHECK(layer.stage(mapped,quad,Primitive::Fan,p,convert) && copies==8);
+}
+
 #ifdef RNC_TEST_HUD_VULKAN
+#ifdef RNC_TEST_HUD_LAYER_GPU
+#include "HudLayerGpu.inc"
+#endif
 static void deviceTests() {
     VkInstanceCreateInfo ci{};
     ci.sType=VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
@@ -107,6 +180,9 @@ static void deviceTests() {
     cache.begin(0,physical,device);
     CHECK(!cache.raw(raw,buffers[0],offsets[0]));
     cache.close();
+#ifdef RNC_TEST_HUD_LAYER_GPU
+    rasterTest(physical,device,cache);
+#endif
     vkDestroyDevice(device,nullptr);
     vkDestroyInstance(instance,nullptr);
     std::printf("Vulkan %s, slot isolation and retained bytes passed\n",props.deviceName);
@@ -115,6 +191,7 @@ static void deviceTests() {
 
 int main() {
     tableTests();
+    layerTests();
 #ifdef RNC_TEST_HUD_VULKAN
     deviceTests();
 #endif

@@ -18,7 +18,7 @@ def nodes(root):
     while stack:
         node = stack.pop()
         yield node
-        stack.extend(reversed(node.named_children))
+        stack.extend(child for child in reversed(node.children) if child.is_named or child.is_missing)
 
 
 def definitions(parser, source):
@@ -28,13 +28,27 @@ def definitions(parser, source):
     cleaned = re.sub(tokens, lambda m: b" " * len(m[0]), source)
     cleaned = re.sub(rb"\bCONST\b", b"const", cleaned)
     cleaned = re.sub(rb"\b__forceinline\b", b"inline       ", cleaned)
+    # Parse the enclosing C++ even for MSVC inline assembly. Preserve the
+    # exact original block in the enclosing function's digest. Report every
+    # masked range explicitly so the inventory never implies ASM coverage.
+    opaque = []
+    def mask_asm(match):
+        first = source.count(b"\n", 0, match.start()) + 1
+        opaque.append(dict(kind="inline assembly", first=first, last=first+match[0].count(b"\n")))
+        return re.sub(rb"[^\r\n]", b" ", match[0])
+    cleaned = re.sub(rb"(?m)^[ \t]*__asm\s*\{[^{}]*\}", mask_asm, cleaned)
+    # Adjacent wide and narrow literals use build-generated version strings.
+    cleaned = re.sub(rb'(?<=")(\s+)(MC_VERSION_(?:SLUG_W|TITLE))\b',
+                     lambda m: m[1] + b'""'.ljust(len(m[2])), cleaned)
+    assert len(source) == len(cleaned)
     tree = parser.parse(cleaned)
     result = []
-    errors = 0
+    issues = []
     shaders = []
     for node in nodes(tree.root_node):
         if node.is_error or node.is_missing:
-            errors += 1
+            issues.append(dict(line=node.start_point.row+1, column=node.start_point.column+1,
+                               context=node.parent.type if node.parent else None, missing=node.is_missing))
         if node.type == "raw_string_literal" and re.search(
                 rb'SV_|Texture2D|sampler2D|cbuffer|numthreads|R"HLSL', node.text):
             shaders.append(node.start_point.row+1)
@@ -42,18 +56,31 @@ def definitions(parser, source):
             continue
         decl = node.child_by_field_name("declarator")
         if not decl:
-            errors += 1
+            issues.append(dict(line=node.start_point.row+1, context="missing declarator"))
             continue
         while decl.type not in ("qualified_identifier", "operator_name", "destructor_name"):
             inner = decl.child_by_field_name("declarator")
+            # tree-sitter-cpp leaves the child of an & or && unlabelled.
+            if inner is None and decl.type in ("reference_declarator", "parenthesized_declarator"):
+                inner = next((child for child in decl.named_children if child.type != "comment"), None)
             if not inner:
                 break
             decl = inner
         name = decl.text.decode("utf8", "replace")
-        result.append(dict(name=name, line=node.start_point.row+1,
+        scope = []
+        parent = node.parent
+        while parent:
+            if parent.type in ("namespace_definition", "class_specifier", "struct_specifier"):
+                label = parent.child_by_field_name("name")
+                if label:
+                    scope.append(label.text.decode("utf8", "replace"))
+            parent = parent.parent
+        result.append(dict(name=name, scope="::".join(reversed(scope)),
+                           line=node.start_point.row+1, end=node.end_point.row+1,
                            digest=hashlib.sha256(source[node.start_byte:node.end_byte]).hexdigest(),
                            parse_warning=node.has_error))
-    return dict(functions=result, parser_errors=errors, shader_blocks=shaders)
+    return dict(functions=result, parser_errors=len(issues), parser_issues=issues,
+                shader_blocks=shaders, opaque=opaque)
 
 
 def git(repo, *args):
@@ -92,12 +119,15 @@ def changed(current, baseline):
         if new.get("blob") == old.get("blob"):
             continue
         def unmatched(a,b):
-            seen = Counter(f["digest"] for f in b.get("functions", []))
+            def key(fn):
+                return fn.get("scope", ""), fn["digest"]
+            seen = Counter(key(f) for f in b.get("functions", []))
             for fn in a.get("functions", []):
-                if not seen[fn["digest"]]:
-                    yield [fn["name"], fn["line"]]
+                if not seen[key(fn)]:
+                    name = "::".join(filter(None, (fn.get("scope"), fn["name"])))
+                    yield [name, fn["line"]]
                 else:
-                    seen[fn["digest"]] -= 1
+                    seen[key(fn)] -= 1
         result[path] = dict(current=list(unmatched(new,old)), previous=list(unmatched(old,new)))
     return result
 
@@ -122,7 +152,8 @@ def main():
     print(len(files), "files,", sum(len(f["functions"]) for f in files.values()),
           "definitions,", sum(bool(f["parser_errors"]) for f in files.values()),
           "files with parse warnings,", sum(len(f["shader_blocks"]) for f in files.values()),
-          "possible embedded shader blocks")
+          "possible embedded shader blocks,", sum(len(f["opaque"]) for f in files.values()),
+          "opaque assembly blocks")
     args.output.write_text(json.dumps(result, indent=2)+"\n", encoding="utf-8")
 
 

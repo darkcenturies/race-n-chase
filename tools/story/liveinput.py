@@ -21,15 +21,26 @@ def platform(scratch):
             if (relativeMouse && window && SDL_GetKeyboardFocus() == window &&
                 sdl.motion.windowID == SDL_GetWindowID(window) && sdl.motion.which != SDL_TOUCH_MOUSEID)
                 rnc::live::mouse().motion(float(sdl.motion.xrel), float(sdl.motion.yrel));""")
-        t = once(t, "event->type = PORT_EVENT_FOCUS;", """rnc::live::mouse().reset();
+        t = once(t, "event->type = PORT_EVENT_FOCUS;", """RncRawStop();
+                rnc::live::mouse().reset();
                 event->type = PORT_EVENT_FOCUS;""")
-        t = once(t, "event->type = PORT_EVENT_MINIMISED;", """rnc::live::mouse().reset();
+        t = once(t, "event->type = PORT_EVENT_MINIMISED;", """RncRawStop();
+                rnc::live::mouse().reset();
                 event->type = PORT_EVENT_MINIMISED;""")
-        t = once(t, "relativeMouse = relative;", """rnc::live::mouse().reset();
+        t = once(t, "relativeMouse = relative;", """RncRawStop();
+    rnc::live::mouse().reset();
     relativeMouse = relative;""")
         t = once(t, "Uint32 buttons = SDL_GetRelativeMouseState", """rnc::live::mouse().read();
     Uint32 buttons = SDL_GetRelativeMouseState""")
-        return '#include "LiveInput.h"\n' + t
+        tag = "Uint32 buttons = SDL_GetRelativeMouseState(&state->dx, &state->dy);"
+        t = once(t, tag, tag + """
+    if (relativeMouse && relativeForPlay)
+        RncRawStep(window, state->dx, state->dy);
+    else
+        RncRawStop();""")
+        tag = "void PortWindowDestroy()\n{"
+        t = once(t, tag, tag + "\n    RncRawStop();")
+        return '#include "LiveInput.h"\n#include "RawMouse.h"\n' + t
 
     adapt(scratch / "port/linux/platform/window_sdl2.cpp", events)
 
@@ -100,6 +111,11 @@ def vehicle(t, sa):
 
 
 def classic_pad(t):
+    # The native Clear() resets buttons only, leaving both movement axes live.
+    tag = "void CPad::ClearMouseHistory()\n{"
+    t = once(t, tag, tag + """
+    PCTempMouseControllerState.x = NewMouseControllerState.x = OldMouseControllerState.x = 0;
+    PCTempMouseControllerState.y = NewMouseControllerState.y = OldMouseControllerState.y = 0;""")
     tag = "void CPad::UpdateMouse()\n{"
     t = once(t, tag, """rnc::live::Pair RncPendingMotion()
 {
@@ -107,30 +123,53 @@ def classic_pad(t):
     SDL_GetMouseState(&x,&y); // Does not consume relative movement or clicks.
     if (!IsForegroundApp() || SDL_GetKeyboardFocus() != PSGLOBAL(window) ||
         !PSGLOBAL(cursorIsInWindow) || !x) return {};
-    return {float((x-PSGLOBAL(lastMousePos.x)) * (MousePointerStateHelper.bInvertHorizontally ? -1 : 1)),
-            float((y-PSGLOBAL(lastMousePos.y)) * (MousePointerStateHelper.bInvertVertically ? -1 : 1))};
+    float dx = float(x-PSGLOBAL(lastMousePos.x)), dy = float(y-PSGLOBAL(lastMousePos.y));
+    RncRawPreview(&dx, &dy);
+    return {MousePointerStateHelper.bInvertHorizontally ? -dx : dx,
+            MousePointerStateHelper.bInvertVertically ? -dy : dy};
 }
 
 """ + tag + """
-    rnc::live::mouse().reset();""")
+    const bool observeMotion = rnc::live::mouse().owner && !FrontEndMenuManager.m_bMenuActive;
+    rnc::live::mouse().reset();
+    if (!IsForegroundApp() || !PSGLOBAL(window) || !PSGLOBAL(cursorIsInWindow) ||
+        SDL_GetKeyboardFocus() != PSGLOBAL(window)) {
+        RncRawStop();
+        ClearMouseHistory();
+        return;
+    }
+    if (!observeMotion) RncRawStop();""")
     tag = "int mouseState = SDL_GetMouseState(&xpos, &ypos);"
     t = once(t, tag, tag + """
-        if (xpos && SDL_GetKeyboardFocus() == PSGLOBAL(window))
-            rnc::live::mouse().read();""")
-    return '#include "LiveInput.h"\n' + t
+        if (!xpos) {
+            RncRawStop();
+            ClearMouseHistory();
+            return;
+        }
+        rnc::live::mouse().read();
+        if (observeMotion)
+            RncRawStep(PSGLOBAL(window), xpos - PSGLOBAL(lastMousePos.x), ypos - PSGLOBAL(lastMousePos.y));""")
+    return '#include "LiveInput.h"\n#include "RawMouse.h"\n' + t
 
 
 def classic_window(t):
+    end = "RsEventHandler(rsRWTERMINATE, nil);"
+    if t.count(end) != 2:
+        raise ValueError("Unexpected in-game display teardown")
+    t = t.replace(end, "RncRawStop();\n    " + end)
     tag = "WindowFocused = !!focused;"
     t = once(t, tag, tag + """
     rnc::live::mouse().reset();
+    RncRawStop();
     if (focused && PSGLOBAL(window)) {
         int x, y;
         SDL_GetMouseState(&x, &y);
         PSGLOBAL(lastMousePos.x) = x;
         PSGLOBAL(lastMousePos.y) = y;
     }""")
-    return '#include "LiveInput.h"\n' + t
+    tag = "WindowIconified = !!iconified;"
+    t = once(t, tag, tag + "\n    if (iconified) { RncRawStop(); rnc::live::mouse().reset(); }")
+    return '#include "LiveInput.h"\n#include "RawMouse.h"\n' + t
 
 
 def classic(t):
@@ -185,6 +224,7 @@ def hosted(t):
         CCamera::m_bUseMouse3rdPerson && CDraw::FadeValue == 0 && Scene.camera) {
         const rnc::live::Input& mouse = rnc::live::mouse();
         rnc::live::Pair unread = mouse.pending;
+        RncRawPreview(&unread.x, &unread.y);
         if (MousePointerStateHelper.GetLeftAndRightInverted()) unread.x = -unread.x;
         if (MousePointerStateHelper.GetUpAndDownInverted()) unread.y = -unread.y;
         Place& v = view.place;
@@ -195,9 +235,26 @@ def hosted(t):
 """ + tag)
     return once(t, '#include "Camera.h"', '''#include "Camera.h"
 #include "LiveInput.h"
+#include "RawMouse.h"
 #include "Display.h"
 #include "Pad.h"
 #include "../RwStuff/setup.h"''')
+
+
+def direct_input(t):
+    # DirectInput already supplies the current delta every picture. Never
+    # claim another mouse registration or drain the pad for a second read.
+    # An Alt+Tab can leave devices unacquirable until another window message.
+    for device in ("PSGLOBAL(mouse)", "(*pPad)"):
+        call = "hr = " + device + "->Acquire();"
+        pattern = re.escape(call) + r"\n[ \t]+while\( hr == DIERR_INPUTLOST \)[ \t]*\n[ \t]+" + re.escape(call)
+        replacement = "if (!IsForegroundApp()) return DIERR_INPUTLOST;\n        " + call
+        if device == "PSGLOBAL(mouse)":
+            replacement += "\n        if (FAILED(hr)) return hr;"
+        t, count = re.subn(pattern, replacement, t)
+        if count != 1:
+            raise ValueError(f"Unexpected DirectInput acquisition path for {device}")
+    return once(t, "// If input is lost then acquire and keep trying", "// Retry on the next focused picture.")
 
 
 def native(t):
@@ -212,6 +269,7 @@ def patch(key: str, root: Path):
     src = root / "src"
     if key == "iii":
         adapt(src / "core/Pad.cpp", native)
+        adapt(src / "skel/win/win.cpp", direct_input)
     elif key == "sa":
         folder = src / "Game/Core"
         adapt(folder / "FrameSteps.cpp", hosted)
